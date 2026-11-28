@@ -153,7 +153,8 @@ export function brandedPage(html, brand = {}) {
     .replace(/<meta name="description" content="[^"]*">/, `<meta name="description" content="Acesse ${name}.">`)
     .replace(/<div class="brand" aria-label="graao">[\s\S]*?<\/div>/, `<div class="brand" aria-label="${name}">${logo ? `<img class="brand-logo" src="${escapeHtml(logo)}" alt="${name}">` : name}</div>`)
     .replace('Acesse a plataforma graao com a sua conta Google.', `Acesse a plataforma ${name} com a sua conta Google.`)
-    .replace(/© \d{4} graao\. Feito no Brasil com ☕, mordidas e muito MCP\./, `© ${new Date().getFullYear()} ${name}.`);
+    // A frase do rodapé fica; só a marca troca para a da agência.
+    .replace(/© \d{4} graao\. Feito no Brasil/, `© ${new Date().getFullYear()} ${escapeHtml(String(brand.name || '').slice(0, 120)) || 'graao'}. Feito no Brasil`);
   if (logo) page = page.replace(/<link rel="icon" type="image\/svg\+xml" href="\/favicon\.svg">/, `<link rel="icon" href="${escapeHtml(logo)}">`);
   if (color) {
     page = page.replace(/<meta name="theme-color" content="[^"]*">/, `<meta name="theme-color" content="${color}">`)

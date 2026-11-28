@@ -17,7 +17,7 @@ test('The login on an agency domain arrives with its name, logo, color and foote
   assert.match(page, new RegExp(`<link rel="icon" href="${logo}">`));
   assert.match(page, /<meta name="theme-color" content="#2f9e44">/);
   assert.match(page, /Acesse a plataforma Agência Exemplo com a sua conta Google\./);
-  assert.match(page, /© \d{4} Agência Exemplo\.</);
+  assert.match(page, /© \d{4} Agência Exemplo\. Feito no Brasil com muito ☕, carinho e várias APIs\.</, 'a frase fica, só a marca troca');
   assert.match(page, /<html lang="pt-BR" data-marca="agencia" data-marca-nome="Agência Exemplo"/, 'o login.js não troca de novo o que o servidor já montou');
   assert.match(page, /--marca:#2f9e44/);
   const shown = [...page.matchAll(/(?:alt|aria-label|content)="([^"]*)"/g)].map(m => m[1]).join(' ');

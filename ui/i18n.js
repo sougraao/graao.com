@@ -242,7 +242,7 @@ export const tr = (value, lang = getLanguage()) => {
 
 // Regex de substituições dinâmicas para Espanhol Latino
 export const DYNAMIC_PATTERNS = [
-  [/^©\s*(\d{4})\s+(.+?)\.\s+Feito no Brasil com ☕, mordidas e muito MCP\.$/, '© $1 $2. Hecho en Brasil con ☕, mordiscos y mucho MCP.'],
+  [/^©\s*(\d{4})\s+(.+?)\.\s+Feito no Brasil com muito ☕, carinho e várias APIs\.$/, '© $1 $2. Hecho en Brasil con mucho ☕, cariño y varias APIs.'],
   [/^abrindo\s+(.+)$/i, 'Abriendo $1'],
   [/^(\d+)\s+contatos?$/i, '$1 contactos'],
   [/^(\d+)\s+oportunidades?$/i, '$1 oportunidades'],

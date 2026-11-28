@@ -25,6 +25,8 @@ import { apiScopes,
 export const AGENCY_ID = 'agency';
 const platformLanguage = 'Português (Brasil)';
 const platformBrand = 'graao';
+/** O nome com que toda agência nasce, até ela escolher o seu em Empresa e marca. */
+export const defaultAgencyName = 'Minha agência';
 // Paleta oficial do graao (2026-11-27): laranja #FF6B1A, brasa #C2410C e ciano neon #1FE5F0.
 const defaultPrimary = '#ff6b1a';
 const defaultSecondary = '#c2410c';
@@ -71,7 +73,7 @@ export const hash = text => createHash('sha256').update(text).digest('hex');
 export function blankAgency() {
   return {
     profile: { name: 'Agency', first: 'Agency', last: 'Owner', email: '', phone: '', language: platformLanguage },
-    company: { name: 'My Agency', brand: platformBrand, domain: '', website: '', phone: '', address: '', primary: defaultPrimary, secondary: defaultSecondary, accent: defaultAccent, logo: '', logoDisplay: 'mark-name', timezone: 'America/Sao_Paulo', currency: defaults.profile.currency },
+    company: { name: defaultAgencyName, brand: platformBrand, domain: '', website: '', phone: '', address: '', primary: defaultPrimary, secondary: defaultSecondary, accent: defaultAccent, logo: '', logoDisplay: 'mark-name', timezone: 'America/Sao_Paulo', currency: defaults.profile.currency },
     fiscal: null, ledgerOutbox: [],
     accounts: {}, plans: [], snapshots: [], snapshotLoads: [], ghlImports: [], prospects: [], partners: [], ideas: [], menuLinks: [], announcements: [],
     users: [], referrals: [], addonRequests: [], apiKeys: [], privateIntegrations: [], mcpGrants: [], audit: [], brandGroups: [], presentations: [], pranchetaFiles: [],
@@ -123,6 +125,8 @@ export function hydrateAgency(state, id) {
   state.profile.language = platformLanguage;
   state.company.brand = platformBrand;
   state.company.currency = defaults.profile.currency;
+  // O nome padrão antigo era em inglês; uma agência que nunca trocou passa a se chamar "Minha agência".
+  if (state.company.name === 'My Agency') state.company.name = defaultAgencyName;
   const previous = previousDefaults.find(p => state.company.primary === p.primary && state.company.secondary === p.secondary);
   if (previous) {
     state.company.primary = defaultPrimary;

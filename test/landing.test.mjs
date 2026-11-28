@@ -40,7 +40,7 @@ test('Root is the public home page, /login is the Google login and the platform 
     // O único rodapé do login é a linha de direitos e versão, sem links.
     const footer = html.match(/<footer\b[\s\S]*?<\/footer>/g) || [];
     assert.equal(footer.length, 1);
-    assert.match(footer[0], /Feito no Brasil com ☕, mordidas e muito MCP\./);
+    assert.match(footer[0], /Feito no Brasil com muito ☕, carinho e várias APIs\./);
     assert.doesNotMatch(footer[0], /<a\b/);
   }
 
