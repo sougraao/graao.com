@@ -9,7 +9,8 @@
 import { build } from 'vite';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
-import { copyFileSync, existsSync, mkdirSync, readdirSync, statSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, statSync, readFileSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '..');
@@ -22,6 +23,18 @@ await build({
 
 const dist = resolve(here, 'dist');
 const targets = ['ui', 'public'];
+
+// Os arquivos da landing mantêm nomes públicos estáveis para o servidor, mas a página usa
+// um fingerprint de conteúdo na query string. Assim, uma nova publicação nunca executa um
+// `home.js` antigo que tenha ficado no cache do navegador.
+const fingerprint = file => createHash('sha256').update(readFileSync(resolve(dist, file))).digest('hex').slice(0, 12);
+const homeJsVersion = fingerprint('home.js');
+const homeCssVersion = fingerprint('home.css');
+const distIndex = resolve(dist, 'index.html');
+const renderedIndex = readFileSync(distIndex, 'utf8')
+  .replace('/home.js', `/home.js?v=${homeJsVersion}`)
+  .replace('/home.css', `/home.css?v=${homeCssVersion}`);
+writeFileSync(distIndex, renderedIndex);
 
 const filesToCopy = [
   { src: 'home.js', dest: 'home.js' },
