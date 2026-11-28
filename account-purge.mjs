@@ -24,7 +24,7 @@ export function createAccountPurge({ store, r2, whatsapp }) {
   // para a subconta que espera na lixeira não perder os arquivos à toa; com `force` (desistência) tenta tudo.
   async function external(agencyId, id, { force = false } = {}) {
     const steps = [
-      ['WhatsApp (WuzAPI)', () => whatsapp?.removeWorkspace?.(agencyId, id)],
+      ['WhatsApp', () => whatsapp?.removeWorkspace?.(agencyId, id)],
       ['Arquivos (R2)', () => r2?.removePrefix(`ws/${id}/`)]
     ];
     const failures = [];

@@ -1,12 +1,12 @@
 // Login OAuth e publicação de cada rede do Social Planner, com o fetch das redes simulado (nenhum acesso real).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { authUrl, availability, blueskyLogin, exchange, publish, useFetch } from '../social-providers.mjs';
+import { authUrl, availability, exchange, publish, useFetch } from '../social-providers.mjs';
 
 const KEYS = {
   META_APP_ID: 'meta-id', META_APP_SECRET: 'meta-secret', THREADS_APP_ID: 'th-id', THREADS_APP_SECRET: 'th-secret',
   LINKEDIN_CLIENT_ID: 'li-id', LINKEDIN_CLIENT_SECRET: 'li-secret', TIKTOK_CLIENT_KEY: 'tt-id', TIKTOK_CLIENT_SECRET: 'tt-secret',
-  PINTEREST_APP_ID: 'pin-id', PINTEREST_APP_SECRET: 'pin-secret', GOOGLE_CLIENT_ID: 'g-id', GOOGLE_CLIENT_SECRET: 'g-secret',
+  PINTEREST_APP_ID: 'pin-id', PINTEREST_APP_SECRET: 'pin-secret', X_CLIENT_ID: 'x-id', X_CLIENT_SECRET: 'x-secret', GOOGLE_CLIENT_ID: 'g-id', GOOGLE_CLIENT_SECRET: 'g-secret',
   SOCIAL_POLL_MS: '0', SOCIAL_POLL_TRIES: '', META_LOGIN_CONFIG_ID: '', TIKTOK_PRIVACY: '', YOUTUBE_PRIVACY: ''
 };
 function withKeys(t, values = KEYS) {
@@ -38,16 +38,18 @@ const video = (url = 'https://cdn.example/v.mp4') => ({ type: 'video', url, mime
 
 // ---- OAuth ------------------------------------------------------------------------------------
 
-test('availability e authUrl: só redes com as duas chaves; Bluesky sempre', t => {
-  withKeys(t, { ...KEYS, PINTEREST_APP_SECRET: '' });
+test('availability e authUrl: só redes com as duas chaves; X exige OAuth com PKCE', t => {
+  withKeys(t, { ...KEYS, PINTEREST_APP_SECRET: '', X_CLIENT_SECRET: '' });
   const on = availability();
   assert.equal(on.facebook, true);
   assert.equal(on.pinterest, false);
-  assert.equal(on.bluesky, true);
+  assert.equal(on.x, false);
   assert.throws(() => authUrl('pinterest', { redirectUri: 'https://x/cb', state: 's' }), err => err.status === 409);
-  assert.throws(() => authUrl('bluesky', { redirectUri: 'https://x/cb', state: 's' }), err => err.status === 400);
+  assert.throws(() => authUrl('x', { redirectUri: 'https://x/cb', state: 's', codeVerifier: 'verifier' }), err => err.status === 409);
 
+  withKeys(t);
   const urls = Object.fromEntries(['facebook', 'threads', 'linkedin', 'tiktok', 'youtube', 'gbp'].map(p => [p, new URL(authUrl(p, { redirectUri: 'https://graao.com/cb', state: 'st' }))]));
+  const x = new URL(authUrl('x', { redirectUri: 'https://graao.com/cb', state: 'st', codeVerifier: 'verifier' }));
   assert.equal(urls.facebook.searchParams.get('client_id'), 'meta-id');
   assert.match(urls.facebook.searchParams.get('scope'), /instagram_content_publish/);
   assert.equal(urls.threads.searchParams.get('client_id'), 'th-id');
@@ -55,7 +57,10 @@ test('availability e authUrl: só redes com as duas chaves; Bluesky sempre', t =
   assert.equal(urls.tiktok.searchParams.get('client_key'), 'tt-id');
   assert.equal(urls.youtube.searchParams.get('access_type'), 'offline');
   assert.match(urls.gbp.searchParams.get('scope'), /business\.manage/);
-  for (const u of Object.values(urls)) assert.equal(u.searchParams.get('state'), 'st');
+  assert.equal(x.searchParams.get('client_id'), 'x-id');
+  assert.equal(x.searchParams.get('code_challenge_method'), 'S256');
+  assert.match(x.searchParams.get('scope'), /tweet\.write/);
+  for (const u of [...Object.values(urls), x]) assert.equal(u.searchParams.get('state'), 'st');
 
   process.env.META_LOGIN_CONFIG_ID = 'cfg-1';
   const configured = new URL(authUrl('instagram', { redirectUri: 'https://x/cb', state: 's' }));
@@ -133,15 +138,29 @@ test('Pinterest, YouTube e Perfil da Empresa: cada pasta, canal ou local vira um
   assert.deepEqual([gbp.externalId, gbp.name, gbp.handle], ['accounts/1/locations/9', 'Loja Centro', 'Loja SA']);
 });
 
-test('Bluesky: valida a senha de app, entra e tolera falta do perfil', async t => {
-  network(t, [
-    [/createSession$/, { did: 'did:plc:me', handle: 'loja.bsky.social', accessJwt: 'a', refreshJwt: 'r' }],
-    [/getProfile/, () => reply({ error: 'x', message: 'sem perfil' }, 500)]
+test('X: troca o código com PKCE, lista o perfil e publica texto, link e comentário', async t => {
+  withKeys(t);
+  const calls = network(t, [
+    [/POST api\.x\.com\/2\/oauth2\/token$/, call => reply(call.body.grant_type === 'refresh_token'
+      ? { access_token: 'x-fresh', refresh_token: 'x-refresh-2', expires_in: 7200 }
+      : { access_token: 'x-token', refresh_token: 'x-refresh', expires_in: 7200 })],
+    [/GET api\.x\.com\/2\/users\/me$/, { data: { id: 'x-user', name: 'Loja no X', username: 'loja', profile_image_url: 'https://img/x.png' } }],
+    [/POST api\.x\.com\/2\/tweets$/, { data: { id: 'tweet-1' } }]
   ]);
-  await assert.rejects(blueskyLogin('loja', 'senha-comum'), err => err.status === 400);
-  await assert.rejects(blueskyLogin('', 'abcd-efgh-ijkl-mnop'), err => err.status === 400);
-  const [acc] = await blueskyLogin('@loja.bsky.social', 'abcd-efgh-ijkl-mnop');
-  assert.deepEqual([acc.externalId, acc.name, acc.handle, acc.secret.identifier], ['did:plc:me', 'loja.bsky.social', '@loja.bsky.social', 'loja.bsky.social']);
+  const [account] = await exchange('x', { code: 'code', redirectUri: 'https://graao.com/cb', codeVerifier: 'verifier' });
+  assert.deepEqual([account.provider, account.externalId, account.name, account.handle], ['x', 'x-user', 'Loja no X', '@loja']);
+  const grant = find(calls, /oauth2\/token/)[0];
+  assert.equal(grant.headers.Authorization, 'Basic ' + Buffer.from('x-id:x-secret').toString('base64'));
+  assert.equal(grant.body.code_verifier, 'verifier');
+
+  const published = await publish(account, account.secret, { summary: 'Novidade', link: 'https://loja.example/oferta', firstComment: 'Saiba mais' }, []);
+  assert.deepEqual([published.externalId, published.url], ['tweet-1', 'https://x.com/loja/status/tweet-1']);
+  const tweets = find(calls, /\/2\/tweets$/);
+  assert.deepEqual(tweets.map(c => c.body), [
+    { text: 'Novidade\n\nhttps://loja.example/oferta' },
+    { text: 'Saiba mais', reply: { in_reply_to_tweet_id: 'tweet-1' } }
+  ]);
+  await assert.rejects(publish(account, account.secret, { summary: 'Com mídia' }, [image()]), /publica texto e links/);
 });
 
 // ---- Renovação do acesso antes de publicar ----------------------------------------------------
@@ -373,38 +392,6 @@ test('YouTube faz o envio retomável; Perfil da Empresa e Pinterest validam a m�
   assert.deepEqual([find(calls, /pins$/)[0].body.board_id, find(calls, /pins$/)[0].body.title], ['b1', 'Bolo de cenoura']);
   await assert.rejects(publish({ provider: 'pinterest', externalId: 'b1' }, { token: 't' }, { summary: 'x' }, [video()]), /Vídeos no Pinterest/);
   await assert.rejects(publish({ provider: 'pinterest', externalId: 'b1' }, { token: 't' }, { summary: 'x' }, []), /precisa de uma imagem/);
-});
-
-test('Bluesky: imagens com limite de tamanho e novo login quando a sessão expirou', async t => {
-  withKeys(t);
-  const calls = network(t, [
-    [/refreshSession$/, () => reply({ error: 'ExpiredToken', message: 'expirada' }, 400)],
-    [/createSession$/, { did: 'did:plc:me', handle: 'loja.bsky.social', accessJwt: 'novo', refreshJwt: 'r2' }],
-    [/getProfile/, { displayName: 'Loja' }],
-    [/uploadBlob$/, call => reply({ blob: { mime: call.headers['Content-Type'] } })],
-    [/createRecord$/, { uri: 'at://did:plc:me/app.bsky.feed.post/abc', cid: 'c' }]
-  ]);
-  const acc = { provider: 'bluesky', externalId: 'did:plc:me' }, s = { token: 'velho', refresh: 'r1', identifier: 'loja.bsky.social', password: 'abcd-efgh-ijkl-mnop' };
-  const out = await publish(acc, s, { summary: 'Fotos' }, [{ ...image(), alt: 'Bolo' }, { ...image(), mime: '' }]);
-  assert.equal(out.secret.token, 'novo', 'refaz o login com a senha de app');
-  assert.equal(out.url, 'https://bsky.app/profile/did:plc:me/post/abc');
-  const embed = find(calls, /createRecord$/)[0].body.record.embed;
-  assert.deepEqual(embed.images.map(i => [i.alt, i.image.mime]), [['Bolo', 'image/jpeg'], ['', 'image/jpeg']]);
-
-  const big = { type: 'image', url: 'https://cdn/big.jpg', bytes: async () => Buffer.alloc(1_000_001) };
-  await assert.rejects(publish(acc, s, { summary: 'x' }, [big]), /imagens de até 1 MB/);
-  const huge = { type: 'video', url: 'https://cdn/big.mp4', bytes: async () => ({ length: 100_000_001 }) };
-  await assert.rejects(publish(acc, s, { summary: 'x' }, [huge]), /vídeos de até 100 MB/);
-});
-
-test('Bluesky: cartão de link sem página HTML fica só com o endereço', async t => {
-  const calls = network(t, [
-    [/refreshSession$/, { accessJwt: 'a2', refreshJwt: 'r2' }],
-    [/GET loja\.example\/arquivo\.pdf/, () => reply('%PDF', 200, { 'Content-Type': 'application/pdf' })],
-    [/createRecord$/, { uri: 'at://did/app.bsky.feed.post/1', cid: 'c' }]
-  ]);
-  await publish({ provider: 'bluesky', externalId: 'did' }, { token: 'a', refresh: 'r' }, { summary: 'PDF', link: 'https://loja.example/arquivo.pdf' }, []);
-  assert.deepEqual(find(calls, /createRecord$/)[0].body.record.embed.external, { uri: 'https://loja.example/arquivo.pdf', title: 'https://loja.example/arquivo.pdf', description: '' });
 });
 
 test('Erros das redes viram 502 com a mensagem da rede', async t => {

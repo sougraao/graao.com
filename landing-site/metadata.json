@@ -1,0 +1,6 @@
+{
+  "name": "graao | Plataforma White Label para Agências de Marketing",
+  "description": "Tenha sua própria plataforma de CRM, WhatsApp, marketing, vendas, automações e inteligência artificial. Conheça a graao, a plataforma brasileira para agências de marketing.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

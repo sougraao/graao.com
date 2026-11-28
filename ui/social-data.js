@@ -10,7 +10,7 @@ export const networks = [
   { id: 'youtube', name: 'YouTube', color: '#ff0000', glyph: 'YT', group: 'major', limit: 5000, kind: 'Canal', needsVideo: true, env: ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET'] },
   { id: 'pinterest', name: 'Pinterest', color: '#e60023', glyph: 'P', group: 'more', limit: 500, kind: 'Pasta', needsMedia: true, env: ['PINTEREST_APP_ID', 'PINTEREST_APP_SECRET'] },
   { id: 'threads', name: 'Threads', color: '#000000', glyph: '@', group: 'more', limit: 500, kind: 'Perfil', env: ['THREADS_APP_ID', 'THREADS_APP_SECRET'] },
-  { id: 'bluesky', name: 'Bluesky', color: '#1185fe', glyph: 'B', group: 'more', limit: 300, kind: 'Perfil', password: true, env: [] },
+  { id: 'x', name: 'X (Twitter)', color: '#111827', glyph: 'X', group: 'more', limit: 280, kind: 'Perfil', env: ['X_CLIENT_ID', 'X_CLIENT_SECRET'] },
   { id: 'gbp', name: 'Google Business', color: '#34a853', glyph: 'G', group: 'more', limit: 1500, kind: 'Local', env: ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET'] }
 ];
 export const network = id => networks.find(n => n.id === id);
@@ -46,8 +46,11 @@ export function postIssues(post, accounts) {
     if (!text.trim() && !media.length) issues.push(`${n.name}: escreva um texto ou adicione mídia.`);
     if (id === 'tiktok' && media.length && !videos && media.length > 35) issues.push('TikTok: até 35 fotos por carrossel.');
     if (id === 'instagram' && media.length > 10) issues.push('Instagram: até 10 itens por carrossel.');
-    if (id === 'bluesky' && media.length > 4) issues.push('Bluesky: até 4 imagens.');
-    if (id === 'bluesky' && videos && (videos > 1 || media.length > videos)) issues.push('Bluesky: um vídeo por post, sem imagens junto.');
+    if (id === 'x') {
+      const xText = [text, String(post.link || '').trim()].filter((part, index, all) => part && all.indexOf(part) === index).join('\n\n');
+      if (media.length) issues.push('X (Twitter): nesta integração, publique somente texto e link.');
+      if (xText.length > n.limit && xText !== text) issues.push(`X (Twitter): o texto com link passa de ${n.limit} caracteres (${xText.length}).`);
+    }
     if ((post.type === 'reel' || post.type === 'story') && !['facebook', 'instagram'].includes(id)) issues.push(`${n.name}: stories e reels só valem para Facebook e Instagram.`);
     if (post.type === 'reel' && !videos) issues.push('Reels precisam de um vídeo.');
   }
@@ -161,7 +164,7 @@ const audienceWindows = {
   youtube: { wd: ['15:00', '18:00'], peak: ['17:00'], we: ['10:00', '14:00'] },
   pinterest: { wd: ['14:00', '20:00', '21:00'], peak: [], we: ['16:00', '21:00'] },
   threads: { wd: ['09:00', '12:00', '18:00'], peak: [], we: ['11:00'] },
-  bluesky: { wd: ['09:00', '12:00', '18:00'], peak: [], we: ['11:00'] },
+  x: { wd: ['09:00', '12:00', '18:00'], peak: [], we: ['11:00'] },
   gbp: { wd: ['09:00', '12:00'], peak: [], we: ['10:00'] }
 };
 const fallbackWindows = { wd: ['09:00', '12:00', '18:00'], peak: [], we: ['11:00'] };

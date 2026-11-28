@@ -24,9 +24,9 @@ test('Root is the public home page, /login is the Google login and the platform 
   const local = await start();
   t.after(local.close);
 
-  for (const path of ['/', '/index.html']) {
+  for (const path of ['/', '/index.html', '/termos', '/sobre', '/seguranca']) {
     const res = await fetch(local.base + path);
-    assert.equal(res.status, 200);
+    assert.equal(res.status, 200, path);
     assert.match(res.headers.get('content-type'), /text\/html/);
     const html = await res.text();
     assert.match(html, /<h1 id="hero-title">/);
@@ -50,7 +50,7 @@ test('Root is the public home page, /login is the Google login and the platform 
     assert.doesNotMatch(footer[0], /<a\b/);
   }
 
-  for (const [path, type] of [['/login.css', /text\/css/], ['/login.js', /text\/javascript/], ['/home.css', /text\/css/], ['/home.js', /text\/javascript/]]) {
+  for (const [path, type] of [['/login.css', /text\/css/], ['/login.js', /text\/javascript/], ['/home.css', /text\/css/], ['/home.js', /text\/javascript/], ['/robots.txt', /text\/plain/], ['/sitemap.xml', /application\/xml/]]) {
     const res = await fetch(local.base + path);
     assert.equal(res.status, 200, path);
     assert.match(res.headers.get('content-type'), type);

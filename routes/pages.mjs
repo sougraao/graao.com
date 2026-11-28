@@ -66,7 +66,8 @@ export function createPageRoutes(deps) {
       return send(200, 'application/zip', method==='HEAD' ? undefined : extensionZip(root, { origin: requestOrigin(req) }));
     }
     // A raiz é a página inicial pública (ui/index.html); o login com Google mora em /login (ui/login.html).
-    const homePaths = ['/','/index.html'];
+    // Rotas institucionais da landing page (/termos, /sobre, /seguranca) também servem a página inicial pública (SPA).
+    const homePaths = ['/','/index.html','/termos','/sobre','/seguranca'];
     const loginPaths = ['/login','/login.html'];
     // White Label: no domínio de uma agência a raiz é a entrada com a marca dela, nunca a página inicial do graao.
     if ((method==='GET'||method==='HEAD') && homePaths.includes(p) && !isPlatformHost(requestHost(req))) {

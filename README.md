@@ -281,7 +281,7 @@ Os tokens das contas ficam cifrados (AES-256-GCM) na linha `social-<subconta>` e
 | TikTok | `TIKTOK_CLIENT_KEY`, `TIKTOK_CLIENT_SECRET` | `/api/social/callback/tiktok` |
 | YouTube e Google Business | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | `/api/social/callback/youtube`, `/api/social/callback/gbp` |
 | Pinterest | `PINTEREST_APP_ID`, `PINTEREST_APP_SECRET` | `/api/social/callback/pinterest` |
-| Bluesky | nenhuma (senha de app do usuário) | — |
+| X (Twitter) | `X_CLIENT_ID`, `X_CLIENT_SECRET` | `/api/social/callback/x` |
 
 Outras: `SOCIAL_TOKEN_KEY` (chave de cifra dos tokens; padrão derivado de `GO_STORAGE_KEY`), `SOCIAL_PUBLIC_URL` (origem pública para mídia e callbacks), `CRON_SECRET`. Com SQLite o servidor publica os posts vencidos a cada minuto; com Supabase (na Vercel ou numa máquina local sem `GO_LOCAL_SCHEDULER=1`), chame `GET /api/social/cron` (com `Authorization: Bearer $CRON_SECRET`) a cada minuto. Imagens do Mídia Drive são servidas em `/m/<subconta>/<arquivo>` para as redes buscarem.
 

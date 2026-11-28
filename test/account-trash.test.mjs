@@ -198,7 +198,7 @@ test('Exclusão definitiva: WhatsApp fora do ar segura a subconta na lixeira e t
   assert.equal(exists(store, workspace), true);
   assert.equal(exists(store, `ads-${workspace}`), true);
   const failed = store.load('agency').accounts[workspace].trash.purgeFailed;
-  assert.match(failed.error, /WuzAPI/);
+  assert.match(failed.error, /servidor de WhatsApp/);
   assert.equal(bucket.objects.size, 6);
 
   const tried = evo.calls.length;
@@ -220,5 +220,5 @@ test('Exclusão definitiva: depois de 7 dias de falha apaga o que é do graao e 
   assert.equal(exists(store, workspace), false);
   assert.equal(exists(store, `google-${workspace}`), false);
   const note = store.load('agency').audit.find(row => row.action === 'Sub-account permanently deleted' && row.target === 'Padaria Sol');
-  assert.match(note.details || '', /WuzAPI/);
+  assert.match(note.details || '', /servidor de WhatsApp/);
 });

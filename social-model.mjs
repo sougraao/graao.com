@@ -127,7 +127,7 @@ export const socialFields = {
   socialCompetitors: (s, d) => ({
     name: req(d.name, 'Nome do concorrente', 80),
     handle: req(d.handle, 'Perfil (@usuario)', 80).replace(/^@/, ''),
-    network: one(d.network || 'instagram', ['instagram', 'facebook', 'tiktok', 'linkedin', 'youtube'], 'uma rede'),
+    network: one(d.network || 'instagram', ['instagram', 'facebook', 'tiktok', 'linkedin', 'youtube', 'x'], 'uma rede'),
     followers: Math.max(0, Math.min(1e9, Math.round(Number(d.followers) || 0))),
     postsPerWeek: Math.max(0, Math.min(100, Math.round(Number(d.postsPerWeek) || 0))),
     notes: str(d.notes, 500)

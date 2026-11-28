@@ -60,7 +60,7 @@ test('WuzAPI gerenciado: QR, status ao vivo, webhooks de entrada e envio pelas C
   assert.equal(connect.headers.token, tokenFor('graao_demo'));
   assert.equal(JSON.stringify(conn.body).includes(tokenFor('graao_demo')), false);
   const raw = local.store.load('whatsapp-agency');
-  assert.equal(raw.profile.name, 'WhatsApp (WuzAPI)');
+  assert.equal(raw.profile.name, 'WhatsApp');
   assert.equal(raw.subaccounts.demo.provider, 'wuzapi');
   assert.equal(JSON.stringify(raw).includes(tokenFor('graao_demo')), false, 'token da instância fica selado');
 
@@ -234,12 +234,12 @@ test('Teste do servidor: versão e números, chave recusada, endereço errado e 
   assert.equal(check.connected, 1);
 
   answer = () => new Response('<html>outro site</html>', { status: 200 });
-  assert.match((await local.call('/api/whatsapp/agency/server')).body.error, /não é um WuzAPI/);
+  assert.match((await local.call('/api/whatsapp/agency/server')).body.error, /não é um servidor de WhatsApp compatível/);
   answer = () => { throw Object.assign(new TypeError('fetch failed'), { cause: { code: 'ECONNREFUSED' } }); };
   const down = await local.call('/api/whatsapp/agency/server');
   assert.equal(down.status, 200);
   assert.equal(down.body.ok, false);
-  assert.match(down.body.error, /alcançar o WuzAPI/);
+  assert.match(down.body.error, /alcançar o servidor de WhatsApp/);
   answer = null;
   await local.call('/api/whatsapp/agency/config', { baseUrl: 'https://wa.agencia.test', adminToken: 'chave-errada' });
   const refused = (await local.call('/api/whatsapp/agency/server')).body;

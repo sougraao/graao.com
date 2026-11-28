@@ -26,8 +26,6 @@ get('networks').addEventListener('click', async ev => {
   const id = ev.target.closest('[data-provider]')?.dataset.provider;
   if (!id) return;
   get('accounts').hidden = true;
-  get('bluesky').hidden = id !== 'bluesky';
-  if (id === 'bluesky') { get('bluesky').elements.identifier.focus(); return; }
   popup = window.open('about:blank', '_blank', 'width=620,height=760');
   try {
     if (!popup) throw Error('Permita pop-ups para conectar esta rede.');
@@ -55,19 +53,17 @@ window.addEventListener('message', async ev => {
   } catch (e) { show(e.message); }
 });
 
-for (const id of ['bluesky', 'accounts']) {
+for (const id of ['accounts']) {
   get(id).addEventListener('submit', async ev => {
     ev.preventDefault();
     const form = ev.currentTarget, submit = form.querySelector('button');
     if (submit.disabled) return;
     submit.disabled = true;
     try {
-      const result = id === 'bluesky'
-        ? await api('bluesky', { identifier: form.elements.identifier.value, password: form.elements.password.value })
-        : await api('attach', { requestId, picks: new FormData(form).getAll('picked').map(Number) });
+      const result = await api('attach', { requestId, picks: new FormData(form).getAll('picked').map(Number) });
       connected(result); form.reset(); form.hidden = true;
     } catch (e) { show(e.message); }
-    finally { if (form.elements.password) form.elements.password.value = ''; submit.disabled = false; }
+    finally { submit.disabled = false; }
   });
 }
 

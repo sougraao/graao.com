@@ -24,7 +24,7 @@ function browser(saved) {
     Object.assign(out, { langAfter: i18n.getLanguage(), trAfter: i18n.tr('Salvar'), ptToEs: i18n.PT_TO_ES.Salvar, events: globalThis.__langEvents });
     console.log(JSON.stringify(out));`;
   const run = spawnSync(process.execPath, ['--input-type=module', '-e', script], { encoding: 'utf8' });
-  assert.equal(run.status, 0, run.stderr);
+  assert.equal(run.status, 0, run.stderr || run.error?.message || 'processo filho falhou');
   return JSON.parse(run.stdout.trim().split('\n').pop());
 }
 

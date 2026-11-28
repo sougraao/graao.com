@@ -12,6 +12,8 @@
     "build:dark": "node scripts/build-dark.mjs",
     "test": "node --test --test-isolation=none \"test/**/*.test.mjs\"",
     "build:prancheta": "npm --prefix prancheta-editor run build",
+    "build:landing": "npm --prefix landing-site run build",
+    "landing:dev": "npm --prefix landing-site run dev",
     "smoke": "node scripts/smoke-deploy.mjs",
     "smoke:whatsapp": "node --env-file-if-exists=.env.local scripts/wuzapi-smoke.mjs",
     "lint": "biome lint .",

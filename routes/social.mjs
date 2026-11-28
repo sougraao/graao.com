@@ -10,7 +10,7 @@ import { sameSecret } from '../cron-batch.mjs';
 import { uid } from '../model.mjs';
 import { captionRequest } from '../social-ai.mjs';
 import { attachAccounts, reviewSocialCsv } from '../social-model.mjs';
-import { availability, blueskyLogin, seal, exchange as socialExchange, unseal } from '../social-providers.mjs';
+import { availability, seal, exchange as socialExchange, unseal } from '../social-providers.mjs';
 import { NEXT_ROUTE } from './next-route.mjs';
 
 export function createSocialRoutes(deps) {
@@ -95,10 +95,6 @@ export function createSocialRoutes(deps) {
       await publicAccountPolicy(id, input.action !== 'info', 'marketing');
       if (input.action === 'info') return json({ expires: invite.expires, providers: availability() });
       if (input.action === 'start') return json({ url: await startSocialOAuth(req, id, input.provider, key) });
-      if (input.action === 'bluesky') {
-        const candidates = await blueskyLogin(input.identifier, input.password);
-        return json(await inviteAttach(id, key, candidates));
-      }
       if (input.action === 'candidates' || input.action === 'attach') {
         const requestId = String(input.requestId || ''), pending = row.pending[requestId];
         if (!pending || pending.inviteKey !== key || Date.parse(pending.at) < Date.now() - 30 * 60_000) throw error('Esta autorização expirou.',404);
@@ -144,7 +140,7 @@ export function createSocialRoutes(deps) {
         await publicAccountPolicy(pending.workspace, true, 'marketing');
         provider = pending.provider;
         if (url.searchParams.get('error')) throw error(url.searchParams.get('error_description') || 'A autorização foi cancelada.',400);
-        const candidates = await socialExchange(provider, { code: url.searchParams.get('code') || '', redirectUri: base + callbackPath(provider) });
+        const candidates = await socialExchange(provider, { code: url.searchParams.get('code') || '', redirectUri: base + callbackPath(provider), codeVerifier: pending.codeVerifier || '' });
         await publicAccountPolicy(pending.workspace, true, 'marketing');
         const requestId = uid();
         await socialSecrets(pending.workspace, row => {
@@ -252,12 +248,6 @@ export function createSocialRoutes(deps) {
         await socialSecrets(id, r => { ids.forEach((accountId, n) => { r.tokens[accountId] = seal(chosen[n].secret); }); delete r.pending[input.requestId]; });
         if (chosen.some(row => ['facebook', 'instagram'].includes(row.provider))) await routeMetaAccounts(id).catch(problem => console.error(`Meta routes (${id}): ${problem.message}`));
         return withState({ id: ids });
-      }
-      if (op === 'bluesky') {
-        const [found] = await blueskyLogin(input.identifier, input.password);
-        const [accountId] = await store.change(id, s => attachAccounts(s, [found], { uid, now: stamp }));
-        await socialSecrets(id, r => { r.tokens[accountId] = seal(found.secret); });
-        return withState({ id: accountId });
       }
       if (op === 'run') { const published = await runSocial(id, publicBase(req)); return withState({ published }); }
       if (op === 'disconnect') {

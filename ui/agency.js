@@ -931,7 +931,7 @@ export function startAgency(env) {
     const w = A.wa;
     const markup = String(D().saas.rebilling.whatsapp ?? 1).replace('.', ',');
     const subCfg = w?.subaccounts || {};
-    const pl = w?.providerLabel || 'WuzAPI';
+    const brand = h(domainBrand()?.name || brandName());
     const srv = A.waServer;
     const serverCheck = srv ? `<p class="${srv.ok ? 'dim' : 'form-status'}" role="status">${srv.ok ? `Servidor no ar · versão ${h(srv.version)} · ${srv.connected} de ${srv.instances} número(s) conectado(s) · resposta em ${srv.latencyMs} ms` : h(srv.error)}</p>` : '';
     const statusBannerBadge = w?.error
@@ -941,14 +941,14 @@ export function startAgency(env) {
         : w.managed && !w.hasCustomServer
           ? badge('Servidor gerenciado ativo', 'green')
           : w.configured
-            ? badge(`${pl} conectado`, 'green')
+            ? badge('Servidor próprio conectado', 'green')
             : badge('Aguardando configuração');
 
     const serverForm = (heading = '') => `
       <form class="${heading ? 'surface ' : ''}settings-form set-form" data-ag-form="wa-config">
         <section class="set-section">${heading}<div class="set-body"><div class="field-grid">
-          <label class="ag-full">URL do WuzAPI<input name="baseUrl" type="url" required placeholder="https://whatsapp.suaagencia.com.br" value="${h(w?.baseUrl || '')}"></label>
-          <label class="ag-full">Token de administrador <small class="dim">É o <code>WUZAPI_ADMIN_TOKEN</code> do servidor</small><input name="adminToken" type="password" autocomplete="off" ${w?.hasAdminToken ? '' : 'required'} placeholder="${w?.hasAdminToken ? `Chave salva (••••${h(w.adminTokenLast4)}) — deixe em branco para manter` : 'Cole o token de administrador do servidor'}"></label>
+          <label class="ag-full">URL do servidor<input name="baseUrl" type="url" required placeholder="https://whatsapp.suaagencia.com.br" value="${h(w?.baseUrl || '')}"></label>
+          <label class="ag-full">Token de administrador<input name="adminToken" type="password" autocomplete="off" ${w?.hasAdminToken ? '' : 'required'} placeholder="${w?.hasAdminToken ? `Chave salva (••••${h(w.adminTokenLast4)}) — deixe em branco para manter` : 'Cole o token de administrador do servidor'}"></label>
         </div></div></section>
         <footer class="set-foot"><p class="form-status" role="alert"></p>
           ${w?.hasCustomServer ? btn('Remover servidor próprio', 'wa-disconnect-server') : ''}
@@ -1036,8 +1036,8 @@ export function startAgency(env) {
         ${shcLayers()}
         <span class="shc-icon-tile" aria-hidden="true"><span class="shc-icon">${brandIcon('whatsapp', 22)}</span></span>
         <div>
-          <div class="inline-gap"><b>Integração com WhatsApp (${h(pl)})</b>${statusBannerBadge}</div>
-          <p>Conecte uma única vez o servidor da agência (<a class="text-link" href="https://github.com/asternic/wuzapi" target="_blank" rel="noopener">WuzAPI</a>, sobre o WhatsMeow) para que <b>cada subconta</b> conecte o próprio número apenas lendo o QR Code. Markup SaaS atual: <b>${h(markup)}×</b>.</p>
+          <div class="inline-gap"><b>Integração com WhatsApp</b>${statusBannerBadge}</div>
+          <p>O servidor de WhatsApp é o próprio ${brand}: <b>cada subconta</b> conecta o seu número apenas lendo o QR Code. Markup SaaS atual: <b>${h(markup)}×</b>.</p>
           ${w?.error ? `<p class="form-status">${h(w.error)}</p>` : ''}
           ${serverCheck}
         </div>
@@ -1047,12 +1047,12 @@ export function startAgency(env) {
 
       ${w?.managed && !w?.hasCustomServer ? `
         <div class="surface padded ag-gap">
-          <div class="inline-gap">${badge('Modo 1-clique ativo', 'green')}<b>Servidor ${h(pl)} gerenciado pela plataforma</b></div>
+          <div class="inline-gap">${badge('Modo 1-clique ativo', 'green')}<b>Servidor de WhatsApp do ${brand}</b></div>
           <p class="dim">Os usuários de cada subconta já podem abrir <b>Configurações → WhatsApp</b> e conectar o número apenas escaneando o QR Code — sem digitar URL nem chaves.</p>
           <details class="ag-wa-details"><summary>Usar servidor de WhatsApp próprio (opcional)</summary>${serverForm()}</details>
         </div>
       ` : `
-        ${serverForm('<header class="set-head"><h2>Servidor de WhatsApp da agência</h2><p class="dim">Informe uma única vez a URL e o token de administrador do seu WuzAPI. O token fica criptografado no Supabase. Depois disso, cada subconta verá apenas o botão <b>Conectar WhatsApp</b> com QR Code.</p></header>')}
+        ${serverForm('<header class="set-head"><h2>Servidor de WhatsApp da agência</h2><p class="dim">Informe uma única vez a URL e o token de administrador do seu servidor de WhatsApp. O token fica criptografado. Depois disso, cada subconta verá apenas o botão <b>Conectar WhatsApp</b> com QR Code.</p></header>')}
       `}
 
       ${verifyLineSection()}
