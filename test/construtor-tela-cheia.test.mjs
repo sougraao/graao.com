@@ -18,6 +18,18 @@ test('o construtor com IA ocupa a altura da tela sem medir a janela', async () =
   assert.match(shell, /flex:\s*1/);
 });
 
+// A caixa do construtor (.studio-shell) não pode encolher abaixo do que ele ocupa: senão o .vb transborda e a linha
+// do rodapé, que vem logo depois da caixa, fica por cima da prévia (tela estreita, chat e prévia empilhados) ou do
+// fim dos painéis (janela baixa, abaixo dos 520px mínimos).
+test('o construtor não transborda a própria caixa em tela estreita ou baixa', async () => {
+  const builder = await css('studio-builder.css');
+  const [desktop, narrow] = builder.split(/@media\s*\(max-width:\s*900px\)/);
+  const shell = '.screen:has(> .studio-shell > .vb) > .studio-shell';
+  assert.match(rule(desktop, shell), /min-height:\s*520px/, 'em janela baixa a caixa guarda os 520px e a tela rola');
+  assert.doesNotMatch(rule(desktop, '.vb'), /min-height:\s*520px/, 'o mínimo fica na caixa, não no .vb que transborda dela');
+  assert.match(rule(narrow, shell), /flex:\s*1 0 auto/, 'empilhado, a caixa cresce com o conteúdo e nunca encolhe');
+});
+
 test('uma resposta que não é JSON vira um aviso legível, não "Unexpected token <"', async () => {
   const { responseData } = await import('../ui/resposta-da-api.js');
   const page = new Response('<!DOCTYPE html><html><body>An error occurred</body></html>', { status: 504, headers: { 'Content-Type': 'text/html' } });
