@@ -38,6 +38,7 @@ import { createInboxRoutes } from './routes/inbox.mjs';
 import { createWhatsappRoutes, createWhatsappWebhookRoutes } from './routes/whatsapp.mjs';
 import { createAskRoutes } from './routes/ask.mjs';
 import { createVerifyRoutes } from './routes/verify.mjs';
+import { createInviteRoutes } from './routes/invite.mjs';
 import { createBrandAIRoutes, createContentAIRoutes, createConversationAIRoutes } from './routes/content-ai.mjs';
 import { createSeoRoutes } from './routes/seo.mjs';
 import { createAbacatePayRoutes, createAbacatePayWorkspaceRoutes, createWalletRoutes } from './routes/payments.mjs';
@@ -91,6 +92,7 @@ import { mapsEmbedKey, placeSummaries, placesConfigured, placesSearch } from './
 import { isGooglePlace } from './ui/prospect-report.js';
 import { osmLookup, osmSearch } from './prospecting-osm.mjs';
 import { adsConfigured, changeMetaAudience, freshAdsSecret, sendMetaEvents, sendGa4Event, syncAds, uploadGoogleConversion } from './ads-providers.mjs';
+import { expiredOrders } from './store-model.mjs';
 import { hasPixels, injectPixels, widenCsp } from './tracking.mjs';
 import { createTrackingLog } from './tracking-events.mjs';
 import { scopedReads } from './read-scope.mjs';
@@ -674,7 +676,7 @@ export function makeServer({
     domainAgencies.set(host, { agency, expiresAt: Date.now() + 60000 });
     return agency;
   }
-  async function accessContext(req,session,{ gate = true } = {}) {
+  async function accessContext(req,session,{ gate = true, own = false } = {}) {
     if (!session && !localAccess) throw error('O login do Supabase ainda não foi configurado.',503);
     const agencyId = !session || session.id === agencyOwnerId ? AGENCY_ID : `agency-${session.id}`;
     let agency;
@@ -684,7 +686,8 @@ export function makeServer({
       const email = session.email.toLowerCase();
       // White Label: no domínio de uma agência só entra quem ela liberou; ninguém vira cliente novo do graao por ali.
       const domain = await domainAgency(req);
-      let invite = await store.findAgency({ users: [{ email, loginEnabled: true }] });
+      // own: a pessoa convidada escolheu criar a própria agência (POST /api/invite/decline).
+      let invite = own ? null : await store.findAgency({ users: [{ email, loginEnabled: true }] });
       if (domain && invite && invite.id !== domain.id) {
         const state = await store.load(domain.id);
         invite = hydrateAgency(state, domain.id).users.some(user => user.loginEnabled && user.email === email) ? { id: domain.id, state } : null;
@@ -694,7 +697,15 @@ export function makeServer({
       }
       if (invite) {
         agency = hydrateAgency(invite.state, invite.id);
-        const member = agency.users.find(user => user.loginEnabled && user.email === email);
+        let member = agency.users.find(user => user.loginEnabled && user.email === email);
+        // Convite novo (auditoria, item 9): no graao.com a pessoa escolhe antes de entrar. No domínio da agência ela
+        // foi lá de propósito, então entra e o convite fica aceito. Membros de antes da mudança não têm a marca.
+        if (member.invitePending) {
+          if (!domain) throw Object.assign(error(`${agency.company?.name || 'Uma agência'} convidou você para a equipe dela.`, 409), { code: 'INVITE_PENDING', agency: agency.company?.name || '' });
+          await changeAgency(invite.id, current => { const row = current.users.find(user => user.id === member.id); if (row) delete row.invitePending; });
+          agency = hydrateAgency(await store.load(invite.id), invite.id);
+          member = agency.users.find(user => user.id === member.id);
+        }
         const who = { ...userAccess(agency,member.id), agencyId: invite.id, userId: member.id, session, owner: member.role === 'Agency Owner' };
         if (gate && verifyOn && !agencyAccess(agency.billing, new Date()).canUse) agency = hydrateAgency((await store.load(invite.id)), invite.id);
         if (gate) requireAgencyOpen(agency, true);
@@ -1168,9 +1179,13 @@ export function makeServer({
         requireAgencyCommand(currentActor, input, agency);
         if (sharedSnapshot) requireSetupModules(currentActor, Object.keys(sharedSnapshot.assets || {}));
         ensureAccounts(agency, workspaces);
+        const priorEmail = input.type === 'save' && input.key === 'users' && input.id ? agency.users.find(user => user.id === input.id)?.email : undefined;
         const result = executeAgency(agency, input, { accountIds: workspaces.map(w => w.id), actor: who.name, sharedSnapshot, emailDomain });
         if (who.session && input.type === 'save' && input.key === 'users') {
-          agency.users.find(user => user.id === result).loginEnabled = true;
+          const row = agency.users.find(user => user.id === result);
+          row.loginEnabled = true;
+          // Convite novo ou para outro e-mail: a pessoa aceita no primeiro login (accessContext). Editar não pergunta de novo.
+          if (row.email !== priorEmail) row.invitePending = true;
         }
         return result;
       });
@@ -1434,9 +1449,12 @@ export function makeServer({
     return ++hit.count <= 300;
   };
   // The sub-account's pixels (GA4, Tag Manager, Meta) on a public page: the loader tag and a CSP that allows them.
+  // O Tag Manager das subcontas só carrega nas páginas públicas com GO_PUBLIC_GTM=1: elas ficam na mesma origem do app
+  // e uma tag de HTML personalizado agiria com a sessão de quem visita (auditoria P1). GA4 e Pixel da Meta seguem.
+  const publicGtm = platformEnv.GO_PUBLIC_GTM === '1';
   const withPixels = (state, workspace, headers, body) => {
-    if (!hasPixels(state?.tracking) || typeof body !== 'string') return [headers, body];
-    return [{ ...headers, 'Content-Security-Policy': widenCsp(headers['Content-Security-Policy']) }, injectPixels(body, workspace)];
+    if (!hasPixels(state?.tracking, { gtm: publicGtm }) || typeof body !== 'string') return [headers, body];
+    return [{ ...headers, 'Content-Security-Policy': widenCsp(headers['Content-Security-Policy'], { gtm: publicGtm }) }, injectPixels(body, workspace)];
   };
   // Sends the visitor to a destination: a plain redirect, or a short page when the whole window must change (inside a
   // frame) or when the pixel needs a moment before an external address.
@@ -1453,6 +1471,18 @@ export function makeServer({
     if (!hit || hit.reset < at) { if (signHits.size > 5000) signHits.clear(); signHits.set(ip, { count: 1, reset: at + 600000 }); return true; }
     return ++hit.count <= 120;
   };
+  // Compras públicas (checkout da loja, link de pagamento) e o cálculo do carrinho, por conexão a cada 10 minutos. Cada
+  // compra prende estoque, gasta cupom, cria contato e fatura e abre cobrança; o cálculo diz se um cupom existe.
+  // Contadores próprios: os do carrinho (allowSign) não somam aqui.
+  const windowLimit = max => {
+    const hits = new Map();
+    return ip => {
+      const at = Date.now(), hit = hits.get(ip);
+      if (!hit || hit.reset < at) { if (hits.size > 5000) hits.clear(); hits.set(ip, { count: 1, reset: at + 600000 }); return true; }
+      return ++hit.count <= max;
+    };
+  };
+  const allowPurchase = windowLimit(20), allowQuote = windowLimit(30);
   const callbackPath = provider => `/api/social/callback/${provider === 'instagram' ? 'facebook' : provider}`;
   const validateInvite = (row, key) => {
     const invite = row.invite;
@@ -1985,6 +2015,14 @@ export function makeServer({
   }
   // Abandoned checkouts: open carts idle for longer than the configured wait become abandoned (contact,
   // workflow trigger and recovery e-mail).
+  // Pedidos pagos online que passaram do prazo sem pagamento são cancelados (store-model.mjs, expiredOrders).
+  async function runExpiredOrders(workspace, at = Date.now()) {
+    const state = await store.load(workspace);
+    if (!expiredOrders(state, at).length) return 0;
+    const count = (await change(workspace, { type: 'store-orders-expire', data: { at: new Date(at).toISOString() } })).id || 0;
+    if (count) await flushWorkflows(workspace);
+    return count;
+  }
   async function runAbandonedCheckouts(workspace, at = Date.now()) {
     const state = await store.load(workspace);
     const limit = at - abandonedOf(state).afterMinutes * 60000;
@@ -2144,6 +2182,7 @@ export function makeServer({
       } catch (e) { console.error(`Livro (${w.id}): ${e.message}`); }
       try { await runRecurringInvoices(w.id); } catch (e) { console.error(`Recurring invoices (${w.id}): ${e.message}`); }
       try { await runAbandonedCheckouts(w.id); } catch (e) { console.error(`Abandoned checkouts (${w.id}): ${e.message}`); }
+      try { await runExpiredOrders(w.id); } catch (e) { console.error(`Expired orders (${w.id}): ${e.message}`); }
       try { await runEmailCampaigns(w.id); } catch (e) { console.error(`E-mail campaigns (${w.id}): ${e.message}`); }
       try { await runAllAds(w.id); } catch (e) { console.error(`Ads (${w.id}): ${e.message}`); }
     }, { concurrency: cronConcurrency, budgetMs: cronBudgetMs, start: Math.floor(at / 60_000) });
@@ -2388,14 +2427,14 @@ if (window.opener) { window.opener.postMessage(m, ${JSON.stringify(base)}); wind
   const billingRoute = createBillingRoutes({ abacate, accessContext, verifiedUser, canOpen, changeAgency, recordAudit, error, pausedError, publicBase, retryPolicyOf, spaceId,
     store, access, requireCapability, workspaceAccess, listWorkspaces });
   const storePageRoute = createStorePageRoutes({ store, ready, error, publicAccountPolicy, publicPreview, storePath, withPixels });
-  const storeApiRoute = createStoreApiRoutes({ store, ready, error, abacate, allowSign, allowTracking, change, flushLater, payload, publicAccountPolicy, publicBase, storeApi });
+  const storeApiRoute = createStoreApiRoutes({ store, ready, error, abacate, allowSign, allowTracking, allowPurchase, allowQuote, change, flushLater, payload, publicAccountPolicy, publicBase, storeApi });
   const pranchetaRoute = createPranchetaRoutes({ store, error, access, change, changeAgency, loadAgency, payload, requireActiveAccount, workspaceAccess });
   const portalRoute = createPortalRoutes({ store, auth, ready, root, error, portalApi, portalPage, abacate, change, clientPortal, community, flushLater, grantOffer, payload, publicAccountPolicy, publicBase, requireActiveAccount, workspaceAccess });
   const documentRoute = createDocumentRoutes({ store, ready, root, error, workspaceSegment, abacate, allowSign, change, flushLater, payload, publicAccountPolicy, publicBase });
   const affiliateRoute = createAffiliateRoutes({ store, ready, error, workspaceSegment, allowSign, change, flushLater, payload, publicAccountPolicy, publicBase, referralsOf });
   const offerPageRoute = createOfferPageRoutes({ store, ready, error, workspaceSegment, clientPortal, publicAccountPolicy, withPixels });
   const offerApiRoute = createOfferApiRoutes({ store, ready, error, workspaceSegment, abacate, change, grantOffer, payload, publicAccountPolicy, publicBase });
-  const paymentLinkRoute = createPaymentLinkRoutes({ store, ready, error, workspaceSegment, abacate, change, payload, publicAccountPolicy, publicBase, clientPortal, withPixels });
+  const paymentLinkRoute = createPaymentLinkRoutes({ store, ready, error, workspaceSegment, abacate, allowPurchase, change, payload, publicAccountPolicy, publicBase, clientPortal, withPixels });
   const bookingRoute = createBookingRoutes({ store, ready, error, workspaceSegment, allowSign, change, flushLater, formBody, leave, publicAccountPolicy, withPixels });
   const preferenceRoute = createPreferenceRoutes({ store, ready, error, workspaceSegment, change, flushLater, formBody, publicAccountPolicy });
   const agencyAppRoute = createAgencyAppRoutes({ store, auth, ready, error, loadAgency });
@@ -2420,10 +2459,11 @@ if (window.opener) { window.opener.postMessage(m, ${JSON.stringify(base)}); wind
   const phoneRoute = createPhoneRoutes({ error, spaceId, privateSpace, phone, payload, workspaceAccess });
   const inboxRoute = createInboxRoutes({ store, error, spaceId, privateSpace, workspaceAccess });
   const whatsappRoute = createWhatsappRoutes({ messageMedia, error, spaceId, whatsapp, waha, payload, publicBase, listWorkspaces, requireActiveAccount, webhookBlockReason, access, workspaceAccess });
-  const siteRoute = createSiteRoutes({ store, ready, error, workspaceSegment, trackingPath, allowTracking, change, changeSite, flushLater, formFields, publicAccountPolicy, publicBase, siteDoc, studioGuard, trackingLog, withPixels });
+  const siteRoute = createSiteRoutes({ store, ready, error, workspaceSegment, trackingPath, allowTracking, change, changeSite, flushLater, formFields, publicAccountPolicy, publicBase, siteDoc, studioGuard, trackingLog, withPixels, publicGtm });
   const webinarRoute = createWebinarRoutes({ store, ready, error, workspaceSegment, change, payload, publicAccountPolicy, publicBase, publicPreview });
   const qrRoute = createQrRoutes({ store, ready, workspaceSegment, change, publicAccountPolicy, publicBase });
   const reputationRoute = createReputationRoutes({ store, ready, error, workspaceSegment, allowSign, change, clientPortal, flushLater, moveVideoToR2, payload, publicAccountPolicy, publicBase, sendVideo });
+  const inviteRoute = createInviteRoutes({ store, accessContext, verifiedUser, changeAgency, error });
   const verifyRoute = createVerifyRoutes({ store, accessContext, verifiedUser, changeAgency, loadFresh, whatsapp, phoneVerify, payload, error, publicBase });
   const askRoute = createAskRoutes({ accessContext, verifiedUser, handleAsk, listWorkspaces, ensureAccounts, agencyWorkspaceViews, publicAgency, abacate });
   const brandAIRoute = createBrandAIRoutes({ store, error, spaceId, privateSpace, workspaceAccess, payload, brandFetch, brandResolve, localAccess, contentAI, openAI, meteredAI, content });
@@ -2546,6 +2586,8 @@ if (window.opener) { window.opener.postMessage(m, ${JSON.stringify(base)}); wind
       if (emailRouteHandled !== NEXT_ROUTE) return emailRouteHandled;
       const abacatePayWorkspaceRouteHandled = await abacatePayWorkspaceRoute({ req, res, p, method, id, json });
       if (abacatePayWorkspaceRouteHandled !== NEXT_ROUTE) return abacatePayWorkspaceRouteHandled;
+      const inviteRouteHandled = await inviteRoute({ req, res, p, method, json });
+      if (inviteRouteHandled !== NEXT_ROUTE) return inviteRouteHandled;
       const verifyRouteHandled = await verifyRoute({ req, res, p, method, json });
       if (verifyRouteHandled !== NEXT_ROUTE) return verifyRouteHandled;
       const whatsappWebhookHandled = await whatsappWebhookRoute({ req, p, method, url, json });
@@ -2645,7 +2687,8 @@ if (window.opener) { window.opener.postMessage(m, ${JSON.stringify(base)}); wind
         error: e.status ? e.message : 'The workspace could not complete this request.',
         ...(e.code === 'ACCOUNT_SUSPENDED' && { code: e.code, account: e.account }), ...(['FISCAL_REQUIRED', 'ACCOUNT_CHANGED', 'ACCOUNT_SIGNED_OUT'].includes(e.code) && { code: e.code }),
         ...(['PHONE_REQUIRED', 'AGENCY_BLOCKED', 'AGENCY_NOT_ACTIVE'].includes(e.code) && { code: e.code, billing: e.billing }),
-        ...(['PHONE_TAKEN', 'VERIFY_OFF', 'ALREADY_VERIFIED', 'SIGNUP_CLOSED', 'NOT_INVITED'].includes(e.code) && { code: e.code })
+        ...(['PHONE_TAKEN', 'VERIFY_OFF', 'ALREADY_VERIFIED', 'SIGNUP_CLOSED', 'NOT_INVITED'].includes(e.code) && { code: e.code }),
+        ...(e.code === 'INVITE_PENDING' && { code: e.code, agency: e.agency })
       }, e.status || 500);
     }
   });
