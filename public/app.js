@@ -40,6 +40,7 @@ import { installMedia } from './media.js';
 import { installAnalytics } from './sites-analytics.js';
 import { unmountDesignStage } from './design-workspace.js';
 import { installBuilder, startBuild } from './studio-builder.js';
+import { responseData } from './resposta-da-api.js';
 import { installAutomation } from './automation.js';
 import { installClientPortal } from './client-portal.js';
 import { installCourses } from './courses.js';
@@ -185,7 +186,8 @@ function showGate(data){
 async function api(path,body){
   const headers = c.access?.session ? {} : { 'X-Go-User': actingUser() };
   const response = await fetch(path,body===undefined?{headers}:{method:'POST',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify(body)});
-  const data = await response.json();
+  const data = await responseData(response);
+  if (data.code === 'NOT_JSON') throw Object.assign(Error(data.error),{status:response.status,code:data.code});
   if (response.status === 401 && isAppPath && !path.startsWith('/api/auth/')) {
     const next = (location.pathname === '/' || location.pathname === '/index.html' ? '/app' : location.pathname) + location.search + location.hash;
     location.replace('/login?' + new URLSearchParams({ next }));
