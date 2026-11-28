@@ -11,8 +11,8 @@ Na visão da agência, o menu **Visão geral → Plataforma** (`/app#agency/plat
 | Supabase | Banco (500 MB no Free), Storage (1 GB), usuários ativos no mês (50 mil). O egress a API não informa |
 | Vercel | Deploys nas últimas 24 h (Hobby: 100 por dia) |
 | Cloudflare R2 | Armazenamento (10 GB grátis), operações classe A (1 mi por mês) e classe B (10 mi por mês) |
-| Hostinger | Disco, memória e CPU da VPS da Evolution, e o vencimento quando a renovação automática está desligada |
-| Evolution API | Se responde e quantas instâncias existem |
+| Hostinger | Disco, memória e CPU da VPS do WuzAPI, e o vencimento quando a renovação automática está desligada |
+| WuzAPI (WhatsApp) | Se responde, quantas instâncias existem e quantas estão conectadas |
 | Twilio | Saldo da conta contra o mínimo definido na página (padrão US$ 10) |
 | OpenAI | Com `OPENAI_ADMIN_KEY`, o gasto do mês em dólares da conta do graao (sem limite: a OpenAI não expõe o saldo pela API). Com `OPENAI_API_KEY`, se ela é aceita |
 | Resend | Se o domínio do remetente (`PORTAL_EMAIL_FROM`) está verificado. Pendente gera aviso. Com chave só de envio (a de produção), o cartão diz isso e não confere o domínio |
@@ -31,7 +31,7 @@ Para as métricas que zeram por ciclo e para as acumuladas, a página mostra a p
 - **Quando confere:** de hora em hora, de carona no cron `/api/social/cron`, depois das publicações. O botão **Conferir agora** força uma conferência, no máximo a cada 2 minutos.
 - **Aviso a 80%** e **urgente a 95%**. A métrica só volta a "normal" abaixo de 75%, para não repetir o aviso quando oscila em volta de 80%.
 - O alerta sai quando o nível sobe. Enquanto estiver urgente, ele se repete a cada 24 h. Uma métrica que oscila em volta de 95% não avisa de novo antes de 24 h, e uma leitura sem valor não muda o nível.
-- **Falha de leitura:** avisa uma vez após 3 conferências seguidas com erro, ou 2 no caso da Evolution. Um token vencido aparece assim.
+- **Falha de leitura:** avisa uma vez após 3 conferências seguidas com erro, ou 2 no caso do WuzAPI. Um token vencido aparece assim.
 - **Vencimento da Hostinger:** avisa com 15 dias e com 3 dias.
 - **Canais:**
   - e-mail para o endereço de **Alertas e planos** (preenchido com o seu login na primeira visita), enviado pelo Resend (`RESEND_API_KEY` e `PORTAL_EMAIL_FROM`);
@@ -56,7 +56,7 @@ Sem esse passo, o cartão do Supabase mostra "Não consegui ler os dados".
 
 ### 2. Variáveis na Vercel (Production)
 
-Situação em 26/11/2026: em produção já estão `VERCEL_TEAM_ID`, `VERCEL_API_TOKEN`, `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `HOSTINGER_API_TOKEN`, `RESEND_API_KEY`, `PORTAL_EMAIL_FROM`, `WEB_PUSH_*`, `EVOLUTION_*`, `META_APP_ID`/`META_APP_SECRET`, `CRON_SECRET` e `GO_AGENCY_OWNER_ID`. Faltam só `TWILIO_*` (se a telefonia for usada) e, opcional, `OPENAI_ADMIN_KEY`.
+Situação em 26/11/2026: em produção já estão `VERCEL_TEAM_ID`, `VERCEL_API_TOKEN`, `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `HOSTINGER_API_TOKEN`, `RESEND_API_KEY`, `PORTAL_EMAIL_FROM`, `WEB_PUSH_*`, `WUZAPI_*` (antes `EVOLUTION_*`, trocadas em 28/11/2026), `META_APP_ID`/`META_APP_SECRET`, `CRON_SECRET` e `GO_AGENCY_OWNER_ID`. Faltam só `TWILIO_*` (se a telefonia for usada) e, opcional, `OPENAI_ADMIN_KEY`.
 
 **Leitura dos serviços**
 
@@ -80,7 +80,7 @@ Situação em 26/11/2026: em produção já estão `VERCEL_TEAM_ID`, `VERCEL_API
 | `RESEND_API_KEY` e `PORTAL_EMAIL_FROM` | resend.com → API Keys. O remetente precisa ser de um domínio verificado no Resend |
 | `WEB_PUSH_PUBLIC_KEY` e `WEB_PUSH_PRIVATE_KEY` | Gere uma vez com `node scripts/vapid-keys.mjs` e cole as duas linhas |
 
-Já existentes e reaproveitadas: `EVOLUTION_BASE_URL`, `EVOLUTION_API_KEY`, `CRON_SECRET` e `GO_AGENCY_OWNER_ID`. Variáveis novas só valem a partir do próximo deploy.
+Já existentes e reaproveitadas: `WUZAPI_BASE_URL`, `WUZAPI_ADMIN_TOKEN` (antes `EVOLUTION_BASE_URL` e `EVOLUTION_API_KEY`), `CRON_SECRET` e `GO_AGENCY_OWNER_ID`. Variáveis novas só valem a partir do próximo deploy.
 
 Um serviço sem as suas variáveis aparece como **Não conectado**, com o nome do que falta, e nunca gera alerta.
 

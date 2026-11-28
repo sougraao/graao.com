@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { makeServer } from '../server.mjs';
 import { createSqliteStore } from '../storage.mjs';
 import { verifyLink } from '../phone-verify.mjs';
-import { API_KEY, fakeEvolution } from './helpers/fake-evolution.mjs';
+import { ADMIN_TOKEN, fakeWuzapi, tokenFor, wuzMessage } from './helpers/fake-wuzapi.mjs';
 
 const SECRET = 'segredo-do-webhook-de-teste';
 const LINE = { number: '5500000000000', instance: 'graao-verify', secret: SECRET };
@@ -13,11 +13,11 @@ const person = name => name ? { id: name, email: `${name}@agencia.test` } : null
 
 async function boot(t, phoneVerify = LINE) {
   const store = createSqliteStore(':memory:');
-  const evo = fakeEvolution();
-  evo.instances.set(LINE.instance, { state: 'open', ownerJid: `${LINE.number}@s.whatsapp.net`, profileName: 'graao', webhook: null, pairing: '' });
+  const evo = fakeWuzapi();
+  evo.instances.set(LINE.instance, { id: '1', token: tokenFor(LINE.instance), state: 'open', jid: `${LINE.number}@s.whatsapp.net`, webhook: null, events: [], pairing: '', groups: [] });
   const auth = { user: async req => person(req.headers['x-test-user']), hasSession: () => true, session: async req => person(req.headers['x-test-user']) };
   const { server, host, ready } = makeServer({ store, auth, agencyOwnerId: 'root-owner', allowLocalAccess: false, port: 0, socialScheduler: false,
-    evolutionBaseUrl: 'https://evo.test', evolutionApiKey: API_KEY, whatsappRequest: evo.request, phoneVerify });
+    wuzapiBaseUrl: 'https://wuz.test', wuzapiAdminToken: ADMIN_TOKEN, whatsappRequest: evo.request, phoneVerify });
   await ready;
   await new Promise(resolve => server.listen(0, host, resolve));
   t.after(() => new Promise(resolve => server.close(resolve)));
@@ -28,12 +28,11 @@ async function boot(t, phoneVerify = LINE) {
     return { status: r.status, body: await r.json().catch(() => null) };
   };
   let n = 0;
-  const deliver = (key, text, secret = SECRET) => call(`/api/verify/whatsapp/${secret}`, { body: {
-    event: 'messages.upsert', instance: LINE.instance,
-    data: { key: { fromMe: false, id: `MSG${++n}`, ...key }, pushName: 'Pessoa', message: { conversation: text }, messageTimestamp: 1767225600 }
-  } });
+  const deliver = (key, text, secret = SECRET) => call(`/api/verify/whatsapp/${secret}`, {
+    body: wuzMessage(key.remoteJid, { conversation: text }, { pushName: 'Pessoa', id: `MSG${++n}`, alt: key.remoteJidAlt || '', at: 1767225600000 })
+  });
   const from = phone => ({ remoteJid: `${phone}@s.whatsapp.net` });
-  const sent = () => evo.calls.filter(c => c.path === `/message/sendText/${LINE.instance}`).map(c => c.body);
+  const sent = () => evo.calls.filter(c => c.path === '/chat/send/text' && c.headers.token === tokenFor(LINE.instance)).map(c => ({ number: c.body.Phone, text: c.body.Body }));
   return { store, call, deliver, from, sent };
 }
 

@@ -402,14 +402,14 @@ export const actionCatalog = [
     { type: 'send_email', label: 'Enviar e-mail', icon: 'mail', description: 'Envia pelo domínio de envio da subconta (Serviços de e-mail), ou pelo endereço da plataforma se não houver. O rodapé leva o link para o contato escolher o que recebe.', fields: [f('subject', 'Assunto', 'text', { required: true }), f('body', 'Mensagem', 'textarea', { required: true }), f('topicId', 'Assunto (preferências)', 'ref', { source: 'topics', empty: 'Mensagem de serviço' })] },
     { type: 'send_sms', label: 'Enviar SMS', icon: 'phone', fields: [f('body', 'Mensagem', 'textarea', { required: true }), f('topicId', 'Assunto (preferências)', 'ref', { source: 'topics', empty: 'Mensagem de serviço' })] },
     { type: 'send_whatsapp', label: 'Enviar WhatsApp', icon: 'chat', fields: [f('body', 'Mensagem', 'textarea', { required: true }), f('topicId', 'Assunto (preferências)', 'ref', { source: 'topics', empty: 'Mensagem de serviço' })] },
-    { type: 'whatsapp_media', label: 'Enviar arquivo no WhatsApp', icon: 'whatsapp', description: 'Manda uma imagem, vídeo, documento (PDF) ou áudio por um endereço https público. O arquivo fica registrado em Conversas. Disponível com a Evolution API.', fields: [
+    { type: 'whatsapp_media', label: 'Enviar arquivo no WhatsApp', icon: 'whatsapp', description: 'Manda uma imagem, vídeo, documento (PDF) ou áudio por um endereço https público. O arquivo fica registrado em Conversas. Disponível com o WhatsApp conectado por QR Code.', fields: [
       f('mediaType', 'Tipo', 'select', { options: [['image', 'Imagem'], ['document', 'Documento (PDF etc.)'], ['video', 'Vídeo'], ['audio', 'Áudio']] }),
       f('url', 'Endereço do arquivo (https://, aceita variáveis)', 'text', { required: true, placeholder: 'https://…/catalogo.pdf' }),
       f('caption', 'Legenda (aceita variáveis; áudio não leva legenda)', 'textarea', {}),
       f('fileName', 'Nome do arquivo (documentos)', 'text', { placeholder: 'catalogo.pdf' }),
       f('topicId', 'Assunto (preferências)', 'ref', { source: 'topics', empty: 'Mensagem de serviço' })
     ] },
-    { type: 'whatsapp_interactive', label: 'Enviar mensagem interativa no WhatsApp', icon: 'whatsapp', description: 'Manda botões de resposta (até 3), uma lista (até 10 opções) ou uma enquete (até 12), pela Evolution API. A escolha do contato chega como mensagem em Conversas e serve para o gatilho Cliente respondeu ou um Se / Senão.', fields: [
+    { type: 'whatsapp_interactive', label: 'Enviar mensagem interativa no WhatsApp', icon: 'whatsapp', description: 'Manda botões de resposta (até 3), uma lista (até 10 opções) ou uma enquete (até 12), pelo WhatsApp conectado por QR Code. A escolha do contato chega como mensagem em Conversas e serve para o gatilho Cliente respondeu ou um Se / Senão.', fields: [
       f('kind', 'Formato', 'select', { options: [['buttons', 'Botões (até 3)'], ['list', 'Lista (até 10)'], ['poll', 'Enquete (até 12)']], value: 'buttons' }),
       f('body', 'Mensagem ou pergunta', 'textarea', { required: true }),
       f('options', 'Opções (uma por linha)', 'textarea', { required: true, placeholder: 'Quero agendar\nVer preços\nFalar com atendente' }),
@@ -417,7 +417,7 @@ export const actionCatalog = [
       f('footer', 'Rodapé (botões e lista; opcional)', 'text'),
       f('topicId', 'Assunto (preferências do contato)', 'ref', { source: 'topics', empty: 'Sem assunto' })
     ] },
-    { type: 'whatsapp_typing', label: 'Mostrar "digitando…" no WhatsApp', icon: 'whatsapp', description: 'Mostra "digitando…" para o contato por alguns segundos, antes da próxima mensagem do fluxo, para a conversa parecer natural. Disponível com a Evolution API.', fields: [
+    { type: 'whatsapp_typing', label: 'Mostrar "digitando…" no WhatsApp', icon: 'whatsapp', description: 'Mostra "digitando…" para o contato por alguns segundos, antes da próxima mensagem do fluxo, para a conversa parecer natural. Disponível com o WhatsApp conectado por QR Code.', fields: [
       f('seconds', 'Segundos', 'number', { min: 1, max: 25, value: 3 })
     ] },
     { type: 'send_instagram_dm', label: 'Enviar Direct no Instagram', icon: 'send', description: 'Manda uma mensagem privada pela conta profissional do Instagram conectada no Social Planner, para quem já escreveu no Direct. A Meta só aceita a resposta até 24 horas depois da última mensagem do contato. Os botões viram respostas rápidas.', fields: [

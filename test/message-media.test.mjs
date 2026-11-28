@@ -10,7 +10,7 @@ import { createMessageMedia } from '../message-media.mjs';
 import { messageMedia, messageParts, textPieces } from '../ui/message-media.js';
 import { inboxPage } from '../ui/inbox.js';
 import { blank, execute } from '../model.mjs';
-import { API_KEY, fakeEvolution } from './helpers/fake-evolution.mjs';
+import { ADMIN_TOKEN, fakeWuzapi, tokenFor, wuzMessage } from './helpers/fake-wuzapi.mjs';
 
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
 const account = 'b'.repeat(32);
@@ -31,9 +31,9 @@ function fakeBucket() {
 async function boot(t, options = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'graao-message-media-'));
   const store = createSqliteStore(join(dir, 'go.sqlite'));
-  const evo = fakeEvolution();
+  const evo = fakeWuzapi();
   const { server } = makeServer({ store, auth: null, allowLocalAccess: true, port: 0, openAISecret: 'message-media-seal-secret-32-chars!', socialScheduler: false,
-    whatsappRequest: evo.request, evolutionBaseUrl: 'https://evo.graao.test', evolutionApiKey: API_KEY, r2: null, ...options });
+    whatsappRequest: evo.request, wuzapiBaseUrl: 'https://wuz.graao.test', wuzapiAdminToken: ADMIN_TOKEN, r2: null, ...options });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   t.after(async () => { await new Promise(resolve => server.close(resolve)); rmSync(dir, { recursive: true, force: true }); });
   const base = `http://127.0.0.1:${server.address().port}`;
@@ -46,10 +46,15 @@ async function boot(t, options = {}) {
   const live = await call('/api/whatsapp/workspace/status?workspace=demo');
   const hook = new URL(live.body.webhookUrl).pathname;
   let seq = 0;
+  // Com `file` (ou null: o WhatsApp não tem mais o arquivo), a mensagem leva a referência de download, como o WuzAPI manda.
   const receive = async (message, file) => {
     const id = `MEDIA${++seq}`;
-    if (file) evo.media.set(id, file);
-    await call(hook, { event: 'messages.upsert', instance: 'graao_demo', data: { key: { fromMe: false, id, remoteJid: '5511977776666@s.whatsapp.net' }, pushName: 'Carlos', message } });
+    const kind = Object.keys(message).find(key => /Message$/.test(key));
+    if (file !== undefined && kind) {
+      message = { ...message, [kind]: { URL: `https://mmg.whatsapp.net/d/${id}`, directPath: `/d/${id}`, mediaKey: `KEY${id}`, ...message[kind] } };
+      if (file) evo.media.set(`KEY${id}`, file);
+    }
+    await call(hook, wuzMessage('5511977776666@s.whatsapp.net', message, { pushName: 'Carlos', id }));
     return store.load('demo').messages.find(m => m.waId === id);
   };
   const open = (message, extra = '') => fetch(`${base}/api/whatsapp/workspace/media?workspace=demo&message=${message.id}${extra}`, { redirect: 'manual' });
@@ -58,30 +63,32 @@ async function boot(t, options = {}) {
 
 test('a mídia recebida guarda tipo, nome e legenda, sem os bytes', async t => {
   const { receive } = await boot(t);
-  const photo = await receive({ imageMessage: { mimetype: 'image/jpeg', caption: 'Olha isso', fileLength: '2048', width: 900, height: 600 } });
+  // O WuzAPI sempre manda a referência de download junto; sem ela não há arquivo a guardar.
+  const dl = { URL: 'https://mmg.whatsapp.net/d/x', directPath: '/d/x', mediaKey: 'K' };
+  const photo = await receive({ imageMessage: { ...dl, mimetype: 'image/jpeg', caption: 'Olha isso', fileLength: '2048', width: 900, height: 600 } });
   assert.equal(photo.body, 'Olha isso');
   assert.deepEqual(photo.media, { kind: 'image', mime: 'image/jpeg', name: '', size: 2048, width: 900, height: 600 });
-  const gif = await receive({ videoMessage: { mimetype: 'video/mp4', gifPlayback: true } });
+  const gif = await receive({ videoMessage: { ...dl, mimetype: 'video/mp4', gifPlayback: true } });
   assert.equal(gif.body, '[GIF]');
   assert.equal(gif.media.kind, 'gif');
-  assert.equal((await receive({ stickerMessage: { mimetype: 'image/webp' } })).media.kind, 'sticker');
-  const voice = await receive({ audioMessage: { mimetype: 'audio/ogg; codecs=opus', ptt: true, fileLength: { low: 900, high: 0 } } });
+  assert.equal((await receive({ stickerMessage: { ...dl, mimetype: 'image/webp' } })).media.kind, 'sticker');
+  const voice = await receive({ audioMessage: { ...dl, mimetype: 'audio/ogg; codecs=opus', ptt: true, fileLength: { low: 900, high: 0 } } });
   assert.deepEqual(voice.media, { kind: 'audio', mime: 'audio/ogg', name: '', size: 900 });
-  const doc = await receive({ documentWithCaptionMessage: { message: { documentMessage: { mimetype: 'application/pdf', fileName: 'proposta.pdf', caption: 'Segue' } } } });
+  const doc = await receive({ documentWithCaptionMessage: { message: { documentMessage: { ...dl, mimetype: 'application/pdf', fileName: 'proposta.pdf', caption: 'Segue' } } } });
   assert.deepEqual([doc.body, doc.media.kind, doc.media.name], ['Segue', 'document', 'proposta.pdf']);
-  assert.equal((await receive({ ptvMessage: { mimetype: 'video/mp4' } })).media.kind, 'video');
+  assert.equal((await receive({ ptvMessage: { ...dl, mimetype: 'video/mp4' } })).media.kind, 'video');
   // Foto de um álbum chega dentro de outro envelope.
-  assert.equal((await receive({ associatedChildMessage: { message: { imageMessage: { mimetype: 'image/jpeg' } } } })).media.kind, 'image');
+  assert.equal((await receive({ associatedChildMessage: { message: { imageMessage: { ...dl, mimetype: 'image/jpeg' } } } })).media.kind, 'image');
   // Visualização única não fica guardada, e acima de 50 MB também não.
-  const once = await receive({ viewOnceMessageV2: { message: { imageMessage: { mimetype: 'image/jpeg' } } } });
+  const once = await receive({ viewOnceMessageV2: { message: { imageMessage: { ...dl, mimetype: 'image/jpeg' } } } });
   assert.deepEqual([once.body, once.media], ['[Imagem de visualização única]', undefined]);
   assert.equal(messageMedia(once), null);
-  const big = await receive({ videoMessage: { mimetype: 'video/mp4', fileLength: 60 * 1024 * 1024 } });
+  const big = await receive({ videoMessage: { ...dl, mimetype: 'video/mp4', fileLength: 60 * 1024 * 1024 } });
   assert.deepEqual([big.body, big.media], ['[Vídeo acima de 50 MB]', undefined]);
   assert.equal((await receive({ conversation: 'só texto' })).media, undefined);
 });
 
-test('sem R2, a mídia vem da Evolution a cada abertura, com cabeçalhos seguros', async t => {
+test('sem R2, a mídia vem do WuzAPI a cada abertura, com cabeçalhos seguros', async t => {
   const { receive, open, evo, store } = await boot(t);
   const photo = await receive({ imageMessage: { mimetype: 'image/png' } }, { mimetype: 'image/png', base64: PNG.toString('base64') });
   const res = await open(photo);
@@ -90,8 +97,9 @@ test('sem R2, a mídia vem da Evolution a cada abertura, com cabeçalhos seguros
   assert.equal(res.headers.get('x-content-type-options'), 'nosniff');
   assert.match(res.headers.get('content-security-policy'), /default-src 'none'/);
   assert.deepEqual(Buffer.from(await res.arrayBuffer()), PNG);
-  const asked = evo.calls.find(c => c.path === '/chat/getBase64FromMediaMessage/graao_demo');
-  assert.deepEqual(asked.body, { message: { key: { id: photo.waId } }, convertToMp4: false });
+  const asked = evo.calls.find(c => c.path === '/chat/downloadimage');
+  assert.deepEqual(asked.body, { URL: `https://mmg.whatsapp.net/d/${photo.waId}`, DirectPath: `/d/${photo.waId}`, MediaKey: `KEY${photo.waId}`, Mimetype: 'image/png' });
+  assert.equal(asked.headers.token, tokenFor('graao_demo'));
 
   // Um HTML mandado como documento nunca abre na página: só baixa.
   const html = await receive({ documentMessage: { mimetype: 'text/html', fileName: 'x.html' } }, { mimetype: 'text/html', base64: Buffer.from('<script>1</script>').toString('base64') });
@@ -99,12 +107,12 @@ test('sem R2, a mídia vem da Evolution a cada abertura, com cabeçalhos seguros
   assert.equal(page.headers.get('content-type'), 'application/octet-stream');
   assert.match(page.headers.get('content-disposition'), /^attachment; filename\*=UTF-8''x\.html$/);
 
-  // Mensagem de antes desta entrega: só o texto [Figurinha] e o id do WhatsApp.
-  const old = await receive({ conversation: '[Figurinha]' }, { mimetype: 'image/webp', base64: PNG.toString('base64') });
-  assert.equal((await open(old)).headers.get('content-type'), 'image/webp');
+  // Mensagem do tempo da Evolution: só o texto [Figurinha] e o id, sem a referência do arquivo.
+  const old = await receive({ conversation: '[Figurinha]' });
+  assert.equal((await open(old)).status, 404);
 
-  const gone = await receive({ imageMessage: { mimetype: 'image/png' } });
-  assert.equal((await open(gone)).status, 404, 'a Evolution não tem mais a mensagem');
+  const gone = await receive({ imageMessage: { mimetype: 'image/png' } }, null);
+  assert.equal((await open(gone)).status, 404, 'o WhatsApp não tem mais o arquivo');
   const text = await receive({ conversation: 'oi' });
   assert.equal((await open(text)).status, 404);
   assert.equal((await open({ id: 'nao-existe' })).status, 404);
@@ -118,14 +126,14 @@ test('com R2, a mídia é guardada ao chegar, abre por link assinado e some com 
   const key = `ws/demo/messages/${photo.id}`;
   for (let n = 0; n < 100 && !objects.has(key); n++) await new Promise(resolve => setTimeout(resolve, 10));
   assert.deepEqual(objects.get(key)?.body, PNG, 'guardada logo depois do webhook');
-  const before = evo.calls.filter(c => c.path.includes('getBase64')).length;
+  const before = evo.calls.filter(c => c.path.startsWith('/chat/download')).length;
   const res = await open(photo);
   assert.equal(res.status, 302);
   assert.match(res.headers.get('location'), new RegExp(`/graao-arquivos/${key}\\?`));
   assert.match((await open(photo, '&download=1')).headers.get('location'), /response-content-disposition=attachment/);
-  assert.equal(evo.calls.filter(c => c.path.includes('getBase64')).length, before, 'não baixa de novo');
+  assert.equal(evo.calls.filter(c => c.path.startsWith('/chat/download')).length, before, 'não baixa de novo');
 
-  // A cópia que faltou (Evolution fora do ar na hora) é feita na primeira abertura.
+  // A cópia que faltou (WuzAPI fora do ar na hora) é feita na primeira abertura.
   objects.clear();
   assert.equal((await open(photo)).status, 302);
   assert.ok(objects.has(key));

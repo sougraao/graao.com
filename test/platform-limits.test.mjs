@@ -130,7 +130,7 @@ test('decideAlerts: o texto traz a previsão quando a métrica tem uma', () => {
   assert.match(alerts[0].body, /\/app#agency\/plataforma/);
 });
 
-test('decideAlerts: 3 falhas seguidas avisam uma vez; Evolution avisa na 2ª', () => {
+test('decideAlerts: 3 falhas seguidas avisam uma vez; WuzAPI avisa na 2ª', () => {
   let state = empty(); const sent = [];
   for (let i = 0; i < 4; i++) {
     const { next, alerts } = decideAlerts(state, fail('vercel'), i * HOUR);
@@ -140,7 +140,7 @@ test('decideAlerts: 3 falhas seguidas avisam uma vez; Evolution avisa na 2ª', (
   assert.match(decideAlerts(empty(), fail('vercel'), 0).next.failures.vercel === 1 ? 'ok' : '', /ok/);
   let evo = empty(); const evoSent = [];
   for (let i = 0; i < 2; i++) {
-    const { next, alerts } = decideAlerts(evo, fail('evolution', 'tempo esgotado'), i * HOUR);
+    const { next, alerts } = decideAlerts(evo, fail('wuzapi', 'tempo esgotado'), i * HOUR);
     evo = next; evoSent.push(alerts);
   }
   assert.equal(evoSent[1].length, 1);

@@ -1,5 +1,5 @@
 // Exclusão definitiva de uma subconta (lixeira vencida): apaga a linha dela e tudo o que fica fora dela,
-// para não sobrar dado nem token de cliente no banco, no R2 ou na Evolution.
+// para não sobrar dado nem token de cliente no banco, no R2 ou no servidor de WhatsApp (WuzAPI).
 //
 // Fica de propósito: o livro de cobrança (go_billing_ledger, só aceita inserir), o histórico da agência
 // (sai em 730 dias) e os arquivos media-asset-<hash>, que podem ser de outras subcontas.
@@ -8,7 +8,7 @@
 // portal do cliente e comunidade.
 export const SATELLITE_KINDS = ['ads', 'google', 'social', 'email', 'portal', 'community'];
 
-// Quanto esperar entre tentativas quando o R2 ou a Evolution falham, e quando desistir deles.
+// Quanto esperar entre tentativas quando o R2 ou o WuzAPI falham, e quando desistir deles.
 export const PURGE_RETRY_MS = 60 * 60 * 1000;
 export const PURGE_GIVE_UP_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -20,11 +20,11 @@ export function satelliteRows(id, state) {
 export function createAccountPurge({ store, r2, whatsapp }) {
   const load = async id => { try { return await store.load(id); } catch (e) { if (e?.status === 404) return null; throw e; } };
 
-  // O que está fora do graao (Evolution e R2), em ordem. Devolve as falhas em vez de lançar. Para na primeira falha,
+  // O que está fora do graao (WuzAPI e R2), em ordem. Devolve as falhas em vez de lançar. Para na primeira falha,
   // para a subconta que espera na lixeira não perder os arquivos à toa; com `force` (desistência) tenta tudo.
   async function external(agencyId, id, { force = false } = {}) {
     const steps = [
-      ['WhatsApp (Evolution)', () => whatsapp?.removeWorkspace?.(agencyId, id)],
+      ['WhatsApp (WuzAPI)', () => whatsapp?.removeWorkspace?.(agencyId, id)],
       ['Arquivos (R2)', () => r2?.removePrefix(`ws/${id}/`)]
     ];
     const failures = [];

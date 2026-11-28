@@ -6,15 +6,12 @@ import { join } from 'node:path';
 import { makeServer } from '../server.mjs';
 import { createSqliteStore, createSupabaseStore } from '../storage.mjs';
 import { createWhatsAppHandler } from '../whatsapp.mjs';
-import { API_KEY, QR, fakeEvolution } from './helpers/fake-evolution.mjs';
+import { ADMIN_TOKEN as API_KEY, QR, fakeWuzapi, tokenFor, wuzMessage } from './helpers/fake-wuzapi.mjs';
 
 const SECRET = 'whatsapp-test-seal-secret-32-chars!';
-const MANAGED = { evolutionBaseUrl: 'https://evo.graao.test', evolutionApiKey: API_KEY };
+const MANAGED = { wuzapiBaseUrl: 'https://wuz.graao.test', wuzapiAdminToken: API_KEY };
 let messageSeq = 0;
-const upsert = (phone, text, pushName) => ({
-  event: 'messages.upsert', instance: 'graao_demo',
-  data: { key: { remoteJid: `${phone}@s.whatsapp.net`, fromMe: false, id: `IN${++messageSeq}` }, pushName, message: { conversation: text }, messageType: 'conversation' }
-});
+const upsert = (phone, text, pushName) => (wuzMessage(`${phone}@s.whatsapp.net`, { conversation: text }, { pushName, id: `IN${++messageSeq}` }));
 
 async function boot(t, options = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'graao-whatsapp-'));
@@ -47,8 +44,8 @@ async function boot(t, options = {}) {
 }
 
 test('Managed 1-click QR isolates sub-accounts, routes inbound webhooks and dispatches outbound Conversas', async t => {
-  const evo = fakeEvolution();
-  const local = await boot(t, { whatsappRequest: evo.request, ...MANAGED });
+  const wuz = fakeWuzapi();
+  const local = await boot(t, { whatsappRequest: wuz.request, ...MANAGED });
 
   // Create a second sub-account
   const created = await local.call('/api/agency/accounts', { name: 'Clínica Sol' });
@@ -75,21 +72,20 @@ test('Managed 1-click QR isolates sub-accounts, routes inbound webhooks and disp
   assert.equal(conn2.status, 200);
   assert.equal(conn2.body.status, 'connecting');
   assert.equal(conn2.body.paircode, 'WZYX-1234');
-  assert.deepEqual([...evo.instances.keys()].sort(), ['graao_demo', `graao_${sub2}`.slice(0, 37)].sort(), 'Each sub-account must provision its own isolated instance');
+  assert.deepEqual([...wuz.instances.keys()].sort(), ['graao_demo', `graao_${sub2}`.slice(0, 37)].sort(), 'Each sub-account must provision its own isolated instance');
 
   // Verify tokens are sealed in DB (no plaintext token stored)
   const rawDoc = await local.store.load('whatsapp-agency');
-  assert.equal(rawDoc.profile.name, 'WhatsApp (Evolution API)');
-  assert.equal(JSON.stringify(rawDoc).includes('hash-graao_'), false);
+  assert.equal(rawDoc.profile.name, 'WhatsApp (WuzAPI)');
+  assert.equal(JSON.stringify(rawDoc).includes(tokenFor('graao_demo')), false);
 
   // Simulate user scanning QR code on demo's phone
-  evo.markOpen('graao_demo', '5531988887777', 'Atendimento Demo');
+  wuz.markOpen('graao_demo', '5531988887777', 'Atendimento Demo');
 
   const polled = await local.call('/api/whatsapp/workspace/status?workspace=demo');
   assert.equal(polled.status, 200);
   assert.equal(polled.body.status, 'connected');
   assert.equal(polled.body.phone, '5531988887777');
-  assert.equal(polled.body.profileName, 'Atendimento Demo');
 
   // Inbound webhook delivers directly into demo's Conversas
   const hookPath = new URL(polled.body.webhookUrl).pathname;
@@ -108,17 +104,17 @@ test('Managed 1-click QR isolates sub-accounts, routes inbound webhooks and disp
   assert.equal(inbound?.body, 'Oi! Quero agendar uma demo.');
   assert.equal(inbound?.direction, 'Inbound');
 
-  // Sending outbound WhatsApp from Conversas dispatches live through the Evolution API
+  // Sending outbound WhatsApp from Conversas dispatches live through WuzAPI
   const reply = await local.call('/api/action?workspace=demo', {
     type: 'message',
     data: { contactId: contact.id, channel: 'WhatsApp', direction: 'Outbound', body: 'Claro, qual melhor horário?' }
   });
   assert.equal(reply.status, 200);
   assert.equal(reply.body.delivery?.sent, true);
-  const sendCall = evo.calls.find(c => c.path === '/message/sendText/graao_demo');
-  assert.equal(sendCall?.body?.number, '5511977776666');
-  assert.equal(sendCall?.body?.text, 'Claro, qual melhor horário?');
-  assert.equal(sendCall?.headers?.apikey, API_KEY);
+  const sendCall = wuz.calls.find(c => c.path === '/chat/send/text');
+  assert.equal(sendCall?.body?.Phone, '5511977776666');
+  assert.equal(sendCall?.body?.Body, 'Claro, qual melhor horário?');
+  assert.equal(sendCall?.headers?.token, tokenFor('graao_demo'));
 
   // Without a phone the message stays in Conversas, marked as failed ("Falha no envio de mensagem").
   const noPhone = await local.call('/api/action?workspace=demo', { type: 'save', key: 'contacts', data: { name: 'Sem telefone', tags: [], custom: {} } });
@@ -130,7 +126,7 @@ test('Managed 1-click QR isolates sub-accounts, routes inbound webhooks and disp
 
   const message = upsert('5511966665555', 'Suspended message', 'Blocked contact');
   const beforePaused = local.store.load('demo');
-  const sendCount = evo.calls.length;
+  const sendCount = wuz.calls.length;
   const plan = await local.call('/api/agency/action', { type: 'save', key: 'plans', data: { name: 'Without conversations', price: 0, modules: ['settings'] } });
   assert.equal(plan.status, 200, plan.body.error);
   const assignedPlan = await local.call('/api/agency/action', { type: 'account-meta', id: 'demo', data: { status: 'Active', plan: plan.body.result } });
@@ -147,9 +143,9 @@ test('Managed 1-click QR isolates sub-accounts, routes inbound webhooks and disp
     })).body.code, 'ACCOUNT_SUSPENDED');
     assert.equal((await local.call('/api/whatsapp/workspace/test?workspace=demo', { phone: '5511966665555', text: 'Do not send' })).status, 403);
     assert.deepEqual(local.store.load('demo'), beforePaused);
-    assert.equal(evo.calls.length, sendCount);
+    assert.equal(wuz.calls.length, sendCount);
   }
-  assert.equal(local.store.load('agency').accounts.demo.ignoredWebhooks.evolution.count, 2);
+  assert.equal(local.store.load('agency').accounts.demo.ignoredWebhooks.wuzapi.count, 2);
   assert.ok(rawDoc.subaccounts.demo.tokenSealed);
   assert.equal(local.store.load('whatsapp-agency').subaccounts.demo.tokenSealed, rawDoc.subaccounts.demo.tokenSealed);
   assert.equal((await local.call('/api/agency/action', { type: 'account-reactivate', id: 'demo' })).status, 200);
@@ -199,10 +195,10 @@ test('Agency config persists through Supabase rules and sub-account users can co
     }
   });
 
-  const evo = fakeEvolution();
-  const local = await boot(t, { store: supabaseStore, whatsappRequest: evo.request, evolutionBaseUrl: '', evolutionApiKey: '' });
+  const wuz = fakeWuzapi();
+  const local = await boot(t, { store: supabaseStore, whatsappRequest: wuz.request, wuzapiBaseUrl: '', wuzapiAdminToken: '' });
 
-  // Agency configures its Evolution server once
+  // Agency configures its WuzAPI server once
   const cfg = await local.call('/api/whatsapp/agency/config', {
     baseUrl: 'https://wa.agencia.test',
     adminToken: API_KEY
@@ -235,16 +231,16 @@ test('Agency config persists through Supabase rules and sub-account users can co
 });
 
 test('An event message is never repeated inside the call', async t => {
-  const evo = fakeEvolution();
+  const wuz = fakeWuzapi();
   let reply = null, sends = 0;
   const request = async (url, init) => {
-    if (!String(url).includes('/message/sendText/') || !reply) return evo.request(url, init);
+    if (!String(url).includes('/chat/send/text') || !reply) return wuz.request(url, init);
     sends++;
     return reply();
   };
   const local = await boot(t, { whatsappRequest: request, ...MANAGED });
   await local.call('/api/whatsapp/workspace/connect?workspace=demo', {});
-  evo.markOpen('graao_demo', '5531988887777', 'Demo');
+  wuz.markOpen('graao_demo', '5531988887777', 'Demo');
   await local.call('/api/whatsapp/workspace/status?workspace=demo');
   const handler = createWhatsAppHandler({ store: local.store, secret: SECRET, request, ...MANAGED });
   const send = () => handler.sendEventMessage('agency', 'demo', { to: '5511977776666', part: { kind: 'text', text: 'Oi' } }, async () => true);

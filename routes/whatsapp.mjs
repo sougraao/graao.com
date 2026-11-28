@@ -1,4 +1,4 @@
-// WhatsApp: o webhook da Evolution API (/api/whatsapp/webhook/...), a integração global da agência (/api/whatsapp/agency/...),
+// WhatsApp: o webhook do WuzAPI (/api/whatsapp/webhook/...), a integração global da agência (/api/whatsapp/agency/...),
 // a conexão da subconta (/api/whatsapp/workspace/...) e o WAHA (/api/waha/..., webhook e configuração).
 // Extraído do server.mjs sem mudar comportamento (plano de melhoria P2.1). Recebe do servidor o que vive no
 // fechamento de makeServer (deps) e, a cada requisição, o contexto da rota (ctx).

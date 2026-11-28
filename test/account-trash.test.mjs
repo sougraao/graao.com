@@ -123,13 +123,17 @@ function fakeBucket() {
   return { objects, r2: createR2({ accountId: account, accessKeyId: 'key', secretAccessKey: 'secret', bucket: 'graao-arquivos', request }) };
 }
 
-// Evolution API falsa: anota as chamadas e pode ficar fora do ar.
-function fakeEvolution() {
+// WuzAPI falso: anota as chamadas e pode ficar fora do ar.
+function fakeWuzapi() {
   const calls = [];
   let down = false;
+  const users = [{ id: '1', name: 'graao_padaria' }, { id: '2', name: 'graao_outra' }];
   const request = async (url, init = {}) => {
-    calls.push(`${init.method || 'GET'} ${new URL(url).pathname}`);
-    return down ? Response.json({ message: 'fora do ar' }, { status: 500 }) : Response.json({});
+    const path = new URL(url).pathname, method = init.method || 'GET';
+    calls.push(`${method} ${path}`);
+    if (down) return Response.json({ code: 500, error: 'fora do ar', success: false }, { status: 500 });
+    if (path === '/admin/users' && method === 'GET') return Response.json({ code: 200, data: users, success: true });
+    return Response.json({ code: 200, data: {}, success: true });
   };
   return { calls, request, setDown: value => { down = value; } };
 }
@@ -137,8 +141,8 @@ function fakeEvolution() {
 const SATELLITES = ['ads', 'google', 'social', 'email', 'portal', 'community'];
 
 async function startWithEverything(t) {
-  const bucket = fakeBucket(), evo = fakeEvolution();
-  const ctx = await start(t, { r2: bucket.r2, whatsappRequest: evo.request, evolutionBaseUrl: 'https://evo.graao.test', evolutionApiKey: 'chave-global' });
+  const bucket = fakeBucket(), evo = fakeWuzapi();
+  const ctx = await start(t, { r2: bucket.r2, whatsappRequest: evo.request, wuzapiBaseUrl: 'https://wuz.graao.test', wuzapiAdminToken: 'chave-global' });
   const { store, workspace, call, owner } = ctx;
   const outra = (await call('/api/workspaces', { user: owner, body: { name: 'Outra Loja' } })).body.id;
   for (const id of [workspace, outra]) {
@@ -149,8 +153,8 @@ async function startWithEverything(t) {
     for (const key of [`ws/${id}/files/a`, `ws/${id}/files/b`, `ws/${id}/messages/m1`]) bucket.objects.add(key);
   }
   store.insert('whatsapp-agency', { subaccounts: {
-    [workspace]: { provider: 'evolution', instanceName: 'graao_padaria', enabled: true },
-    [outra]: { provider: 'evolution', instanceName: 'graao_outra', enabled: true }
+    [workspace]: { provider: 'wuzapi', instanceName: 'graao_padaria', enabled: true },
+    [outra]: { provider: 'wuzapi', instanceName: 'graao_outra', enabled: true }
   } });
   store.change('agency', agency => {
     agency.users = [...(agency.users || []), { id: 'u-ana', name: 'Ana', email: 'ana@example.test', role: 'Account User', accounts: [workspace, outra] }];
@@ -177,7 +181,7 @@ test('Exclusão definitiva leva junto tudo o que era da subconta e não toca na 
   assert.deepEqual(store.tracking.page(workspace, {}).events, []);
   assert.equal(store.tracking.page(outra, {}).events.length, 1);
   assert.deepEqual([...bucket.objects].sort(), [`ws/${outra}/files/a`, `ws/${outra}/files/b`, `ws/${outra}/messages/m1`]);
-  assert.deepEqual(evo.calls.filter(c => c.startsWith('DELETE')), ['DELETE /instance/logout/graao_padaria', 'DELETE /instance/delete/graao_padaria']);
+  assert.deepEqual(evo.calls.filter(c => c.startsWith('DELETE')), ['DELETE /admin/users/1/full']);
   const wa = store.load('whatsapp-agency');
   assert.equal(wa.subaccounts[workspace], undefined);
   assert.ok(wa.subaccounts[outra]);
@@ -194,7 +198,7 @@ test('Exclusão definitiva: WhatsApp fora do ar segura a subconta na lixeira e t
   assert.equal(exists(store, workspace), true);
   assert.equal(exists(store, `ads-${workspace}`), true);
   const failed = store.load('agency').accounts[workspace].trash.purgeFailed;
-  assert.match(failed.error, /Evolution/);
+  assert.match(failed.error, /WuzAPI/);
   assert.equal(bucket.objects.size, 6);
 
   const tried = evo.calls.length;
@@ -216,5 +220,5 @@ test('Exclusão definitiva: depois de 7 dias de falha apaga o que é do graao e 
   assert.equal(exists(store, workspace), false);
   assert.equal(exists(store, `google-${workspace}`), false);
   const note = store.load('agency').audit.find(row => row.action === 'Sub-account permanently deleted' && row.target === 'Padaria Sol');
-  assert.match(note.details || '', /Evolution/);
+  assert.match(note.details || '', /WuzAPI/);
 });

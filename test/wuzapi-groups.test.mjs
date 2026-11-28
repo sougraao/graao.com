@@ -7,51 +7,52 @@ import { makeServer } from '../server.mjs';
 import { createSqliteStore } from '../storage.mjs';
 import { createWhatsAppHandler } from '../whatsapp.mjs';
 
-const KEY = 'evo-global-key-super-secret', SECRET = 'evolution-test-seal-secret-32-chars!';
+const KEY = 'wuz-admin-token-super-secret', SECRET = 'wuzapi-test-seal-secret-32-chars!!';
 const GROUP = '120363000000000000@g.us';
 const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
+const ok = data => json({ code: 200, data, success: true });
 const active = async () => true;
 const text = value => ({ kind: 'text', text: value });
 
-// Subconta conectada numa Evolution falsa; `reply` troca a resposta das chamadas de envio e de grupos.
+// Subconta conectada num WuzAPI falso; `reply` troca a resposta das chamadas de envio e de grupos.
 async function connected(t, { open = true } = {}) {
   const calls = [];
-  const evo = { calls, reply: null, state: 'close' };
+  const wuz = { calls, reply: null, state: 'close' };
   const request = async (url, init = {}) => {
     const u = new URL(url), body = init.body ? JSON.parse(init.body) : null;
     calls.push({ path: u.pathname, search: u.search, body });
-    if (u.pathname === '/instance/create') return json({ instance: { instanceName: body.instanceName }, hash: 'h' }, 201);
-    if (u.pathname === '/instance/fetchInstances') return json([{ name: 'graao_demo', connectionStatus: evo.state, ownerJid: '5511999990000@s.whatsapp.net' }]);
-    if (u.pathname.startsWith('/instance/connect/')) return json({ base64: 'data:image/png;base64,AAAA', code: 'x' });
-    if (u.pathname.startsWith('/message/') || u.pathname.startsWith('/group/')) {
-      if (evo.reply) return evo.reply(u, body);
-      if (u.pathname.startsWith('/group/fetchAllGroups/')) return json([
-        { id: GROUP, subject: 'Zeladores', size: 12 }, { id: '5511999990000-1600000000@g.us', subject: 'Alunas', size: 40 }, { id: 'lixo', subject: 'X' }
-      ]);
-      return json({ key: { id: 'ID1' } }, 201);
+    if (u.pathname === '/admin/users') return init.method === 'POST' ? ok({ id: '1' }) : ok([]);
+    if (u.pathname === '/session/connect') return ok({ details: 'Connected!' });
+    if (u.pathname === '/session/status') return ok({ connected: true, loggedIn: wuz.state === 'open', jid: '5511999990000@s.whatsapp.net', qrcode: wuz.state === 'open' ? '' : 'data:image/png;base64,AAAA' });
+    if (u.pathname.startsWith('/chat/send/') || u.pathname.startsWith('/group/')) {
+      if (wuz.reply) return wuz.reply(u, body);
+      if (u.pathname === '/group/list') return ok({ Groups: [
+        { JID: GROUP, Name: 'Zeladores', Participants: Array(12).fill({}) }, { JID: '5511999990000-1600000000@g.us', Name: 'Alunas', Participants: Array(40).fill({}) }, { JID: 'lixo', Name: 'X' }
+      ] });
+      return ok({ Details: 'Sent', Id: 'ID1' });
     }
-    return json({});
+    return ok({});
   };
-  const dir = mkdtempSync(join(tmpdir(), 'graao-evo-groups-')), store = createSqliteStore(join(dir, 'go.sqlite'));
-  const options = { evolutionBaseUrl: 'https://evo.graao.test', evolutionApiKey: KEY };
+  const dir = mkdtempSync(join(tmpdir(), 'graao-wuz-groups-')), store = createSqliteStore(join(dir, 'go.sqlite'));
+  const options = { wuzapiBaseUrl: 'https://wuz.graao.test', wuzapiAdminToken: KEY };
   const { server } = makeServer({ store, auth: null, allowLocalAccess: true, port: 0, openAISecret: SECRET, socialScheduler: false, whatsappRequest: request, ...options });
   await new Promise(done => server.listen(0, '127.0.0.1', done));
   const base = `http://127.0.0.1:${server.address().port}`;
   t.after(async () => { await new Promise(done => server.close(done)); rmSync(dir, { recursive: true, force: true }); });
   await fetch(`${base}/api/whatsapp/workspace/connect?workspace=demo`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
-  if (open) evo.state = 'open';
+  if (open) wuz.state = 'open';
   await fetch(`${base}/api/whatsapp/workspace/status?workspace=demo`);
   calls.length = 0;
   const handler = createWhatsAppHandler({ store, secret: SECRET, request, ...options });
-  return { evo, calls, base, store, send: message => handler.sendEventMessage('agency', 'demo', message, active), groups: () => handler.listWorkspaceGroups('agency', 'demo', active), handler };
+  return { wuz, calls, base, store, send: message => handler.sendEventMessage('agency', 'demo', message, active), groups: () => handler.listWorkspaceGroups('agency', 'demo', active), handler };
 }
-const sends = calls => calls.filter(c => c.path.startsWith('/message/'));
+const sends = calls => calls.filter(c => c.path.startsWith('/chat/send/'));
 
 test('Lists the groups of the connected number by name', async t => {
   const wa = await connected(t);
   assert.deepEqual(await wa.groups(), { reason: '', groups: [{ jid: '5511999990000-1600000000@g.us', name: 'Alunas', size: 40 }, { jid: GROUP, name: 'Zeladores', size: 12 }] });
   const call = wa.calls.find(c => c.path.startsWith('/group/'));
-  assert.equal(call.path + call.search, '/group/fetchAllGroups/graao_demo?getParticipants=false');
+  assert.equal(call.path, '/group/list');
   const res = await fetch(`${wa.base}/api/whatsapp/workspace/groups?workspace=demo`);
   assert.equal(res.status, 200);
   assert.equal((await res.json()).groups.length, 2);
@@ -81,11 +82,11 @@ test('Sends text and polls to a group and text to a phone', async t => {
   assert.deepEqual(await wa.send({ to: GROUP, part: text('Oi *grupo*') }), { outcome: 'sent', id: 'ID1', error: '' });
   assert.equal((await wa.send({ to: GROUP, part: { kind: 'poll', question: 'Vai?', options: ['Sim', 'Não'] } })).outcome, 'sent');
   assert.equal((await wa.send({ to: '+55 (11) 98888-7777', part: text('Oi') })).outcome, 'sent');
-  assert.deepEqual(sends(wa.calls).map(c => [c.path, c.body.number]), [
-    ['/message/sendText/graao_demo', GROUP], ['/message/sendPoll/graao_demo', GROUP], ['/message/sendText/graao_demo', '5511988887777']
+  assert.deepEqual(sends(wa.calls).map(c => [c.path, c.body.Phone || c.body.group]), [
+    ['/chat/send/text', GROUP], ['/chat/send/poll', GROUP], ['/chat/send/text', '5511988887777']
   ]);
-  assert.equal(sends(wa.calls)[0].body.text, 'Oi *grupo*');
-  assert.deepEqual([sends(wa.calls)[1].body.name, sends(wa.calls)[1].body.values, sends(wa.calls)[1].body.selectableCount], ['Vai?', ['Sim', 'Não'], 1]);
+  assert.equal(sends(wa.calls)[0].body.Body, 'Oi *grupo*');
+  assert.deepEqual([sends(wa.calls)[1].body.header, sends(wa.calls)[1].body.options, sends(wa.calls)[1].body.selectableCount], ['Vai?', ['Sim', 'Não'], 1]);
 });
 
 test('Invalid recipients fail without calling the server', async t => {
@@ -97,7 +98,7 @@ test('Invalid recipients fail without calling the server', async t => {
 test('Only what surely was not sent may be retried, and never inside the call', async t => {
   const wa = await connected(t);
   const outcome = async reply => {
-    wa.calls.length = 0; wa.evo.reply = reply;
+    wa.calls.length = 0; wa.wuz.reply = reply;
     const result = await wa.send({ to: GROUP, part: text('Oi') });
     assert.equal(sends(wa.calls).length, 1, 'uma chamada só');
     return result.outcome;
@@ -111,8 +112,8 @@ test('Only what surely was not sent may be retried, and never inside the call', 
   assert.equal(await outcome(() => json({}, 502)), 'unconfirmed');
   assert.equal(await outcome(() => json({}, 500)), 'unconfirmed');
   assert.equal(await outcome(() => json({}, 429)), 'unconfirmed');
-  assert.equal(await outcome(() => json({ response: { message: ['Connection Closed'] } }, 400)), 'waiting');
-  assert.equal(await outcome(() => json({ response: { message: [{ exists: false, number: '5511' }] } }, 400)), 'failed');
+  assert.equal(await outcome(() => json({ code: 500, error: 'no session', success: false }, 500)), 'waiting');
+  assert.equal(await outcome(() => json({ code: 400, error: 'invalid recipient', success: false }, 400)), 'failed');
 });
 
 async function action(base, command) {
@@ -135,7 +136,7 @@ test('From the planner to WhatsApp: a due message leaves at once and the cron do
   await action(wa.base, { type: 'event-message-schedule', id, data: { itemId } });
   await action(wa.base, { type: 'event-message-schedule', id, data: { itemId: groupId } });
   assert.ok(await until(() => sends(wa.calls).length === 2), 'um privado e o grupo saem na hora');
-  assert.deepEqual(sends(wa.calls).map(c => [c.body.number, c.body.text]).sort(), [[GROUP, 'Oi grupo'], ['5511900000001', 'Oi, Fila1!']]);
+  assert.deepEqual(sends(wa.calls).map(c => [c.body.Phone, c.body.Body]).sort(), [[GROUP, 'Oi grupo'], ['5511900000001', 'Oi, Fila1!']]);
   const before = process.env.CRON_SECRET; process.env.CRON_SECRET = 'segredo-do-cron';
   t.after(() => { if (before === undefined) delete process.env.CRON_SECRET; else process.env.CRON_SECRET = before; });
   const started = Date.now(), cron = await fetch(`${wa.base}/api/social/cron`, { headers: { Authorization: 'Bearer segredo-do-cron' } });
@@ -158,11 +159,11 @@ test('A suspended account waits instead of sending', async t => {
 test('A send refused while the number is up is a failure, never an endless wait', async t => {
   const wa = await connected(t);
   for (const status of [401, 403, 404]) {
-    wa.evo.reply = () => json({ message: 'Grupo não encontrado' }, status); wa.evo.state = 'open';
+    wa.wuz.reply = () => json({ code: status, error: 'group not found', success: false }, status); wa.wuz.state = 'open';
     assert.equal((await wa.send({ to: GROUP, part: text('Oi') })).outcome, 'failed', String(status));
-    wa.evo.reply = () => { wa.evo.state = 'close'; return json({}, status); };
+    wa.wuz.reply = () => { wa.wuz.state = 'close'; return json({}, status); };
     await fetch(`${wa.base}/api/whatsapp/workspace/status?workspace=demo`);
     assert.equal((await wa.send({ to: GROUP, part: text('Oi') })).outcome, 'waiting', String(status));
-    wa.evo.state = 'open'; await fetch(`${wa.base}/api/whatsapp/workspace/status?workspace=demo`);
+    wa.wuz.state = 'open'; await fetch(`${wa.base}/api/whatsapp/workspace/status?workspace=demo`);
   }
 });

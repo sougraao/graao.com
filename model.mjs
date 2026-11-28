@@ -542,7 +542,7 @@ function executeCommand(s, command, { workspace = 'demo', trackClick = true } = 
     if (s.aiVideos.length > 50) s.aiVideos.splice(0, s.aiVideos.length - 50);
     return video.id;
   }
-  // Server only: a WhatsApp message that came from a "Click to WhatsApp" ad (Evolution API webhook).
+  // Server only: a WhatsApp message that came from a "Click to WhatsApp" ad (WuzAPI webhook).
   if (type === 'whatsapp-ad-click') {
     const contact = find(s, 'contacts', d.contactId);
     if (!contact) return '';

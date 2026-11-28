@@ -10,7 +10,7 @@ const SETUP = {
   vercel: 'VERCEL_API_TOKEN e VERCEL_TEAM_ID',
   cloudflare: 'CLOUDFLARE_API_TOKEN',
   hostinger: 'HOSTINGER_API_TOKEN',
-  evolution: 'EVOLUTION_BASE_URL e EVOLUTION_API_KEY',
+  wuzapi: 'WUZAPI_BASE_URL e WUZAPI_ADMIN_TOKEN',
   twilio: 'TWILIO_ACCOUNT_SID e TWILIO_AUTH_TOKEN (só se o graao usar a telefonia)',
   openai: 'OPENAI_ADMIN_KEY (gasto do mês da conta do graao; as agências usam chaves próprias)',
   resend: 'RESEND_API_KEY com acesso total',

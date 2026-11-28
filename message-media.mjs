@@ -1,6 +1,6 @@
 // Mídia das mensagens recebidas no WhatsApp (imagem, GIF, figurinha, vídeo, áudio e documento).
 // Os bytes nunca entram no documento da subconta: com R2, cada arquivo fica em ws/<subconta>/messages/<mensagem>,
-// copiado logo depois do webhook ou, se não deu, na primeira abertura. Sem R2, cada abertura busca na Evolution.
+// copiado logo depois do webhook ou, se não deu, na primeira abertura. Sem R2, cada abertura busca no WhatsApp pelo WuzAPI.
 import { R2_MAX_BYTES } from './r2-storage.mjs';
 import { messageMedia } from './ui/message-media.js';
 
@@ -22,7 +22,7 @@ export function mediaMessageIds(state) {
 
 const INDEX_MS = 60_000;
 
-/** load(workspace) → estado · fetchMedia(agencyId, workspace, waId) → { mime, name, bytes } (whatsapp.mjs). redirect(res, key, options): link assinado do R2. */
+/** load(workspace) → estado · fetchMedia(agencyId, workspace, waId, waMedia) → { mime, name, bytes } (whatsapp.mjs). redirect(res, key, options): link assinado do R2. */
 export function createMessageMedia({ r2, load, fetchMedia, redirect, clock = Date.now }) {
   // Uma conversa com vinte fotos pede vinte arquivos: sem este índice, cada um leria o documento inteiro da subconta.
   const indexes = new Map(); // workspace -> { at, rows: Promise<Map id -> mensagem enxuta> }
@@ -30,7 +30,7 @@ export function createMessageMedia({ r2, load, fetchMedia, redirect, clock = Dat
     const kept = indexes.get(workspace);
     if (kept && clock() - kept.at < freshMs) return kept.rows;
     const rows = Promise.resolve().then(() => load(workspace)).then(state => new Map(state.messages.filter(messageMedia)
-      .map(({ id, waId, channel, direction, body, media }) => [id, { id, waId, channel, direction, media, body: media ? '' : body }])));
+      .map(({ id, waId, waMedia, channel, direction, body, media }) => [id, { id, waId, waMedia, channel, direction, media, body: media ? '' : body }])));
     indexes.set(workspace, { at: clock(), rows });
     rows.catch(() => indexes.delete(workspace));
     return rows;
@@ -38,7 +38,7 @@ export function createMessageMedia({ r2, load, fetchMedia, redirect, clock = Dat
   const running = new Map(); // a mesma mídia pedida duas vezes ao mesmo tempo é baixada uma vez só
 
   async function download(agencyId, workspace, message) {
-    const file = await fetchMedia(agencyId, workspace, message.waId);
+    const file = await fetchMedia(agencyId, workspace, message.waId, message.waMedia || null);
     if (file.bytes.length > R2_MAX_BYTES) throw fail('O arquivo passa de 50 MB.', 413);
     return { ...file, mime: servedType(file.mime) };
   }

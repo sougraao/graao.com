@@ -910,7 +910,7 @@ export function startAgency(env) {
     const body = !vl ? '<p class="dim">Carregando…</p>'
       : vl.error ? `<p class="form-status" role="alert">${h(vl.error)}</p>`
       : !vl.configured ? `<p class="form-status">Faltam na Vercel: <b>${vl.missing.map(h).join(', ')}</b>.</p><p class="dim">Enquanto faltar, as agências que já existem seguem abertas e o cadastro de agência nova fica fechado.</p>`
-      : !vl.server ? '<p class="form-status">O servidor gerenciado da Evolution (EVOLUTION_BASE_URL e EVOLUTION_API_KEY) não está configurado.</p>'
+      : !vl.server ? '<p class="form-status">O servidor gerenciado de WhatsApp (WUZAPI_BASE_URL e WUZAPI_ADMIN_TOKEN) não está configurado.</p>'
       : `<div class="inline-gap">${vl.missing ? badge('Instância ainda não criada') : waStatusBadge(vl.status)}<span class="dim">+${h(vl.number)} · instância ${h(vl.instance)}</span></div>
          ${vl.status === 'connected' ? '' : vl.qrcode
            ? `<div class="ag-waha-qr ag-gap"><div class="ag-waha-qr-frame"><img src="${h(vl.qrcode)}" alt="QR Code do WhatsApp de confirmação"></div><b>Leia com o WhatsApp do número do graao</b><small class="dim">Aparelhos conectados → Conectar aparelho. ${vlPollTimer ? 'Verificando sozinho…' : 'Depois de ler, clique em <b>Atualizar</b>.'}</small></div>`
@@ -931,7 +931,7 @@ export function startAgency(env) {
     const w = A.wa;
     const markup = String(D().saas.rebilling.whatsapp ?? 1).replace('.', ',');
     const subCfg = w?.subaccounts || {};
-    const pl = w?.providerLabel || 'Evolution API';
+    const pl = w?.providerLabel || 'WuzAPI';
     const srv = A.waServer;
     const serverCheck = srv ? `<p class="${srv.ok ? 'dim' : 'form-status'}" role="status">${srv.ok ? `Servidor no ar · versão ${h(srv.version)} · ${srv.connected} de ${srv.instances} número(s) conectado(s) · resposta em ${srv.latencyMs} ms` : h(srv.error)}</p>` : '';
     const statusBannerBadge = w?.error
@@ -941,14 +941,14 @@ export function startAgency(env) {
         : w.managed && !w.hasCustomServer
           ? badge('Servidor gerenciado ativo', 'green')
           : w.configured
-            ? badge(`${pl} conectada`, 'green')
+            ? badge(`${pl} conectado`, 'green')
             : badge('Aguardando configuração');
 
     const serverForm = (heading = '') => `
       <form class="${heading ? 'surface ' : ''}settings-form set-form" data-ag-form="wa-config">
         <section class="set-section">${heading}<div class="set-body"><div class="field-grid">
-          <label class="ag-full">URL da Evolution API<input name="baseUrl" type="url" required placeholder="https://whatsapp.suaagencia.com.br" value="${h(w?.baseUrl || '')}"></label>
-          <label class="ag-full">API Key global <small class="dim">É o <code>AUTHENTICATION_API_KEY</code> do servidor</small><input name="adminToken" type="password" autocomplete="off" ${w?.hasAdminToken ? '' : 'required'} placeholder="${w?.hasAdminToken ? `Chave salva (••••${h(w.adminTokenLast4)}) — deixe em branco para manter` : 'Cole a API Key global do servidor'}"></label>
+          <label class="ag-full">URL do WuzAPI<input name="baseUrl" type="url" required placeholder="https://whatsapp.suaagencia.com.br" value="${h(w?.baseUrl || '')}"></label>
+          <label class="ag-full">Token de administrador <small class="dim">É o <code>WUZAPI_ADMIN_TOKEN</code> do servidor</small><input name="adminToken" type="password" autocomplete="off" ${w?.hasAdminToken ? '' : 'required'} placeholder="${w?.hasAdminToken ? `Chave salva (••••${h(w.adminTokenLast4)}) — deixe em branco para manter` : 'Cole o token de administrador do servidor'}"></label>
         </div></div></section>
         <footer class="set-foot"><p class="form-status" role="alert"></p>
           ${w?.hasCustomServer ? btn('Remover servidor próprio', 'wa-disconnect-server') : ''}
@@ -1022,7 +1022,7 @@ export function startAgency(env) {
       const removeBtn = w?.configured && cfg.hasInstance ? btn('Excluir instância', 'wa-sub-remove', `data-id="${a.id}"`) : '';
       return `<tr>
         <td><b>${h(a.name)}</b><br><small class="dim">${h(a.id)}</small></td>
-        <td>${waStatusBadge(cfg.status)}${cfg.guard?.down ? `<br><small class="form-status">${cfg.guard.reason === 'server' ? 'Servidor fora do ar' : 'Fora do ar'} desde ${h(new Date(cfg.guard.downSince).toLocaleString('pt-BR'))}</small>` : ''}${cfg.guard && (cfg.guard.recovered || cfg.guard.restarts || cfg.guard.webhookFixes) ? `<br><small class="dim" title="Proteção automática">${cfg.guard.recovered} mensagem(ns) recuperada(s) · ${cfg.guard.restarts} reinício(s) · ${cfg.guard.webhookFixes} conserto(s)</small>` : ''}${cfg.phone ? `<br><small class="dim">+${h(cfg.phone)}</small>` : ''}</td>
+        <td>${waStatusBadge(cfg.status)}${cfg.guard?.down ? `<br><small class="form-status">${cfg.guard.reason === 'server' ? 'Servidor fora do ar' : 'Fora do ar'} desde ${h(new Date(cfg.guard.downSince).toLocaleString('pt-BR'))}</small>` : ''}${cfg.guard && (cfg.guard.restarts || cfg.guard.webhookFixes) ? `<br><small class="dim" title="Proteção automática">${cfg.guard.restarts} reinício(s) · ${cfg.guard.webhookFixes} conserto(s) do webhook</small>` : ''}${cfg.phone ? `<br><small class="dim">+${h(cfg.phone)}</small>` : ''}</td>
         <td><div class="inline-gap">${connectBtn}${removeBtn}</div></td>
         <td>${sw(`WhatsApp em ${a.name}`, cfg.enabled, `data-ag-wa-sub="${a.id}" data-field="enabled"`)}</td>
         <td>${sw(`Rebilling de WhatsApp em ${a.name}`, (D().saas.rebill?.[a.id] || []).includes('whatsapp'), `data-ag-rebill="${a.id}" data-product="whatsapp"`, !cfg.enabled)}</td>
@@ -1037,7 +1037,7 @@ export function startAgency(env) {
         <span class="shc-icon-tile" aria-hidden="true"><span class="shc-icon">${brandIcon('whatsapp', 22)}</span></span>
         <div>
           <div class="inline-gap"><b>Integração com WhatsApp (${h(pl)})</b>${statusBannerBadge}</div>
-          <p>Conecte uma única vez o servidor da agência (<a class="text-link" href="https://doc.evolution-api.com" target="_blank" rel="noopener">Evolution API</a>) para que <b>cada subconta</b> conecte o próprio número apenas lendo o QR Code. Markup SaaS atual: <b>${h(markup)}×</b>.</p>
+          <p>Conecte uma única vez o servidor da agência (<a class="text-link" href="https://github.com/asternic/wuzapi" target="_blank" rel="noopener">WuzAPI</a>, sobre o WhatsMeow) para que <b>cada subconta</b> conecte o próprio número apenas lendo o QR Code. Markup SaaS atual: <b>${h(markup)}×</b>.</p>
           ${w?.error ? `<p class="form-status">${h(w.error)}</p>` : ''}
           ${serverCheck}
         </div>
@@ -1052,7 +1052,7 @@ export function startAgency(env) {
           <details class="ag-wa-details"><summary>Usar servidor de WhatsApp próprio (opcional)</summary>${serverForm()}</details>
         </div>
       ` : `
-        ${serverForm('<header class="set-head"><h2>Servidor de WhatsApp da agência</h2><p class="dim">Informe uma única vez a URL e a API Key global da sua Evolution API. A chave fica criptografada no Supabase. Depois disso, cada subconta verá apenas o botão <b>Conectar WhatsApp</b> com QR Code.</p></header>')}
+        ${serverForm('<header class="set-head"><h2>Servidor de WhatsApp da agência</h2><p class="dim">Informe uma única vez a URL e o token de administrador do seu WuzAPI. O token fica criptografado no Supabase. Depois disso, cada subconta verá apenas o botão <b>Conectar WhatsApp</b> com QR Code.</p></header>')}
       `}
 
       ${verifyLineSection()}

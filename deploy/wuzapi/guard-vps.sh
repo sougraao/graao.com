@@ -10,7 +10,7 @@ stamp() { date '+%Y-%m-%d %H:%M:%S'; }
 used() { df --output=pcent / | tail -n1 | tr -dc '0-9'; }
 
 # Uma execução por vez: a anterior pode estar baixando imagem.
-exec 9>/tmp/evolution-guard.lock
+exec 9>/tmp/wuzapi-guard.lock
 flock -n 9 || exit 0
 
 if ! docker info >/dev/null 2>&1; then
@@ -36,7 +36,7 @@ if [ "${disk:-0}" -ge 85 ]; then
   journalctl --vacuum-size=200M >/dev/null 2>&1 || true
   if [ "$(used)" -ge 92 ]; then
     echo "$(stamp) disco ainda em $(used)%: apagando backups antigos (ficam os 3 mais novos)"
-    find backups -name 'evolution-*.sql.gz' -printf '%T@ %p\n' 2>/dev/null | sort -rn | tail -n +4 | cut -d' ' -f2- | while read -r old; do rm -f "$old"; done
+    find backups -name 'wuzapi-*.sql.gz' -printf '%T@ %p\n' 2>/dev/null | sort -rn | tail -n +4 | cut -d' ' -f2- | while read -r old; do rm -f "$old"; done
   fi
   echo "$(stamp) disco agora em $(used)%"
 fi
