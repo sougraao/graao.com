@@ -28,7 +28,7 @@ test('GET /api/versao responde a versão sem login e pode ficar em cache', async
 
 test('linha do rodapé: direitos com a marca exibida, protegida, e a versão quando já foi lida', async () => {
   const html = rodapeHtml('Agência <Teste>');
-  assert.match(html, /© \d{4} Agência &lt;Teste&gt;\. Feito no Brasil com ☕, mordidas e muito MCP\./);
+  assert.match(html, /© \d{4} Agência &lt;Teste&gt;\. Feito no Brasil com muito ☕, carinho e várias APIs\./);
   assert.match(rodapeHtml(''), /© \d{4} graao\./);
   await carregarBuild(async () => ({ ok: true, json: async () => ({ build: '60c160a' }) }));
   assert.match(rodapeHtml(), /<span class="rodape-build" data-rodape-build>build 60c160a<\/span>/);
@@ -37,12 +37,12 @@ test('linha do rodapé: direitos com a marca exibida, protegida, e a versão qua
 test('páginas do graao e painel carregam a linha do rodapé', () => {
   for (const page of ['index.html', 'login.html', 'privacidade.html', 'mcp-autorizar.html']) {
     const html = readFileSync(new URL(`../ui/${page}`, import.meta.url), 'utf8');
-    assert.match(html, /Feito no Brasil com ☕, mordidas e muito MCP\./, page);
+    assert.match(html, /Feito no Brasil com muito ☕, carinho e várias APIs\./, page);
     assert.match(html, /data-rodape-build/, page);
     assert.match(html, /src="\/rodape\.js"/, page);
     assert.match(html, /href="\/rodape\.css"/, page);
   }
   assert.match(readFileSync(new URL('../ui/app.html', import.meta.url), 'utf8'), /href="\/rodape\.css"/);
   assert.match(readFileSync(new URL('../ui/app.js', import.meta.url), 'utf8'), /rodapeHtml\(brand\)/);
-  assert.match(readFileSync(new URL('../ui/agency.js', import.meta.url), 'utf8'), /rodapeHtml\(brandName\(\)\)/);
+  assert.match(readFileSync(new URL('../ui/agency.js', import.meta.url), 'utf8'), /rodapeHtml\(domainBrand\(\)\?\.name \|\| brandName\(\)\)/, 'no domínio da agência, o nome dela');
 });

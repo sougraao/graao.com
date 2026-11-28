@@ -32,7 +32,7 @@ const picture = (value, label, limit, { png = false } = {}) => {
   return value;
 };
 
-export const desktopDefaults = () => ({ appName: 'My Agency', title: 'Todas as ferramentas de vendas e marketing em um só lugar', subtitle: 'Entre para acessar seus clientes, conversas e automações.',
+export const desktopDefaults = () => ({ appName: 'Minha agência', title: 'Todas as ferramentas de vendas e marketing em um só lugar', subtitle: 'Entre para acessar seus clientes, conversas e automações.',
   theme: { preset: 'graao', ...desktopPresets[0] }, icon: '', icon512: '', icon192: '', logo: '', background: '', illustration: '', domain: '', status: 'draft', version: 0, publishedAt: '' });
 
 /** Fills the fields older agencies do not have (they only had name, color and domain). */
@@ -41,6 +41,8 @@ export function desktopOf(state) {
   state.desktopApp = { ...base, ...prior, theme: { ...base.theme, ...(prior.theme || {}), ...(prior.primary && !prior.theme ? { button: prior.primary } : {}) } };
   // Um rascunho ainda no padrão antigo (Rosa Graao) passa para o padrão novo; app publicado fica como está.
   const app = state.desktopApp;
+  // O nome padrão antigo era em inglês; um rascunho que ninguém renomeou passa para o português.
+  if (app.status !== 'published' && app.appName === 'My Agency') app.appName = base.appName;
   const rosaAntigo = app.theme.preset === 'rosa' && app.theme.button === '#b71889' && app.theme.background === '#fff5fa';
   const laranjaQuente = app.theme.preset === 'graao' && app.theme.background === '#100d0a';
   if (app.status !== 'published' && (rosaAntigo || laranjaQuente)) app.theme = { ...base.theme };

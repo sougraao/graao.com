@@ -49,7 +49,7 @@ async function preencher(base, workspace, subconta) {
 }
 
 export async function semear({ base }) {
-  // A agência local nasce como "My Agency": nos prints ela é a Agência Demo, com a cor do graao.
+  // A agência local nasce como "Minha agência": nos prints ela é a Agência Demo, com a cor do graao.
   const { company } = (await pedir(base, '/api/agency')).agency || {};
   if (!company || company.name !== 'Agência Demo') {
     await pedir(base, '/api/agency/action', { type: 'company', data: { name: 'Agência Demo', domain: '', website: '', phone: '+55 11 4000-0000', address: 'São Paulo, SP', primary: '#ff6b1a', secondary: '#c2410c', timezone: 'America/Sao_Paulo' } });

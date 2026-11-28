@@ -26,7 +26,7 @@ function screen(app) {
 }
 
 export function desktopPage(agency, origin, agencyId) {
-  const app = { appName: 'My Agency', title: '', subtitle: '', theme: { preset: 'graao', background: '#111111', text: '#f5f5f5', button: '#ff6b1a', buttonText: '#111111' }, status: 'draft', version: 0, ...agency.desktopApp };
+  const app = { appName: 'Minha agência', title: '', subtitle: '', theme: { preset: 'graao', background: '#111111', text: '#f5f5f5', button: '#ff6b1a', buttonText: '#111111' }, status: 'draft', version: 0, ...agency.desktopApp };
   app.theme = { preset: 'graao', background: '#111111', text: '#f5f5f5', button: '#ff6b1a', buttonText: '#111111', ...(agency.desktopApp?.theme || {}) };
   const link = `${origin}/desktop/${agencyId}/`;
   const steps = [Boolean(app.icon), Boolean(app.appName && app.title && app.subtitle), app.status === 'published'];

@@ -37,12 +37,12 @@ test('o rodapé com ano e marca é traduzido inteiro', () => {
   setLanguage('es');
   try {
     assert.equal(
-      translateText('© 2026 graao. Feito no Brasil com ☕, mordidas e muito MCP.'),
-      '© 2026 graao. Hecho en Brasil con ☕, mordiscos y mucho MCP.',
+      translateText('© 2026 graao. Feito no Brasil com muito ☕, carinho e várias APIs.'),
+      '© 2026 graao. Hecho en Brasil con mucho ☕, cariño y varias APIs.',
     );
     assert.equal(
-      translateText('© 2027 Agência Demo. Feito no Brasil com ☕, mordidas e muito MCP.'),
-      '© 2027 Agência Demo. Hecho en Brasil con ☕, mordiscos y mucho MCP.',
+      translateText('© 2027 Agência Demo. Feito no Brasil com muito ☕, carinho e várias APIs.'),
+      '© 2027 Agência Demo. Hecho en Brasil con mucho ☕, cariño y varias APIs.',
     );
   } finally {
     setLanguage('pt');
