@@ -3286,5 +3286,6 @@ export default {
   "Enviados sozinhos quando uma fatura é paga.": "Enviados sozinhos quando uma fatura é paga.",
   "Como o cliente recebe, com dados de exemplo.": "Como o cliente recebe, com dados de exemplo.",
   "Endereço fiscal": "Endereço fiscal",
-  "O endereço de quem vende.": "O mesmo endereço do CNPJ ou do CPF."
+  "O endereço de quem vende.": "O mesmo endereço do CNPJ ou do CPF.",
+  "O servidor não respondeu a tempo ou ficou fora do ar. Tente de novo em instantes.": "O servidor não respondeu a tempo ou ficou fora do ar. Tente de novo em instantes."
 };
