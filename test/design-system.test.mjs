@@ -46,6 +46,14 @@ test('Só tokens.css define cor, material e forma', () => {
     assert.equal(owned.exec(read(file))?.[1], undefined, `${file} redefine um token`);
 });
 
+test('O canvas da agência fica neutro e não depende das cores da marca', () => {
+  const scope = read('scope.css');
+  const agencyCanvas = scope.slice(0, scope.indexOf('/* ───────── Workspace switchers'));
+  assert.match(agencyCanvas, /\.ag-shell\{[\s\S]*?--lg-scroll-edge:var\(--g-canvas\)/);
+  assert.match(agencyCanvas, /\.ag-shell::before\{[\s\S]*?background:var\(--g-canvas\)/);
+  assert.doesNotMatch(agencyCanvas, /--ag-(?:pink|purple|blue)|radial-gradient|#fbf1e8/);
+});
+
 test('Reduzir transparência e aumentar contraste cobrem os materiais nos dois temas', () => {
   for (const query of ['prefers-reduced-transparency:reduce', 'prefers-contrast:more']) {
     const start = tokens.indexOf(`@media (${query})`);

@@ -1,16 +1,14 @@
 /* Scope signature: tells the agency panel apart from a sub-account at a glance.
-   Agency  = aurora backdrop built only from the Graao pink, lilac and blue palette under a
-             the shared Liquid Glass sidebar and toolbar (liquid-glass.css); the agency entry in the switchers carries the same gradient.
-   Sub-account = the plain, quiet surface it always had; sub-accounts in the switchers are neutral tiles.
-   Hand-written (not part of scripts/build-dark.mjs); the dark rules live after the light ones. */
+   Agency  = same neutral canvas as the rest of the app; its distinction stays in navigation
+             and in explicit brand controls, never as colour cast across the workspace.
+   Sub-account = the same plain, quiet surface; both stay independent of the three brand colours.
+   Hand-written (not part of scripts/build-dark.mjs). */
 
-/* ───────── Agency aurora ───────── */
+/* ───────── Agency canvas ─────────
+   Do not derive this from --g-brand, --g-brand-2, or --g-brand-accent. A brand set to black
+   must not leave an inherited warm/orange cast in the workspace background. */
 .ag-shell{
-  --ag-pink:var(--g-brand);
-  --ag-purple:var(--g-brand-2);
-  --ag-blue:var(--g-brand-accent);
-  --ag-aurora-alpha:.62;
-  --lg-scroll-edge:#f4f4f4;
+  --lg-scroll-edge:var(--g-canvas);
   position:relative;
   isolation:isolate;
 }
@@ -20,14 +18,7 @@
   inset:0;
   z-index:-1;
   pointer-events:none;
-  opacity:var(--ag-aurora-alpha);
-  background:
-    radial-gradient(60% 75% at -6% 108%,color-mix(in srgb,var(--ag-blue) 34%,transparent) 0%,transparent 60%),
-    radial-gradient(55% 65% at 32% 112%,color-mix(in srgb,var(--ag-pink) 30%,transparent) 0%,transparent 62%),
-    radial-gradient(60% 80% at 106% 62%,color-mix(in srgb,var(--ag-pink) 34%,transparent) 0%,transparent 64%),
-    radial-gradient(55% 65% at 62% -12%,color-mix(in srgb,var(--ag-purple) 26%,transparent) 0%,transparent 64%),
-    radial-gradient(45% 55% at -4% -8%,color-mix(in srgb,var(--ag-blue) 22%,transparent) 0%,transparent 62%),
-    linear-gradient(120deg,#fafafa 0%,#fbf1e8 50%,#fafafa 100%);
+  background:var(--g-canvas);
 }
 
 /* ───────── Workspace switchers (agency ↔ sub-accounts) ───────── */
@@ -87,19 +78,6 @@ div.ws-choice:hover,div.ws-choice:active{transform:none}
 .ws-agency .ws-tile{border:0;background:var(--g-grad-brand);color:var(--g-brand-on, #1a1410)}
 .ws-agency .ws-current{background:rgba(255,255,255,.75)}
 
-/* ───────── Dark theme ───────── */
-:root[data-theme=dark] .ag-shell{
-  --ag-aurora-alpha:.6;
-  --lg-scroll-edge:#0d0c11;
-}
-:root[data-theme=dark] .ag-shell::before{
-  background:
-    radial-gradient(60% 75% at -6% 108%,color-mix(in srgb,var(--ag-blue) 28%,transparent) 0%,transparent 60%),
-    radial-gradient(60% 80% at 106% 62%,color-mix(in srgb,var(--ag-pink) 30%,transparent) 0%,transparent 64%),
-    radial-gradient(55% 65% at 62% -12%,color-mix(in srgb,var(--ag-purple) 30%,transparent) 0%,transparent 64%),
-    radial-gradient(45% 55% at -4% -8%,color-mix(in srgb,var(--ag-blue) 24%,transparent) 0%,transparent 62%),
-    #0b0c0e;
-}
 :root[data-theme=dark] .ws-agency{
   background:
     linear-gradient(120deg,color-mix(in srgb,var(--g-brand-accent) 12%,var(--g-surface)) 0%,color-mix(in srgb,var(--g-brand) 12%,var(--g-surface)) 55%,color-mix(in srgb,var(--g-brand-2) 14%,var(--g-surface)) 100%) padding-box,
