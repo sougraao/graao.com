@@ -499,7 +499,7 @@ export function socialEvents({ c, G, api, url, mutate, render, flash, dialog, cl
         <label class="check"><input type="checkbox" name="active" ${!r || r.active ? 'checked' : ''}> Ativo</label>`,
       socialCompetitors: () => `<label>Nome do concorrente<input name="name" value="${h(r?.name || '')}" required maxlength="80" placeholder="Ex.: Marca Concorrente"></label>
         <label>Perfil (@handle)<input name="handle" value="${h(r?.handle || '')}" required maxlength="80" placeholder="concorrente"></label>
-        <label>Rede social<select name="network">${['instagram', 'facebook', 'tiktok', 'linkedin', 'youtube'].map(net => `<option value="${net}" ${(r?.network || 'instagram') === net ? 'selected' : ''}>${network(net)?.name || net}</option>`).join('')}</select></label>
+        <label>Rede social<select name="network">${['instagram', 'facebook', 'tiktok', 'linkedin', 'youtube', 'x'].map(net => `<option value="${net}" ${(r?.network || 'instagram') === net ? 'selected' : ''}>${network(net)?.name || net}</option>`).join('')}</select></label>
         <div class="field-grid">
           <label>Seguidores estimados<input type="number" name="followers" min="0" value="${r?.followers || 0}"></label>
           <label>Posts por semana<input type="number" name="postsPerWeek" min="0" max="100" value="${r?.postsPerWeek || 0}"></label>
@@ -512,12 +512,6 @@ export function socialEvents({ c, G, api, url, mutate, render, flash, dialog, cl
   const slotRow = (s = { day: 1, time: '09:00' }) => `<div class="sp-slot"><select name="slotDay">${weekdays.map((w, n) => `<option value="${n}" ${s.day === n ? 'selected' : ''}>${w}</option>`).join('')}</select><input type="time" name="slotTime" value="${h(s.time)}" required><button type="button" class="icon-btn" data-sp-unslot aria-label="Remover horário">${i('trash', 14)}</button></div>`;
   const connect = provider => {
     const n = network(provider);
-    if (provider === 'bluesky') {
-      dialog('Conectar Bluesky', `<form data-sp-bluesky><p class="dim">Crie uma senha de app em Bluesky → Configurações → Privacidade e segurança → Senhas de app. Não use sua senha principal.</p>
-        <label>Usuário<input name="identifier" placeholder="voce.bsky.social" required autocomplete="off"></label><label>Senha de app<input name="password" placeholder="xxxx-xxxx-xxxx-xxxx" required autocomplete="off"></label>
-        <p class="form-status" role="alert"></p><footer class="sp-foot"><span class="spacer"></span><button type="button" class="secondary" data-act="close">Cancelar</button><button class="primary">Conectar</button></footer></form>`);
-      return;
-    }
     if (!c.features?.social?.[provider]) {
       const cb = `${location.origin}/api/social/callback/${provider === 'instagram' ? 'facebook' : provider}`;
       dialog(`Configurar ${n.name}`, `<p>Para conectar ${n.name}, a plataforma precisa das chaves de um app de desenvolvedor da rede. Defina as variáveis de ambiente abaixo no servidor e reinicie:</p>
@@ -817,7 +811,7 @@ export function socialEvents({ c, G, api, url, mutate, render, flash, dialog, cl
 
   document.addEventListener('submit', async ev => {
     const form = ev.target;
-    if (!form.matches('[data-sp-form],[data-sp-record],[data-sp-bluesky],[data-sp-attach],[data-sp-csv],[data-sp-invite-form],[data-sp-approval-form]')) return;
+    if (!form.matches('[data-sp-form],[data-sp-record],[data-sp-attach],[data-sp-csv],[data-sp-invite-form],[data-sp-approval-form]')) return;
     ev.preventDefault(); if (form.dataset.pending) return; form.dataset.pending = '1';
     const button = form.querySelector('.primary'); button?.setAttribute('disabled', '');
     try {
@@ -846,9 +840,6 @@ export function socialEvents({ c, G, api, url, mutate, render, flash, dialog, cl
         });
         await mutate({ type: 'save', key, id: form.dataset.id || '', data }); close(); render(); flash('Salvo.');
         if (key === 'socialFeeds') { withState(await api(url('/api/social/run'), {})); render(); }
-      } else if (form.dataset.spBluesky !== undefined) {
-        withState(await api(url('/api/social/bluesky'), { identifier: form.elements.identifier.value, password: form.elements.password.value }));
-        close(); render(); flash('Bluesky conectado.');
       } else if (form.dataset.spAttach) {
         const picks = [...form.querySelectorAll('[name="pick"]:checked')].map(x => Number(x.value));
         withState(await api(url('/api/social/attach'), { requestId: form.dataset.spAttach, picks })); close(); ui.view = ui.view === 'accounts' ? 'accounts' : 'calendar'; render(); flash('Contas conectadas.');

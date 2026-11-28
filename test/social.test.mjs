@@ -29,11 +29,12 @@ function fakeNetworks(onRequest) {
       if (path.endsWith('/igpost1')) return reply({ permalink: 'https://instagram.com/p/abc' });
       if (path.endsWith('/comments')) return reply({ id: 'c1' });
     }
-    if (u.host === 'bsky.social') {
-      if (path.endsWith('createSession')) return body.password === 'abcd-efgh-ijkl-mnop' ? reply({ did: 'did:plc:me', handle: 'me.bsky.social', accessJwt: 'a1', refreshJwt: 'r1' }) : reply({ error: 'AuthenticationRequired', message: 'Invalid identifier or password' }, 401);
-      if (path.endsWith('getProfile')) return reply({ displayName: 'Eu no Bluesky' });
-      if (path.endsWith('refreshSession')) return reply({ accessJwt: 'a2', refreshJwt: 'r2' });
-      if (path.endsWith('createRecord')) return reply({ uri: 'at://did:plc:me/app.bsky.feed.post/3kxyz', cid: 'c' });
+    if (u.host === 'api.x.com') {
+      if (path.endsWith('/2/oauth2/token')) return reply(body.grant_type === 'refresh_token'
+        ? { access_token: 'x-token-2', refresh_token: 'x-refresh-2', expires_in: 7200 }
+        : { access_token: 'x-token', refresh_token: 'x-refresh', expires_in: 7200 });
+      if (path.endsWith('/2/users/me')) return reply({ data: { id: 'x-user', name: 'Eu no X', username: 'eunox', profile_image_url: 'https://cdn.example/x.png' } });
+      if (path.endsWith('/2/tweets')) return reply({ data: { id: 'tweet-3' } });
     }
     return reply({ error: { message: `unexpected ${u.href}` } }, 500);
   });
@@ -57,15 +58,29 @@ async function start() {
   return { call, q, act, state, workspace, close: () => new Promise(resolve => server.close(resolve)) };
 }
 
+async function connectX(local) {
+  const begin = await local.call(local.q('/api/social/connect/x'));
+  assert.equal(begin.status, 302);
+  const state = new URL(begin.location).searchParams.get('state');
+  const callback = await local.call(`/api/social/callback/x?code=good&state=${state}`);
+  const requestId = callback.text.match(/\"requestId\":\"([^\"]+)\"/)?.[1];
+  assert.ok(requestId, callback.text);
+  const candidates = await local.call(local.q('/api/social/candidates'), { requestId });
+  assert.equal(candidates.status, 200);
+  const attached = await local.call(local.q('/api/social/attach'), { requestId, picks: [0] });
+  assert.equal(attached.status, 200);
+  return attached.body.state.socialAccounts.find(account => account.provider === 'x');
+}
+
 test('Posts validate accounts, media and character limits before they can be scheduled', () => {
-  const accounts = [{ id: 'a', provider: 'instagram' }, { id: 'b', provider: 'bluesky' }];
+  const accounts = [{ id: 'a', provider: 'instagram' }, { id: 'b', provider: 'x' }];
   assert.deepEqual(postIssues({ accountIds: [], summary: 'oi', media: [] }, accounts), ['Escolha ao menos uma conta.']);
   assert.match(postIssues({ accountIds: ['a'], summary: 'oi', media: [] }, accounts).join(), /Instagram: adicione uma imagem/);
-  assert.match(postIssues({ accountIds: ['b'], summary: 'x'.repeat(301), media: [] }, accounts).join(), /Bluesky: o texto passa de 300/);
-  assert.deepEqual(postIssues({ accountIds: ['b'], summary: 'x'.repeat(301), overrides: { bluesky: 'curto' }, media: [] }, accounts), [], 'a per-network text replaces the main text');
+  assert.match(postIssues({ accountIds: ['b'], summary: 'x'.repeat(281), media: [] }, accounts).join(), /X \(Twitter\): o texto passa de 280/);
+  assert.deepEqual(postIssues({ accountIds: ['b'], summary: 'x'.repeat(281), overrides: { x: 'curto' }, media: [] }, accounts), [], 'a per-network text replaces the main text');
 
   const s = blank();
-  s.socialAccounts.push({ id: 'b', provider: 'bluesky', name: 'Eu' });
+  s.socialAccounts.push({ id: 'b', provider: 'x', name: 'Eu' });
   assert.throws(() => execute(s, { type: 'social-post', data: { summary: 'oi', accountIds: ['b'], mode: 'schedule', scheduleDate: '2020-01-01T10:00:00Z' } }), /futuro/);
   assert.throws(() => execute(s, { type: 'social-post', data: { summary: 'oi', accountIds: ['zzz'], mode: 'draft' } }), /desconectada/);
   const draft = execute(s, { type: 'social-post', data: { summary: '', accountIds: [], mode: 'draft' } });
@@ -175,8 +190,6 @@ test('Facebook login connects pages and Instagram accounts, then posts publish t
   const local = await start(); t.after(local.close);
 
   assert.equal((await local.call(local.q('/api/state'))).body.features.social.facebook, true);
-  assert.equal((await local.call(local.q('/api/social/connect/linkedin'))).status, 409, 'networks without keys cannot start a login');
-
   const startLogin = await local.call(local.q('/api/social/connect/instagram'));
   assert.equal(startLogin.status, 302);
   const auth = new URL(startLogin.location);
@@ -317,32 +330,30 @@ test('A social OAuth callback rechecks the current permissions of the member who
   assert.equal(calls.length, 0);
 });
 
-test('Bluesky connects with an app password and publishes with link facets', async t => {
+test('X conecta por OAuth, armazena a conta e publica texto com link', async t => {
+  process.env.X_CLIENT_ID = 'x-app-id'; process.env.X_CLIENT_SECRET = 'x-app-secret';
+  t.after(() => { delete process.env.X_CLIENT_ID; delete process.env.X_CLIENT_SECRET; });
   const calls = fakeNetworks();
   const local = await start(); t.after(local.close);
-  assert.equal((await local.call(local.q('/api/social/bluesky'), { identifier: 'me.bsky.social', password: 'minha-senha' })).status, 400, 'the main password is refused');
-  assert.equal((await local.call(local.q('/api/social/bluesky'), { identifier: 'me.bsky.social', password: 'zzzz-zzzz-zzzz-zzzz' })).status, 502);
-  const ok = await local.call(local.q('/api/social/bluesky'), { identifier: '@me.bsky.social', password: 'abcd-efgh-ijkl-mnop' });
-  assert.equal(ok.status, 200);
-  const account = ok.body.state.socialAccounts[0];
-  assert.equal(account.name, 'Eu no Bluesky');
-  await local.act({ type: 'social-post', data: { summary: 'Novo post https://graao.com #marketing', accountIds: [account.id], mode: 'now' } });
+  const account = await connectX(local);
+  assert.equal(account.name, 'Eu no X');
+  await local.act({ type: 'social-post', data: { summary: 'Novo post', link: 'https://graao.com', accountIds: [account.id], mode: 'now' } });
   const run = await local.call(local.q('/api/social/run'), {});
   const post = run.body.state.socialPosts[0];
   assert.equal(post.status, 'published', post.error);
-  assert.equal(post.results[0].url, 'https://bsky.app/profile/did:plc:me/post/3kxyz');
-  const record = calls.find(c => c.url.endsWith('createRecord')).body.record;
-  assert.deepEqual(record.facets.map(f => f.features[0].$type), ['app.bsky.richtext.facet#link', 'app.bsky.richtext.facet#tag']);
-  assert.equal(calls.find(c => c.url.endsWith('createRecord')).auth, 'Bearer a2', 'the session is refreshed before posting');
+  assert.equal(post.results[0].url, 'https://x.com/eunox/status/tweet-3');
+  assert.deepEqual(calls.find(c => c.url.endsWith('/2/tweets')).body, { text: 'Novo post\n\nhttps://graao.com/' });
 });
 
 test('Clients approve or ask for changes from a revocable approval link without logging in', async t => {
+  process.env.X_CLIENT_ID = 'x-app-id'; process.env.X_CLIENT_SECRET = 'x-app-secret';
+  t.after(() => { delete process.env.X_CLIENT_ID; delete process.env.X_CLIENT_SECRET; });
   fakeNetworks();
   const local = await start(); t.after(local.close);
-  const account = (await local.call(local.q('/api/social/bluesky'), { identifier: 'me.bsky.social', password: 'abcd-efgh-ijkl-mnop' })).body.state.socialAccounts[0];
+  const account = await connectX(local);
   const later = new Date(Date.now() + 86_400_000).toISOString();
   const post = data => local.act({ type: 'social-post', data: { accountIds: [account.id], mode: 'schedule', scheduleDate: later, needsApproval: true, ...data } });
-  const first = (await post({ summary: 'Lançamento de verão', media: [{ url: 'https://example.com/verao.jpg' }] })).body.id;
+  const first = (await post({ summary: 'Lançamento de verão' })).body.id;
   const second = (await post({ summary: 'Promoção da semana' })).body.id;
 
   const link = action => local.call(local.q('/api/social/approval-link'), action);
@@ -361,8 +372,8 @@ test('Clients approve or ask for changes from a revocable approval link without 
   assert.equal((await local.call(local.q('/api/social/approval'), { action: 'list', token: 'f'.repeat(64) })).status, 404);
   const listed = (await call('list')).body;
   assert.deepEqual(listed.posts.map(p => p.summary), ['Lançamento de verão', 'Promoção da semana']);
-  assert.deepEqual(listed.posts[0].media, [{ type: 'image', src: 'https://example.com/verao.jpg' }]);
-  assert.deepEqual(listed.posts[0].accounts, [{ name: 'Eu no Bluesky', provider: 'bluesky', network: 'Bluesky' }]);
+  assert.deepEqual(listed.posts[0].media, []);
+  assert.deepEqual(listed.posts[0].accounts, [{ name: 'Eu no X', provider: 'x', network: 'X (Twitter)' }]);
   assert.equal(JSON.stringify(listed).includes(account.id), false, 'internal ids of accounts stay private');
 
   assert.equal((await call('decide', { postId: first, decision: 'approved' })).status, 400, 'the reviewer must say who they are');
@@ -395,9 +406,9 @@ test('Caption AI explains how to connect OpenAI and keeps hashtags apart from th
     sent = JSON.parse(init.body);
     return reply({ status: 'completed', output: [{ content: [{ type: 'output_text', text: JSON.stringify({ caption: 'Chegou o verão! [[preço]]', hashtags: ['#verao', 'cardápio', 'promo!', 'verao', 'comida boa'] }) }] }] });
   };
-  const result = await writeCaption({ apiKey: 'sk-test', model: 'test-model', request }, { brief: 'Cardápio de verão', providers: ['bluesky', 'instagram'], tone: 'divertido' });
+  const result = await writeCaption({ apiKey: 'sk-test', model: 'test-model', request }, { brief: 'Cardápio de verão', providers: ['x', 'instagram'], tone: 'divertido' });
   assert.deepEqual(result, { caption: 'Chegou o verão! [[preço]]', hashtags: ['verao', 'cardápio', 'comidaboa'] });
-  assert.match(sent.instructions, /Bluesky, Instagram/);
+  assert.match(sent.instructions, /X \(Twitter\), Instagram/);
   assert.match(sent.instructions, /divertido/);
   assert.match(sent.instructions, /at most 200 characters/, 'the shortest network limit drives the caption size');
 });

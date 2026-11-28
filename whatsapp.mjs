@@ -13,7 +13,6 @@ const fail = (message, status = 400) => Object.assign(new Error(message), { stat
 const digits = value => String(value || '').replace(/\D+/g, '');
 const rowId = agencyId => `whatsapp-${agencyId}`;
 const PROVIDER = 'wuzapi';
-const PROVIDER_LABEL = 'WuzAPI';
 const isHttps = value => /^https:\/\//i.test(String(value || ''));
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
@@ -54,11 +53,11 @@ function safeEqual(a, b) {
 
 function cleanBaseUrl(raw) {
   const value = typeof raw === 'string' ? raw.trim().replace(/\/+$/, '') : '';
-  if (!value) throw fail(`Informe a URL do servidor ${PROVIDER_LABEL} (ex.: https://whatsapp.suaagencia.com.br).`);
+  if (!value) throw fail(`Informe a URL do servidor de WhatsApp (ex.: https://whatsapp.suaagencia.com.br).`);
   let parsed;
-  try { parsed = new URL(value); } catch { throw fail(`URL do ${PROVIDER_LABEL} inválida.`); }
+  try { parsed = new URL(value); } catch { throw fail(`URL do servidor de WhatsApp inválida.`); }
   if (!['http:', 'https:'].includes(parsed.protocol) || parsed.username || parsed.password) {
-    throw fail(`A URL do ${PROVIDER_LABEL} deve usar http:// ou https://.`);
+    throw fail(`A URL do servidor de WhatsApp deve usar http:// ou https://.`);
   }
   return `${parsed.origin}${parsed.pathname.replace(/\/+$/, '')}`;
 }
@@ -282,9 +281,9 @@ function createWuzapiAdapter(call) {
 
   async function users(creds, options = {}) {
     const res = await admin(creds, '/admin/users', { timeout: 15000, ...options });
-    if (res.status === 401) throw fail('O WuzAPI recusou o token de administrador. Confira a chave configurada.', 422);
+    if (res.status === 401) throw fail('O servidor de WhatsApp recusou o token de administrador. Confira a chave configurada.', 422);
     const data = dataOf(await readJsonSafe(res));
-    if (!res.ok || !Array.isArray(data)) throw fail(`O WuzAPI respondeu HTTP ${res.status} ao listar as instâncias.`, 502);
+    if (!res.ok || !Array.isArray(data)) throw fail(`O servidor de WhatsApp respondeu HTTP ${res.status} ao listar as instâncias.`, 502);
     return data;
   }
 
@@ -301,7 +300,7 @@ function createWuzapiAdapter(call) {
     if (res.ok || res.status === 409) return {};
     const detail = wuzError(await readJsonSafe(res));
     if (/already connected/i.test(detail)) return {};
-    throw fail(`Não foi possível iniciar a conexão no WuzAPI (HTTP ${res.status})${detail ? `: ${detail}` : ''}.`, 502);
+    throw fail(`Não foi possível iniciar a conexão no servidor de WhatsApp (HTTP ${res.status})${detail ? `: ${detail}` : ''}.`, 502);
   }
 
   async function sessionStatus(creds, sub, timeout = 10000) {
@@ -329,15 +328,15 @@ function createWuzapiAdapter(call) {
       if (existing) {
         if (existing.token !== token) {
           const res = await admin(creds, `/admin/users/${encodeURIComponent(existing.id)}`, { method: 'PUT', body: { token } });
-          if (!res.ok) throw fail(`Não foi possível atualizar a instância no WuzAPI (HTTP ${res.status}).`, 502);
+          if (!res.ok) throw fail(`Não foi possível atualizar a instância no servidor de WhatsApp (HTTP ${res.status}).`, 502);
         }
         return { token, status: connected(existing) ? 'connected' : 'disconnected' };
       }
       const res = await admin(creds, '/admin/users', { method: 'POST', body });
       if (res.ok) return { token, status: 'disconnected' };
       const detail = wuzError(await readJsonSafe(res));
-      if (res.status === 401) throw fail('O WuzAPI recusou o token de administrador. Confira a chave configurada.', 422);
-      throw fail(`Não foi possível criar a instância no WuzAPI (HTTP ${res.status})${detail ? `: ${detail}` : ''}.`, 502);
+      if (res.status === 401) throw fail('O servidor de WhatsApp recusou o token de administrador. Confira a chave configurada.', 422);
+      throw fail(`Não foi possível criar a instância no servidor de WhatsApp (HTTP ${res.status})${detail ? `: ${detail}` : ''}.`, 502);
     },
     async setWebhook({ creds, sub, webhookUrl }) {
       await user(creds, sub, '/webhook', { method: 'POST', body: { webhookurl: webhookUrl, events: WUZAPI_EVENTS } });
@@ -359,7 +358,7 @@ function createWuzapiAdapter(call) {
         const res = await user(creds, sub, '/session/pairphone', { method: 'POST', body: { Phone: phone }, timeout: 20000 });
         const body = await readJsonSafe(res);
         if (!res.ok && !/no session|not connected/i.test(wuzError(body))) {
-          throw fail(`Não foi possível gerar o código de pareamento no WuzAPI (HTTP ${res.status})${wuzError(body) ? `: ${wuzError(body)}` : ''}.`, 502);
+          throw fail(`Não foi possível gerar o código de pareamento no servidor de WhatsApp (HTTP ${res.status})${wuzError(body) ? `: ${wuzError(body)}` : ''}.`, 502);
         }
         return { status: 'connecting', qrcode: '', paircode: String(dataOf(body)?.LinkingCode || '').trim(), phone: '', profileName: '' };
       }
@@ -385,14 +384,14 @@ function createWuzapiAdapter(call) {
       const res = await admin(creds, `/admin/users/${encodeURIComponent(found.id)}/full`, { method: 'DELETE', retry: true, timeout: 25000 });
       if (res.ok || res.status === 404) return;
       const detail = wuzError(await readJsonSafe(res));
-      throw fail(`Não foi possível excluir a instância no WuzAPI (HTTP ${res.status})${detail ? `: ${detail}` : ''}.`, 502);
+      throw fail(`Não foi possível excluir a instância no servidor de WhatsApp (HTTP ${res.status})${detail ? `: ${detail}` : ''}.`, 502);
     },
     // Confere o servidor: no ar, versão e chave de administrador. `names` limita a contagem às instâncias da agência.
     async server({ creds, names }) {
       const started = Date.now();
       const home = await call(creds.baseUrl, '/health', { timeout: 10000 });
       const info = await readJsonSafe(home);
-      if (!home.ok || info.status !== 'ok') return { ok: false, error: `O endereço respondeu, mas não é um WuzAPI (HTTP ${home.status}).` };
+      if (!home.ok || info.status !== 'ok') return { ok: false, error: `O endereço respondeu, mas não é um servidor de WhatsApp compatível (HTTP ${home.status}).` };
       const version = String(info.version || '?').slice(0, 20);
       let rows;
       try { rows = await users(creds); } catch (err) { return { ok: false, version, error: err.message }; }
@@ -427,7 +426,7 @@ function createWuzapiAdapter(call) {
       await user(creds, sub, '/session/disconnect', { method: 'POST', timeout: 20000 }).catch(() => null);
       await wait(1000);
       const started = await startSession(creds, sub);
-      if (started.missing) throw fail('A instância não existe mais no WuzAPI.', 404);
+      if (started.missing) throw fail('A instância não existe mais no servidor de WhatsApp.', 404);
     },
     async groups({ creds, sub }) {
       const res = await user(creds, sub, '/group/list', { timeout: 30000 });
@@ -499,7 +498,7 @@ function createWuzapiAdapter(call) {
 
 function blankRow() {
   return {
-    profile: { name: `WhatsApp (${PROVIDER_LABEL})` },
+    profile: { name: 'WhatsApp' },
     provider: PROVIDER,
     baseUrl: '',
     adminTokenSealed: '',
@@ -535,7 +534,7 @@ function normalizeRow(row) {
   // Servidor salvo antes do WuzAPI: a URL e a chave não servem mais.
   const current = !row || row.provider === PROVIDER;
   next.provider = PROVIDER;
-  next.profile = { name: `WhatsApp (${PROVIDER_LABEL})` };
+  next.profile = { name: 'WhatsApp' };
   next.baseUrl = current ? String(next.baseUrl || '') : '';
   next.adminTokenSealed = current ? String(next.adminTokenSealed || '') : '';
   next.adminTokenLast4 = current ? String(next.adminTokenLast4 || '') : '';
@@ -571,9 +570,9 @@ export function createWhatsAppHandler({
   const networkCode = err => err?.cause?.code || err?.code || 'unknown';
 
   async function call(baseUrl, path, { method = 'GET', headers = {}, body, timeout = 15000, retry = false, bypass = false, isolated = false } = {}) {
-    if (!baseUrl) throw fail(`Servidor ${PROVIDER_LABEL} não configurado.`, 400);
+    if (!baseUrl) throw fail(`Servidor de WhatsApp não configurado.`, 400);
     const breaker = breakerOf(baseUrl);
-    if (!bypass && breaker.until > Date.now()) throw Object.assign(fail(`O ${PROVIDER_LABEL} está fora do ar. Nova tentativa em instantes.`, 503), { network: 'CIRCUIT' });
+    if (!bypass && breaker.until > Date.now()) throw Object.assign(fail(`O servidor de WhatsApp está fora do ar. Nova tentativa em instantes.`, 503), { network: 'CIRCUIT' });
     // `isolated`: uma busca demorada (mídia grande) não conta como servidor fora do ar.
     const trip = () => { if (!isolated && ++breaker.fails >= 3) { breaker.fails = 0; breaker.until = Date.now() + 20_000; } };
     const allHeaders = { Accept: 'application/json', ...headers };
@@ -597,8 +596,8 @@ export function createWhatsAppHandler({
       }
       if (!res) {
         if (slow(err)) trip();
-        if (err?.name === 'TimeoutError' || err?.name === 'AbortError') throw fail(`O ${PROVIDER_LABEL} não respondeu a tempo (timeout).`, 504);
-        throw Object.assign(fail(`Não foi possível alcançar o ${PROVIDER_LABEL}: ${err?.message || 'erro de rede'}.`, 502), { network: networkCode(err) });
+        if (err?.name === 'TimeoutError' || err?.name === 'AbortError') throw fail(`O servidor de WhatsApp não respondeu a tempo (timeout).`, 504);
+        throw Object.assign(fail(`Não foi possível alcançar o servidor de WhatsApp: ${err?.message || 'erro de rede'}.`, 502), { network: networkCode(err) });
       }
     }
     if (!isolated) { breaker.fails = 0; breaker.until = 0; }
@@ -751,7 +750,7 @@ export function createWhatsAppHandler({
     const sub = subFor(row, workspaceId);
     return {
       provider: PROVIDER,
-      providerLabel: PROVIDER_LABEL,
+      providerLabel: 'WhatsApp',
       available: creds.configured,
       managed: creds.managed,
       workspace: workspaceId,
@@ -773,7 +772,7 @@ export function createWhatsAppHandler({
     const hasCustom = Boolean(row.baseUrl && row.adminTokenSealed);
     return {
       provider: PROVIDER,
-      providerLabel: PROVIDER_LABEL,
+      providerLabel: 'WhatsApp',
       configured: creds.configured,
       managed: creds.managed,
       hasCustomServer: hasCustom,
@@ -1116,7 +1115,7 @@ export function createWhatsAppHandler({
       const baseUrl = cleanBaseUrl(body.baseUrl);
       const rawToken = typeof body.adminToken === 'string' ? body.adminToken.trim() : '';
       const existing = await ensureRow(agencyId);
-      if (!rawToken && !existing.adminTokenSealed) throw fail('Informe o token de administrador (WUZAPI_ADMIN_TOKEN) do seu WuzAPI.');
+      if (!rawToken && !existing.adminTokenSealed) throw fail('Informe o token de administrador do seu servidor de WhatsApp.');
       const saved = await changeRow(agencyId, row => {
         row.baseUrl = baseUrl;
         if (rawToken) {
@@ -1256,7 +1255,7 @@ export function createWhatsAppHandler({
       const sub = subFor(row, workspaceId);
       const result = await adapter.send({ creds, token, sub, number, text });
       if (!result.ok) {
-        throw fail(`Falha ao enviar pelo ${PROVIDER_LABEL} (HTTP ${result.status})${result.message ? `: ${result.message}` : ''}.`, 502);
+        throw fail(`Falha ao enviar pelo WhatsApp (HTTP ${result.status})${result.message ? `: ${result.message}` : ''}.`, 502);
       }
       return json({ ok: true, id: result.id, number });
     }

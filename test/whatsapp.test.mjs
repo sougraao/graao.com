@@ -76,7 +76,7 @@ test('Managed 1-click QR isolates sub-accounts, routes inbound webhooks and disp
 
   // Verify tokens are sealed in DB (no plaintext token stored)
   const rawDoc = await local.store.load('whatsapp-agency');
-  assert.equal(rawDoc.profile.name, 'WhatsApp (WuzAPI)');
+  assert.equal(rawDoc.profile.name, 'WhatsApp');
   assert.equal(JSON.stringify(rawDoc).includes(tokenFor('graao_demo')), false);
 
   // Simulate user scanning QR code on demo's phone

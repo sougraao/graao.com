@@ -1,0 +1,207 @@
+/* graao — tokens do design system (Liquid Glass).
+   Fonte única de cor, material, forma, texto e movimento. Nenhuma outra folha define estes nomes:
+   para mudar o visual do app, mude aqui. Guia: docs/implementation/09-design-system-liquid-glass.md
+
+   Regras (Apple, "Adopting Liquid Glass" e HIG Materials/Color):
+   1. Vidro é a camada de navegação e controles. Conteúdo (cards, tabelas, formulários) é sólido.
+   2. Nunca vidro sobre vidro.
+   3. Cor de marca só na ação principal e no item ativo. O resto é neutro.
+   4. Formas concêntricas: raio interno = raio externo − respiro.
+   5. Todo material tem versão para reduzir transparência e aumentar contraste. */
+
+:root{
+  color-scheme:light;
+
+  /* Paleta oficial (2026-11-27, revisão laranja): laranja #FF6B1A na ação principal, brasa #C2410C como secundária,
+     ciano neon #1FE5F0 como acento, sobre cinzas neutros nos dois temas: #111111 / #1C1C1C no escuro e #FAFAFA / #FFFFFF no claro.
+     O escuro é o tema padrão; este bloco é o tema claro, que segue disponível. Contrastes conferidos (WCAG AA). */
+
+  /* Texto */
+  --g-ink:#1a1a1a; --g-ink-2:#383838; --g-dim:#5c5c5c; --g-faint:#666666;
+
+  /* Linhas */
+  --g-line:rgba(23,23,23,.09); --g-line-2:rgba(23,23,23,.15); --g-line-strong:rgba(23,23,23,.28);
+
+  /* Superfícies de conteúdo (sólidas) */
+  --g-canvas:#fafafa;
+  --g-surface:#ffffff; --g-surface-2:#f4f4f4; --g-surface-3:#e5e5e5; --g-paper:255 255 255;
+  --g-stage:#fafafa; --g-shell:#fafafa;
+  --panel:#fff;
+
+  /* Preenchimentos de controles no conteúdo */
+  --g-fill:rgba(23,23,23,.07); --g-fill-hover:rgba(23,23,23,.11); --g-fill-press:rgba(23,23,23,.16);
+  --g-field:#ffffff;
+
+  /* Marca: laranja #FF6B1A na ação principal e no item ativo, com texto #1A1410 (6,4:1).
+     Sobre fundo claro o laranja não tem contraste como texto: texto de marca usa #B8460B (5,0:1). */
+  --g-brand:#b8460b; --g-brand-hover:#9a3a09; --g-brand-bright:#e85a10;
+  --g-brand-fill:#ff6b1a; --g-brand-fill-hover:#ff7f38; --g-brand-on:#1a1410;
+  --g-brand-surface:#fff0e6; --g-brand-line:#ffd0b0; --g-brand-tint:#7a2e06; --g-brand-text:#b8460b;
+  /* Acento ciano neon: a mesma cor nos dois temas em preenchimentos, pontos e brilhos.
+     Como texto sobre fundo claro ele não tem contraste: lá vira #00727C (5,3:1). Sobre o neon, texto #062A2D. */
+  --g-brand-accent:#1fe5f0; --g-brand-accent-on:#062a2d; --g-brand-accent-text:#00727c;
+  --g-brand-accent-surface:#e3fbfc; --g-brand-accent-line:#a6eef2;
+  --g-brand-2:#c2410c; --g-brand-2-hover:#a3360a; --g-brand-2-bright:#e0520f;
+  --g-brand-2-surface:#fbebe1; --g-brand-2-line:#f1c3a6; --g-brand-2-tint:#6e2507;
+  --g-brand-2-text:#a3360a; --g-brand-2-fill:#c2410c; --g-brand-2-fill-hover:#d14a12; --g-brand-2-on:#fafafa;
+  /* O gradiente da identidade fica no logo. Nos controles, "gradiente da marca" é a cor cheia. */
+  --g-grad-logo:linear-gradient(135deg,#ff6b1a 0%,#c2410c 100%);
+  --g-grad-logo-on:#1a1410;
+  --g-grad-brand:linear-gradient(var(--g-brand-fill),var(--g-brand-fill));
+  --g-grad-brand-hover:linear-gradient(var(--g-brand-fill-hover),var(--g-brand-fill-hover));
+  --g-grad-on:var(--g-brand-on);
+  --g-grad-orange:var(--g-grad-brand);
+
+  /* Estados: aviso em âmbar e erro em carmim, para não se confundirem com o laranja da marca */
+  --g-orange:#a15c07; --g-amber:#a15c07; --g-orange-100:#fdf4e3; --g-orange-200:#f3d49b; --g-orange-ink:#8a4b05;
+  --g-blue:#1f6fb5; --g-blue-100:#eaf5fd;
+  --g-pink:#c2185b; --g-pink-100:#fdecf3;
+  --g-mint:#157f3c; --g-mint-100:#eaf8ef;
+  --g-red:#c81e4b; --g-red-fill:#d0244f; --g-red-fill-hover:#b31b43; --g-red-100:#fdebef; --g-red-on:#fff;
+
+  /* ── Materiais ──
+     regular: navegação, menus, popovers. thick: folhas e diálogos com muito texto.
+     clear: só sobre mídia, sempre com --lg-dim atrás se o fundo for claro. */
+  --lg-blur:22px; --lg-sat:1.8;
+  --lg-regular:rgba(250,250,250,.66);
+  --lg-thick:rgba(250,250,250,.9);
+  --lg-clear:rgba(255,255,255,.18);
+  --lg-dim:rgba(0,0,0,.35);
+  --lg-tint-on:rgba(23,23,23,.07);
+  --lg-edge:rgba(23,23,23,.1);
+  --lg-spec-top:rgba(255,255,255,.95); --lg-spec-side:rgba(255,255,255,.5); --lg-spec-bottom:rgba(255,255,255,.28);
+  --lg-shadow:0 1px 2px rgba(20,22,26,.05),0 10px 30px -10px rgba(20,22,26,.16);
+  --lg-shadow-float:0 2px 6px rgba(20,22,26,.06),0 24px 60px -18px rgba(20,22,26,.28);
+  --lg-rim:inset 0 1px 0 var(--lg-spec-top),inset 1px 0 0 var(--lg-spec-side),inset -1px 0 0 var(--lg-spec-side),inset 0 -1px 0 var(--lg-spec-bottom),0 0 0 1px var(--lg-edge);
+  --lg-scrim:rgba(20,22,26,.32);
+  /* compatibilidade com nomes antigos */
+  --g-glass:var(--lg-regular); --g-glass-strong:var(--lg-thick); --g-glass-edge:var(--lg-edge);
+
+  /* ── Forma ── raio do filho = raio do pai − respiro */
+  --r-chip:8px; --r-control:12px; --r-group:16px; --r-card:20px; --r-sheet:28px; --r-pill:999px;
+  --lg-inset:10px; --lg-side-r:24px;
+  --g-r-lg:var(--r-card); --g-r:var(--r-card); --g-r-sm:var(--r-control);
+
+  /* ── Texto ── */
+  --t-caption:12.5px; --t-footnote:13px; --t-body:14px; --t-title3:17px; --t-title1:26px;
+  --font-ui:"Plus Jakarta Sans",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+
+  /* ── Profundidade no conteúdo: quase nenhuma; quem flutua é o vidro ── */
+  --g-shadow:0 1px 2px rgba(20,22,26,.04);
+  --g-shadow-lift:0 2px 4px rgba(20,22,26,.05),0 14px 30px -14px rgba(20,22,26,.18);
+
+  /* ── Movimento ── */
+  --ease-glide:cubic-bezier(.32,.72,0,1); --ease-out:cubic-bezier(.16,1,.3,1); --ease-focus:cubic-bezier(.22,1,.36,1); --ease-std:cubic-bezier(.4,0,.2,1);
+  --ease-spring:cubic-bezier(.34,1.36,.64,1);
+
+  /* ── Papéis derivados ── */
+  --g-focus:0 0 0 3px color-mix(in srgb,var(--g-brand-accent-text) 55%,transparent);
+  --g-scrollbar-thumb:rgba(20,22,26,.2); --g-scrollbar-thumb-hover:rgba(20,22,26,.38); --g-scrollbar-track:transparent;
+  --g-gauge-track:#e5e5e5;
+  --g-select-bg:var(--g-field); --g-select-bg-hover:var(--g-surface-2);
+  --g-select-border:var(--g-line-2); --g-select-border-hover:var(--g-line-strong);
+  --g-menu-bg:var(--lg-regular); --g-menu-border:transparent; --g-menu-divider:var(--g-line);
+  --g-menu-shadow:var(--lg-rim),var(--lg-shadow-float);
+  --g-menu-highlight:var(--lg-tint-on); --g-menu-selected-bg:transparent; --g-menu-selected-line:transparent;
+  --g-menu-item:var(--g-ink-2); --g-menu-item-hover:var(--g-ink);
+  --g-spot-bg:var(--lg-regular); --g-spot-rail:transparent; --g-spot-glow-near:transparent; --g-spot-glow-far:transparent;
+  --g-spot-item:var(--g-ink-2); --g-spot-item-hover:var(--g-ink); --g-spot-item-active:var(--g-ink);
+  --g-spot-hover-bg:var(--lg-tint-on); --g-spot-icon-opacity:.78; --g-spot-icon-hover-opacity:1; --g-spot-icon-active:var(--g-brand-text);
+  --g-utabs-bg:var(--g-surface); --g-utabs-border:var(--g-line); --g-utabs-divider:var(--g-line);
+  --g-utabs-item:var(--g-dim); --g-utabs-item-hover:var(--g-ink); --g-utabs-item-active:var(--g-ink);
+  --g-utabs-hover-bg:transparent; --g-utabs-indicator:var(--g-surface); --g-utabs-indicator-glow:transparent;
+  --g-utabs-nested-bg:var(--g-surface-2); --g-utabs-nested-border:var(--g-line);
+  --g-utabs-panel-surface:var(--g-surface); --g-utabs-panel-surface-alt:var(--g-surface);
+  --shc-bg:var(--g-surface); --shc-bg-hover:var(--g-surface-2); --shc-border:var(--g-line); --shc-inset:rgba(20,24,30,.035); --shc-inset-hover:rgba(20,24,30,.06);
+  --shc-drop:rgba(20,24,30,.06); --shc-lift:rgba(15,19,26,.08); --shc-icon-rest:#737373; --shc-mono:#1a1a1a; --shc-whatsapp:#128046;
+
+  --g-eb-bg:var(--g-brand-fill); --g-eb-border:transparent; --g-eb-text:var(--g-brand-on); --g-eb-shadow:none;
+
+  /* nomes que as folhas mais antigas leem */
+  --blue:var(--g-brand-fill); --blue-dark:var(--g-brand-text); --line:var(--g-line); --dim:var(--g-dim); --ink:var(--g-ink); --shadow:var(--g-shadow);
+
+  font-family:var(--font-ui);
+  color:var(--g-ink); background:var(--g-canvas);
+}
+
+:root[data-theme=dark]{
+  color-scheme:dark;
+  --g-ink:#f5f5f5; --g-ink-2:#d9d9d9; --g-dim:#a6a6a6; --g-faint:#949494;
+  --g-line:rgba(255,255,255,.09); --g-line-2:rgba(255,255,255,.15); --g-line-strong:rgba(255,255,255,.28);
+  --g-canvas:#111111;
+  --g-surface:#1c1c1c; --g-surface-2:#262626; --g-surface-3:#333333; --g-paper:28 28 28;
+  --g-stage:#111111; --g-shell:#111111;
+  --panel:#1c1c1c;
+  --g-fill:rgba(255,255,255,.08); --g-fill-hover:rgba(255,255,255,.13); --g-fill-press:rgba(255,255,255,.19);
+  --g-field:#262626;
+
+  --g-brand:#ff6b1a; --g-brand-hover:#ff8a4c; --g-brand-bright:#ffa070;
+  --g-brand-fill:#ff6b1a; --g-brand-fill-hover:#ff7f38; --g-brand-on:#1a1410;
+  --g-brand-surface:#2e1a0e; --g-brand-line:#5a2e14; --g-brand-tint:#ffc4a0; --g-brand-text:#ff8a4c;
+  --g-brand-accent:#1fe5f0; --g-brand-accent-on:#062a2d; --g-brand-accent-text:#1fe5f0;
+  --g-brand-accent-surface:#0b2729; --g-brand-accent-line:#145a5e;
+  --g-brand-2:#c2410c; --g-brand-2-hover:#d14a12; --g-brand-2-bright:#e0520f;
+  --g-brand-2-surface:#2a160b; --g-brand-2-line:#4e2410; --g-brand-2-text:#f4a06e; --g-brand-2-tint:#ffc9a8;
+  --g-brand-2-fill:#c2410c; --g-brand-2-fill-hover:#d14a12; --g-brand-2-on:#f5f5f5;
+
+  --g-orange:#fbbf24; --g-amber:#fbbf24; --g-orange-100:rgba(251,191,36,.14); --g-orange-200:#6b5220; --g-orange-ink:#fcd36a;
+  --g-blue:#86c5ff; --g-blue-100:rgba(134,197,255,.16);
+  --g-pink:#ff8dbd; --g-pink-100:rgba(255,95,163,.16);
+  --g-mint:#76d29b; --g-mint-100:rgba(118,210,155,.16);
+  --g-red:#ff8a9e; --g-red-fill:#e0365d; --g-red-fill-hover:#e94b6e; --g-red-100:rgba(255,90,120,.16);
+
+  --lg-regular:rgba(28,28,28,.66);
+  --lg-thick:rgba(28,28,28,.94);
+  --lg-clear:rgba(255,255,255,.1);
+  --lg-tint-on:rgba(255,255,255,.1);
+  --lg-edge:rgba(0,0,0,.5);
+  --lg-spec-top:rgba(255,255,255,.24); --lg-spec-side:rgba(255,255,255,.08); --lg-spec-bottom:rgba(255,255,255,.05);
+  --lg-shadow:0 1px 2px rgba(0,0,0,.4),0 12px 34px -12px rgba(0,0,0,.7);
+  --lg-shadow-float:0 2px 6px rgba(0,0,0,.4),0 28px 70px -18px rgba(0,0,0,.85);
+  --lg-scrim:rgba(0,0,0,.55);
+
+  --g-shadow:none;
+  --g-shadow-lift:0 18px 40px -20px rgba(0,0,0,.9);
+  --g-scrollbar-thumb:rgba(255,255,255,.2); --g-scrollbar-thumb-hover:rgba(255,255,255,.38);
+  --g-gauge-track:#333333;
+  --g-utabs-indicator:rgba(255,255,255,.16); --g-utabs-nested-bg:var(--g-surface-2);
+  --shc-inset:rgba(255,255,255,.035); --shc-inset-hover:rgba(255,255,255,.06); --shc-drop:rgba(255,255,255,.06); --shc-lift:rgba(0,0,0,.38);
+  --shc-icon-rest:#949494; --shc-mono:#f5f5f5; --shc-whatsapp:#25d366;
+}
+
+/* App móvel da agência: a plataforma veste o tema do app (--cm-*, ver mobile-app-view.js). Cores de estado não mudam. */
+:root[data-app-mode],:root[data-app-mode][data-theme=dark]{
+  --g-ink:var(--cm-font); --g-ink-2:color-mix(in srgb,var(--cm-font) 88%,var(--cm-background)); --g-dim:color-mix(in srgb,var(--cm-font) 70%,var(--cm-background)); --g-faint:color-mix(in srgb,var(--cm-font) 64%,var(--cm-background));
+  --g-line:var(--cm-border); --g-line-2:color-mix(in srgb,var(--cm-font) 9%,var(--cm-border)); --g-line-strong:color-mix(in srgb,var(--cm-font) 28%,var(--cm-border));
+  --g-canvas:var(--cm-background); --g-stage:var(--cm-background); --g-shell:var(--cm-background);
+  --g-surface:var(--cm-surface); --g-surface-2:color-mix(in srgb,var(--cm-font) 4%,var(--cm-surface)); --g-surface-3:color-mix(in srgb,var(--cm-font) 10%,var(--cm-surface)); --panel:var(--cm-surface); --g-field:var(--cm-surface);
+  --g-fill:color-mix(in srgb,var(--cm-font) 9%,transparent); --g-fill-hover:color-mix(in srgb,var(--cm-font) 14%,transparent); --g-fill-press:color-mix(in srgb,var(--cm-font) 20%,transparent);
+  --g-brand:var(--cm-primary); --g-brand-hover:var(--ma-link); --g-brand-bright:var(--ma-link);
+  --g-brand-fill:var(--cm-primary); --g-brand-fill-hover:color-mix(in srgb,var(--cm-primary) 88%,var(--cm-onPrimary)); --g-brand-on:var(--cm-onPrimary);
+  --g-brand-surface:var(--cm-tertiary); --g-brand-line:color-mix(in srgb,var(--cm-primary) 32%,var(--cm-border)); --g-brand-tint:var(--ma-link); --g-brand-text:var(--ma-link);
+  --g-brand-accent:var(--cm-primary); --g-brand-accent-on:var(--cm-onPrimary); --g-brand-accent-text:var(--ma-link);
+  --g-brand-accent-surface:var(--cm-tertiary); --g-brand-accent-line:color-mix(in srgb,var(--cm-primary) 32%,var(--cm-border));
+  --g-brand-2:var(--cm-primary); --g-brand-2-hover:var(--ma-link); --g-brand-2-bright:var(--ma-link); --g-brand-2-surface:var(--cm-tertiary); --g-brand-2-line:color-mix(in srgb,var(--cm-primary) 32%,var(--cm-border));
+  --g-brand-2-tint:var(--ma-link); --g-brand-2-text:var(--ma-link); --g-brand-2-fill:var(--cm-primary); --g-brand-2-fill-hover:color-mix(in srgb,var(--cm-primary) 88%,var(--cm-onPrimary)); --g-brand-2-on:var(--cm-onPrimary);
+  --g-pink:var(--ma-link); --g-pink-100:var(--cm-tertiary);
+  --lg-regular:color-mix(in srgb,var(--cm-surface) 82%,transparent); --lg-thick:color-mix(in srgb,var(--cm-surface) 96%,transparent); --lg-tint-on:color-mix(in srgb,var(--cm-font) 8%,transparent);
+  --g-gauge-track:color-mix(in srgb,var(--cm-font) 12%,var(--cm-surface));
+}
+
+/* Reduzir transparência: o vidro vira superfície opaca, com a mesma hierarquia */
+@media (prefers-reduced-transparency:reduce){
+  :root{--lg-blur:0px; --lg-sat:1; --lg-regular:#fbfbfb; --lg-thick:#ffffff; --lg-clear:rgba(20,22,26,.78); --lg-edge:rgba(20,22,26,.16)}
+  :root[data-theme=dark]{--lg-regular:#1c1c1c; --lg-thick:#1c1c1c; --lg-clear:rgba(0,0,0,.82); --lg-edge:rgba(255,255,255,.18)}
+}
+
+/* Aumentar contraste: linhas visíveis, texto mais escuro e bordas nos controles */
+@media (prefers-contrast:more){
+  :root{--g-ink:#000; --g-ink-2:#1b1e24; --g-dim:#3a3f48; --g-faint:#454b55; --g-line:rgba(0,0,0,.4); --g-line-2:rgba(0,0,0,.6); --g-line-strong:#000; --g-brand-text:#8a3307; --g-brand-accent-text:#005a62; --g-brand-fill:#ff6b1a; --lg-regular:#fff; --lg-thick:#fff; --lg-edge:rgba(0,0,0,.6); --lg-blur:0px; --lg-sat:1}
+  :root[data-theme=dark]{--g-ink:#fff; --g-ink-2:#f0f1f3; --g-dim:#d3d7de; --g-faint:#bcc2cb; --g-line:rgba(255,255,255,.45); --g-line-2:rgba(255,255,255,.65); --g-line-strong:#fff; --g-brand-text:#ffc4a0; --g-brand-accent-text:#8ff4f9; --lg-regular:#111111; --lg-thick:#111111; --lg-edge:rgba(255,255,255,.65)}
+}
+
+/* Navegador sem desfoque: material opaco */
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+  :root{--lg-regular:#fbfbfb}
+  :root[data-theme=dark]{--lg-regular:#1c1c1c}
+}

@@ -1,10 +1,10 @@
-// Social Planner 5.3: evergreen queue, recurring posts, RSS feeds, Threads/Bluesky and workflows.
+// Social Planner 5.3: evergreen queue, recurring posts, RSS feeds, Threads/X (Twitter) and workflows.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { blank, execute, emitWorkflow } from '../model.mjs';
 import { evergreenDue, feedPosts, parseFeed, queueNext, settle, workflowPost } from '../social-model.mjs';
 import { nextOccurrence, occurrencesBetween, postIssues } from '../ui/social-data.js';
-import { facets, publish, useFetch } from '../social-providers.mjs';
+import { publish, useFetch } from '../social-providers.mjs';
 
 const reply = (body, status = 200, headers = { 'Content-Type': 'application/json' }) => new Response(typeof body === 'string' ? body : JSON.stringify(body), { status, headers });
 let n = 0;
@@ -28,7 +28,7 @@ test('Weekly posts can repeat on chosen weekdays every N weeks and end after a c
   assert.equal(occurrencesBetween({ scheduleDate: start, recurrence: { freq: 'daily', count: 5, done: 2 } }, Date.parse('2026-11-01'), Date.parse('2026-12-31')).length, 3, 'the calendar shows only what is left');
 
   const s = blank();
-  s.socialAccounts.push({ id: 'b', provider: 'bluesky', name: 'Eu' });
+  s.socialAccounts.push({ id: 'b', provider: 'x', name: 'Eu' });
   const monday = '2030-01-07T12:00:00.000Z';
   assert.throws(() => execute(s, { type: 'social-post', data: { summary: 'oi', accountIds: ['b'], mode: 'schedule', scheduleDate: monday, recurrence: { freq: 'weekly', days: [2, 4] } } }), /não está entre os dias/);
   const id = execute(s, { type: 'social-post', data: { summary: 'oi', accountIds: ['b'], mode: 'schedule', scheduleDate: monday, recurrence: { freq: 'weekly', days: [1], count: 2 } } });
@@ -46,12 +46,12 @@ test('Weekly posts can repeat on chosen weekdays every N weeks and end after a c
 
 test('A recurring occurrence that partly failed still counts as published', () => {
   const s = blank();
-  s.socialAccounts.push({ id: 'a', provider: 'facebook' }, { id: 'b', provider: 'bluesky' });
+  s.socialAccounts.push({ id: 'a', provider: 'facebook' }, { id: 'b', provider: 'x' });
   s.socialPosts.push({ id: 'p', status: 'in_progress', scheduleDate: '2026-01-01T09:00:00.000Z', recurrence: { freq: 'daily', interval: 1 }, accountIds: ['a', 'b'], results: [], media: [] });
-  const outcome = settle(s, 'p', [{ accountId: 'a', ok: true, url: 'https://fb/1' }, { accountId: 'b', ok: false, error: 'Bluesky: fora do ar' }], ids);
+  const outcome = settle(s, 'p', [{ accountId: 'a', ok: true, url: 'https://fb/1' }, { accountId: 'b', ok: false, error: 'X: fora do ar' }], ids);
   const copy = s.socialPosts.find(p => p.parentId === 'p');
   assert.equal(copy.status, 'published'); assert.match(copy.error, /fora do ar/);
-  assert.deepEqual([outcome.status, outcome.url, outcome.networks, outcome.failed], ['published', 'https://fb/1', 'facebook,bluesky', 1]);
+  assert.deepEqual([outcome.status, outcome.url, outcome.networks, outcome.failed], ['published', 'https://fb/1', 'facebook,x', 1]);
 });
 
 test('The evergreen queue fires each slot once on the local clock, even with several slots a day', () => {
@@ -142,37 +142,25 @@ test('Workflows create social posts and react when a post is published', () => {
   assert.deepEqual([draft?.status, draft?.source], ['draft', 'workflow'], 'the action runs without a contact');
 });
 
-test('Bluesky posts carry mentions, a link card, a first-comment reply and video', async t => {
+test('X publica texto, link e primeiro comentário, mas bloqueia mídia', async t => {
   const calls = [];
   useFetch(async (url, init = {}) => {
     const u = new URL(url), body = typeof init.body === 'string' && init.body.startsWith('{') ? JSON.parse(init.body) : init.body;
-    calls.push({ path: u.pathname, body, type: init.headers?.['Content-Type'] });
-    if (u.pathname.endsWith('refreshSession')) return reply({ accessJwt: 'a2', refreshJwt: 'r2' });
-    if (u.pathname.endsWith('resolveHandle')) return u.searchParams.get('handle') === 'amiga.bsky.social' ? reply({ did: 'did:plc:amiga' }) : reply({ error: 'InvalidRequest', message: 'Unable to resolve' }, 400);
-    if (u.pathname.endsWith('uploadBlob')) return reply({ blob: { ref: init.headers['Content-Type'] } });
-    if (u.pathname.endsWith('createRecord')) return reply({ uri: `at://did:plc:me/app.bsky.feed.post/${calls.filter(c => c.path.endsWith('createRecord')).length}`, cid: 'cid1' });
-    if (u.host === 'loja.example' && u.pathname === '/oferta') return reply('<html><head><title>x</title><meta property="og:title" content="Oferta &amp; frete"><meta property="og:description" content="Só hoje"><meta property="og:image" content="https://loja.example/og.jpg"></head></html>', 200, { 'Content-Type': 'text/html' });
-    if (u.host === 'loja.example' && u.pathname === '/og.jpg') return new Response(Buffer.from('img'), { headers: { 'Content-Type': 'image/jpeg' } });
+    calls.push({ path: u.pathname, body });
+    if (u.host === 'api.x.com' && u.pathname === '/2/tweets') return reply({ data: { id: calls.filter(c => c.path === '/2/tweets').length === 1 ? 'tweet-1' : 'tweet-2' } });
     return reply({ error: { message: `unexpected ${u.href}` } }, 500);
   });
   t.after(() => useFetch((...a) => fetch(...a)));
 
-  const f = await facets('Oi @amiga.bsky.social e @ninguem.example #promo');
-  assert.deepEqual(f.map(x => x.features[0].$type.split('#')[1]), ['tag', 'mention']);
-  assert.equal(f[1].features[0].did, 'did:plc:amiga');
-
-  const account = { provider: 'bluesky', externalId: 'did:plc:me' }, secret = { token: 'a1', refresh: 'r1' };
-  await publish(account, secret, { summary: 'Veja https://loja.example/oferta', link: 'https://loja.example/oferta', firstComment: 'Cupom: SOL10', media: [] }, []);
-  const records = calls.filter(c => c.path.endsWith('createRecord')).map(c => c.body.record);
-  assert.deepEqual(records[0].embed.external, { uri: 'https://loja.example/oferta', title: 'Oferta & frete', description: 'Só hoje', thumb: { ref: 'image/jpeg' } });
-  assert.equal(records[1].text, 'Cupom: SOL10');
-  assert.equal(records[1].reply.parent.uri, 'at://did:plc:me/app.bsky.feed.post/1');
-
-  calls.length = 0;
-  await publish(account, secret, { summary: 'Vídeo', media: [{ type: 'video' }] }, [{ type: 'video', mime: 'video/mp4', bytes: async () => Buffer.from('mp4') }]);
-  const video = calls.find(c => c.path.endsWith('createRecord')).body.record.embed;
-  assert.deepEqual([video.$type, video.video.ref], ['app.bsky.embed.video', 'video/mp4']);
-  assert.match(postIssues({ accountIds: ['b'], summary: 'x', media: [{ type: 'video', url: 'https://x/v.mp4' }, { type: 'image', url: 'https://x/i.jpg' }] }, [{ id: 'b', provider: 'bluesky' }]).join(), /um vídeo por post/);
+  const account = { provider: 'x', externalId: 'x-user', handle: '@loja' };
+  const out = await publish(account, { token: 'x-token' }, { summary: 'Veja a oferta', link: 'https://loja.example/oferta', firstComment: 'Cupom: SOL10' }, []);
+  assert.deepEqual([out.externalId, out.url], ['tweet-1', 'https://x.com/loja/status/tweet-1']);
+  assert.deepEqual(calls.map(c => c.body), [
+    { text: 'Veja a oferta\n\nhttps://loja.example/oferta' },
+    { text: 'Cupom: SOL10', reply: { in_reply_to_tweet_id: 'tweet-1' } }
+  ]);
+  assert.match(postIssues({ accountIds: ['b'], summary: 'x', media: [{ type: 'image', url: 'https://x/i.jpg' }] }, [{ id: 'b', provider: 'x' }]).join(), /somente texto e link/);
+  await assert.rejects(publish(account, { token: 'x-token' }, { summary: 'Foto' }, [{ type: 'image', url: 'https://x/i.jpg' }]), /publica texto e links/);
 });
 
 test('Threads posts the first comment as a reply to the new thread', async t => {

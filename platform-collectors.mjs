@@ -180,13 +180,13 @@ export const collectHostinger = guarded('hostinger', 'Hostinger', async function
   return reading('hostinger', 'Hostinger', { plan, link, metrics });
 });
 
-export const collectWuzapi = guarded('wuzapi', 'WuzAPI (WhatsApp)', async function collectWuzapi({ env, request, timeoutMs = 8000 }) {
+export const collectWuzapi = guarded('wuzapi', 'Servidor de WhatsApp', async function collectWuzapi({ env, request, timeoutMs = 8000 }) {
   const base = String(env.WUZAPI_BASE_URL || '').replace(/\/+$/, ''), key = env.WUZAPI_ADMIN_TOKEN;
-  if (!base || !key) return notConfigured('wuzapi', 'WuzAPI (WhatsApp)');
+  if (!base || !key) return notConfigured('wuzapi', 'Servidor de WhatsApp');
   const body = await fetchJson(request, `${base}/admin/users`, { headers: { Authorization: key } }, timeoutMs);
   const users = Array.isArray(body?.data) ? body.data : Array.isArray(body) ? body : null;
   const online = users ? users.filter(row => row.connected === true || row.connected?.Bool === true).length : null;
-  return reading('wuzapi', 'WuzAPI (WhatsApp)', { plan: 'VPS própria', link: base, metrics: [
+  return reading('wuzapi', 'Servidor de WhatsApp', { plan: 'VPS própria', link: base, metrics: [
     metric('instances', 'Instâncias', users ? users.length : null, null, 'count', 'now'),
     metric('connected', 'Conectadas', online, null, 'count', 'now')
   ] });
@@ -272,7 +272,7 @@ export const collectMeta = guarded('meta', 'Meta', async function collectMeta({ 
 
 const COLLECTORS = [
   ['supabase', 'Supabase', collectSupabase], ['vercel', 'Vercel', collectVercel], ['cloudflare', 'Cloudflare R2', collectCloudflare],
-  ['hostinger', 'Hostinger', collectHostinger], ['wuzapi', 'WuzAPI (WhatsApp)', collectWuzapi], ['twilio', 'Twilio', collectTwilio],
+  ['hostinger', 'Hostinger', collectHostinger], ['wuzapi', 'Servidor de WhatsApp', collectWuzapi], ['twilio', 'Twilio', collectTwilio],
   ['openai', 'OpenAI', collectOpenAI], ['resend', 'Resend', collectResend], ['meta', 'Meta', collectMeta]
 ];
 

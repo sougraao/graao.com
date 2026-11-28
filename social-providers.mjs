@@ -40,6 +40,8 @@ export function unseal(text) {
 let fetcher = (...args) => fetch(...args);
 export const useFetch = f => { fetcher = f; };
 const form = data => new URLSearchParams(Object.entries(data).filter(([, v]) => v !== undefined && v !== ''));
+export const createOAuthVerifier = () => randomBytes(48).toString('base64url');
+const pkceChallenge = verifier => createHash('sha256').update(verifier).digest('base64url');
 async function call(url, { method = 'GET', token, headers = {}, json, body, raw = false, auth = 'Bearer' } = {}) {
   const res = await fetcher(url, { method, headers: { ...(token ? { Authorization: `${auth} ${token}` } : {}), ...(json ? { 'Content-Type': 'application/json' } : {}), ...headers },
     body: json ? JSON.stringify(json) : body, signal: AbortSignal.timeout(60_000) });
@@ -133,6 +135,26 @@ const oauth = {
       const t = await call('https://api.pinterest.com/v5/oauth/token', { method: 'POST', token: basic, auth: 'Basic', body: form({ grant_type: 'refresh_token', refresh_token: secret.refresh }) });
       return { ...secret, token: t.access_token, refresh: t.refresh_token || secret.refresh, expiresAt: Date.now() + (t.expires_in || 2_592_000) * 1000 };
     }
+  },
+  x: {
+    keys: { id: () => env('X_CLIENT_ID'), secret: () => env('X_CLIENT_SECRET') },
+    url: ({ redirectUri, state, codeVerifier }) => {
+      if (!codeVerifier) fail('Não foi possível iniciar a autorização do X.', 500);
+      return 'https://x.com/i/oauth2/authorize?' + form({ response_type: 'code', client_id: env('X_CLIENT_ID'), redirect_uri: redirectUri, scope: 'tweet.read tweet.write users.read offline.access', state, code_challenge: pkceChallenge(codeVerifier), code_challenge_method: 'S256' });
+    },
+    async exchange({ code, redirectUri, codeVerifier }) {
+      if (!codeVerifier) fail('A autorização do X expirou. Tente conectar de novo.', 400);
+      const basic = Buffer.from(`${env('X_CLIENT_ID')}:${env('X_CLIENT_SECRET')}`).toString('base64');
+      const t = await call('https://api.x.com/2/oauth2/token', { method: 'POST', token: basic, auth: 'Basic', body: form({ grant_type: 'authorization_code', code, redirect_uri: redirectUri, client_id: env('X_CLIENT_ID'), code_verifier: codeVerifier }) });
+      const me = (await call('https://api.x.com/2/users/me?user.fields=profile_image_url', { token: t.access_token })).data || {};
+      return [{ provider: 'x', externalId: me.id, name: me.name || me.username || 'X', handle: me.username ? `@${me.username}` : '', avatar: me.profile_image_url || '', kind: 'Perfil', secret: { token: t.access_token, refresh: t.refresh_token || '', expiresAt: Date.now() + (t.expires_in || 7200) * 1000 } }];
+    },
+    async refresh(secret) {
+      if (!secret.refresh) fail('O acesso ao X expirou. Reconecte a conta.', 401);
+      const basic = Buffer.from(`${env('X_CLIENT_ID')}:${env('X_CLIENT_SECRET')}`).toString('base64');
+      const t = await call('https://api.x.com/2/oauth2/token', { method: 'POST', token: basic, auth: 'Basic', body: form({ grant_type: 'refresh_token', refresh_token: secret.refresh, client_id: env('X_CLIENT_ID') }) });
+      return { ...secret, token: t.access_token, refresh: t.refresh_token || secret.refresh, expiresAt: Date.now() + (t.expires_in || 7200) * 1000 };
+    }
   }
 };
 const google = scope => ({
@@ -167,13 +189,13 @@ oauth.instagram = oauth.facebook;
 
 /** Which networks can connect with the keys present in this deployment. */
 export function availability() {
-  return Object.fromEntries(['facebook', 'instagram', 'linkedin', 'tiktok', 'youtube', 'pinterest', 'threads', 'bluesky', 'gbp']
-    .map(id => [id, id === 'bluesky' || Boolean(oauth[id]?.keys.id() && oauth[id]?.keys.secret())]));
+  return Object.fromEntries(['facebook', 'instagram', 'linkedin', 'tiktok', 'youtube', 'pinterest', 'threads', 'x', 'gbp']
+    .map(id => [id, Boolean(oauth[id]?.keys.id() && oauth[id]?.keys.secret())]));
 }
-export function authUrl(provider, { redirectUri, state }) {
+export function authUrl(provider, { redirectUri, state, codeVerifier = '' }) {
   const o = oauth[provider] || fail('Esta rede não usa login OAuth.');
   if (!availability()[provider]) fail(`As chaves de ${network(provider).name} ainda não foram configuradas.`, 409);
-  return o.url({ redirectUri, state });
+  return o.url({ redirectUri, state, codeVerifier });
 }
 export async function exchange(provider, args) {
   const o = oauth[provider] || fail('Rede desconhecida.');
@@ -182,67 +204,15 @@ export async function exchange(provider, args) {
   return found;
 }
 
-// ---- Bluesky (app password, no developer app) ---------------------------------------------------
-const pds = () => env('BLUESKY_SERVICE') || 'https://bsky.social';
-export async function blueskyLogin(identifier, password) {
-  const id = String(identifier || '').trim().replace(/^@/, ''), pw = String(password || '').trim();
-  if (!id || !/^[a-z0-9]{4}-[a-z0-9]{4}-[a-z0-9]{4}-[a-z0-9]{4}$/i.test(pw)) fail('Informe o usuário e uma senha de app do Bluesky (formato xxxx-xxxx-xxxx-xxxx).');
-  const s = await call(`${pds()}/xrpc/com.atproto.server.createSession`, { method: 'POST', json: { identifier: id, password: pw } });
-  let profile = {};
-  try { profile = await call(`${pds()}/xrpc/app.bsky.actor.getProfile?actor=${encodeURIComponent(s.did)}`, { token: s.accessJwt }); } catch { /* the avatar is optional */ }
-  return [{ provider: 'bluesky', externalId: s.did, name: profile.displayName || s.handle, handle: `@${s.handle}`, avatar: profile.avatar, kind: 'Perfil', secret: { token: s.accessJwt, refresh: s.refreshJwt, identifier: id, password: pw } }];
-}
-async function blueskySession(secret) {
-  try { const r = await call(`${pds()}/xrpc/com.atproto.server.refreshSession`, { method: 'POST', token: secret.refresh }); return { ...secret, token: r.accessJwt, refresh: r.refreshJwt }; }
-  catch { const [fresh] = await blueskyLogin(secret.identifier, secret.password); return fresh.secret; }
-}
-/** Rich-text facets: links, #hashtags and @mentions (handles that resolve to an account). */
-export async function facets(text) {
-  const enc = new TextEncoder(), out = [];
-  const byteAt = i => enc.encode(text.slice(0, i)).length;
-  for (const m of text.matchAll(/https?:\/\/[^\s)]+/g)) out.push({ index: { byteStart: byteAt(m.index), byteEnd: byteAt(m.index + m[0].length) }, features: [{ $type: 'app.bsky.richtext.facet#link', uri: m[0] }] });
-  for (const m of text.matchAll(/(^|\s)#([\p{L}\p{N}_]{1,60})/gu)) { const start = m.index + m[1].length; out.push({ index: { byteStart: byteAt(start), byteEnd: byteAt(start + m[2].length + 1) }, features: [{ $type: 'app.bsky.richtext.facet#tag', tag: m[2] }] }); }
-  const handles = [...text.matchAll(/(^|[\s(])@([a-z0-9][a-z0-9-]*(?:\.[a-z0-9-]+)+)/gi)].slice(0, 20);
-  for (const m of handles) {
-    const handle = m[2].replace(/[.-]+$/, ''), start = m.index + m[1].length;
-    const did = await call(`${pds()}/xrpc/com.atproto.identity.resolveHandle?handle=${encodeURIComponent(handle.toLowerCase())}`).then(r => r.did).catch(() => '');
-    if (did) out.push({ index: { byteStart: byteAt(start), byteEnd: byteAt(start + handle.length + 1) }, features: [{ $type: 'app.bsky.richtext.facet#mention', did }] });
-  }
-  return out;
-}
-const metaTag = (html, name) => {
-  const tag = [...html.matchAll(/<meta\b[^>]*>/gi)].map(([t]) => t).find(t => new RegExp(`\\b(property|name)=["']${name}["']`, 'i').test(t));
-  return (tag?.match(/\bcontent=["']([^"']*)["']/i)?.[1] || '').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').trim();
-};
-/** Link card for a URL: page title, description and a thumbnail blob. Any failure leaves a plain card. */
-async function linkCard(url, token) {
-  const card = { uri: url, title: url, description: '' };
-  try {
-    const page = await fetcher(url, { headers: { Accept: 'text/html' }, signal: AbortSignal.timeout(8_000), redirect: 'follow' });
-    if (!page.ok || !/html/i.test(page.headers.get('content-type') || '')) return card;
-    const html = (await page.text()).slice(0, 500_000);
-    card.title = (metaTag(html, 'og:title') || html.match(/<title[^>]*>([^<]*)<\/title>/i)?.[1] || url).trim().slice(0, 300);
-    card.description = (metaTag(html, 'og:description') || metaTag(html, 'description')).slice(0, 1000);
-    const image = metaTag(html, 'og:image');
-    if (/^https?:\/\//i.test(image)) {
-      const r = await fetcher(new URL(image, url).href, { signal: AbortSignal.timeout(8_000) });
-      const type = r.headers.get('content-type') || '';
-      const bytes = r.ok && /^image\//.test(type) ? Buffer.from(await r.arrayBuffer()) : null;
-      if (bytes && bytes.length <= 1_000_000) card.thumb = (await call(`${pds()}/xrpc/com.atproto.repo.uploadBlob`, { method: 'POST', token, headers: { 'Content-Type': type }, body: bytes })).blob;
-    }
-  } catch { /* the card still links */ }
-  return card;
-}
-
 // ---- Publishing ----------------------------------------------------------------------------------
 /** Publishes one post on one account. `media` items carry a public `url` and a `bytes()` loader. */
 export async function publish(account, secret, post, media) {
   let s = secret || fail('A conta precisa ser reconectada.', 401);
   const o = oauth[account.provider];
-  if (account.provider === 'bluesky') s = await blueskySession(s);
-  else if (s.expiresAt && s.expiresAt < Date.now() + 300_000 && o?.refresh) s = await o.refresh(s);
+  if (s.expiresAt && s.expiresAt < Date.now() + 300_000 && o?.refresh) s = await o.refresh(s);
   const text = textFor(post, account.provider);
-  const result = await publishers[account.provider](account, s, { ...post, text }, media);
+  const handler = publishers[account.provider] || fail('Esta rede não está mais disponível. Remova a conta e conecte outra rede.', 400);
+  const result = await handler(account, s, { ...post, text }, media);
   return { ...result, secret: s };
 }
 
@@ -375,30 +345,17 @@ const publishers = {
       ...(p.link ? { link: p.link } : {}), media_source: { source_type: 'image_url', url: image.url } } });
     return { ok: true, externalId: r.id, url: `https://www.pinterest.com/pin/${r.id}/` };
   },
-  async bluesky(a, s, p, media) {
-    const record = { $type: 'app.bsky.feed.post', text: p.text, createdAt: new Date().toISOString(), langs: ['pt'], facets: await facets(p.text) };
-    const images = media.filter(m => mediaKind(m) === 'image').slice(0, 4), video = media.find(m => mediaKind(m) === 'video');
-    const upload = (bytes, type) => call(`${pds()}/xrpc/com.atproto.repo.uploadBlob`, { method: 'POST', token: s.token, headers: { 'Content-Type': type }, body: bytes }).then(r => r.blob);
-    if (video) {
-      // A video goes alone: Bluesky does not mix it with images. The app processes it after posting.
-      const bytes = await video.bytes(); if (bytes.length > 100_000_000) fail('O Bluesky aceita vídeos de até 100 MB.');
-      record.embed = { $type: 'app.bsky.embed.video', video: await upload(bytes, video.mime || 'video/mp4'), alt: String(video.alt || '').slice(0, 1000) };
-    } else if (images.length) {
-      const list = [];
-      for (const m of images) {
-        const bytes = await m.bytes(); if (bytes.length > 1_000_000) fail('O Bluesky aceita imagens de até 1 MB.');
-        list.push({ alt: String(m.alt || '').slice(0, 1000), image: await upload(bytes, m.mime || 'image/jpeg') });
-      }
-      record.embed = { $type: 'app.bsky.embed.images', images: list };
-    } else if (p.link) record.embed = { $type: 'app.bsky.embed.external', external: await linkCard(p.link, s.token) };
-    const create = rec => call(`${pds()}/xrpc/com.atproto.repo.createRecord`, { method: 'POST', token: s.token, json: { repo: a.externalId, collection: 'app.bsky.feed.post', record: rec } });
-    const r = await create(record);
-    if (p.firstComment) {
-      // The first comment is a reply to the post itself (root and parent are the same).
-      const ref = { uri: r.uri, cid: r.cid };
-      await create({ $type: 'app.bsky.feed.post', text: p.firstComment.slice(0, 300), createdAt: new Date().toISOString(), langs: ['pt'], facets: await facets(p.firstComment.slice(0, 300)), reply: { root: ref, parent: ref } }).catch(() => null);
-    }
-    return { ok: true, externalId: r.uri, url: `https://bsky.app/profile/${a.externalId}/post/${r.uri.split('/').pop()}` };
+  async x(a, s, p, media) {
+    if (media.length) fail('O X (Twitter) nesta integração publica texto e links. Remova a mídia para continuar.');
+    const text = [String(p.text || '').trim(), String(p.link || '').trim()].filter((part, index, all) => part && all.indexOf(part) === index).join('\n\n');
+    if (!text) fail('Escreva um texto ou adicione um link para publicar no X (Twitter).');
+    if (text.length > 280) fail(`X (Twitter): o texto com link passa de 280 caracteres (${text.length}).`);
+    const created = await call('https://api.x.com/2/tweets', { method: 'POST', token: s.token, json: { text } });
+    const id = created.data?.id || created.id || '';
+    if (!id) fail('O X não devolveu o identificador da publicação.', 502);
+    if (p.firstComment) await call('https://api.x.com/2/tweets', { method: 'POST', token: s.token, json: { text: String(p.firstComment).slice(0, 280), reply: { in_reply_to_tweet_id: id } } }).catch(() => null);
+    const handle = String(a.handle || '').replace(/^@/, '');
+    return { ok: true, externalId: id, url: handle ? `https://x.com/${handle}/status/${id}` : `https://x.com/i/web/status/${id}` };
   }
 };
 

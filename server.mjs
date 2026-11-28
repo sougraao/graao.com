@@ -136,7 +136,7 @@ import { folded, prospectSearchText } from './ui/prospecting-data.js';
 import { snapshotAssets } from './ui/agency-data.js';
 import { effectiveAccess, hasModule, requireAgencyCommand, requireCapability, requireModule, requireRecordEffects, requireSetupModules, workspaceView } from './authorization.mjs';
 import { attachAccounts, claimDue, evergreenDue, feedPosts, parseFeed, settle } from './social-model.mjs';
-import { authUrl, publish as socialPublish, seal, unseal } from './social-providers.mjs';
+import { authUrl, createOAuthVerifier, publish as socialPublish, seal, unseal } from './social-providers.mjs';
 import { quickReplies, sendMetaCommentReply, sendMetaMessage, subscribeMetaPage } from './meta-messaging.mjs';
 import { generateImage, startVideo, videoContent, videoStatus } from './openai-media.mjs';
 import { inboundAddress } from './email-inbound.mjs';
@@ -226,6 +226,7 @@ export const staticFiles = new Map([
   ['/fonts/plus-jakarta-sans.woff2','font/woff2'], ['/favicon.svg','image/svg+xml'],
   ['/privacidade.html','text/html; charset=utf-8'], ['/skull_flame_animated.svg','image/svg+xml'], ['/graao-gato.svg','image/svg+xml'], ['/gato.js','text/javascript; charset=utf-8'],
   ['/login.css','text/css; charset=utf-8'], ['/login.js','text/javascript; charset=utf-8'],
+  ['/robots.txt','text/plain; charset=utf-8'], ['/sitemap.xml','application/xml; charset=utf-8'],
 ]);
 // Estáticos que só abrem com sessão (como o app): sem login, 303 para /login. O smoke pós-deploy usa a mesma lista.
 export const sessionOnlyFiles = new Set(['/prancheta-editor.html']);
@@ -1513,12 +1514,12 @@ export function makeServer({
   };
   const socialActor = who => who.session?.id || who.userId || 'local-owner';
   async function startSocialOAuth(req, workspace, provider, inviteKey = '', actor = null) {
-    const nonce = uid();
-    const target = authUrl(provider, { redirectUri: publicBase(req) + callbackPath(provider), state: nonce });
+    const nonce = uid(), codeVerifier = provider === 'x' ? createOAuthVerifier() : '';
+    const target = authUrl(provider, { redirectUri: publicBase(req) + callbackPath(provider), state: nonce, codeVerifier });
     await socialRow('social-oauth');
     await store.change('social-oauth', row => {
       for (const [k, v] of Object.entries(row.states)) if (Date.parse(v.at) < Date.now() - 15 * 60_000) delete row.states[k];
-      row.states[nonce] = { workspace, provider, at: stamp(), inviteKey, actor };
+      row.states[nonce] = { workspace, provider, at: stamp(), inviteKey, actor, codeVerifier };
     });
     return target;
   }

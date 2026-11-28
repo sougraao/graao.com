@@ -1,0 +1,272 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-sans: "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+
+  /* Official graao.com tokens (2026-11-27 Orange Revision) */
+  --color-canvas-light: #fafafa;
+  --color-surface-light: #ffffff;
+  --color-surface-subtle: #f4f4f4;
+  --color-ink-light: #1a1a1a;
+  --color-ink-2-light: #383838;
+  --color-ink-muted: #5c5c5c;
+
+  --color-canvas-dark: #111111;
+  --color-surface-dark: #1c1c1c;
+  --color-surface-dark-elevated: #262626;
+  --color-ink-dark: #f5f5f5;
+  --color-ink-dark-muted: #a6a6a6;
+
+  --color-graao-orange: #ff6b1a;
+  --color-graao-orange-hover: #ff7f38;
+  --color-graao-orange-on: #1a1410;
+  --color-graao-orange-text: #b8460b;
+  --color-graao-brasa: #c2410c;
+  --color-graao-cyan: #1fe5f0;
+  --color-graao-cyan-on: #062a2d;
+  --color-graao-cyan-text: #00727c;
+}
+
+@layer base {
+  :root {
+    --ease-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  html {
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  html.lenis,
+  html.lenis body {
+    height: auto;
+  }
+
+  .lenis.lenis-smooth {
+    scroll-behavior: auto !important;
+  }
+
+  .lenis.lenis-smooth [data-lenis-prevent] {
+    overscroll-behavior: contain;
+  }
+
+  .lenis.lenis-stopped {
+    overflow: clip;
+  }
+
+  h1, h2 {
+    font-family: var(--font-display);
+    font-weight: 800;
+    letter-spacing: -0.035em;
+    text-wrap: balance;
+  }
+
+  h3, h4, .font-display {
+    font-family: var(--font-display);
+    text-wrap: balance;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+
+  :focus-visible {
+    outline: 2px solid #ff6b1a;
+    outline-offset: 2px;
+  }
+}
+
+/* Official graao.com ambient glow */
+.graao-hero-glow {
+  background:
+    radial-gradient(60% 50% at 88% 8%, rgba(255, 107, 26, 0.14), transparent 72%),
+    radial-gradient(45% 45% at 4% 96%, rgba(31, 229, 240, 0.11), transparent 72%);
+}
+
+/* Official graao.com Liquid Glass navigation bar */
+.graao-liquid-glass {
+  background: var(--lg-regular);
+  -webkit-backdrop-filter: blur(var(--lg-blur)) saturate(var(--lg-sat));
+  backdrop-filter: blur(var(--lg-blur)) saturate(var(--lg-sat));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    inset 1px 0 0 rgba(255, 255, 255, 0.5),
+    inset -1px 0 0 rgba(255, 255, 255, 0.5),
+    0 2px 6px rgba(20, 22, 26, 0.06),
+    0 20px 50px -18px rgba(20, 22, 26, 0.22);
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .graao-liquid-glass {
+    background: #fbfbfb;
+  }
+}
+
+/* Custom thin scrollbars inside product previews */
+.preview-scroll::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+.preview-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.preview-scroll::-webkit-scrollbar-thumb {
+  background: rgba(128, 138, 152, 0.25);
+  border-radius: 9999px;
+}
+
+/* Shiny animated gradient sweep adapted to graao palette */
+@keyframes graao-shiny {
+  0% {
+    background-position: -200% center;
+  }
+  100% {
+    background-position: 200% center;
+  }
+}
+
+.graao-animate-shiny {
+  background-image: linear-gradient(
+    90deg,
+    #1a1a1a 0%,
+    #b8460b 18%,
+    #ff6b1a 38%,
+    #1fe5f0 50%,
+    #ff6b1a 62%,
+    #b8460b 82%,
+    #1a1a1a 100%
+  );
+  background-size: 200% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  animation: graao-shiny 7s linear infinite;
+}
+
+/* Specular Liquid Glass surfaces for dark and light editorial containers */
+.graao-glass-dark {
+  background: linear-gradient(155deg, rgba(28, 28, 28, 0.88), rgba(14, 15, 18, 0.92));
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    0 24px 60px -24px rgba(0, 0, 0, 0.55);
+  position: relative;
+  overflow: hidden;
+}
+
+.graao-glass-dark::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.34) 0%,
+    rgba(255, 255, 255, 0.1) 25%,
+    rgba(255, 255, 255, 0.03) 55%,
+    rgba(255, 255, 255, 0.16) 100%
+  );
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+}
+
+/* Specular Pricing Cards (inspired by c3-card treatment, tuned to graao tokens) */
+.graao-pricing-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 24px;
+}
+
+.graao-pricing-card {
+  background: linear-gradient(145deg, rgba(28, 28, 28, 0.88), rgba(17, 17, 17, 0.65));
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 32px;
+  padding: 36px 28px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  position: relative;
+  overflow: hidden;
+  transition: transform 0.5s cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 0.35s cubic-bezier(0.16, 1, 0.3, 1),
+    background 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.graao-pricing-card::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.09) 0%, rgba(255, 255, 255, 0) 48%);
+  pointer-events: none;
+}
+
+.graao-pricing-card:hover {
+  transform: translateY(-6px);
+  border-color: rgba(31, 229, 240, 0.55);
+  background: linear-gradient(145deg, rgba(34, 34, 34, 0.92), rgba(20, 20, 20, 0.82));
+}
+
+.graao-pricing-card-featured {
+  background: linear-gradient(145deg, rgba(38, 38, 38, 0.94), rgba(22, 18, 16, 0.82));
+  border-color: rgba(255, 107, 26, 0.58);
+  box-shadow: 0 28px 64px -28px rgba(255, 107, 26, 0.25);
+}
+
+.graao-pricing-card-featured:hover {
+  border-color: #ff6b1a;
+}
+
+.graao-pricing-check {
+  width: 24px;
+  height: 24px;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.12);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+@media (max-width: 1023px) {
+  .graao-pricing-grid {
+    display: flex;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    gap: 16px;
+    padding-bottom: 8px;
+    scrollbar-width: none;
+  }
+  .graao-pricing-grid::-webkit-scrollbar {
+    display: none;
+  }
+  .graao-pricing-card {
+    flex: 0 0 min(86vw, 350px);
+    scroll-snap-align: center;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+  .graao-animate-shiny {
+    animation: none;
+    background-position: 35% center;
+  }
+}
