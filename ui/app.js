@@ -352,7 +352,7 @@ function renderAccountLifecycle() {
     ${history.length ? `<details><summary>Histórico de status</summary><ul>${history.map(row =>
       `<li>${h(date(row.at))} · ${h(row.actor)} · ${h(tr(row.from))} → ${h(tr(row.to))}${row.reason ? ` · ${h(row.reason)}` : ''}</li>`).join('')}</ul></details>` : ''}
     ${Object.keys(account.ignoredWebhooks || {}).length ? `<details><summary>Eventos recebidos durante a suspensão</summary><ul>${Object.entries(account.ignoredWebhooks).map(([provider, row]) =>
-      `<li>${h({ waha: 'WAHA', evolution: 'Evolution API' }[provider] || 'WhatsApp')} · ${h(row.count)} ignorado(s) · último em ${h(date(row.lastAt))}</li>`).join('')}</ul></details>` : ''}
+      `<li>${h({ waha: 'WAHA', evolution: 'Evolution API', wuzapi: 'WuzAPI' }[provider] || 'WhatsApp')} · ${h(row.count)} ignorado(s) · último em ${h(date(row.lastAt))}</li>`).join('')}</ul></details>` : ''}
     <a class="primary" href="#agency/accounts">Gerenciar subcontas</a>` : account.canReactivate ? `<p>${h(tr('Pague o plano para voltar a usar a subconta. O acesso volta assim que o pagamento for confirmado.'))}</p><button class="primary" data-act="account-pay">${h(tr('Pagar e reativar'))}</button>`
     : `<p>Entre em contato com o suporte da sua agência para recuperar o acesso.</p>`;
   app.innerHTML = `<main class="boot boot-error"><h1>Subconta ${status}</h1>

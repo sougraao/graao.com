@@ -22,7 +22,7 @@ export const PLAN_LIMITS = {
 const WARN = 80, CRITICAL = 95, CLEAR = 75;
 const DEADLINE_WARN = 15, DEADLINE_CRITICAL = 3;
 const REMIND_MS = 24 * 3_600_000;
-const FAIL_AFTER = { evolution: 2 };
+const FAIL_AFTER = { wuzapi: 2 };
 const rank = { ok: 0, warn: 1, critical: 2 };
 const PAGE = '/app#agency/plataforma';
 
@@ -92,7 +92,7 @@ function metricAlert(reading, metric, level) {
 
 /**
  * Quais alertas sair agora. Avisa quando o nível sobe, repete o urgente a cada 24 h e avisa uma vez
- * quando a coleta falha 3 vezes seguidas (2 para a Evolution). `next` é o estado a gravar antes de enviar.
+ * quando a coleta falha 3 vezes seguidas (2 para o WuzAPI). `next` é o estado a gravar antes de enviar.
  */
 export function decideAlerts(previous, readings, now) {
   const next = { metrics: { ...previous?.metrics }, failures: { ...previous?.failures } };

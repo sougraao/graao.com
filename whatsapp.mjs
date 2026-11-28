@@ -1,6 +1,7 @@
 // WhatsApp das subcontas: cada subconta recebe uma instância isolada num servidor de WhatsApp da agência
-// (ou gerenciado pela plataforma via variáveis de ambiente). O servidor é a Evolution API v2
-// (https://doc.evolution-api.com), com a chave global no header `apikey`. A stack da VPS fica em deploy/evolution.
+// (ou gerenciado pela plataforma via variáveis de ambiente). O servidor é o WuzAPI (https://github.com/asternic/wuzapi),
+// uma API HTTP sobre o WhatsMeow: o token de administrador cria as instâncias e cada instância usa o próprio token
+// (derivado da chave de administrador). A stack da VPS fica em deploy/wuzapi.
 // Os segredos ficam selados (AES-256-GCM) em `whatsapp-<agencyId>` no SQLite/Supabase.
 import { createCipheriv, createDecipheriv, createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { execute } from './model.mjs';
@@ -11,8 +12,8 @@ import { R2_MAX_BYTES } from './r2-storage.mjs';
 const fail = (message, status = 400) => Object.assign(new Error(message), { status });
 const digits = value => String(value || '').replace(/\D+/g, '');
 const rowId = agencyId => `whatsapp-${agencyId}`;
-const PROVIDER = 'evolution';
-const PROVIDER_LABEL = 'Evolution API';
+const PROVIDER = 'wuzapi';
+const PROVIDER_LABEL = 'WuzAPI';
 const isHttps = value => /^https:\/\//i.test(String(value || ''));
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
@@ -55,9 +56,9 @@ function cleanBaseUrl(raw) {
   const value = typeof raw === 'string' ? raw.trim().replace(/\/+$/, '') : '';
   if (!value) throw fail(`Informe a URL do servidor ${PROVIDER_LABEL} (ex.: https://whatsapp.suaagencia.com.br).`);
   let parsed;
-  try { parsed = new URL(value); } catch { throw fail(`URL da ${PROVIDER_LABEL} inválida.`); }
+  try { parsed = new URL(value); } catch { throw fail(`URL do ${PROVIDER_LABEL} inválida.`); }
   if (!['http:', 'https:'].includes(parsed.protocol) || parsed.username || parsed.password) {
-    throw fail(`A URL da ${PROVIDER_LABEL} deve usar http:// ou https://.`);
+    throw fail(`A URL do ${PROVIDER_LABEL} deve usar http:// ou https://.`);
   }
   return `${parsed.origin}${parsed.pathname.replace(/\/+$/, '')}`;
 }
@@ -100,23 +101,29 @@ async function readJsonSafe(res) {
   try { return JSON.parse(text); } catch { return { raw: text.slice(0, 240) }; }
 }
 
-// ---------- Evolution API v2 ----------
+// ---------- WuzAPI (WhatsMeow) ----------
 
 const GROUP_JID = /^\d[\d-]{5,40}@g\.us$/;
 
-const EVOLUTION_EVENTS = ['MESSAGES_UPSERT', 'CONNECTION_UPDATE', 'CALL'];
+// Eventos que o graao assina em cada instância. Connected/PairSuccess/LoggedOut/TemporaryBan mudam o status;
+// as chamadas viram uma linha na conversa. "Disconnected" fica de fora: o WhatsMeow reconecta sozinho.
+const WUZAPI_EVENTS = ['Message', 'Connected', 'PairSuccess', 'LoggedOut', 'TemporaryBan', 'CallOffer', 'CallAccept', 'CallTerminate'];
 
-function evolutionError(data) {
-  const raw = data?.response?.message ?? data?.message ?? data?.error ?? '';
-  const list = Array.isArray(raw) ? raw : [raw];
-  return list.map(item => {
-    if (typeof item === 'string') return item;
-    if (item && item.exists === false) return `o número ${digits(item.number || item.jid)} não tem WhatsApp`;
-    return item ? JSON.stringify(item) : '';
-  }).filter(Boolean).join('; ').slice(0, 200);
+// O token de cada instância vem da chave de administrador e do nome: o graao não precisa guardar outro segredo,
+// e quem tem só o token de uma subconta não chega nas outras.
+function instanceToken(adminToken, instanceName) {
+  return createHash('sha256').update(`graao:wuzapi:v1:${adminToken}:${instanceName}`).digest('hex');
 }
 
-// Conteúdo do Baileys fora dos envelopes comuns (temporária, visualização única, editada, álbum, figurinha animada).
+function wuzError(data) {
+  const raw = data?.error ?? data?.data?.Details ?? data?.data?.details ?? data?.message ?? data?.raw ?? '';
+  return (typeof raw === 'string' ? raw : JSON.stringify(raw)).slice(0, 200);
+}
+
+// Sem sessão aberta no WhatsApp: vale esperar o número voltar, não é recusa do destino.
+const OFFLINE = /no session|not connected|not logged in|connection closed|websocket not connected/i;
+
+// O WhatsMeow já tira os envelopes comuns; os que sobrarem (álbum, figurinha animada…) saem aqui.
 function unwrap(message, once = false, depth = 0) {
   if (!message || typeof message !== 'object' || depth > 4) return { message: null, once };
   const single = message.viewOnceMessage?.message || message.viewOnceMessageV2?.message || message.viewOnceMessageV2Extension?.message;
@@ -125,9 +132,20 @@ function unwrap(message, once = false, depth = 0) {
   return inner ? unwrap(inner, once || Boolean(single), depth + 1) : { message, once };
 }
 
+// Campos que o WuzAPI precisa para baixar a mídia de novo do WhatsApp (/chat/download*). Nada disso abre o arquivo sozinho.
+const DOWNLOAD_FIELDS = [['URL', 'URL'], ['DirectPath', 'directPath'], ['MediaKey', 'mediaKey'], ['Mimetype', 'mimetype'], ['FileEncSHA256', 'fileEncSHA256'], ['FileSHA256', 'fileSHA256'], ['FileLength', 'fileLength']];
+function downloadRef(kind, part) {
+  const ref = { kind };
+  for (const [key, field] of DOWNLOAD_FIELDS) {
+    const value = part[field] ?? part[key];
+    if (value !== undefined && value !== null && value !== '') ref[key] = key === 'FileLength' ? Number(value) || 0 : String(value).slice(0, 2000);
+  }
+  return ref.MediaKey && (ref.URL || ref.DirectPath) ? ref : null;
+}
+
 // A mídia da mensagem e, quando o arquivo não fica no graao, o porquê em `skip`.
-function evolutionMedia(raw) {
-  const { message, once } = unwrap(raw);
+function waMedia(raw, viewOnce = false) {
+  const { message, once } = unwrap(raw, viewOnce);
   if (!message) return null;
   const [kind, part] = message.imageMessage ? ['image', message.imageMessage]
     : message.videoMessage || message.ptvMessage ? [message.videoMessage?.gifPlayback ? 'gif' : 'video', message.videoMessage || message.ptvMessage]
@@ -135,14 +153,15 @@ function evolutionMedia(raw) {
         : message.documentMessage ? ['document', message.documentMessage]
           : message.stickerMessage ? ['sticker', message.stickerMessage] : [];
   if (!kind) return null;
-  const size = Number(part.fileLength?.low ?? part.fileLength) || 0; // o Baileys manda número, texto ou Long
+  const size = Number(part.fileLength?.low ?? part.fileLength) || 0;
   const side = value => Math.round(Number(value)) > 0 ? Math.min(20000, Math.round(Number(value))) : 0;
   const width = side(part.width), height = side(part.height);
-  const skip = once || part.viewOnce ? 'once' : size > R2_MAX_BYTES ? 'big' : kind === 'sticker' && part.isLottie ? 'lottie' : '';
-  return { kind, mime: String(part.mimetype || '').split(';')[0].trim().toLowerCase().slice(0, 100), name: String(part.fileName || '').trim().slice(0, 200), size, ...(width && height ? { width, height } : {}), skip };
+  const ref = downloadRef(kind === 'gif' ? 'video' : kind, part);
+  const skip = once || part.viewOnce ? 'once' : size > R2_MAX_BYTES ? 'big' : kind === 'sticker' && part.isLottie ? 'lottie' : !ref ? 'none' : '';
+  return { kind, mime: String(part.mimetype || '').split(';')[0].trim().toLowerCase().slice(0, 100), name: String(part.fileName || '').trim().slice(0, 200), size, ...(width && height ? { width, height } : {}), skip, ref };
 }
 
-function evolutionText(raw) {
+function waText(raw, viewOnce = false) {
   const { message } = unwrap(raw);
   if (!message) return '';
   const text = message.conversation || message.extendedTextMessage?.text || message.imageMessage?.caption
@@ -153,7 +172,7 @@ function evolutionText(raw) {
     || message.templateMessage?.interactiveMessageTemplate?.body?.text || message.interactiveMessage?.body?.text
     || message.buttonsMessage?.contentText || message.listMessage?.description || message.listMessage?.title || '';
   if (text) return String(text);
-  const media = evolutionMedia(raw);
+  const media = waMedia(raw, viewOnce);
   if (media) {
     const label = mediaPlaceholder(media.kind, media.name);
     return media.skip === 'once' ? label.replace(/\]$/, ' de visualização única]') : media.skip === 'big' ? label.replace(/\]$/, ' acima de 50 MB]')
@@ -174,163 +193,179 @@ function evolutionText(raw) {
 
 /** Só o texto e o remetente das mensagens recebidas, para quem não guarda nada (a confirmação do celular). */
 export function inboundTexts(payload) {
-  const event = String(payload?.event || payload?.type || '').toLowerCase().replace(/_/g, '.');
-  if (event !== 'messages.upsert') return [];
-  const data = payload.data;
-  const list = Array.isArray(data) ? data : Array.isArray(data?.messages) ? data.messages : [data || {}];
-  return list.map(evolutionInbound).filter(Boolean).map(({ phone, lid, text }) => ({ phone, lid, text }));
+  if (String(payload?.type || '') !== 'Message') return [];
+  const item = wuzInbound(payload);
+  return item ? [{ phone: item.phone, lid: item.lid, text: item.text }] : [];
 }
 
-function evolutionInbound(entry) {
-  const key = entry?.key || {};
-  if (key.fromMe) return null;
-  let jid = String(key.remoteJid || '');
-  if (!jid || /@g\.us$|@broadcast$|@newsletter$/i.test(jid)) return null;
-  // WhatsApp agora pode identificar o contato por LID; a Evolution manda o número real em remoteJidAlt/senderPn.
-  // Sem nenhum dos dois, a mensagem entra pelo LID: melhor um contato sem telefone do que uma mensagem perdida.
-  const lid = [key.remoteJid, key.remoteJidAlt].map(value => String(value || '')).find(value => /^\d+@lid$/i.test(value))?.replace(/@lid$/i, '') || '';
-  if (/@lid$/i.test(jid)) {
-    const alt = [key.remoteJidAlt, key.senderPn, entry.senderPn].map(value => String(value || '')).find(value => value && !/@lid$/i.test(value));
-    jid = alt || '';
-  }
-  const phone = jid ? extractPhone(jid) : '';
-  const vote = pollVote(entry);
-  const text = (vote ? `Escolheu: ${vote}` : evolutionText(entry.message)).trim().slice(0, 4000);
+const jidList = (...values) => values.map(value => String(value || '')).filter(Boolean);
+
+// Uma mensagem recebida no formato do webhook do WuzAPI: { type: "Message", event: { Info, Message, IsViewOnce… }, pollVote? }.
+function wuzInbound(body) {
+  const evt = body?.event || {};
+  const info = evt.Info || {};
+  if (info.IsFromMe || info.IsGroup) return null;
+  const chat = String(info.Chat || '');
+  if (!chat || /@g\.us$|@broadcast$|@newsletter$/i.test(chat)) return null;
+  // O WhatsApp pode identificar o contato só pelo LID; o número real, quando o WhatsMeow sabe, vem no "Alt".
+  // Sem número, a mensagem entra pelo LID: melhor um contato sem telefone do que uma mensagem perdida.
+  const jids = jidList(info.Chat, info.Sender, info.SenderAlt, info.RecipientAlt);
+  const lid = jids.find(value => /^\d+(:\d+)?@lid$/i.test(value))?.replace(/(:\d+)?@lid$/i, '') || '';
+  const pn = jids.find(value => /@s\.whatsapp\.net$/i.test(value)) || '';
+  const phone = pn ? extractPhone(pn) : '';
+  const once = Boolean(evt.IsViewOnce || evt.IsViewOnceV2 || evt.IsViewOnceV2Extension);
+  const vote = (Array.isArray(body.pollVote?.selectedOptions) ? body.pollVote.selectedOptions : []).map(name => String(name).slice(0, 100)).filter(Boolean).join(', ');
+  if (evt.Message?.pollUpdateMessage && !vote) return null; // voto que não deu para ler
+  const text = (vote ? `Escolheu: ${vote}` : waText(evt.Message, once)).trim().slice(0, 4000);
   if (!text || (phone ? phone.length < 8 : !lid)) return null;
-  const senderName = String(entry.pushName || (phone ? `+${phone}` : 'Contato do WhatsApp')).trim().slice(0, 120);
-  const ad = adReferral(entry);
-  const { skip, ...media } = evolutionMedia(entry.message) || { skip: 'none' };
-  return { id: String(key.id || '').slice(0, 120), phone, lid, text, senderName, at: (Number(entry.messageTimestamp) || 0) * 1000, ...(ad ? { ad } : {}), ...(skip ? {} : { media }) };
+  const senderName = String(info.PushName || (phone ? `+${phone}` : 'Contato do WhatsApp')).trim().slice(0, 120);
+  const ad = adReferral(evt.Message);
+  const found = waMedia(evt.Message, once);
+  const at = Date.parse(info.Timestamp || '') || 0;
+  const item = { id: String(info.ID || '').slice(0, 120), phone, lid, text, senderName, at, ...(ad ? { ad } : {}) };
+  if (found && !found.skip) {
+    const { skip, ref, ...media } = found;
+    item.media = media;
+    item.mediaRef = ref;
+  }
+  return item;
 }
 
-// Ligação recebida no WhatsApp. Só o começo (offer) e os três resultados que dizem o que houve; `terminate` vem tanto
-// de quem desligou quanto de quem atendeu no celular, então não muda nada.
+// Ligação recebida no WhatsApp. Só o começo (offer) e os resultados que dizem o que houve.
 const callResults = { offer: 'recebida', accept: 'atendida', reject: 'recusada', timeout: 'não atendida' };
-function evolutionCall(raw) {
+function wuzCall(type, raw) {
   const data = raw && typeof raw === 'object' ? raw : {};
-  const id = String(data.id || '').slice(0, 120), status = String(data.status || '');
-  if (!id || !Object.hasOwn(callResults, status) || data.isGroup) return null;
-  const from = [data.from, data.chatId].map(value => String(value || ''));
+  const reason = String(data.Reason || '').toLowerCase();
+  const status = type === 'CallOffer' ? 'offer' : type === 'CallAccept' ? 'accept'
+    : type === 'CallTerminate' ? (/timeout|missed|unanswered/.test(reason) ? 'timeout' : /reject|declin|busy/.test(reason) ? 'reject' : '') : '';
+  const id = String(data.CallID || '').slice(0, 120);
+  if (!id || !status) return null;
+  const from = jidList(data.From, data.CallCreator, data.CallCreatorAlt);
+  if (from.some(value => /@g\.us$/i.test(value)) || data.GroupJID) return null;
   const jid = from.find(value => /@(s\.whatsapp\.net|c\.us)$/i.test(value)), hidden = from.find(value => /@lid$/i.test(value));
   const phone = jid ? extractPhone(jid) : '', lid = hidden ? extractPhone(hidden) : '';
   if (phone ? phone.length < 8 : !lid) return null;
-  return { id, status, video: Boolean(data.isVideo), phone, lid, senderName: phone ? `+${phone}` : 'Contato do WhatsApp' };
+  return { id, status, video: /video/i.test(JSON.stringify(data.Data || '')), phone, lid, senderName: phone ? `+${phone}` : 'Contato do WhatsApp' };
 }
 
-// "Click to WhatsApp" ads: the first message carries the ad in contextInfo.externalAdReply (Baileys), in the
-// entry or inside the text/image message.
-function adReferral(entry) {
-  const message = entry?.message || {};
-  const contexts = [entry?.contextInfo, message.contextInfo, message.extendedTextMessage?.contextInfo, message.imageMessage?.contextInfo, message.videoMessage?.contextInfo];
-  const ad = contexts.map(context => context?.externalAdReply).find(item => item && (item.sourceId || item.sourceUrl || item.ctwaClid));
+// "Click to WhatsApp" ads: the first message carries the ad in contextInfo.externalAdReply.
+function adReferral(message) {
+  const m = message || {};
+  const contexts = [m.contextInfo, m.extendedTextMessage?.contextInfo, m.imageMessage?.contextInfo, m.videoMessage?.contextInfo];
+  const ad = contexts.map(context => context?.externalAdReply).find(item => item && (item.sourceID || item.sourceId || item.sourceURL || item.sourceUrl || item.ctwaClid));
   if (!ad) return null;
   const clip = (value, limit) => String(value || '').trim().slice(0, limit);
-  return { id: clip(ad.sourceId, 80), url: clip(ad.sourceUrl, 500), title: clip(ad.title, 200), clickId: clip(ad.ctwaClid, 200), type: clip(ad.sourceType, 40) };
+  return { id: clip(ad.sourceID ?? ad.sourceId, 80), url: clip(ad.sourceURL ?? ad.sourceUrl, 500), title: clip(ad.title, 200), clickId: clip(ad.ctwaClid, 200), type: clip(ad.sourceType, 40) };
 }
 
-// A poll vote, when the Evolution API delivers it decrypted (the chosen option names).
-function pollVote(entry) {
-  const update = entry?.message?.pollUpdateMessage;
-  const options = update?.vote?.selectedOptions || entry?.pollUpdates?.[0]?.vote?.selectedOptions;
-  if (!update && !entry?.pollUpdates) return '';
-  return (Array.isArray(options) ? options : []).map(option => typeof option === 'string' ? option : option?.name).filter(Boolean).map(name => String(name).slice(0, 100)).join(', ');
+function dataOf(body) {
+  return body && typeof body === 'object' && 'data' in body ? body.data : body;
 }
 
-function createEvolutionAdapter(call) {
-  const send = (creds, path, options = {}) => call(creds.baseUrl, path, {
-    ...options,
-    headers: { apikey: creds.adminToken, ...(options.headers || {}) }
-  });
-  const name = sub => encodeURIComponent(sub.instanceName);
-  const webhookBody = url => ({ enabled: true, url, byEvents: false, base64: false, events: EVOLUTION_EVENTS });
+const fileNameOf = url => {
+  try { return decodeURIComponent(new URL(url).pathname.split('/').pop() || '').slice(0, 120); } catch { return ''; }
+};
 
-  async function connectOnce(creds, sub, phone) {
-    const query = phone ? `?number=${encodeURIComponent(phone)}` : '';
-    const res = await send(creds, `/instance/connect/${name(sub)}${query}`);
-    if (res.status === 404) return { missing: true };
-    const data = await readJsonSafe(res);
-    if (!res.ok) {
-      const detail = evolutionError(data);
-      throw fail(`Não foi possível iniciar a conexão na Evolution API (HTTP ${res.status})${detail ? `: ${detail}` : ''}.`, 502);
-    }
-    const state = data.instance?.state || data.instance?.status || '';
-    const qrcode = normalizeQr(data.base64 || data.qrcode?.base64 || '');
-    const paircode = String(data.pairingCode || data.qrcode?.pairingCode || '').trim();
-    return { status: state ? normalizeStatus(state) : 'connecting', qrcode, paircode, phone: '', profileName: '' };
+const MEDIA_SEND = {
+  image: ['/chat/send/image', 'Image'],
+  video: ['/chat/send/video', 'Video'],
+  audio: ['/chat/send/audio', 'Audio'],
+  document: ['/chat/send/document', 'Document']
+};
+const MEDIA_DOWNLOAD = { image: 'downloadimage', video: 'downloadvideo', audio: 'downloadaudio', document: 'downloaddocument', sticker: 'downloadsticker' };
+
+function createWuzapiAdapter(call) {
+  const tokenOf = (creds, sub) => instanceToken(creds.adminToken, sub.instanceName);
+  const user = (creds, sub, path, options = {}) => call(creds.baseUrl, path, { ...options, headers: { token: tokenOf(creds, sub), ...(options.headers || {}) } });
+  const admin = (creds, path, options = {}) => call(creds.baseUrl, path, { ...options, headers: { Authorization: creds.adminToken, ...(options.headers || {}) } });
+  const connected = row => row?.connected === true || row?.connected === 1 || row?.connected?.Bool === true;
+
+  async function users(creds, options = {}) {
+    const res = await admin(creds, '/admin/users', { timeout: 15000, ...options });
+    if (res.status === 401) throw fail('O WuzAPI recusou o token de administrador. Confira a chave configurada.', 422);
+    const data = dataOf(await readJsonSafe(res));
+    if (!res.ok || !Array.isArray(data)) throw fail(`O WuzAPI respondeu HTTP ${res.status} ao listar as instâncias.`, 502);
+    return data;
+  }
+
+  // Uma resposta de envio. offline: o número está sem sessão agora (vale esperar).
+  async function sent(res) {
+    const body = await readJsonSafe(res);
+    const message = res.ok ? '' : wuzError(body);
+    return { ok: res.ok, status: res.status, message, offline: !res.ok && OFFLINE.test(message), id: String(dataOf(body)?.Id || dataOf(body)?.id || '') };
+  }
+
+  async function startSession(creds, sub) {
+    const res = await user(creds, sub, '/session/connect', { method: 'POST', body: { Subscribe: WUZAPI_EVENTS, Immediate: true }, timeout: 20000 });
+    if (res.status === 401) return { missing: true };
+    if (res.ok || res.status === 409) return {};
+    const detail = wuzError(await readJsonSafe(res));
+    if (/already connected/i.test(detail)) return {};
+    throw fail(`Não foi possível iniciar a conexão no WuzAPI (HTTP ${res.status})${detail ? `: ${detail}` : ''}.`, 502);
+  }
+
+  async function sessionStatus(creds, sub, timeout = 10000) {
+    const res = await user(creds, sub, '/session/status', { timeout });
+    if (res.status === 401) return { missing: true };
+    const data = dataOf(await readJsonSafe(res));
+    if (!res.ok || !data || typeof data !== 'object') return { error: `HTTP ${res.status}` };
+    const status = data.loggedIn ? 'connected' : data.connected ? 'connecting' : 'disconnected';
+    return { status, phone: status === 'connected' ? extractPhone(data.jid) : '', qrcode: status === 'connecting' ? normalizeQr(data.qrcode) : '' };
+  }
+
+  async function currentQr(creds, sub) {
+    const res = await user(creds, sub, '/session/qr', { timeout: 15000 });
+    const data = dataOf(await readJsonSafe(res));
+    return res.ok ? normalizeQr(data?.QRCode || '') : '';
   }
 
   return {
+    events: WUZAPI_EVENTS,
     async provision({ creds, sub, webhookUrl }) {
-      const body = {
-        instanceName: sub.instanceName,
-        integration: 'WHATSAPP-BAILEYS',
-        qrcode: false,
-        groupsIgnore: true,
-        rejectCall: false,
-        alwaysOnline: false,
-        readMessages: false,
-        readStatus: false,
-        syncFullHistory: false
-      };
-      if (isHttps(webhookUrl)) body.webhook = webhookBody(webhookUrl);
-      const res = await send(creds, '/instance/create', { method: 'POST', body });
-      const data = await readJsonSafe(res);
-      if (!res.ok) {
-        const detail = evolutionError(data);
-        // A instância já existe no servidor (ex.: banco do app restaurado): reaproveita, a chave global basta.
-        if ([400, 403, 409].includes(res.status) && /already in use|already exists|já existe|em uso/i.test(detail)) {
-          return { token: sub.instanceName, status: 'disconnected' };
+      const token = tokenOf(creds, sub);
+      const body = { name: sub.instanceName, token, events: WUZAPI_EVENTS.join(','), ...(isHttps(webhookUrl) ? { webhook: webhookUrl } : {}) };
+      // A instância já existe no servidor (banco do app restaurado, chave trocada): reaproveita e acerta o token.
+      const existing = (await users(creds)).find(row => row.name === sub.instanceName);
+      if (existing) {
+        if (existing.token !== token) {
+          const res = await admin(creds, `/admin/users/${encodeURIComponent(existing.id)}`, { method: 'PUT', body: { token } });
+          if (!res.ok) throw fail(`Não foi possível atualizar a instância no WuzAPI (HTTP ${res.status}).`, 502);
         }
-        if (res.status === 401) throw fail('A Evolution API recusou a API Key global. Confira a chave configurada.', 422);
-        throw fail(`Não foi possível criar a instância na Evolution API (HTTP ${res.status})${detail ? `: ${detail}` : ''}.`, 502);
+        return { token, status: connected(existing) ? 'connected' : 'disconnected' };
       }
-      const token = String(typeof data.hash === 'string' ? data.hash : (data.hash?.apikey || data.instance?.token || sub.instanceName));
-      return { token, status: normalizeStatus(data.instance?.status || data.instance?.state) };
+      const res = await admin(creds, '/admin/users', { method: 'POST', body });
+      if (res.ok) return { token, status: 'disconnected' };
+      const detail = wuzError(await readJsonSafe(res));
+      if (res.status === 401) throw fail('O WuzAPI recusou o token de administrador. Confira a chave configurada.', 422);
+      throw fail(`Não foi possível criar a instância no WuzAPI (HTTP ${res.status})${detail ? `: ${detail}` : ''}.`, 502);
     },
     async setWebhook({ creds, sub, webhookUrl }) {
-      await send(creds, `/webhook/set/${name(sub)}`, { method: 'POST', body: { webhook: webhookBody(webhookUrl) } });
+      await user(creds, sub, '/webhook', { method: 'POST', body: { webhookurl: webhookUrl, events: WUZAPI_EVENTS } });
     },
     async status({ creds, sub }) {
-      const res = await send(creds, `/instance/fetchInstances?instanceName=${name(sub)}`, { timeout: 10000 });
-      if (res.status === 404) return { missing: true };
-      if (res.status === 401) return { error: 'A Evolution API recusou a API Key global.' };
-      const data = await readJsonSafe(res);
-      if (!res.ok) return { error: `HTTP ${res.status}` };
-      const list = Array.isArray(data) ? data : (data && typeof data === 'object' && !data.raw ? [data] : []);
-      const item = list.find(row => (row.name || row.instanceName || row.instance?.instanceName) === sub.instanceName);
-      if (!item) return { missing: true };
-      const inst = item.instance || item;
-      const status = normalizeStatus(inst.connectionStatus || inst.status || inst.state);
-      const live = {
-        status,
-        qrcode: '',
-        paircode: '',
-        phone: status === 'connected' ? extractPhone(inst.ownerJid || inst.owner || inst.number || '') : '',
-        profileName: String(inst.profileName || '').trim().slice(0, 120)
-      };
-      // Enquanto aguarda a leitura, o /connect devolve o QR atual sem reiniciar o socket.
-      if (status === 'connecting') {
-        const qr = await connectOnce(creds, sub, '').catch(() => null);
-        if (qr && !qr.missing) {
-          live.qrcode = qr.qrcode;
-          live.paircode = qr.paircode;
-          if (qr.status === 'connected') live.status = 'connected';
-        }
-      }
-      return live;
+      const live = await sessionStatus(creds, sub);
+      if (live.missing || live.error) return live;
+      // Enquanto aguarda a leitura, o QR atual (o WhatsMeow troca o código a cada ~20 s).
+      if (live.status === 'connecting' && !live.qrcode) live.qrcode = await currentQr(creds, sub).catch(() => '');
+      return { ...live, paircode: '', profileName: '' };
     },
     async connect({ creds, sub, phone }) {
-      let parsed = await connectOnce(creds, sub, phone);
-      if (parsed.missing || parsed.status === 'connected') return parsed;
-      if (phone && !parsed.paircode) {
-        // Já havia um QR em andamento: encerra e reabre pedindo código de pareamento para o número.
-        await send(creds, `/instance/logout/${name(sub)}`, { method: 'DELETE' }).catch(() => null);
-        await wait(800);
-        parsed = await connectOnce(creds, sub, phone);
+      const started = await startSession(creds, sub);
+      if (started.missing) return { missing: true };
+      const live = await sessionStatus(creds, sub);
+      if (live.missing) return { missing: true };
+      if (live.status === 'connected') return { status: 'connected', qrcode: '', paircode: '', phone: live.phone, profileName: '' };
+      if (phone) {
+        const res = await user(creds, sub, '/session/pairphone', { method: 'POST', body: { Phone: phone }, timeout: 20000 });
+        const body = await readJsonSafe(res);
+        if (!res.ok && !/no session|not connected/i.test(wuzError(body))) {
+          throw fail(`Não foi possível gerar o código de pareamento no WuzAPI (HTTP ${res.status})${wuzError(body) ? `: ${wuzError(body)}` : ''}.`, 502);
+        }
+        return { status: 'connecting', qrcode: '', paircode: String(dataOf(body)?.LinkingCode || '').trim(), phone: '', profileName: '' };
       }
-      return parsed;
+      return { status: 'connecting', qrcode: live.qrcode || await currentQr(creds, sub).catch(() => ''), paircode: '', phone: '', profileName: '' };
     },
-    // QR que não vem (a Evolution às vezes responde vazio enquanto abre a conexão): espera e pede de novo.
+    // O QR demora alguns segundos depois de abrir a conexão: espera e pede de novo.
     async connectPatient(args) {
       let parsed = await this.connect(args);
       for (let attempt = 0; attempt < 2 && !parsed.missing && parsed.status !== 'connected' && !parsed.qrcode && !parsed.paircode; attempt++) {
@@ -340,134 +375,122 @@ function createEvolutionAdapter(call) {
       return parsed;
     },
     async disconnect({ creds, sub }) {
-      await send(creds, `/instance/logout/${name(sub)}`, { method: 'DELETE' });
+      await user(creds, sub, '/session/logout', { method: 'POST' });
     },
     // Apaga a instância do servidor. Sair antes desconecta o aparelho no celular; a que já não existe está resolvida.
     async remove({ creds, sub }) {
-      await send(creds, `/instance/logout/${name(sub)}`, { method: 'DELETE' }).catch(() => null);
-      const res = await send(creds, `/instance/delete/${name(sub)}`, { method: 'DELETE', retry: true, timeout: 25000 });
+      await user(creds, sub, '/session/logout', { method: 'POST' }).catch(() => null);
+      const found = (await users(creds, { retry: true })).find(row => row.name === sub.instanceName);
+      if (!found) return;
+      const res = await admin(creds, `/admin/users/${encodeURIComponent(found.id)}/full`, { method: 'DELETE', retry: true, timeout: 25000 });
       if (res.ok || res.status === 404) return;
-      const detail = evolutionError(await readJsonSafe(res));
-      throw fail(`Não foi possível excluir a instância na Evolution API (HTTP ${res.status})${detail ? `: ${detail}` : ''}.`, 502);
+      const detail = wuzError(await readJsonSafe(res));
+      throw fail(`Não foi possível excluir a instância no WuzAPI (HTTP ${res.status})${detail ? `: ${detail}` : ''}.`, 502);
     },
-    // Confere o servidor: no ar, versão e chave global. `names` limita a contagem às instâncias da agência.
+    // Confere o servidor: no ar, versão e chave de administrador. `names` limita a contagem às instâncias da agência.
     async server({ creds, names }) {
       const started = Date.now();
-      const home = await send(creds, '/', { timeout: 10000 });
+      const home = await call(creds.baseUrl, '/health', { timeout: 10000 });
       const info = await readJsonSafe(home);
-      if (!home.ok || !info.version) return { ok: false, error: `O endereço respondeu, mas não é uma Evolution API (HTTP ${home.status}).` };
-      const version = String(info.version).slice(0, 20);
-      const res = await send(creds, '/instance/fetchInstances', { timeout: 15000 });
-      if (res.status === 401 || res.status === 403) return { ok: false, version, error: 'A Evolution API recusou a API Key global. Confira a chave configurada.' };
-      const data = await readJsonSafe(res);
-      if (!res.ok && res.status !== 404) return { ok: false, version, error: `A Evolution API respondeu HTTP ${res.status} ao listar as instâncias.` };
-      const own = (Array.isArray(data) ? data : []).filter(row => names.has(row.name || row.instanceName || row.instance?.instanceName));
-      const open = own.filter(row => normalizeStatus((row.instance || row).connectionStatus || (row.instance || row).status) === 'connected');
-      return { ok: true, version, instances: own.length, connected: open.length, latencyMs: Date.now() - started };
+      if (!home.ok || info.status !== 'ok') return { ok: false, error: `O endereço respondeu, mas não é um WuzAPI (HTTP ${home.status}).` };
+      const version = String(info.version || '?').slice(0, 20);
+      let rows;
+      try { rows = await users(creds); } catch (err) { return { ok: false, version, error: err.message }; }
+      const own = rows.filter(row => names.has(row.name));
+      return { ok: true, version, instances: own.length, connected: own.filter(connected).length, latencyMs: Date.now() - started };
     },
     // ---------- Vigia (whatsapp-guard.mjs) ----------
     /** Todas as instâncias do servidor: nome → { status }. */
     async listAll({ creds }) {
-      const res = await send(creds, '/instance/fetchInstances', { timeout: 15000, bypass: true });
-      if (res.status === 404) return new Map();
-      const data = await readJsonSafe(res);
-      if (!res.ok || !Array.isArray(data)) throw fail(`A Evolution API respondeu HTTP ${res.status} ao listar as instâncias.`, 502);
-      return new Map(data.map(row => [String(row.name || row.instanceName || row.instance?.instanceName || ''), { status: normalizeStatus((row.instance || row).connectionStatus || (row.instance || row).status) }]));
-    },
-    async findMessages({ creds, sub }, { from, until, page, size }) {
-      const body = { where: { messageTimestamp: { gte: new Date(from).toISOString(), lte: new Date(until).toISOString() } }, page, offset: size };
-      const res = await send(creds, `/chat/findMessages/${name(sub)}`, { method: 'POST', body, timeout: 20000 });
-      const data = await readJsonSafe(res);
-      const records = data?.messages?.records;
-      if (!res.ok || !Array.isArray(records)) throw fail(`Não foi possível buscar as mensagens (HTTP ${res.status}).`, 502);
-      return { records, pages: Number(data.messages.pages) || 1 };
+      const rows = await users(creds, { bypass: true });
+      return new Map(rows.map(row => [String(row.name || ''), { status: connected(row) ? 'connected' : 'disconnected' }]));
     },
     async webhook({ creds, sub }) {
-      const res = await send(creds, `/webhook/find/${name(sub)}`);
+      const res = await user(creds, sub, '/webhook');
       if (!res.ok) return null;
-      const data = await readJsonSafe(res);
-      return data && typeof data === 'object' ? data : null;
+      const data = dataOf(await readJsonSafe(res));
+      if (!data || typeof data !== 'object') return null;
+      return { url: String(data.webhook || ''), events: Array.isArray(data.subscribe) ? data.subscribe : String(data.subscribe || '').split(',').filter(Boolean) };
     },
     /** Pergunta que só uma conexão viva responde. true: respondeu · false: travou · null: não dá para saber. */
     async probe({ creds, sub }) {
       if (!sub.phone) return null;
       try {
-        const res = await send(creds, `/chat/fetchBusinessProfile/${name(sub)}`, { method: 'POST', body: { number: sub.phone }, timeout: 20000 });
+        const res = await user(creds, sub, '/user/check', { method: 'POST', body: { Phone: [sub.phone] }, timeout: 20000 });
         return res.ok ? true : res.status === 500 ? false : null;
       } catch (err) {
         return err?.status === 504 ? false : null;
       }
     },
+    // Reinicia o socket sem perder a sessão: o próximo connect reaproveita as chaves, sem QR.
     async restart({ creds, sub }) {
-      const res = await send(creds, `/instance/restart/${name(sub)}`, { method: 'POST', timeout: 20000 });
-      if (!res.ok) throw fail(`Não foi possível reiniciar a instância (HTTP ${res.status}).`, 502);
+      await user(creds, sub, '/session/disconnect', { method: 'POST', timeout: 20000 }).catch(() => null);
+      await wait(1000);
+      const started = await startSession(creds, sub);
+      if (started.missing) throw fail('A instância não existe mais no WuzAPI.', 404);
     },
     async groups({ creds, sub }) {
-      const res = await send(creds, `/group/fetchAllGroups/${name(sub)}?getParticipants=false`, { timeout: 30000 });
-      const data = await readJsonSafe(res);
-      if (!res.ok) throw fail(`Não foi possível listar os grupos (HTTP ${res.status})${evolutionError(data) ? `: ${evolutionError(data)}` : ''}.`, 502);
-      return (Array.isArray(data) ? data : data.groups || []).map(row => ({ jid: String(row.id || ''), name: String(row.subject || '').trim().slice(0, 120) || 'Grupo sem nome', size: Number(row.size) || 0 }));
+      const res = await user(creds, sub, '/group/list', { timeout: 30000 });
+      const body = await readJsonSafe(res);
+      if (!res.ok) throw fail(`Não foi possível listar os grupos (HTTP ${res.status})${wuzError(body) ? `: ${wuzError(body)}` : ''}.`, 502);
+      const list = dataOf(body)?.Groups || [];
+      return (Array.isArray(list) ? list : []).map(row => ({ jid: String(row.JID || ''), name: String(row.Name || '').trim().slice(0, 120) || 'Grupo sem nome', size: Array.isArray(row.Participants) ? row.Participants.length : 0 }));
     },
     async send({ creds, sub, number, text, retry = true }) {
-      const res = await send(creds, `/message/sendText/${name(sub)}`, { method: 'POST', body: { number, text }, retry, timeout: 25000 });
-      const data = await readJsonSafe(res);
-      return { ok: res.ok, status: res.status, message: res.ok ? '' : evolutionError(data), id: String(data.key?.id || data.id || ''), jid: String(data.key?.remoteJid || '') };
+      return sent(await user(creds, sub, '/chat/send/text', { method: 'POST', body: { Phone: number, Body: text }, retry, timeout: 25000 }));
     },
-    // Workflows: a file by public URL (image, video, document or audio) and the "typing…" indicator.
+    // Workflows: a file by public URL (image, video, document or audio). O WuzAPI baixa o arquivo pelo endereço.
     async sendMedia({ creds, sub, number, media }) {
-      const body = { number, mediatype: media.type, media: media.url, ...(media.caption ? { caption: media.caption } : {}), ...(media.fileName ? { fileName: media.fileName } : {}) };
-      const res = await send(creds, `/message/sendMedia/${name(sub)}`, { method: 'POST', body, retry: true, timeout: 45000 });
-      const data = await readJsonSafe(res);
-      return { ok: res.ok, status: res.status, message: res.ok ? '' : evolutionError(data), id: String(data.key?.id || data.id || '') };
+      const [path, field] = MEDIA_SEND[media.type] || MEDIA_SEND.document;
+      const body = { Phone: number, [field]: media.url, ...(media.caption && media.type !== 'audio' ? { Caption: media.caption } : {}) };
+      if (field === 'Document') body.FileName = media.fileName || fileNameOf(media.url) || 'arquivo';
+      return sent(await user(creds, sub, path, { method: 'POST', body, retry: true, timeout: 45000 }));
     },
     // Workflows: reply buttons (up to 3), a list (up to 10 options) or a poll; button and list answers come back as text.
     async interactive({ creds, sub, number, message, retry = true }) {
       const { kind, body, options, buttonText, footer } = message;
-      const path = kind === 'buttons' ? 'sendButtons' : kind === 'list' ? 'sendList' : 'sendPoll';
-      const payload = kind === 'buttons'
-        ? { number, title: '', description: body, footer: footer || '', buttons: options.map((label, n) => ({ type: 'reply', displayText: label, id: `opcao_${n + 1}` })) }
+      const [path, payload] = kind === 'buttons'
+        ? ['/chat/send/buttons', { Phone: number, Body: body, Footer: footer || '', Buttons: options.map((label, n) => ({ type: 'reply', title: label, id: `opcao_${n + 1}` })) }]
         : kind === 'list'
-          ? { number, title: '', description: body, buttonText: buttonText || 'Ver opções', footerText: footer || '', sections: [{ title: 'Opções', rows: options.map((label, n) => ({ title: label, description: '', rowId: `opcao_${n + 1}` })) }] }
-          : { number, name: body, selectableCount: 1, values: options };
-      const res = await send(creds, `/message/${path}/${name(sub)}`, { method: 'POST', body: payload, retry, timeout: 25000 });
-      const data = await readJsonSafe(res);
-      return { ok: res.ok, status: res.status, message: res.ok ? '' : evolutionError(data), id: String(data.key?.id || data.id || '') };
+          ? ['/chat/send/list', { Phone: number, Desc: body, ButtonText: buttonText || 'Ver opções', FooterText: footer || '', Sections: [{ title: 'Opções', rows: options.map((label, n) => ({ title: label, RowId: `opcao_${n + 1}` })) }] }]
+          : ['/chat/send/poll', { group: number, header: body, options, selectableCount: 1 }];
+      return sent(await user(creds, sub, path, { method: 'POST', body: payload, retry, timeout: 25000 }));
     },
-    /** Os bytes de uma mídia recebida. O servidor acha a mensagem pelo id e baixa do WhatsApp. */
-    async media({ creds, sub, id }) {
-      const res = await send(creds, `/chat/getBase64FromMediaMessage/${name(sub)}`, { method: 'POST', body: { message: { key: { id } }, convertToMp4: false }, timeout: 40000, isolated: true });
-      const data = await readJsonSafe(res);
-      if (!res.ok || typeof data.base64 !== 'string' || !data.base64) {
-        throw [400, 404].includes(res.status) || res.ok ? fail('O WhatsApp não tem mais este arquivo.', 404) : fail(`Não foi possível buscar o arquivo no WhatsApp (HTTP ${res.status}).`, 502);
+    /** Os bytes de uma mídia recebida, pelos dados de download guardados na mensagem. */
+    async media({ creds, sub, ref }) {
+      const action = MEDIA_DOWNLOAD[ref?.kind];
+      if (!action || !ref.MediaKey) throw fail('O WhatsApp não tem mais este arquivo.', 404);
+      const { kind, ...fields } = ref;
+      const res = await user(creds, sub, `/chat/${action}`, { method: 'POST', body: fields, timeout: 40000, isolated: true });
+      const data = dataOf(await readJsonSafe(res));
+      const match = String(data?.Data || '').match(/^data:([^;,]*)(?:;[^,]*)?;base64,(.*)$/s);
+      if (!res.ok || !match) {
+        throw res.ok || [400, 404, 410].includes(res.status) || res.status === 500 ? fail('O WhatsApp não tem mais este arquivo.', 404) : fail(`Não foi possível buscar o arquivo no WhatsApp (HTTP ${res.status}).`, 502);
       }
-      return { mime: String(data.mimetype || '').split(';')[0].trim().toLowerCase(), name: String(data.fileName || ''), bytes: Buffer.from(data.base64, 'base64') };
+      return { mime: String(data.Mimetype || match[1] || ref.Mimetype || '').split(';')[0].trim().toLowerCase(), name: '', bytes: Buffer.from(match[2], 'base64') };
     },
+    // "digitando…" pelo tempo pedido; depois volta ao normal.
     async presence({ creds, sub, number, seconds }) {
-      const res = await send(creds, `/chat/sendPresence/${name(sub)}`, { method: 'POST', body: { number, presence: 'composing', delay: seconds * 1000 }, timeout: seconds * 1000 + 15000 });
-      const data = await readJsonSafe(res);
-      return { ok: res.ok, status: res.status, message: res.ok ? '' : evolutionError(data) };
+      const result = await sent(await user(creds, sub, '/chat/presence', { method: 'POST', body: { Phone: number, State: 'composing', Media: '' }, timeout: 15000 }));
+      if (!result.ok) return result;
+      await wait(seconds * 1000);
+      await user(creds, sub, '/chat/presence', { method: 'POST', body: { Phone: number, State: 'paused', Media: '' }, timeout: 15000 }).catch(() => null);
+      return result;
     },
     parseWebhook(body) {
-      const event = String(body.event || body.type || '').toLowerCase().replace(/_/g, '.');
-      if (event === 'connection.update') {
-        const d = body.data || {};
-        const status = normalizeStatus(d.state || d.status);
-        return {
-          kind: 'connection',
-          parsed: {
-            status,
-            phone: status === 'connected' ? extractPhone(d.wuid || d.ownerJid || body.sender || '') : '',
-            profileName: String(d.profileName || '').trim().slice(0, 120)
-          }
-        };
+      const type = String(body?.type || '');
+      const evt = body?.event && typeof body.event === 'object' ? body.event : {};
+      if (type === 'Connected' || type === 'PairSuccess') {
+        return { kind: 'connection', parsed: { status: 'connected', phone: extractPhone(evt.ID || ''), profileName: String(evt.BusinessName || '').trim().slice(0, 120) } };
       }
-      if (event === 'call') {
-        const call = evolutionCall(Array.isArray(body.data) ? body.data[0] : body.data);
-        return call ? { kind: 'call', call } : { kind: 'ignore' };
+      if (type === 'LoggedOut' || type === 'TemporaryBan') return { kind: 'connection', parsed: { status: 'disconnected', phone: '', profileName: '' } };
+      if (type.startsWith('Call')) {
+        const found = wuzCall(type, evt);
+        return found ? { kind: 'call', call: found } : { kind: 'ignore' };
       }
-      if (event !== 'messages.upsert') return { kind: 'ignore' };
-      const list = Array.isArray(body.data) ? body.data : Array.isArray(body.data?.messages) ? body.data.messages : [body.data || {}];
-      return { kind: 'messages', items: list.map(evolutionInbound).filter(Boolean) };
+      if (type !== 'Message') return { kind: 'ignore' };
+      const item = wuzInbound(body);
+      return { kind: 'messages', items: item ? [item] : [] };
     }
   };
 }
@@ -487,7 +510,7 @@ function blankRow() {
 
 function normalizeSub(workspaceId, raw) {
   let sub = raw && typeof raw === 'object' ? raw : {};
-  // Vínculo anterior à Evolution: fica só o que a agência decidiu (ativo, rebilling) e a URL do webhook.
+  // Vínculo de outro servidor (a Evolution, antes do WuzAPI): fica só o que a agência decidiu (ativo, rebilling) e a URL do webhook.
   if (sub.provider !== PROVIDER) sub = { enabled: sub.enabled, rebill: sub.rebill, instanceName: sub.instanceName, webhookSecret: sub.webhookSecret };
   return {
     enabled: sub.enabled !== undefined ? Boolean(sub.enabled) : true,
@@ -509,7 +532,7 @@ function normalizeSub(workspaceId, raw) {
 
 function normalizeRow(row) {
   const next = { ...blankRow(), ...(row && typeof row === 'object' ? row : {}) };
-  // Servidor salvo antes da Evolution: a URL e a chave não servem mais.
+  // Servidor salvo antes do WuzAPI: a URL e a chave não servem mais.
   const current = !row || row.provider === PROVIDER;
   next.provider = PROVIDER;
   next.profile = { name: `WhatsApp (${PROVIDER_LABEL})` };
@@ -531,12 +554,12 @@ export function createWhatsAppHandler({
   store,
   secret = process.env.GO_STORAGE_KEY,
   request = fetch,
-  evolutionBaseUrl = process.env.EVOLUTION_BASE_URL || '',
-  evolutionApiKey = process.env.EVOLUTION_API_KEY || '',
+  wuzapiBaseUrl = process.env.WUZAPI_BASE_URL || '',
+  wuzapiAdminToken = process.env.WUZAPI_ADMIN_TOKEN || '',
   qrPause = 2500,
   onMedia = null
 }) {
-  const managed = { baseUrl: String(evolutionBaseUrl || '').trim().replace(/\/+$/, ''), adminToken: String(evolutionApiKey || '').trim() };
+  const managed = { baseUrl: String(wuzapiBaseUrl || '').trim().replace(/\/+$/, ''), adminToken: String(wuzapiAdminToken || '').trim() };
   const hasManaged = Boolean(managed.baseUrl && managed.adminToken);
 
   // Disjuntor: servidor que não respondeu 3 vezes seguidas não segura os próximos envios; em 20 s tenta de novo.
@@ -550,7 +573,7 @@ export function createWhatsAppHandler({
   async function call(baseUrl, path, { method = 'GET', headers = {}, body, timeout = 15000, retry = false, bypass = false, isolated = false } = {}) {
     if (!baseUrl) throw fail(`Servidor ${PROVIDER_LABEL} não configurado.`, 400);
     const breaker = breakerOf(baseUrl);
-    if (!bypass && breaker.until > Date.now()) throw Object.assign(fail(`A ${PROVIDER_LABEL} está fora do ar. Nova tentativa em instantes.`, 503), { network: 'CIRCUIT' });
+    if (!bypass && breaker.until > Date.now()) throw Object.assign(fail(`O ${PROVIDER_LABEL} está fora do ar. Nova tentativa em instantes.`, 503), { network: 'CIRCUIT' });
     // `isolated`: uma busca demorada (mídia grande) não conta como servidor fora do ar.
     const trip = () => { if (!isolated && ++breaker.fails >= 3) { breaker.fails = 0; breaker.until = Date.now() + 20_000; } };
     const allHeaders = { Accept: 'application/json', ...headers };
@@ -574,15 +597,15 @@ export function createWhatsAppHandler({
       }
       if (!res) {
         if (slow(err)) trip();
-        if (err?.name === 'TimeoutError' || err?.name === 'AbortError') throw fail(`A ${PROVIDER_LABEL} não respondeu a tempo (timeout).`, 504);
-        throw Object.assign(fail(`Não foi possível alcançar a ${PROVIDER_LABEL}: ${err?.message || 'erro de rede'}.`, 502), { network: networkCode(err) });
+        if (err?.name === 'TimeoutError' || err?.name === 'AbortError') throw fail(`O ${PROVIDER_LABEL} não respondeu a tempo (timeout).`, 504);
+        throw Object.assign(fail(`Não foi possível alcançar o ${PROVIDER_LABEL}: ${err?.message || 'erro de rede'}.`, 502), { network: networkCode(err) });
       }
     }
     if (!isolated) { breaker.fails = 0; breaker.until = 0; }
     return res;
   }
 
-  const adapter = createEvolutionAdapter(call);
+  const adapter = createWuzapiAdapter(call);
 
   async function ensureRow(agencyId) {
     const id = rowId(agencyId);
@@ -663,7 +686,7 @@ export function createWhatsAppHandler({
     if (!sub.enabled) {
       throw fail('O recurso de WhatsApp não está habilitado para esta subconta.', 403);
     }
-    // Grava o vínculo antes de usá-lo: sem registro salvo, cada leitura sortearia outro segredo e a Evolution
+    // Grava o vínculo antes de usá-lo: sem registro salvo, cada leitura sortearia outro segredo e o WuzAPI
     // chamaria um endereço que o webhook recusa.
     row = await changeRow(agencyId, current => {
       current.subaccounts[workspaceId] = subFor(current, workspaceId);
@@ -803,11 +826,12 @@ export function createWhatsAppHandler({
     return { sent: true, id: result.id };
   }
 
-  /** Conversas: uma mídia recebida, pelo id da mensagem no WhatsApp. O número pode estar desconectado agora. */
-  async function fetchWorkspaceMedia(agencyId, workspaceId, waId) {
+  /** Conversas: uma mídia recebida, pelos dados de download guardados na mensagem. O número pode estar desconectado agora. */
+  async function fetchWorkspaceMedia(agencyId, workspaceId, waId, ref = null) {
     const row = await ensureRow(agencyId), creds = serverCredentials(row, agencyId), sub = subFor(row, workspaceId);
     if (!creds.configured || !instanceTokenOf(row, agencyId, workspaceId)) throw fail('O WhatsApp desta subconta não está conectado.', 404);
-    return adapter.media({ creds, sub, id: waId });
+    if (!ref) throw fail('O WhatsApp não tem mais este arquivo.', 404);
+    return adapter.media({ creds, sub, id: waId, ref });
   }
 
   /** Workflows: buttons, a list or a poll. message = { kind: buttons|list|poll, body, options[], buttonText, footer }. */
@@ -849,11 +873,6 @@ export function createWhatsAppHandler({
     return { sent: false, reason: result.wrongRecipient ? 'wrong-recipient' : { waiting: 'not-connected', retry: 'server-down' }[result.outcome] || 'unconfirmed' };
   }
 
-  // A Evolution já entregou no próprio número em vez do contato (issue 2496): 200 não prova o destinatário.
-  // O nono dígito some em números antigos do Brasil, por isso compara os 8 últimos.
-  const tail = value => digits(value).slice(-8);
-  const reachedOther = (jid, number) => /@s\.whatsapp\.net$/i.test(jid) && tail(extractPhone(jid)) !== tail(number);
-
   /**
    * Um envio, classificado. Nunca lança. sent: saiu · waiting: número fora do ar · retry: com certeza não saiu ·
    * unconfirmed: pode ter saído, não repetir sozinho · failed: recusada.
@@ -862,8 +881,8 @@ export function createWhatsAppHandler({
     const result = (outcome, error = '', id = '', extra = {}) => ({ outcome, id, error: String(error).slice(0, 200), ...extra });
     try {
       const res = await attempt();
-      if (res.ok) return reachedOther(res.jid || '', number) ? result('failed', 'A Evolution entregou a mensagem em outro número.', res.id, { wrongRecipient: true }) : result('sent', '', res.id);
-      if (/connection closed/i.test(res.message)) return result('waiting', 'WhatsApp desconectado.');
+      if (res.ok) return result('sent', '', res.id);
+      if (res.offline) return result('waiting', 'WhatsApp desconectado.');
       // Pode ser a conexão (chave trocada, instância apagada) ou o destino (grupo que acabou). Só a conexão fora do ar vale esperar.
       if ([401, 403, 404].includes(res.status)) {
         const live = await fetchLiveSubStatus(await ensureRow(agencyId), agencyId, workspaceId);
@@ -958,8 +977,8 @@ export function createWhatsAppHandler({
     let stored = 0, withMedia = [], owner = '';
     await store.change(workspaceId, state => {
       stored = 0; withMedia = []; owner = state.agencyId || '';
-      for (const { id, phone, lid, text, senderName, ad, at, media } of items) {
-        // A Evolution repete o webhook quando não recebe a resposta a tempo: a mesma mensagem entra uma vez só.
+      for (const { id, phone, lid, text, senderName, ad, at, media, mediaRef } of items) {
+        // O WuzAPI repete o webhook quando não recebe a resposta a tempo: a mesma mensagem entra uma vez só.
         if (id && state.messages.some(m => m.waId === id)) continue;
         // Sem identificador não há como saber se já entrou: a busca não arrisca repetir.
         if (recovered && !id) continue;
@@ -971,7 +990,8 @@ export function createWhatsAppHandler({
         });
         const message = state.messages.find(m => m.id === messageId);
         if (message && id) message.waId = id;
-        if (message && id && media) { message.media = media; withMedia.push({ ...message }); }
+        // Os dados de download ficam na mensagem: o arquivo é buscado no WhatsApp depois, fora do webhook.
+        if (message && id && media) { message.media = media; if (mediaRef) message.waMedia = mediaRef; withMedia.push({ ...message }); }
         // Recuperada: fica na hora em que o contato escreveu, não na hora em que foi achada.
         if (message && recovered && at > 0) { message.created = new Date(at).toISOString(); message.recovered = true; }
         stored++;
@@ -1002,11 +1022,6 @@ export function createWhatsAppHandler({
       return targets;
     },
     liveAll: creds => adapter.listAll({ creds }),
-    findMessages: (ctx, range) => adapter.findMessages(ctx, range),
-    ingestEntries: (workspaceId, entries, options) => {
-      const items = entries.map(evolutionInbound).filter(Boolean);
-      return items.length ? ingestItems(workspaceId, items, options) : 0;
-    },
     /** Webhook apagado, desligado ou com outro segredo: registra de novo. Mantém o domínio https que já estava lá. */
     async repairWebhook(ctx, publicOrigin) {
       const now = await adapter.webhook(ctx);
@@ -1015,7 +1030,7 @@ export function createWhatsAppHandler({
       const webhookUrl = webhookUrlOf(origin, ctx.agencyId, ctx.workspaceId, ctx.sub);
       if (!isHttps(webhookUrl)) return false;
       const events = Array.isArray(now?.events) ? now.events : [];
-      if (now && now.enabled !== false && now.url === webhookUrl && EVOLUTION_EVENTS.every(event => events.includes(event))) return false;
+      if (now && now.url === webhookUrl && (events.includes('All') || adapter.events.every(event => events.includes(event)))) return false;
       await adapter.setWebhook({ ...ctx, webhookUrl });
       return true;
     },
@@ -1101,7 +1116,7 @@ export function createWhatsAppHandler({
       const baseUrl = cleanBaseUrl(body.baseUrl);
       const rawToken = typeof body.adminToken === 'string' ? body.adminToken.trim() : '';
       const existing = await ensureRow(agencyId);
-      if (!rawToken && !existing.adminTokenSealed) throw fail('Informe a API Key global (AUTHENTICATION_API_KEY) da sua Evolution API.');
+      if (!rawToken && !existing.adminTokenSealed) throw fail('Informe o token de administrador (WUZAPI_ADMIN_TOKEN) do seu WuzAPI.');
       const saved = await changeRow(agencyId, row => {
         row.baseUrl = baseUrl;
         if (rawToken) {
@@ -1241,7 +1256,7 @@ export function createWhatsAppHandler({
       const sub = subFor(row, workspaceId);
       const result = await adapter.send({ creds, token, sub, number, text });
       if (!result.ok) {
-        throw fail(`Falha ao enviar pela ${PROVIDER_LABEL} (HTTP ${result.status})${result.message ? `: ${result.message}` : ''}.`, 502);
+        throw fail(`Falha ao enviar pelo ${PROVIDER_LABEL} (HTTP ${result.status})${result.message ? `: ${result.message}` : ''}.`, 502);
       }
       return json({ ok: true, id: result.id, number });
     }
@@ -1249,8 +1264,8 @@ export function createWhatsAppHandler({
     throw fail('Rota do WhatsApp não encontrada.', 404);
   }
 
-  // Subconta apagada de vez: desconecta o aparelho, apaga a instância na Evolution e tira a subconta da linha da agência.
-  // Sem servidor configurado não há instância para apagar. Erro da Evolution sobe (quem chama tenta de novo).
+  // Subconta apagada de vez: desconecta o aparelho, apaga a instância no WuzAPI e tira a subconta da linha da agência.
+  // Sem servidor configurado não há instância para apagar. Erro do WuzAPI sobe (quem chama tenta de novo).
   async function removeWorkspace(agencyId, workspaceId) {
     // Só lê: uma agência sem WhatsApp não ganha uma linha nova por causa da exclusão.
     const raw = await Promise.resolve().then(() => store.load(rowId(agencyId))).catch(e => { if (e?.status === 404) return null; throw e; });

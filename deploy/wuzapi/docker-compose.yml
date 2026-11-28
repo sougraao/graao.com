@@ -1,0 +1,134 @@
+# WuzAPI (WhatsMeow) para o WhatsApp do graao — pensado para ficar no ar sozinho.
+#
+#   wuzapi    API HTTP do WhatsApp sobre a biblioteca whatsmeow (Go). Uma instância por subconta.
+#             Sessões e chaves no Postgres: reiniciar não pede QR de novo, e o whatsmeow reconecta sozinho.
+#   postgres  banco das instâncias e das sessões do WhatsApp.
+#   caddy     HTTPS automático (Let's Encrypt) na frente da API.
+#   autoheal  reinicia qualquer container que falhar o healthcheck (travou mas não morreu).
+#
+# Uso: sudo bash install.sh whatsapp.seudominio.com.br   (veja README.md)
+name: wuzapi
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "20m"
+    max-file: "5"
+
+services:
+  wuzapi:
+    # Versão fixa de propósito: compilada da tag do GitHub, nunca de "main".
+    build:
+      context: https://github.com/asternic/wuzapi.git#${WUZAPI_VERSION:-v1.1.1}
+    image: graao/wuzapi:${WUZAPI_VERSION:-v1.1.1}
+    restart: unless-stopped
+    # -skipmedia: o webhook leva só a referência da mídia; o graao baixa quando alguém abre (a Vercel aceita até 4,5 MB por requisição).
+    command: ["-skipmedia", "-osname=Graao"]
+    environment:
+      WUZAPI_ADMIN_TOKEN: ${WUZAPI_ADMIN_TOKEN}
+      WUZAPI_GLOBAL_ENCRYPTION_KEY: ${WUZAPI_GLOBAL_ENCRYPTION_KEY}
+      DB_USER: wuzapi
+      DB_PASSWORD: ${POSTGRES_PASSWORD}
+      DB_NAME: wuzapi
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      DB_SSLMODE: "false"
+      TZ: ${TZ:-America/Sao_Paulo}
+      WEBHOOK_FORMAT: json
+      # O graao fora do ar por alguns minutos: o WuzAPI tenta de novo, com espera crescente (30 s, 1, 2, 4, 8, 16 min).
+      WEBHOOK_RETRY_ENABLED: "true"
+      WEBHOOK_RETRY_COUNT: "6"
+      WEBHOOK_RETRY_DELAY_SECONDS: "30"
+      # Nome em "Aparelhos conectados" no celular.
+      SESSION_DEVICE_NAME: Graao
+      # "unavailable": o celular do cliente continua recebendo as notificações do WhatsApp.
+      WUZAPI_AUTO_PRESENCE: unavailable
+      WUZAPI_SOCKET_RECOVERY: "true"
+      WUZAPI_APPSTATE_RECOVERY: "true"
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      # Só na própria VPS (para testes via SSH). O acesso público passa pelo Caddy com HTTPS.
+      - "127.0.0.1:8080:8080"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS -o /dev/null http://127.0.0.1:8080/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 4
+      start_period: 60s
+    # Tempo para fechar as conexões do WhatsApp com calma antes de matar o processo.
+    stop_grace_period: 30s
+    mem_limit: ${WUZAPI_MEM_LIMIT:-1536m}
+    ulimits:
+      nofile:
+        soft: 65535
+        hard: 65535
+    labels:
+      autoheal: "true"
+    logging: *logging
+
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: wuzapi
+      POSTGRES_USER: wuzapi
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      TZ: ${TZ:-America/Sao_Paulo}
+    command:
+      - postgres
+      - -c
+      - max_connections=100
+      - -c
+      - shared_buffers=256MB
+      - -c
+      - effective_cache_size=768MB
+      - -c
+      - idle_in_transaction_session_timeout=60000
+    shm_size: 256mb
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U wuzapi -d wuzapi"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    labels:
+      autoheal: "true"
+    logging: *logging
+
+  caddy:
+    image: caddy:2.8-alpine
+    restart: unless-stopped
+    environment:
+      DOMAIN: ${DOMAIN}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - wuzapi
+    logging: *logging
+
+  autoheal:
+    image: willfarrell/autoheal:1.2.0
+    restart: unless-stopped
+    environment:
+      AUTOHEAL_CONTAINER_LABEL: autoheal
+      AUTOHEAL_INTERVAL: 30
+      AUTOHEAL_START_PERIOD: 120
+      AUTOHEAL_DEFAULT_STOP_TIMEOUT: 30
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    logging: *logging
+
+volumes:
+  postgres_data:
+  caddy_data:
+  caddy_config:

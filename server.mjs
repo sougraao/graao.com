@@ -318,7 +318,7 @@ export function makeServer({
   pushEnv=process.env, pushRequest=fetch, connectorRequest=fetch, dbPath=defaultDbPath, port=defaultPort, store=createSqliteStore(dbPath), socialScheduler=localScheduler(store.kind), cronConcurrency=4, cronBudgetMs=45_000,
   auth=authFromEnv(), agencyOwnerId=process.env.GO_AGENCY_OWNER_ID, agentModel=openAIModel, generateAgentReply=replyAsAgent, contentAI=null, workflowAI=null, mediaAI=null, brandFetch=fetch, ghlFetch=fetch, ghlResolve=null, metaFetch=fetch, inboundFetch=fetch, twilioRequest=fetch, phoneEnv=process.env, brandResolve=null, designAgentConfig=designAgent,
   emailResolver=undefined, openAISecret=process.env.GO_STORAGE_KEY, openAIRequest=fetch, aiGatewayEnv=process.env, aiGatewayRequest=null, fetchMedia=fetchPage, wahaRequest=fetch, whatsappRequest=fetch, abacatePayRequest=fetch,
-  evolutionBaseUrl=process.env.EVOLUTION_BASE_URL || '', evolutionApiKey=process.env.EVOLUTION_API_KEY || '',
+  wuzapiBaseUrl=process.env.WUZAPI_BASE_URL || '', wuzapiAdminToken=process.env.WUZAPI_ADMIN_TOKEN || '',
   phoneVerify={ number: process.env.GRAAO_VERIFY_WHATSAPP || '', instance: process.env.GRAAO_VERIFY_INSTANCE || '', secret: process.env.GRAAO_VERIFY_SECRET || '' },
   portalOptions={}, prospectAudit=collectProspectAudit, reportMail=reportMailer(), documentMail=documentMailer(), emailDomainApi=emailDomains(), campaignMail=campaignMailer(),
   signupOpen=undefined, allowLocalAccess=process.env.GO_DEV_NO_AUTH === '1', r2=r2FromEnv(), platformEnv=process.env, platformRequest=fetch, hosting=hostingDomains()
@@ -377,7 +377,7 @@ export function makeServer({
   const abacate = createAbacatePayHandler({ store, secret: openAISecret, request: abacatePayRequest });
   const whatsapp = createWhatsAppHandler({
     store, secret: openAISecret, request: whatsappRequest,
-    evolutionBaseUrl, evolutionApiKey,
+    wuzapiBaseUrl, wuzapiAdminToken,
     onMedia: (agencyId, workspace, messages) => {
       if (messageMedia.enabled) inBackground(`Message media (${workspace})`, () => messageMedia.store(agencyId || AGENCY_ID, workspace, messages));
     }
@@ -2122,7 +2122,7 @@ export function makeServer({
   }
   const accountPurge = createAccountPurge({ store, r2, whatsapp });
   // Lixeira de subcontas: passados TRASH_DAYS da exclusão, a subconta é apagada de vez com tudo o que era dela
-  // (account-purge.mjs) e sai da agência. Se o R2 ou a Evolution falham, ela espera na lixeira e o servidor tenta de
+  // (account-purge.mjs) e sai da agência. Se o R2 ou o WuzAPI falham, ela espera na lixeira e o servidor tenta de
   // novo a cada hora; depois de 7 dias de falha, apaga o que é do graao e anota no histórico o que ficou de fora.
   async function purgeTrash(agencyId, at = Date.now()) {
     const agency = await store.load(agencyId), done = [];

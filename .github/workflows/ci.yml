@@ -47,6 +47,6 @@ jobs:
           echo "### Tipos (checkJs): $(grep -c 'error TS' tsc.txt) erros" >> "$GITHUB_STEP_SUMMARY"
       - name: Shell (shellcheck)
         run: |
-          shellcheck deploy/evolution/*.sh > shellcheck.txt 2>&1 || true
+          shellcheck deploy/wuzapi/*.sh > shellcheck.txt 2>&1 || true
           cat shellcheck.txt
           echo "### Shell (shellcheck): $(grep -cE '^In .* line [0-9]+:' shellcheck.txt) apontamentos" >> "$GITHUB_STEP_SUMMARY"

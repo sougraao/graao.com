@@ -7,24 +7,24 @@ import { createSqliteStore } from '../storage.mjs';
 import { makeServer } from '../server.mjs';
 import { createWhatsAppHandler } from '../whatsapp.mjs';
 import { createWhatsAppGuard, guardTimes } from '../whatsapp-guard.mjs';
-import { API_KEY, fakeEvolution } from './helpers/fake-evolution.mjs';
+import { ADMIN_TOKEN, fakeWuzapi } from './helpers/fake-wuzapi.mjs';
 
 const SECRET = 'guard-test-seal-secret-32-characters!';
 const ORIGIN = 'https://graao.test';
 const MIN = 60_000;
 const START = Date.parse('2026-11-25T12:00:00.000Z');
 
-// Uma subconta conectada (demo), a vigia com relógio controlado e uma Evolution falsa que pode quebrar.
+// Uma subconta conectada (demo), a vigia com relógio controlado e um WuzAPI falso que pode quebrar.
 async function setup(t, { connected = true } = {}) {
-  const evo = fakeEvolution();
+  const evo = fakeWuzapi();
   const world = { now: START, fault: null, incidents: [], delivered: [] };
   const request = (url, init) => (world.fault ? world.fault(url, init) : null) || evo.request(url, init);
   const dir = mkdtempSync(join(tmpdir(), 'graao-guard-'));
   const store = createSqliteStore(join(dir, 'go.sqlite'));
-  const server = makeServer({ store, auth: null, allowLocalAccess: true, port: 0, openAISecret: SECRET, socialScheduler: false, whatsappRequest: request, evolutionBaseUrl: 'https://evo.graao.test', evolutionApiKey: API_KEY });
+  const server = makeServer({ store, auth: null, allowLocalAccess: true, port: 0, openAISecret: SECRET, socialScheduler: false, whatsappRequest: request, wuzapiBaseUrl: 'https://wuz.graao.test', wuzapiAdminToken: ADMIN_TOKEN });
   await new Promise(done => server.server.listen(0, '127.0.0.1', done));
   t.after(async () => { await new Promise(done => server.server.close(done)); rmSync(dir, { recursive: true, force: true }); });
-  const wa = createWhatsAppHandler({ store, secret: SECRET, request, evolutionBaseUrl: 'https://evo.graao.test', evolutionApiKey: API_KEY, qrPause: 1 });
+  const wa = createWhatsAppHandler({ store, secret: SECRET, request, wuzapiBaseUrl: 'https://wuz.graao.test', wuzapiAdminToken: ADMIN_TOKEN, qrPause: 1 });
   const api = (op, method = 'POST', body = {}) => wa.handleWorkspaceApi({ req: {}, url: new URL(`http://x/api/whatsapp/workspace/${op}`), method, agencyId: 'agency', workspaceId: 'demo',
     payload: async () => body, publicOrigin: ORIGIN, requireActiveAccount: async () => {}, json: data => data });
   if (connected) {
@@ -36,121 +36,42 @@ async function setup(t, { connected = true } = {}) {
   const round = async (minutes = 2) => { world.now += minutes * MIN; return guard.run('agency', ['demo'], ORIGIN); };
   const state = () => store.load('demo');
   const saved = () => store.load('whatsapp-agency').subaccounts.demo;
-  const received = (id, text, at, extra = {}) => evo.store.push({ instance: 'graao_demo', key: { id, remoteJid: '5511977776666@s.whatsapp.net', fromMe: false, ...extra }, pushName: 'Carla', message: { conversation: text }, messageTimestamp: Math.floor(at / 1000) });
   const addOutbound = async (id, failed, createdAt, more = {}) => store.change('demo', s => {
     let contact = s.contacts.find(c => c.phone === '+5511977776666');
     if (!contact) { contact = { id: 'c-carla', name: 'Carla', phone: '+5511977776666', tags: [], custom: {}, created: new Date(START).toISOString() }; s.contacts.push(contact); }
     s.messages.push({ id, contactId: contact.id, body: `corpo ${id}`, channel: 'WhatsApp', direction: 'Outbound', read: true, starred: false, origin: 'human', subject: '', created: new Date(createdAt).toISOString(), failed, ...more });
   });
-  const sends = () => evo.calls.filter(c => c.path.startsWith('/message/sendText/'));
+  const sends = () => evo.calls.filter(c => c.path === '/chat/send/text');
   const base = () => `http://127.0.0.1:${server.server.address().port}`;
-  return { evo, world, store, wa, api, base, round, state, saved, received, addOutbound, sends };
+  return { evo, world, store, wa, api, base, round, state, saved, addOutbound, sends };
 }
 const down = () => { throw Object.assign(new TypeError('fetch failed'), { cause: { code: 'ECONNREFUSED' } }); };
-
-test('Mensagem que o webhook perdeu é recuperada uma vez só, na hora em que foi escrita', async t => {
-  const w = await setup(t);
-  await w.round();
-  w.received('PERDIDA', 'Você recebeu?', w.world.now + 30_000);
-  w.received('ECO', 'resposta minha', w.world.now + 31_000, { fromMe: true });
-  w.received('GRUPO', 'grupo', w.world.now + 32_000, { remoteJid: '120363000000000000@g.us' });
-  const written = w.world.now + 30_000;
-  await w.round();
-  let found = w.state().messages.filter(m => m.body === 'Você recebeu?');
-  assert.equal(found.length, 1);
-  assert.equal(found[0].waId, 'PERDIDA');
-  assert.equal(Date.parse(found[0].created), Math.floor(written / 1000) * 1000);
-  assert.equal(found[0].recovered, true);
-  assert.equal(w.state().messages.some(m => /resposta minha|grupo/.test(m.body)), false);
-  assert.deepEqual(w.world.delivered, ['demo'], 'os fluxos (Cliente respondeu) rodam');
-  for (let i = 0; i < 8; i++) await w.round();
-  found = w.state().messages.filter(m => m.body === 'Você recebeu?');
-  assert.equal(found.length, 1, 'as próximas rodadas não repetem');
-  assert.equal(w.saved().guard.recovered, 1);
-});
-
-test('A busca não traz o histórico de antes da conexão nem mensagem que o webhook ainda está entregando', async t => {
-  const w = await setup(t);
-  // Dentro da sobreposição da busca, mas antes da conexão.
-  w.received('ANTIGA', 'de ontem', START - 3 * MIN);
-  await w.round();
-  w.received('AGORA', 'acabou de chegar', w.world.now + 2 * MIN - 5_000);
-  await w.round();
-  assert.equal(w.state().messages.some(m => ['de ontem', 'acabou de chegar'].includes(m.body)), false);
-  await w.round();
-  assert.equal(w.state().messages.filter(m => m.body === 'acabou de chegar').length, 1);
-  assert.equal(w.state().messages.some(m => m.body === 'de ontem'), false);
-});
-
-test('Busca que falha não avança o marcador: a próxima rodada ainda encontra a mensagem, mesmo horas depois', async t => {
-  const w = await setup(t);
-  await w.round();
-  w.received('HORAS', 'durante a queda', w.world.now + 10_000);
-  w.world.fault = url => String(url).includes('/chat/findMessages/') ? new Response('{}', { status: 500 }) : null;
-  for (let i = 0; i < 20; i++) await w.round(10);
-  assert.equal(w.state().messages.some(m => m.body === 'durante a queda'), false);
-  w.world.fault = null;
-  await w.round();
-  assert.equal(w.state().messages.filter(m => m.body === 'durante a queda').length, 1);
-});
-
-test('Muitas mensagens perdidas de uma vez: todas entram, da mais antiga para a mais nova', async t => {
-  const w = await setup(t);
-  await w.round();
-  for (let i = 0; i < 250; i++) w.received(`LOTE${i}`, `mensagem ${i}`, w.world.now + 10_000 + i * 1000);
-  await w.round(10);
-  const bodies = w.state().messages.filter(m => m.body.startsWith('mensagem ')).map(m => m.body);
-  assert.equal(bodies.length, 250);
-  assert.equal(new Set(bodies).size, 250);
-  const order = w.state().messages.filter(m => m.recovered).sort((a, b) => Date.parse(a.created) - Date.parse(b.created)).map(m => m.body);
-  assert.equal(order[0], 'mensagem 0');
-  assert.equal(order.at(-1), 'mensagem 249');
-  assert.deepEqual(bodies, [...bodies].sort((a, b) => Number(a.slice(9)) - Number(b.slice(9))), 'guardadas na ordem em que foram escritas');
-});
-
-test('Busca que não leu tudo entra com o que leu, mas não avança o marcador', async t => {
-  const w = await setup(t);
-  await w.round();
-  const before = w.saved().guard.sweptUntil;
-  // Uma caixa sem fim: toda página vem cheia e sempre há mais uma.
-  let pages = 0;
-  w.world.fault = url => {
-    if (!String(url).includes('/chat/findMessages/')) return null;
-    pages++;
-    const records = Array.from({ length: 100 }, (_, i) => ({ key: { id: `P${pages}-${i}`, remoteJid: '5511977776666@s.whatsapp.net', fromMe: false }, pushName: 'Carla', message: { conversation: `cheia ${pages}-${i}` }, messageTimestamp: Math.floor(w.world.now / 1000) - 60 }));
-    return new Response(JSON.stringify({ messages: { total: 1e6, pages: 1e4, currentPage: pages, records } }), { status: 200, headers: { 'content-type': 'application/json' } });
-  };
-  await w.round(30);
-  assert.ok(pages > 1 && pages <= 50, 'para no limite de páginas');
-  assert.ok(w.state().messages.some(m => m.body.startsWith('cheia ')));
-  assert.equal(w.saved().guard.sweptUntil, before, 'a próxima rodada volta ao mesmo ponto');
-});
 
 test('Webhook apagado ou com outro segredo no servidor é registrado de novo, sem trocar o domínio', async t => {
   const w = await setup(t);
   await w.round();
-  const good = w.evo.instances.get('graao_demo').webhook.url;
-  w.evo.instances.get('graao_demo').webhook = null;
+  const good = w.evo.instances.get('graao_demo').webhook;
+  w.evo.instances.get('graao_demo').webhook = '';
   await w.round(12);
-  assert.equal(w.evo.instances.get('graao_demo').webhook.url, good);
-  w.evo.instances.get('graao_demo').webhook = { enabled: true, url: good.replace(/[a-f0-9]{48}$/, '0'.repeat(48)), events: ['MESSAGES_UPSERT', 'CONNECTION_UPDATE'] };
+  assert.equal(w.evo.instances.get('graao_demo').webhook, good);
+  w.evo.instances.get('graao_demo').webhook = good.replace(/[a-f0-9]{48}$/, '0'.repeat(48));
   await w.round(12);
-  assert.equal(w.evo.instances.get('graao_demo').webhook.url, good);
+  assert.equal(w.evo.instances.get('graao_demo').webhook, good);
   assert.equal(w.saved().guard.webhookFixes, 2);
   // O cron pode ser chamado por outro endereço da Vercel: um webhook certo em outro domínio fica onde está.
-  w.evo.instances.get('graao_demo').webhook.url = good.replace('graao.test', 'app.graao.test');
+  w.evo.instances.get('graao_demo').webhook = good.replace('graao.test', 'app.graao.test');
   await w.round(12);
-  assert.equal(new URL(w.evo.instances.get('graao_demo').webhook.url).host, 'app.graao.test');
+  assert.equal(new URL(w.evo.instances.get('graao_demo').webhook).host, 'app.graao.test');
   assert.equal(w.saved().guard.webhookFixes, 2);
 });
 
-test('Webhook registrado antes das ligações passa a receber CALL sem reconectar o número', async t => {
+test('Webhook que perdeu eventos (ligações, banimento) volta a recebê-los sem reconectar o número', async t => {
   const w = await setup(t);
   await w.round();
-  const webhook = w.evo.instances.get('graao_demo').webhook;
-  w.evo.instances.get('graao_demo').webhook = { ...webhook, events: ['MESSAGES_UPSERT', 'CONNECTION_UPDATE'] };
+  w.evo.instances.get('graao_demo').events = ['Message'];
   await w.round(12);
-  assert.deepEqual(w.evo.instances.get('graao_demo').webhook.events, ['MESSAGES_UPSERT', 'CONNECTION_UPDATE', 'CALL']);
+  assert.deepEqual(w.evo.instances.get('graao_demo').events, ['Message', 'Connected', 'PairSuccess', 'LoggedOut', 'TemporaryBan', 'CallOffer', 'CallAccept', 'CallTerminate']);
+  assert.equal(w.saved().guard.webhookFixes, 1);
 });
 
 test('Queda avisa uma vez depois de 5 minutos, marca a subconta e avisa a volta', async t => {
@@ -193,8 +114,8 @@ test('Número "conectado" que não responde é reiniciado depois de 3 falhas, no
   const w = await setup(t);
   await w.round();
   let hang = true;
-  w.world.fault = url => hang && String(url).includes('/chat/fetchBusinessProfile/') ? new Response(JSON.stringify({ message: 'Timed Out' }), { status: 500 }) : null;
-  const restarts = () => w.evo.calls.filter(c => c.path.startsWith('/instance/restart/')).length;
+  w.world.fault = url => hang && String(url).includes('/user/check') ? new Response(JSON.stringify({ message: 'Timed Out' }), { status: 500 }) : null;
+  const restarts = () => w.evo.calls.filter(c => c.path === '/session/disconnect').length;
   await w.round(11); await w.round(11);
   assert.equal(restarts(), 0, 'uma ou duas falhas não bastam');
   await w.round(11);
@@ -208,8 +129,8 @@ test('Número "conectado" que não responde é reiniciado depois de 3 falhas, no
 });
 
 test('Número em que essa pergunta nunca funcionou não é reiniciado; travado de vez, no máximo 3 vezes', async t => {
-  const broken = url => String(url).includes('/chat/fetchBusinessProfile/') ? new Response('{}', { status: 500 }) : null;
-  const restarts = w => w.evo.calls.filter(c => c.path.startsWith('/instance/restart/')).length;
+  const broken = url => String(url).includes('/user/check') ? new Response('{}', { status: 500 }) : null;
+  const restarts = w => w.evo.calls.filter(c => c.path === '/session/disconnect').length;
   const never = await setup(t);
   never.world.fault = broken;
   for (let i = 0; i < 30; i++) await never.round(11);
@@ -232,7 +153,7 @@ test('Resposta que com certeza não saiu é reenviada uma vez quando o número v
   await w.addOutbound('m1', 'not_connected', w.world.now);
   await w.round();
   assert.equal(w.sends().length, 1);
-  assert.deepEqual(w.sends()[0].body, { number: '5511977776666', text: 'corpo m1' });
+  assert.deepEqual(w.sends()[0].body, { Phone: '5511977776666', Body: 'corpo m1' });
   assert.equal(w.state().messages.find(m => m.id === 'm1').failed, undefined);
   for (let i = 0; i < 4; i++) await w.round();
   assert.equal(w.sends().length, 1, 'não repete');
@@ -266,13 +187,13 @@ test('Reenvio que fica sem resposta vira "não confirmada" e não repete; servid
   await w.round();
   await w.addOutbound('m1', 'server_down', w.world.now);
   let tries = 0;
-  w.world.fault = url => String(url).includes('/message/sendText/') ? (tries++, new Response('{}', { status: 500 })) : null;
+  w.world.fault = url => String(url).includes('/chat/send/text') ? (tries++, new Response('{}', { status: 500 })) : null;
   for (let i = 0; i < 4; i++) await w.round();
   assert.equal(tries, 1);
   assert.equal(w.state().messages.find(m => m.id === 'm1').failed, 'unconfirmed');
   await w.addOutbound('m2', 'server_down', w.world.now);
   tries = 0;
-  w.world.fault = url => { if (String(url).includes('/message/sendText/')) { tries++; down(); } return null; };
+  w.world.fault = url => { if (String(url).includes('/chat/send/text')) { tries++; down(); } return null; };
   for (let i = 0; i < 6; i++) await w.round();
   assert.equal(tries, 3);
   assert.equal(w.state().messages.find(m => m.id === 'm2').failed, 'server_down');
@@ -296,7 +217,7 @@ test('Processo que cai no meio do reenvio deixa a mensagem como não confirmada,
 test('Envio: 502 e conexão cortada nunca repetem na hora; conexão recusada repete uma vez', async t => {
   const w = await setup(t);
   let tries = 0, answer = null;
-  w.world.fault = url => String(url).includes('/message/sendText/') ? (tries++, answer()) : null;
+  w.world.fault = url => String(url).includes('/chat/send/text') ? (tries++, answer()) : null;
   const send = () => w.wa.sendWorkspaceText('agency', 'demo', '5511977776666', 'Oi', async () => true);
   answer = () => new Response('{}', { status: 502 });
   assert.deepEqual(await send(), { sent: false, reason: 'unconfirmed' });
@@ -312,43 +233,32 @@ test('Envio: 502 e conexão cortada nunca repetem na hora; conexão recusada rep
 test('Servidor que não responde 3 vezes seguidas para de segurar os envios', async t => {
   const w = await setup(t);
   let tries = 0;
-  w.world.fault = url => { if (String(url).includes('/message/sendText/')) { tries++; throw Object.assign(new Error('timeout'), { name: 'TimeoutError' }); } return null; };
+  w.world.fault = url => { if (String(url).includes('/chat/send/text')) { tries++; throw Object.assign(new Error('timeout'), { name: 'TimeoutError' }); } return null; };
   const send = () => w.wa.sendWorkspaceText('agency', 'demo', '5511977776666', 'Oi', async () => true);
   for (let i = 0; i < 3; i++) assert.equal((await send()).reason, 'unconfirmed');
   assert.equal((await send()).reason, 'server-down', 'nem tenta: com certeza não saiu');
   assert.equal(tries, 3);
 });
 
-test('A Evolution que entrega no próprio número em vez do contato não conta como enviada', async t => {
-  const w = await setup(t);
-  const reply = jid => { w.world.fault = url => String(url).includes('/message/sendText/') ? new Response(JSON.stringify({ key: { id: 'X', remoteJid: jid } }), { status: 201 }) : null; };
-  const send = () => w.wa.sendWorkspaceText('agency', 'demo', '5531977776666', 'Oi', async () => true);
-  reply('5531988887777@s.whatsapp.net');
-  assert.deepEqual(await send(), { sent: false, reason: 'wrong-recipient' });
-  // Nono dígito ausente e endereço por LID são o mesmo contato.
-  reply('553177776666@s.whatsapp.net');
-  assert.equal((await send()).sent, true);
-  reply('99887766554433@lid');
-  assert.equal((await send()).sent, true);
-});
-
 test('QR que não vem: insiste e recria a instância que nunca pareou; a que já pareou nunca é apagada sozinha', async t => {
+  const noQr = (url, init) => String(url).includes('/session/status') ? Response.json({ code: 200, success: true, data: { connected: true, loggedIn: false, jid: '', qrcode: '' } })
+    : String(url).includes('/session/qr') ? Response.json({ code: 200, success: true, data: { QRCode: '' } }) : null;
   const w = await setup(t, { connected: false });
   let empty = true;
   w.world.fault = (url, init) => {
-    if (empty && String(url).includes('/instance/delete/')) empty = false;
-    return empty && String(url).includes('/instance/connect/') ? new Response(JSON.stringify({ count: 0 }), { status: 200 }) : null;
+    if (empty && /\/admin\/users\/[^/]+\/full$/.test(new URL(url).pathname) && init?.method === 'DELETE') empty = false;
+    return empty ? noQr(url, init) : null;
   };
   const view = await w.api('connect');
   assert.ok(view.qrcode, 'a instância nova gerou o QR');
-  assert.equal(w.evo.calls.filter(c => c.path === '/instance/create').length, 2);
+  assert.equal(w.evo.calls.filter(c => c.path === '/admin/users' && c.method === 'POST').length, 2);
 
   const paired = await setup(t);
   await paired.round();
   paired.evo.instances.get('graao_demo').state = 'close';
-  paired.world.fault = url => String(url).includes('/instance/connect/') ? new Response(JSON.stringify({ count: 0 }), { status: 200 }) : null;
+  paired.world.fault = noQr;
   await paired.api('connect');
-  assert.equal(paired.evo.calls.some(c => c.path.startsWith('/instance/delete/')), false);
+  assert.equal(paired.evo.calls.some(c => c.method === 'DELETE'), false);
 });
 
 test('A vigia não cria registro nem chama o servidor para quem nunca usou o WhatsApp', async t => {
@@ -359,22 +269,19 @@ test('A vigia não cria registro nem chama o servidor para quem nunca usou o Wha
   assert.throws(() => w.store.load('whatsapp-agency'));
 });
 
-test('Pelo cron de verdade: o servidor roda a vigia, recupera a mensagem e reenvia o que ficou para trás', async t => {
+test('Pelo cron de verdade: o servidor roda a vigia, avisa a volta e reenvia o que ficou para trás', async t => {
   const before = process.env.CRON_SECRET;
   process.env.CRON_SECRET = 'segredo-da-vigia';
   t.after(() => { if (before === undefined) delete process.env.CRON_SECRET; else process.env.CRON_SECRET = before; });
   const w = await setup(t);
   const ago = minutes => new Date(Date.now() - minutes * MIN).toISOString();
-  await w.store.change('whatsapp-agency', s => { s.subaccounts.demo.guard = { openSince: ago(60), sweptUntil: ago(20), downSince: ago(9), alerted: true, reason: 'disconnected' }; });
+  await w.store.change('whatsapp-agency', s => { s.subaccounts.demo.guard = { openSince: ago(60), downSince: ago(9), alerted: true, reason: 'disconnected' }; });
   await w.store.change('demo', s => { s.whatsappHealth = { status: 'down', reason: 'disconnected', since: ago(9) }; });
-  w.received('CRON', 'cheguei na queda', Date.now() - 5 * MIN);
   await w.addOutbound('presa', 'not_connected', Date.now() - 4 * MIN);
   const cron = headers => fetch(`${w.base()}/api/social/cron`, { headers });
   assert.equal((await cron({})).status, 401);
-  assert.equal(w.state().messages.some(m => m.body === 'cheguei na queda'), false);
   assert.equal((await cron({ Authorization: 'Bearer segredo-da-vigia' })).status, 200);
   for (let n = 0; n < 100 && w.saved().guard.downSince; n++) await new Promise(done => setTimeout(done, 30));
-  assert.equal(w.state().messages.filter(m => m.body === 'cheguei na queda').length, 1);
   assert.equal(w.state().messages.find(m => m.id === 'presa').failed, undefined);
   assert.equal(w.sends().length, 1);
   assert.equal(w.state().whatsappHealth, undefined, 'o aviso some');

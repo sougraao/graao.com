@@ -154,8 +154,8 @@ export const collectHostinger = guarded('hostinger', 'Hostinger', async function
   const headers = { Authorization: `Bearer ${token}` };
   const machines = await step('VPS', fetchJson(request, `${HOSTINGER}/api/vps/v1/virtual-machines`, { headers }, timeoutMs));
   if (!Array.isArray(machines) || !machines.length) throw new ProviderError('nenhuma VPS na conta');
-  const evolutionHost = URL.parse(env.EVOLUTION_BASE_URL || '')?.hostname || '';
-  const vm = machines.find(m => evolutionHost && (m.hostname === evolutionHost || (m.ipv4 || []).some(ip => ip.address === evolutionHost))) || machines[0];
+  const whatsappHost = URL.parse(env.WUZAPI_BASE_URL || '')?.hostname || '';
+  const vm = machines.find(m => whatsappHost && (m.hostname === whatsappHost || (m.ipv4 || []).some(ip => ip.address === whatsappHost))) || machines[0];
   const query = new URLSearchParams({ date_from: isoSeconds(now - 6 * 3_600_000), date_to: isoSeconds(now) });
   // A assinatura só traz o vencimento: se ela falhar, os números da VPS continuam aparecendo.
   // As métricas às vezes dão 500 e voltam no minuto seguinte (visto em 26/11): uma segunda tentativa.
@@ -180,12 +180,15 @@ export const collectHostinger = guarded('hostinger', 'Hostinger', async function
   return reading('hostinger', 'Hostinger', { plan, link, metrics });
 });
 
-export const collectEvolution = guarded('evolution', 'Evolution API', async function collectEvolution({ env, request, timeoutMs = 8000 }) {
-  const base = String(env.EVOLUTION_BASE_URL || '').replace(/\/+$/, ''), key = env.EVOLUTION_API_KEY;
-  if (!base || !key) return notConfigured('evolution', 'Evolution API');
-  const instances = await fetchJson(request, `${base}/instance/fetchInstances`, { headers: { apikey: key } }, timeoutMs);
-  return reading('evolution', 'Evolution API', { plan: 'VPS própria', link: base, metrics: [
-    metric('instances', 'Instâncias', Array.isArray(instances) ? instances.length : null, null, 'count', 'now')
+export const collectWuzapi = guarded('wuzapi', 'WuzAPI (WhatsApp)', async function collectWuzapi({ env, request, timeoutMs = 8000 }) {
+  const base = String(env.WUZAPI_BASE_URL || '').replace(/\/+$/, ''), key = env.WUZAPI_ADMIN_TOKEN;
+  if (!base || !key) return notConfigured('wuzapi', 'WuzAPI (WhatsApp)');
+  const body = await fetchJson(request, `${base}/admin/users`, { headers: { Authorization: key } }, timeoutMs);
+  const users = Array.isArray(body?.data) ? body.data : Array.isArray(body) ? body : null;
+  const online = users ? users.filter(row => row.connected === true || row.connected?.Bool === true).length : null;
+  return reading('wuzapi', 'WuzAPI (WhatsApp)', { plan: 'VPS própria', link: base, metrics: [
+    metric('instances', 'Instâncias', users ? users.length : null, null, 'count', 'now'),
+    metric('connected', 'Conectadas', online, null, 'count', 'now')
   ] });
 });
 
@@ -269,7 +272,7 @@ export const collectMeta = guarded('meta', 'Meta', async function collectMeta({ 
 
 const COLLECTORS = [
   ['supabase', 'Supabase', collectSupabase], ['vercel', 'Vercel', collectVercel], ['cloudflare', 'Cloudflare R2', collectCloudflare],
-  ['hostinger', 'Hostinger', collectHostinger], ['evolution', 'Evolution API', collectEvolution], ['twilio', 'Twilio', collectTwilio],
+  ['hostinger', 'Hostinger', collectHostinger], ['wuzapi', 'WuzAPI (WhatsApp)', collectWuzapi], ['twilio', 'Twilio', collectTwilio],
   ['openai', 'OpenAI', collectOpenAI], ['resend', 'Resend', collectResend], ['meta', 'Meta', collectMeta]
 ];
 

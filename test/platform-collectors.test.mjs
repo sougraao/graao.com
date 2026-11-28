@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { collectAll, collectSupabase, collectVercel, collectCloudflare, collectHostinger, collectEvolution, collectTwilio, collectOpenAI, collectResend, collectMeta } from '../platform-collectors.mjs';
+import { collectAll, collectSupabase, collectVercel, collectCloudflare, collectHostinger, collectWuzapi, collectTwilio, collectOpenAI, collectResend, collectMeta } from '../platform-collectors.mjs';
 
 const NOW = Date.UTC(2026, 10, 25, 12);
 const MiB = 1024 * 1024;
@@ -24,7 +24,7 @@ const never = () => new Promise(() => {});
 
 test('cada coletor sem as variáveis devolve "não configurado" sem chamar a rede', async () => {
   const request = fakeRequest([]);
-  for (const collect of [collectVercel, collectCloudflare, collectHostinger, collectEvolution, collectTwilio, collectOpenAI, collectResend, collectMeta]) {
+  for (const collect of [collectVercel, collectCloudflare, collectHostinger, collectWuzapi, collectTwilio, collectOpenAI, collectResend, collectMeta]) {
     const reading = await collect({ env: {}, request, store: {}, settings, now: NOW });
     assert.equal(reading.status, 'not-configured', reading.service);
   }
@@ -93,7 +93,7 @@ test('Cloudflare: erro no GraphQL vira erro curto', async () => {
   assert.equal(reading.error, 'not authorized for that account');
 });
 
-test('Hostinger: escolhe a VPS da Evolution, lê disco, RAM, CPU e o vencimento', async () => {
+test('Hostinger: escolhe a VPS do WuzAPI, lê disco, RAM, CPU e o vencimento', async () => {
   const vms = [
     { id: 1, plan: 'KVM 2', hostname: 'outra.hstgr.cloud', state: 'running', memory: 8192, disk: 102400, subscription_id: 'S1', ipv4: [{ address: '10.0.0.1' }] },
     { id: 2196904, plan: 'KVM 1', hostname: 'srv2196904.hstgr.cloud', state: 'running', memory: 4096, disk: 51200, subscription_id: 'AzysC8VbxAQmHFdH', ipv4: [{ address: '189.24.15.112' }] }
@@ -105,7 +105,7 @@ test('Hostinger: escolhe a VPS da Evolution, lê disco, RAM, CPU e o vencimento'
   };
   const subs = [{ id: 'AzysC8VbxAQmHFdH', name: 'KVM 1', status: 'non_renewing', is_auto_renewed: false, expires_at: '2026-12-25T03:48:27Z', next_billing_at: null }];
   const request = fakeRequest([['/metrics', metrics], ['/virtual-machines', vms], ['/subscriptions', subs]]);
-  const reading = await collectHostinger({ env: { HOSTINGER_API_TOKEN: 'h', EVOLUTION_BASE_URL: 'http://189.24.15.112:8080' }, request, store: {}, settings, now: NOW });
+  const reading = await collectHostinger({ env: { HOSTINGER_API_TOKEN: 'h', WUZAPI_BASE_URL: 'http://189.24.15.112:8080' }, request, store: {}, settings, now: NOW });
   assert.equal(reading.status, 'ok');
   assert.equal(reading.plan, 'KVM 1');
   assert.deepEqual([metric(reading, 'disk').used, metric(reading, 'disk').limit], [8100 * MiB, 51200 * MiB]);
@@ -125,15 +125,16 @@ test('Hostinger: com renovação automática não há métrica de vencimento', a
   assert.match(reading.plan, /renova sozinho em 25\/12/);
 });
 
-test('Evolution: conta as instâncias e falha quando não responde 2xx', async () => {
-  const env = { EVOLUTION_BASE_URL: 'http://evo.test:8080/', EVOLUTION_API_KEY: 'k' };
-  const ok = fakeRequest([['/instance/fetchInstances', [{ name: 'a' }, { name: 'b' }]]]);
-  const reading = await collectEvolution({ env, request: ok, store: {}, settings, now: NOW });
+test('WuzAPI: conta as instâncias e as conectadas, e falha quando não responde 2xx', async () => {
+  const env = { WUZAPI_BASE_URL: 'http://wuz.test:8080/', WUZAPI_ADMIN_TOKEN: 'k' };
+  const ok = fakeRequest([['/admin/users', { code: 200, success: true, data: [{ name: 'a', connected: true }, { name: 'b', connected: false }] }]]);
+  const reading = await collectWuzapi({ env, request: ok, store: {}, settings, now: NOW });
   assert.equal(metric(reading, 'instances').used, 2);
-  assert.equal(ok.calls[0].url, 'http://evo.test:8080/instance/fetchInstances');
-  assert.equal(ok.calls[0].options.headers.apikey, 'k');
-  const down = fakeRequest([['/instance', new Response('', { status: 502 })]]);
-  assert.equal((await collectEvolution({ env, request: down, store: {}, settings, now: NOW })).error, 'HTTP 502');
+  assert.equal(metric(reading, 'connected').used, 1);
+  assert.equal(ok.calls[0].url, 'http://wuz.test:8080/admin/users');
+  assert.equal(ok.calls[0].options.headers.Authorization, 'k');
+  const down = fakeRequest([['/admin/users', new Response('', { status: 502 })]]);
+  assert.equal((await collectWuzapi({ env, request: down, store: {}, settings, now: NOW })).error, 'HTTP 502');
 });
 
 test('Twilio: saldo contra o mínimo definido na página', async () => {
@@ -156,17 +157,17 @@ test('erro HTTP vira texto curto, sem token nem URL', async () => {
 test('collectAll: um serviço travado não segura os outros', async () => {
   const request = fakeRequest([
     ['/Balance.json', never],
-    ['/instance/fetchInstances', []]
+    ['/admin/users', { code: 200, success: true, data: [] }]
   ]);
-  const env = { TWILIO_ACCOUNT_SID: 'AC1', TWILIO_AUTH_TOKEN: 's', EVOLUTION_BASE_URL: 'http://evo.test', EVOLUTION_API_KEY: 'k' };
+  const env = { TWILIO_ACCOUNT_SID: 'AC1', TWILIO_AUTH_TOKEN: 's', WUZAPI_BASE_URL: 'http://wuz.test', WUZAPI_ADMIN_TOKEN: 'k' };
   const store = { platformUsage: async () => ({ db_bytes: 1, storage_bytes: 0, mau: 0 }) };
   const started = Date.now();
   const readings = await collectAll({ env, request, store, settings, now: NOW, timeoutMs: 50 });
   assert.ok(Date.now() - started < 9000);
-  assert.deepEqual(readings.map(r => r.service), ['supabase', 'vercel', 'cloudflare', 'hostinger', 'evolution', 'twilio', 'openai', 'resend', 'meta']);
+  assert.deepEqual(readings.map(r => r.service), ['supabase', 'vercel', 'cloudflare', 'hostinger', 'wuzapi', 'twilio', 'openai', 'resend', 'meta']);
   const by = Object.fromEntries(readings.map(r => [r.service, r]));
   assert.deepEqual([by.twilio.status, by.twilio.error], ['error', 'tempo esgotado']);
-  assert.equal(by.evolution.status, 'ok');
+  assert.equal(by.wuzapi.status, 'ok');
   assert.equal(by.supabase.status, 'ok');
   assert.equal(by.vercel.status, 'not-configured');
 });
