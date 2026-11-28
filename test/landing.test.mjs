@@ -31,8 +31,8 @@ test('Root is the public home page, /login is the Google login and the platform 
     const html = await res.text();
     assert.match(html, /<h1 id="hero-title">/);
     assert.match(html, /href="\/login"/, 'the home page links to the login');
-    assert.match(html, /href="\/home\.css"/);
-    assert.match(html, /src="\/home\.js"/);
+    assert.match(html, /href="\/home\.css\?v=[a-f0-9]{12}"/);
+    assert.match(html, /src="\/home\.js\?v=[a-f0-9]{12}"/);
     assert.doesNotMatch(html, /id="google-signin-btn"/);
   }
 
