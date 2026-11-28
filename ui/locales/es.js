@@ -10347,5 +10347,6 @@ export default {
   "Cadastra o contato como afiliado na campanha (precisa de e-mail).": "Registra al contacto como afiliado en la campaña (necesita correo).",
   "Coloca o contato numa sequência ativa (uma vez enquanto estiver nela).": "Pone al contacto en una secuencia activa (una vez mientras esté en ella).",
   "Soma ou subtrai pontos da pontuação do contato (use negativo para tirar).": "Suma o resta puntos de la puntuación del contacto (use un número negativo para restar).",
-  "Descreve ou responde uma pergunta sobre uma imagem pública (https).": "Describe o responde una pregunta sobre una imagen pública (https)."
+  "Descreve ou responde uma pergunta sobre uma imagem pública (https).": "Describe o responde una pregunta sobre una imagen pública (https).",
+  "O servidor não respondeu a tempo ou ficou fora do ar. Tente de novo em instantes.": "El servidor no respondió a tiempo o quedó fuera de línea. Inténtelo de nuevo en unos instantes."
 };
