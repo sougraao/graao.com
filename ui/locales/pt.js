@@ -3246,7 +3246,6 @@ export default {
   "Escolha o que aparece no app e em que ordem.": "Escolha o que aparece no app e em que ordem.",
   "Módulos adicionais": "Módulos adicionais",
   "Botões do app que abrem um endereço seu.": "Botões do app que abrem um endereço seu.",
-  "Dados das lojas": "Dados das lojas",
   "O que a Apple e o Google pedem para publicar o app com o nome da agência.": "O que a Apple e o Google pedem para publicar o app com o nome da agência.",
   "Tema": "Tema",
   "Escolha um tema pronto ou monte o seu.": "Escolha um tema pronto ou monte o seu.",
