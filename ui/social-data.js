@@ -45,6 +45,7 @@ export function postIssues(post, accounts) {
     if (n.needsVideo && !videos) issues.push(`${n.name}: adicione um vídeo.`);
     if (!text.trim() && !media.length) issues.push(`${n.name}: escreva um texto ou adicione mídia.`);
     if (id === 'tiktok' && media.length && !videos && media.length > 35) issues.push('TikTok: até 35 fotos por carrossel.');
+    if (id === 'tiktok') issues.push(...tiktokIssues(post.tiktok));
     if (id === 'instagram' && media.length > 10) issues.push('Instagram: até 10 itens por carrossel.');
     if (id === 'x') {
       const xText = [text, String(post.link || '').trim()].filter((part, index, all) => part && all.indexOf(part) === index).join('\n\n');
@@ -55,6 +56,15 @@ export function postIssues(post, accounts) {
     if (post.type === 'reel' && !videos) issues.push('Reels precisam de um vídeo.');
   }
   return [...new Set(issues)];
+}
+// TikTok Direct Post: the creator picks who sees the post (no default) and discloses commercial content.
+export const tiktokPrivacy = { PUBLIC_TO_EVERYONE: 'Todos', MUTUAL_FOLLOW_FRIENDS: 'Amigos', FOLLOWER_OF_CREATOR: 'Seguidores', SELF_ONLY: 'Só eu' };
+export function tiktokIssues(options) {
+  const o = options || {}, issues = [];
+  if (!o.privacy) issues.push('TikTok: escolha quem pode ver o post.');
+  if (o.commercial && !o.yourBrand && !o.branded) issues.push('TikTok: diga se o conteúdo comercial promove a sua marca, a de terceiros ou as duas.');
+  if (o.commercial && o.branded && o.privacy === 'SELF_ONLY') issues.push('TikTok: conteúdo de marca não pode ficar visível só para você.');
+  return issues;
 }
 export const textFor = (post, provider) => (post.overrides?.[provider] ?? post.summary ?? '');
 

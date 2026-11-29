@@ -1,0 +1,62 @@
+---
+title: Publicar no TikTok
+description: Conecte a conta do TikTok do cliente e escolha, em cada post, quem pode ver, as interações e a divulgação de conteúdo comercial.
+modulo: marketing
+sidebar:
+  order: 2
+  badge: { text: Novo, variant: tip }
+---
+
+import { Steps, Aside, CardGrid, LinkCard } from '@astrojs/starlight/components';
+import Print from '../../../components/Print.astro';
+import Requisitos from '../../../components/Requisitos.astro';
+
+O graao publica vídeos e carrosséis de fotos direto no perfil do TikTok do cliente. O TikTok exige que a pessoa decida, em cada post, quem pode ver, se aceita comentários, Duet e Stitch, e se o conteúdo é comercial. Por isso o graao não escolhe nada sozinho: as **Opções do TikTok** aparecem no post sempre que uma conta do TikTok está entre as contas escolhidas.
+
+<Requisitos permissao="Acesso ao módulo Marketing na subconta" integracoes={['Conta do TikTok do cliente', 'App do TikTok for Developers da agência']} />
+
+## Passo a passo
+
+<Steps>
+
+1. No menu da subconta, abra **Marketing** e, no **Planejador social**, a aba **Contas**. Clique no cartão **TikTok**, entre com a conta do cliente e autorize o graao. Depois de conectada, a conta aparece na lista com o status **Conectada**.
+
+   <Print src="docs/marketing/publicar-no-tiktok/01-conta-conectada.195cfc7d.webp" alt="Aba Contas do planejador social com a conta do TikTok conectada e o cartão TikTok em destaque." />
+
+2. Clique em **Novo post**, marque a conta do TikTok em **Publicar em**, escreva o **Texto** e adicione um vídeo ou fotos em **Mídia**. O quadro **Opções do TikTok** mostra com qual conta o post sai (**Publicando como**) e começa sem nada marcado.
+
+   <Print src="docs/marketing/publicar-no-tiktok/02-novo-post.0b72f6c6.webp" alt="Janela Novo post com o quadro Opções do TikTok em destaque, mostrando a conta e o campo Quem pode ver este post em branco." />
+
+3. Em **Quem pode ver este post**, escolha **Todos**, **Amigos**, **Seguidores** ou **Só eu**. A lista traz só o que a conta permite. Em **Permitir que os usuários**, marque **Comentem** e, em vídeos, **Façam Duet** e **Façam Stitch**. O que aparece apagado foi desligado nas configurações da conta no TikTok.
+
+   <Print src="docs/marketing/publicar-no-tiktok/03-privacidade-e-interacoes.45b57c53.webp" alt="Opções do TikTok com Todos escolhido em Quem pode ver este post, Comentem e Façam Duet marcados e Façam Stitch apagado." />
+
+4. Se o post promove uma marca, um produto ou um serviço, ative **Divulgar conteúdo comercial** e marque **Sua marca** (o TikTok mostra “Conteúdo promocional”), **Conteúdo de marca** (o TikTok mostra “Parceria paga”) ou as duas. Depois, escolha **Publicar agora** ou **Agendar** em **Quando publicar**.
+
+   <Print src="docs/marketing/publicar-no-tiktok/04-conteudo-comercial.4b33a5d0.webp" alt="Divulgar conteúdo comercial ativado, com Sua marca marcada e Conteúdo de marca desmarcado." />
+
+</Steps>
+
+<Aside type="note">
+Ao publicar, você concorda com a Confirmação de Uso de Música do TikTok e, se marcou **Conteúdo de marca**, com a Política de Conteúdo de Marca. Depois de publicado, o TikTok pode levar alguns minutos para processar o post e mostrá-lo no perfil.
+</Aside>
+
+## Perguntas frequentes
+
+**Por que o post não agenda sem escolher quem pode ver?**
+O TikTok não permite que um app escolha a privacidade pela pessoa. Enquanto **Quem pode ver este post** estiver em branco, o graao avisa embaixo do post e não agenda.
+
+**Por que não consigo escolher Só eu?**
+Conteúdo marcado como **Conteúdo de marca** não pode ficar privado. Desmarque essa opção ou escolha outra privacidade.
+
+**O post falhou dizendo que a conta não permite essa privacidade. O que faço?**
+As opções da conta mudaram desde o agendamento (por exemplo, a conta virou privada). Abra o post, escolha outra opção em **Quem pode ver este post** e agende de novo. O graao nunca troca a privacidade sozinho.
+
+**O cartão do TikTok mostra Configurar chaves. Como resolvo?**
+A agência precisa de um app no TikTok for Developers com o **Login Kit** e a **Content Posting API**, e das variáveis `TIKTOK_CLIENT_KEY` e `TIKTOK_CLIENT_SECRET` no servidor. O endereço de retorno do login aparece ao clicar em **Configurar chaves**. Enquanto o app não passa na revisão do TikTok, só contas de teste conectam e os posts saem como **Só eu**.
+
+## Veja também
+
+<CardGrid>
+  <LinkCard title="Planejar e publicar posts nas redes sociais" href="/marketing/planejador-social/" />
+</CardGrid>

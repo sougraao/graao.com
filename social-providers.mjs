@@ -2,7 +2,7 @@
 // App keys come from environment variables (see networks[].env in ui/social-data.js). Account tokens are
 // sealed with AES-256-GCM before they are stored and never reach the browser.
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto';
-import { mediaKind, network, textFor } from './ui/social-data.js';
+import { mediaKind, network, textFor, tiktokIssues, tiktokPrivacy } from './ui/social-data.js';
 
 const graphVersion = () => process.env.META_GRAPH_VERSION || 'v23.0';
 const linkedinVersion = () => process.env.LINKEDIN_API_VERSION || '202510';
@@ -108,7 +108,7 @@ const oauth = {
   },
   tiktok: {
     keys: { id: () => env('TIKTOK_CLIENT_KEY'), secret: () => env('TIKTOK_CLIENT_SECRET') },
-    url: ({ redirectUri, state }) => 'https://www.tiktok.com/v2/auth/authorize/?' + form({ client_key: env('TIKTOK_CLIENT_KEY'), scope: 'user.info.basic,video.publish,video.upload', response_type: 'code', redirect_uri: redirectUri, state }),
+    url: ({ redirectUri, state }) => 'https://www.tiktok.com/v2/auth/authorize/?' + form({ client_key: env('TIKTOK_CLIENT_KEY'), scope: 'user.info.basic,video.publish', response_type: 'code', redirect_uri: redirectUri, state }),
     async exchange({ code, redirectUri }) {
       const t = await call('https://open.tiktokapis.com/v2/oauth/token/', { method: 'POST', body: form({ client_key: env('TIKTOK_CLIENT_KEY'), client_secret: env('TIKTOK_CLIENT_SECRET'), code, grant_type: 'authorization_code', redirect_uri: redirectUri }) });
       const me = (await call('https://open.tiktokapis.com/v2/user/info/?fields=open_id,display_name,avatar_url', { token: t.access_token })).data?.user || {};
@@ -216,6 +216,19 @@ export async function publish(account, secret, post, media) {
   return { ...result, secret: s };
 }
 
+/** The TikTok account as the composer must show it: nickname, the privacy levels it allows, interactions it turned off. */
+export async function tiktokCreator(secret) {
+  let s = secret || fail('A conta precisa ser reconectada.', 401);
+  if (s.expiresAt && s.expiresAt < Date.now() + 300_000) s = await oauth.tiktok.refresh(s);
+  const d = (await call('https://open.tiktokapis.com/v2/post/publish/creator_info/query/', { method: 'POST', token: s.token, json: {} })).data || {};
+  const info = { nickname: String(d.creator_nickname || ''), username: String(d.creator_username || ''),
+    avatar: /^https:\/\//.test(d.creator_avatar_url || '') ? d.creator_avatar_url : '',
+    privacyOptions: (d.privacy_level_options || []).filter(x => x in tiktokPrivacy),
+    commentDisabled: Boolean(d.comment_disabled), duetDisabled: Boolean(d.duet_disabled), stitchDisabled: Boolean(d.stitch_disabled),
+    maxVideoSeconds: Number(d.max_video_post_duration_sec) || 0 };
+  return { info, secret: s };
+}
+
 const publishers = {
   async facebook(a, s, p, media) {
     const g = `https://graph.facebook.com/${graphVersion()}`, page = a.externalId, token = s.token;
@@ -311,15 +324,23 @@ const publishers = {
     const id = r._headers.get('x-restli-id') || r.id || '';
     return { ok: true, externalId: id, url: id ? `https://www.linkedin.com/feed/update/${id}` : '' };
   },
+  // Direct Post with exactly what the creator chose in the composer: TikTok's guidelines forbid picking privacy for them.
   async tiktok(a, s, p, media) {
+    const o = p.tiktok || {}, problem = tiktokIssues(o)[0];
+    if (problem) fail(problem.replace(/^TikTok: /, '').replace(/^./, c => c.toUpperCase()) + ' Abra o post e confira as opções do TikTok.');
     const info = (await call('https://open.tiktokapis.com/v2/post/publish/creator_info/query/', { method: 'POST', token: s.token, json: {} })).data || {};
-    const options = info.privacy_level_options || ['SELF_ONLY'], wanted = env('TIKTOK_PRIVACY') || 'PUBLIC_TO_EVERYONE';
-    const privacy = options.includes(wanted) ? wanted : options.includes('PUBLIC_TO_EVERYONE') ? 'PUBLIC_TO_EVERYONE' : options[0];
+    if (!(info.privacy_level_options || []).includes(o.privacy)) fail(`Esta conta não permite publicar para “${tiktokPrivacy[o.privacy] || o.privacy}” agora. Abra o post e escolha outra privacidade.`);
+    const brand = { brand_content_toggle: Boolean(o.commercial && o.branded), brand_organic_toggle: Boolean(o.commercial && o.yourBrand) };
+    const disableComment = !o.comments || Boolean(info.comment_disabled);
     const video = media.find(m => mediaKind(m) === 'video');
     const r = video
-      ? await call('https://open.tiktokapis.com/v2/post/publish/video/init/', { method: 'POST', token: s.token, json: { post_info: { title: p.text.slice(0, 2200), privacy_level: privacy }, source_info: { source: 'PULL_FROM_URL', video_url: video.url } } })
+      ? await call('https://open.tiktokapis.com/v2/post/publish/video/init/', { method: 'POST', token: s.token, json: {
+        post_info: { title: p.text.slice(0, 2200), privacy_level: o.privacy, disable_comment: disableComment,
+          disable_duet: !o.duet || Boolean(info.duet_disabled), disable_stitch: !o.stitch || Boolean(info.stitch_disabled), ...brand },
+        source_info: { source: 'PULL_FROM_URL', video_url: video.url } } })
       : await call('https://open.tiktokapis.com/v2/post/publish/content/init/', { method: 'POST', token: s.token, json: { media_type: 'PHOTO', post_mode: 'DIRECT_POST',
-        post_info: { title: p.text.split('\n')[0].slice(0, 90), description: p.text.slice(0, 4000), privacy_level: privacy }, source_info: { source: 'PULL_FROM_URL', photo_images: media.map(m => m.url).slice(0, 35), photo_cover_index: 0 } } });
+        post_info: { title: p.text.split('\n')[0].slice(0, 90), description: p.text.slice(0, 4000), privacy_level: o.privacy, disable_comment: disableComment, ...brand },
+        source_info: { source: 'PULL_FROM_URL', photo_images: media.map(m => m.url).slice(0, 35), photo_cover_index: 0 } } });
     return { ok: true, externalId: r.data?.publish_id || '', url: '' };
   },
   async youtube(a, s, p, media) {
