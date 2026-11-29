@@ -64,7 +64,6 @@ function onboarding(c) {
   const feature = (ico, title, text, action) => `<button type="button" class="sp-feature" ${action}>${i(ico, 20)}<b>${title}</b><span>${text}</span></button>`;
   return `<section class="surface sp-hero"><h2>Publique em todas as redes em minutos</h2>
     <p>Crie o conteúdo uma vez e publique automaticamente no Facebook, Instagram, LinkedIn, TikTok e muito mais.</p>
-    <h3 class="sp-hero-sub">Conecte suas redes sociais</h3><p class="dim">Escolha onde quer publicar. Você pode adicionar ou remover redes quando quiser.</p>
     ${connectGrid(c)}<div class="sp-hero-actions"><button class="secondary" data-sp-invite>${i('link', 16)} Convidar cliente para conectar</button>${newPost('Começar com um rascunho')}</div></section>
     <section aria-label="Mais formas de planejar conteúdo"><h2 class="sp-feature-title">Mais formas de planejar conteúdo</h2><div class="sp-features">
     ${feature('upload', 'Agendamento em massa por CSV', 'Revise e importe várias publicações de uma vez.', 'data-sp-view="csv"')}
