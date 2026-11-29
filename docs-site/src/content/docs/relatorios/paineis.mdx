@@ -1,0 +1,54 @@
+---
+title: Ler os painéis da agência e da subconta
+description: Entenda as curvas de crescimento e de tendência, o KPI em destaque e como ver o valor de cada ponto.
+modulo: relatorios
+sidebar:
+  order: 2
+  badge: { text: Novo, variant: tip }
+---
+
+import { Steps, Aside, CardGrid, LinkCard } from '@astrojs/starlight/components';
+import Print from '../../components/Print.astro';
+import Requisitos from '../../components/Requisitos.astro';
+
+Os painéis mostram, numa olhada, como a agência e cada subconta estão andando. Os números do período aparecem em cartões, e as séries no tempo (subcontas por mês, custo de IA por dia, contatos, receita, agendamentos e negócios) aparecem como curvas na cor da sua marca.
+
+<Requisitos plano="Qualquer plano" permissao="Quem acessa o painel da agência ou o painel da subconta" />
+
+## Passo a passo
+
+<Steps>
+
+1. **Abra o Painel da agência** no menu lateral, em **Início**. O cartão **Subcontas ativas** fica em destaque, com uma pequena curva de como o número de subcontas cresceu mês a mês.
+
+   <Print src="docs/relatorios/paineis/01-painel-da-agencia.7cb68fd4.png" alt="Painel da agência com os cartões de métricas, o cartão Subcontas ativas em destaque e a curva de crescimento de subcontas." />
+
+2. **Leia a curva de Crescimento de subcontas.** Cada ponto é o total de subcontas no fim do mês. O ponto do mês atual pulsa devagar. Passe o mouse sobre um mês para ver o valor exato.
+
+   <Print src="docs/relatorios/paineis/02-curva-de-crescimento.67298316.png" alt="Curva de crescimento de subcontas de junho a novembro, com o último ponto marcado." />
+
+3. **No painel da subconta, acompanhe uma tendência.** Clique em **Editar painel**, procure um widget "ao longo do tempo" (por exemplo, **Contatos ao longo do tempo**), adicione e clique em **Salvar alterações**. O total do período aparece em cima e a curva mostra cada dia, semana ou mês, de acordo com o período escolhido.
+
+   <Print src="docs/relatorios/paineis/03-tendencia-na-subconta.2e9f6b69.png" alt="Widget Contatos ao longo do tempo com 15 contatos no período e a curva por dia." />
+
+</Steps>
+
+<Aside type="tip">A curva se desenha quando aparece na tela. Se o computador estiver configurado para reduzir movimento, ela já aparece pronta, sem animação.</Aside>
+
+## Perguntas frequentes
+
+**Por que a curva usa a cor rosa (ou outra) e não laranja?**
+As curvas e o destaque seguem a cor principal da marca definida em **Configurações › Empresa e marca**. Cada agência vê a própria cor.
+
+**A curva mostra valores que não existem entre dois pontos?**
+Não. A curva é suavizada só no desenho: ela nunca passa acima nem abaixo dos valores reais dos pontos vizinhos. O valor certo de cada ponto aparece ao passar o mouse.
+
+**O gráfico de tendência ficou vazio. O que houve?**
+Quando não há nenhum registro no período, o widget mostra "Nenhum dado no período". Troque o período no topo do painel para ver uma janela maior.
+
+## Veja também
+
+<CardGrid>
+  <LinkCard title="Colocar a marca da agência no graao" href="/agencia/white-label/" />
+  <LinkCard title="Criar uma subconta" href="/agencia/criar-subconta/" />
+</CardGrid>
