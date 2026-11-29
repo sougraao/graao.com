@@ -1,7 +1,7 @@
 // Social Planner records of a sub-account: connected accounts (public part only; tokens live in the
 // separate `social-<workspace>` row handled by social-providers.mjs), posts, categories with an
 // evergreen queue, hashtag groups and RSS feeds. model.mjs routes `social-*` commands and saves here.
-import { dateKey, minutes, network, networks, nextOccurrence, postIssues, postStatuses, postTypes, queuePick, queuePool, weekdayOf, weekdays, zonedIso, zonedParts } from './ui/social-data.js';
+import { dateKey, minutes, network, networks, nextOccurrence, postIssues, postStatuses, postTypes, queuePick, tiktokPrivacy, queuePool, weekdayOf, weekdays, zonedIso, zonedParts } from './ui/social-data.js';
 export { queueNext, queuePool } from './ui/social-data.js';
 
 export const socialCollections = ['socialAccounts', 'socialPosts', 'socialCategories', 'socialHashtags', 'socialFeeds', 'socialImports', 'socialWebhooks', 'socialCompetitors'];
@@ -61,13 +61,21 @@ function overrides(value) {
   return out;
 }
 
+/** What the creator chose for TikTok Direct Post. Interactions and the commercial toggle start off; privacy has no default. */
+function tiktokOptions(value) {
+  const v = value && typeof value === 'object' ? value : {}, on = key => Boolean(v[key]), commercial = on('commercial');
+  const privacy = v.privacy ? one(v.privacy, Object.keys(tiktokPrivacy), 'uma privacidade do TikTok') : '';
+  return { privacy, comments: on('comments'), duet: on('duet'), stitch: on('stitch'), commercial,
+    yourBrand: commercial && on('yourBrand'), branded: commercial && on('branded') };
+}
+
 /** Validated post content. `mode` decides the status: draft, schedule (or review) or now. */
 function postFields(s, d, prior) {
   const type = one(d.type || 'post', postTypes.map(t => t[0]), 'um tipo de post');
   const post = {
     type, summary: str(d.summary, 63206), overrides: overrides(d.overrides), accountIds: accountIds(s, d.accountIds),
     media: media(s, d.media), link: web(d.link), firstComment: str(d.firstComment, 2200),
-    location: str(d.location, 120), userTags: str(d.userTags, 240),
+    location: str(d.location, 120), userTags: str(d.userTags, 240), tiktok: tiktokOptions(d.tiktok),
     categoryId: d.categoryId ? (s.socialCategories.find(c => c.id === d.categoryId)?.id ?? fail('Escolha uma categoria válida.')) : '',
     tags: [...new Set(list(d.tags).map(t => str(t, 40)).filter(Boolean))].slice(0, 20),
     needsApproval: Boolean(d.needsApproval), source: prior?.source || one(d.source || 'post', ['post', 'csv', 'rss', 'recurring', 'queue', 'event-planner'], 'uma origem')

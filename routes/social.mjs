@@ -10,7 +10,7 @@ import { sameSecret } from '../cron-batch.mjs';
 import { uid } from '../model.mjs';
 import { captionRequest } from '../social-ai.mjs';
 import { attachAccounts, reviewSocialCsv } from '../social-model.mjs';
-import { availability, seal, exchange as socialExchange, unseal } from '../social-providers.mjs';
+import { availability, seal, exchange as socialExchange, tiktokCreator, unseal } from '../social-providers.mjs';
 import { NEXT_ROUTE } from './next-route.mjs';
 
 export function createSocialRoutes(deps) {
@@ -248,6 +248,21 @@ export function createSocialRoutes(deps) {
         await socialSecrets(id, r => { ids.forEach((accountId, n) => { r.tokens[accountId] = seal(chosen[n].secret); }); delete r.pending[input.requestId]; });
         if (chosen.some(row => ['facebook', 'instagram'].includes(row.provider))) await routeMetaAccounts(id).catch(problem => console.error(`Meta routes (${id}): ${problem.message}`));
         return withState({ id: ids });
+      }
+      // The composer shows each TikTok account as TikTok requires before a Direct Post: nickname, allowed privacy, interactions.
+      if (op === 'tiktok-creator') {
+        const state = await store.load(id), wanted = (Array.isArray(input.accountIds) ? input.accountIds : []).map(String).slice(0, 10);
+        const accounts = state.socialAccounts.filter(a => a.provider === 'tiktok' && wanted.includes(a.id));
+        const secrets = await socialRow(`social-${id}`), refreshed = {};
+        const out = await Promise.all(accounts.map(async a => {
+          try {
+            const { info, secret } = await tiktokCreator(unseal(secrets.tokens[a.id]));
+            if (secret.token !== unseal(secrets.tokens[a.id])?.token) refreshed[a.id] = secret;
+            return { accountId: a.id, ...info };
+          } catch (e) { return { accountId: a.id, error: String(e.message || 'Não foi possível ler a conta do TikTok.').slice(0, 300) }; }
+        }));
+        if (Object.keys(refreshed).length) await socialSecrets(id, row => { for (const [k, v] of Object.entries(refreshed)) row.tokens[k] = seal(v); });
+        return json({ accounts: out });
       }
       if (op === 'run') { const published = await runSocial(id, publicBase(req)); return withState({ published }); }
       if (op === 'disconnect') {
