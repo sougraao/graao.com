@@ -1522,14 +1522,23 @@ Authorization: Bearer &lt;sua-chave&gt;</pre></div>`,
           const view = d.view === 'ai-agents' ? d.view : '';
           const available = !view || !A.data.access.modules || A.data.access.modules.includes(view);
           const personal = A.data.personalWorkspace;
-          const tile = name => `<span class="ws-tile" aria-hidden="true">${h(initials(name))}</span>`;
+          // Com logo, a imagem; sem logo (ou se ela falhar), as iniciais.
+          const tile = (name, src = '') => src
+            ? `<span class="ws-tile ws-tile-logo" aria-hidden="true" data-initials="${h(initials(name))}"><img src="${h(src)}" alt="" decoding="async"></span>`
+            : `<span class="ws-tile" aria-hidden="true">${h(initials(name))}</span>`;
+          const logoOf = a => a.logo ? `/api/agency/account-logo?id=${encodeURIComponent(a.id)}&v=${encodeURIComponent(a.logo)}` : '';
           const personalChoice = personal ? `<button class="choice ws-choice" data-ag="open-personal-workspace" data-view="${view}">${tile(personal.name)}<span class="ws-text"><strong>${h(personal.name)}</strong><span>${tr('Workspace pessoal')}</span></span></button>` : '';
-          const choices = personalChoice + accounts().map(a => `<button class="choice ws-choice" data-ag="open-account" data-id="${a.id}" data-view="${view}">${tile(a.name)}<span class="ws-text"><strong>${h(a.name)}</strong><span>${h(tr(a.status))} · ${a.contacts} contatos</span></span></button>`).join('');
+          const choices = personalChoice + accounts().map(a => `<button class="choice ws-choice" data-ag="open-account" data-id="${a.id}" data-view="${view}">${tile(a.name, logoOf(a))}<span class="ws-text"><strong>${h(a.name)}</strong><span>${h(tr(a.status))} · ${a.contacts} contatos</span></span></button>`).join('');
           const company = D().company;
-          const here = view ? '' : `<p class="ws-label">${tr('Agência')}</p><div class="choice ws-choice ws-agency ws-here" aria-current="true"><span class="ws-tile" aria-hidden="true">${i('users', 18)}</span><span class="ws-text"><strong>${h(company.name || tr('Minha Agência'))}</strong><span>${tr('Você está no painel da agência')}</span></span><span class="ws-current">${i('check', 13)} ${tr('Atual')}</span></div><p class="ws-label">${tr('Subcontas')}</p>`;
+          const here = view ? '' : `<p class="ws-label">${tr('Agência')}</p><div class="choice ws-choice ws-agency ws-here" aria-current="true">${company.logo ? tile(company.name || tr('Minha Agência'), company.logo) : `<span class="ws-tile" aria-hidden="true">${i('users', 18)}</span>`}<span class="ws-text"><strong>${h(company.name || tr('Minha Agência'))}</strong><span>${tr('Você está no painel da agência')}</span></span><span class="ws-current">${i('check', 13)} ${tr('Atual')}</span></div><p class="ws-label">${tr('Subcontas')}</p>`;
           dialog(view ? 'Abrir Agentes de IA' : 'Trocar para uma subconta', available
             ? `<div class="ag-switch ws-switch">${here}${choices || '<p class="dim">Nenhuma subconta disponível.</p>'}</div>`
             : '<p class="dim">Você não tem acesso a Agentes de IA.</p>');
+          for (const img of document.querySelectorAll('#dialog .ws-tile-logo img')) img.addEventListener('error', () => {
+            const box = img.parentElement;
+            box.classList.remove('ws-tile-logo');
+            box.textContent = box.dataset.initials;
+          }, { once: true });
           break;
         }
         case 'open-personal-workspace': close(); await openWorkspace(A.data.personalWorkspace.id, d.view === 'ai-agents' ? d.view : undefined, A.data.personalWorkspace.name); break;

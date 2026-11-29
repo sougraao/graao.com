@@ -1039,6 +1039,17 @@ export function applySnapshot(target, snapshot, mode = 'skip', studioMap = null,
 // ---- Overview ----------------------------------------------------------------
 
 const monthKey = iso => iso.slice(0, 7);
+// Logo de uma subconta: o da marca padrão (Marca) ou, sem ele, o logo do perfil (faturas e orçamentos).
+export function accountLogo(state) {
+  const boards = state?.brandBoards || [];
+  const board = boards.find(row => row.isDefault) || boards[0];
+  if (board?.logo) return board.logo;
+  const fileId = state?.profile?.logoFileId;
+  const data = fileId ? (state.files || []).find(row => row.id === fileId)?.data || '' : '';
+  return /^(data:image\/|https:\/\/)/.test(data) ? data : '';
+}
+/** A versão do logo (muda quando ele muda) que vai no endereço /api/agency/account-logo?v=, ou '' sem logo. */
+export const logoVersion = state => (logo => logo ? hash(logo).slice(0, 12) : '')(accountLogo(state));
 export function agencyOverview(agency, workspaces) {
   const accounts = workspaces.map(({ id, name, state, metrics: scopedMetrics }) => {
     const meta = agency.accounts[id] || {};
@@ -1047,7 +1058,8 @@ export function agencyOverview(agency, workspaces) {
     const resold = resellProducts.filter(p => !agency.reselling[p.key]?.disabled.includes(id));
     const storage = state.files.reduce((sum, f) => sum + Math.floor((f.data.length - f.data.indexOf(',') - 1) * 3 / 4), 0);
     return {
-      id, name, status: meta.status || 'Active', created: meta.created || '', lastLogin: meta.lastLogin || '', plan: plan?.name || '', planPrice: plan?.price || 0,
+      // Só a versão do logo: a imagem vem de /api/agency/account-logo, para a lista não carregar base64 de cada subconta.
+      id, name, logo: logoVersion(state), status: meta.status || 'Active', created: meta.created || '', lastLogin: meta.lastLogin || '', plan: plan?.name || '', planPrice: plan?.price || 0,
       address: meta.address || '', phone: meta.phone || state.profile.phone || '', website: meta.website || '', email: state.profile.email,
       currency: state.profile.currency, contacts: m.contacts, open: m.open, openValue: m.openValue, won: m.won, wonValue: m.wonValue,
       invoicesPaid: m.invoicesPaid, appointments: m.appointments, workflows: state.workflows.length, runs: state.runs.length, files: state.files.length, storage,

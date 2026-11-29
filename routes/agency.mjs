@@ -2,14 +2,45 @@
 // /api/audit) e as operações da agência (/api/agency/<op>).
 // Extraído do server.mjs sem mudar comportamento (plano de melhoria P2.1). Recebe do servidor o que vive no fechamento
 // de makeServer (deps) e, a cada requisição, o contexto da rota (ctx).
+import { accountLogo, logoVersion } from '../agency-model.mjs';
 import { hasModule, requireCapability } from '../authorization.mjs';
 import { NEXT_ROUTE } from './next-route.mjs';
 
 export function createAgencyRoutes(deps) {
-  const { error, spaceId, privateSpace, access, accessContext, verifiedUser, requireWorkspaceAccess, visibleWorkspaces, agencyPayload, agencyRequest, auditLog, payload } = deps;
+  const { error, spaceId, privateSpace, access, accessContext, verifiedUser, requireWorkspaceAccess, visibleWorkspaces, agencyPayload, agencyRequest, auditLog, payload, store } = deps;
   return async function agencyRoutes({ req, res, p, method, url, id, json }) {
     if (p==='/api/agency' && method!=='POST') {
       return json(await agencyPayload(req,res));
+    }
+    // Logo de uma subconta (marca padrão ou logo do perfil), para o seletor de subcontas. ?v= é a versão que o painel
+    // recebe em overview.accounts[].logo; o endereço muda quando o logo muda, então a resposta pode ficar em cache.
+    // As versões dos logos das subcontas que o usuário vê, para o seletor de dentro da subconta (Trocar de workspace).
+    if (p==='/api/agency/account-logos' && method==='GET') {
+      const who = await access(req,res);
+      const rows = await visibleWorkspaces(who);
+      const logos = {};
+      await Promise.all(rows.map(async w => {
+        const version = logoVersion(await store.load(w.id));
+        if (version) logos[w.id] = version;
+      }));
+      return json({ logos });
+    }
+    if (p==='/api/agency/account-logo' && (method==='GET' || method==='HEAD')) {
+      const workspace = url.searchParams.get('id') || '';
+      if (!spaceId.test(workspace) && !privateSpace.test(workspace)) throw error('Subconta não encontrada.',404);
+      const { agency, who: actor } = await accessContext(req,await verifiedUser(req,res));
+      await requireWorkspaceAccess(agency, actor, workspace, { hide: true });
+      const logo = accountLogo(await store.load(workspace));
+      if (/^https:\/\/|^\/asset\/[0-9a-f]{64}\.(png|jpg|webp|gif)$/.test(logo)) {
+        res.writeHead(302, { Location: logo, 'Cache-Control': 'private, max-age=300' });
+        return res.end();
+      }
+      const image = /^data:(image\/(?:png|jpeg|webp|gif));base64,([A-Za-z0-9+/]+=*)$/.exec(logo);
+      if (!image) throw error('Esta subconta não tem logo.',404);
+      const bytes = Buffer.from(image[2], 'base64');
+      res.writeHead(200, { 'Content-Type': image[1], 'Content-Length': bytes.length, 'Cache-Control': 'private, max-age=31536000, immutable',
+        'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'" });
+      return res.end(method === 'HEAD' ? undefined : bytes);
     }
     // Configurações da agência → Logs de auditoria: newest first (?q=, ?before=<cursor>, ?limit=).
     if (p==='/api/agency/audit' && method==='GET') {
