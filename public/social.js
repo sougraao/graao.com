@@ -13,7 +13,7 @@ const ui = { view: 'calendar', mode: 'month', cursor: new Date(), status: 'all',
 const freshCsv = () => ({ step: 1, file: '', rows: [], accountIds: [], asDraft: false, needsApproval: false, review: [] });
 let csv = freshCsv();
 let plannerWorkspace;
-const views = [['calendar', 'Calendário', 'cal'], ['list', 'Lista', 'note'], ['accounts', 'Contas', 'users'], ['categories', 'Categorias', 'tag'], ['hashtags', 'Hashtags', 'link'], ['rss', 'RSS', 'refresh'], ['csv', 'CSV em massa', 'upload'], ['competitors', 'Concorrentes', 'eye'], ['mcp', 'IA & MCP', 'spark']];
+const views = [['calendar', 'Calendário de posts', 'cal'], ['list', 'Lista', 'note'], ['accounts', 'Contas', 'users'], ['categories', 'Categorias', 'tag'], ['hashtags', 'Hashtags', 'link'], ['rss', 'RSS', 'refresh'], ['csv', 'CSV em massa', 'upload'], ['competitors', 'Concorrentes', 'eye'], ['mcp', 'IA & MCP', 'spark']];
 const zoneOf = c => c.s.profile.timezone || 'America/Sao_Paulo';
 
 // ---- Small pieces --------------------------------------------------------------------------------
@@ -108,7 +108,7 @@ function calendar(c) {
   return `<div class="sp-cal-bar"><div class="sp-cal-nav"><button class="icon-btn" data-sp-move="-1" aria-label="Anterior">‹</button><button class="secondary" data-sp-move="0">Hoje</button><button class="icon-btn" data-sp-move="1" aria-label="Próximo">›</button><h2>${h(label)}</h2></div>
     ${segmented([['month', 'Mês'], ['week', 'Semana']], ui.mode, 'data-sp-mode')}</div>
     <div class="surface sp-cal ${ui.mode}"><div class="sp-week">${weekdays.map(w => `<span>${w}</span>`).join('')}</div><div class="sp-grid">${cells}</div></div>
-    <p class="dim sp-hint">Arraste um post para outro dia para reagendar. Horários no fuso ${h(zone)}.</p>`;
+    <p class="dim sp-hint">${items.length ? 'Arraste um post para outro dia para reagendar.' : `Nenhum post ${ui.mode === 'month' ? 'neste mês' : 'nesta semana'}. Clique no + de um dia para criar.`} Horários no fuso ${h(zone)}.</p>`;
 }
 
 // ---- List ----------------------------------------------------------------------------------------
