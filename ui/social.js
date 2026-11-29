@@ -42,7 +42,7 @@ const emptyBox = (title, text, cta = '') => `<div class="empty">${i('send', 26)}
 const newPost = (label = 'Novo post') => `<button class="primary" data-sp-new>${i('plus', 16)} ${label}</button>`;
 
 // ---- Connect cards (onboarding + accounts view) --------------------------------------------------
-function connectGrid(c) {
+export function connectGrid(c) {
   const ready = c.features?.social || {};
   const card = n => {
     const count = c.s.socialAccounts.filter(a => a.provider === n.id).length;
@@ -53,7 +53,7 @@ function connectGrid(c) {
       <b>${n.name}</b>
       <span class="sp-net-foot">
         ${count ? `<span class="sp-net-connected">${count} conectada${count > 1 ? 's' : ''}</span>` : ''}
-        <span class="sp-net-cta${ready[n.id] ? '' : ' off'}">${ready[n.id] ? '+ Conectar' : 'Configurar chaves'}</span>
+        <span class="sp-net-cta${!ready[n.id] ? ' off' : count ? ' more' : ''}">${!ready[n.id] ? 'Configurar chaves' : count ? '+ Adicionar outra' : '+ Conectar'}</span>
       </span>
     </button>`;
   };
