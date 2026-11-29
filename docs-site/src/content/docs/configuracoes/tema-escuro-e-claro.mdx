@@ -8,6 +8,7 @@ sidebar:
 ---
 
 import { Steps, Aside, CardGrid, LinkCard } from '@astrojs/starlight/components';
+import Print from '../../../components/Print.astro';
 
 O graao ganhou uma paleta nova: laranja `#FF6B1A` nas ações principais, brasa `#C2410C` como cor secundária e ciano neon `#1FE5F0` de acento, sobre fundos cinza (`#111111` e `#1C1C1C`) no escuro e cinza bem claro (`#FAFAFA`) no claro. O tema escuro passou a ser o padrão. Quem prefere fundo claro troca com um clique, e o graao lembra da escolha nas próximas vezes.
 
@@ -25,6 +26,20 @@ O graao ganhou uma paleta nova: laranja `#FF6B1A` nas ações principais, brasa 
 
 <Aside type="tip">No tema claro, os textos de destaque usam um laranja mais fechado (`#B8460B`), fácil de ler sobre o fundo creme. O laranja `#FF6B1A` fica nos botões, com texto escuro, nos dois temas.</Aside>
 
+## O visual fluido
+
+Nos dois temas, as telas do graao seguem o mesmo visual fluido: cantos arredondados e sombras suaves.
+
+- **Menu lateral:** a tela aberta fica numa pílula preenchida com a cor da marca. Com o menu recolhido, ela vira um círculo em volta do ícone.
+- **Títulos:** o título de cada página ganha um traço curto na cor da marca.
+- **Tabelas:** listas como a de Contatos ficam num cartão arredondado e separam só as linhas, sem traços entre as colunas. As tags viraram pílulas.
+- **Campos:** campos de texto, seletores e o campo de telefone têm cantos mais redondos. O campo em foco ganha um anel na cor de acento.
+- **Cartões:** os cartões do pipeline de Oportunidades e as opções de escolha sobem um pouco ao passar o mouse e ganham uma sombra mais funda. Quem pediu ao sistema para reduzir movimento vê só a sombra.
+
+<Print src="docs/configuracoes/tema-escuro-e-claro/01-visual-fluido-escuro.f7061441.png" alt="Tela Contatos no tema escuro: o item Contatos do menu lateral preenchido em pílula, o traço curto abaixo do título e a tabela num cartão arredondado, sem traços entre as colunas e com as tags em pílula." />
+
+<Print src="docs/configuracoes/tema-escuro-e-claro/02-visual-fluido-claro.3179cdac.png" alt="Tela Oportunidades no tema claro: o item do menu lateral preenchido em pílula, o traço abaixo do título e os cartões do pipeline com sombra suave." />
+
 ## Perguntas frequentes
 
 **As cores da minha agência mudaram?**
@@ -35,6 +50,9 @@ No contorno do campo que está em foco, nos pontos de notificação e de mensage
 
 **Meus clientes veem o tema escuro no portal e no aplicativo?**
 O aplicativo móvel e o aplicativo desktop seguem o tema que a agência configurou para eles. O aplicativo desktop ganhou a opção **Laranja Graao**, que já vem marcada em apps novos.
+
+**Por que o item do menu está em rosa (ou outra cor) e não em laranja?**
+O item aberto usa a cor da marca de quem está vendo: na agência é o laranja do graao, e na subconta é a cor escolhida para ela. O texto e o ícone sobre a pílula usam a cor de contraste dessa marca, para dar leitura.
 
 **E-mails, páginas de agendamento e sites mudaram de cor?**
 Não. O que a sua agência e as subcontas criam para os clientes continua com as cores escolhidas em cada um.
