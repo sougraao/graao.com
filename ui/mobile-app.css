@@ -1,22 +1,26 @@
-/* The agency's mobile app: entry screen, header, tab bar, "Mais" sheet and Início. Same language as the community
-   (portal-community.css): 18px cards with a thin border and no shadow, pills, soft active items, dashed empty states.
+/* The agency's mobile app: entry screen, header, tab bar, "Mais" sheet and Início. Fluid language (2026-11-29):
+   22px cards with a faint border and a long soft shadow, a dark hero card in the brand color, icons on soft tiles,
+   a floating pill tab bar with a round + button, pills and dashed empty states.
    Painted only with the app theme (--cm-*, set inline by appStyle in mobile-app-view.js), so the app, the install page
    and the creator's preview are the same thing. The mode that repaints the modules is in tokens.css ([data-app-mode]). */
-.ma-root,.ma-frame,.ma-head,.ma-tabs,.ma-veil,.ma-home{--ma-ease:cubic-bezier(.16,1,.3,1);font-family:"Plus Jakarta Sans",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-size:15px;line-height:1.45;color:var(--cm-font);-webkit-tap-highlight-color:transparent}
-:is(.ma-root,.ma-frame,.ma-head,.ma-tabs,.ma-veil,.ma-home),:is(.ma-root,.ma-frame,.ma-head,.ma-tabs,.ma-veil,.ma-home) *{box-sizing:border-box}
-:is(.ma-root,.ma-frame,.ma-head,.ma-tabs,.ma-veil,.ma-home) :is(h1,h2,p,ul,ol){margin:0}
-:is(.ma-root,.ma-frame,.ma-head,.ma-tabs,.ma-veil,.ma-home) :is(button,a){font-family:inherit;color:inherit;text-decoration:none;touch-action:manipulation}
-:is(.ma-root,.ma-frame,.ma-head,.ma-tabs,.ma-veil,.ma-home) button{cursor:pointer}
-:is(.ma-root,.ma-frame,.ma-head,.ma-tabs,.ma-veil,.ma-home) :is(button,a):focus-visible{outline:2px solid var(--ma-link);outline-offset:2px}
-:is(.ma-root,.ma-frame,.ma-head,.ma-tabs,.ma-veil,.ma-home) small{font-size:13px;color:var(--ma-muted)}
+.ma-root,.ma-frame,.ma-head,.ma-dock,.ma-veil,.ma-home{--ma-ease:cubic-bezier(.16,1,.3,1);--ma-shadow:0 1px 2px rgb(0 0 0/.04),0 16px 32px -22px rgb(0 0 0/.34);--ma-shadow-float:0 2px 6px rgb(0 0 0/.06),0 18px 36px -16px rgb(0 0 0/.36);font-family:"Plus Jakarta Sans",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-size:15px;line-height:1.45;color:var(--cm-font);-webkit-tap-highlight-color:transparent}
+:is(.ma-root,.ma-frame,.ma-head,.ma-dock,.ma-veil,.ma-home),:is(.ma-root,.ma-frame,.ma-head,.ma-dock,.ma-veil,.ma-home) *{box-sizing:border-box}
+:is(.ma-root,.ma-frame,.ma-head,.ma-dock,.ma-veil,.ma-home) :is(h1,h2,p,ul,ol){margin:0}
+:is(.ma-root,.ma-frame,.ma-head,.ma-dock,.ma-veil,.ma-home) :is(button,a){font-family:inherit;color:inherit;text-decoration:none;touch-action:manipulation}
+:is(.ma-root,.ma-frame,.ma-head,.ma-dock,.ma-veil,.ma-home) button{cursor:pointer}
+:is(.ma-root,.ma-frame,.ma-head,.ma-dock,.ma-veil,.ma-home) :is(button,a):focus-visible{outline:2px solid var(--ma-link);outline-offset:2px}
+:is(.ma-root,.ma-frame,.ma-head,.ma-dock,.ma-veil,.ma-home) small{font-size:13px;color:var(--ma-muted)}
 .ma-root{margin:0;min-height:100vh;min-height:100dvh;background:var(--cm-background)}
 .ma-root [hidden]{display:none !important}
 
 /* ── Pieces ── */
-.ma-card{background:var(--cm-surface);border:1px solid var(--cm-border);border-radius:18px;min-width:0}
+.ma-card{background:var(--cm-surface);border:1px solid color-mix(in srgb,var(--cm-border) 55%,transparent);border-radius:22px;box-shadow:var(--ma-shadow);min-width:0}
+.ma-ico{flex:none;width:34px;height:34px;border-radius:11px;display:grid;place-items:center;--ic:var(--cm-primary);background:color-mix(in srgb,var(--ic) 15%,var(--cm-surface));color:color-mix(in srgb,var(--ic) 78%,var(--cm-font))}
+:is(.ma-ico,.ma-bubbles i)[data-tone="blue"]{--ic:#2f7bf5}
+:is(.ma-ico,.ma-bubbles i)[data-tone="green"]{--ic:#1f9d63}
 .ma-tile{flex:none;width:44px;height:44px;border-radius:14px;overflow:hidden;display:grid;place-items:center;background:var(--cm-primary);color:var(--cm-onPrimary);font-weight:800;font-size:18px}
 .ma-tile img{width:100%;height:100%;object-fit:cover;display:block}
-.ma-tile-lg{width:88px;height:88px;border-radius:24px;font-size:38px;border:5px solid var(--cm-background)}
+.ma-tile-lg{position:relative;width:88px;height:88px;border-radius:26px;font-size:38px;border:5px solid var(--cm-background);box-shadow:0 24px 44px -20px color-mix(in srgb,var(--cm-primary) 65%,transparent)}
 .ma-avatar{flex:none;width:42px;height:42px;border-radius:50%;display:grid;place-items:center;background:hsl(var(--av) 70% 72%);color:#16121a;font-weight:750;font-size:14px}
 .ma-tag{flex:none;border-radius:999px;background:var(--cm-tertiary);padding:3px 10px;font-size:12.5px;font-weight:700;font-style:normal;white-space:nowrap}
 .ma-late{background:color-mix(in srgb,var(--g-red,#c4262e) 14%,var(--cm-surface));color:color-mix(in srgb,var(--g-red,#c4262e) 82%,var(--cm-font))}
@@ -35,8 +39,13 @@
 .ma-entry-band{flex:none;height:clamp(180px,32vh,320px);overflow:hidden;background:linear-gradient(to bottom,transparent 55%,var(--cm-background)),radial-gradient(130% 170% at 0 0,var(--cm-primary),transparent 70%),linear-gradient(135deg,var(--cm-tertiary),var(--cm-surface))}
 .ma-entry-band img{width:100%;height:100%;object-fit:cover;display:block}
 .ma-entry-body{width:min(440px,100%);margin:-48px auto 0;padding:0 20px calc(28px + env(safe-area-inset-bottom));display:grid;gap:18px;position:relative}
+.ma-entry-mark{position:relative;width:100%;height:88px}
+.ma-bubbles i{position:absolute;display:grid;place-items:center;border-radius:50%;--ic:var(--cm-primary);background:color-mix(in srgb,var(--ic) 16%,var(--cm-background));color:color-mix(in srgb,var(--ic) 78%,var(--cm-font));box-shadow:var(--ma-shadow);animation:ma-float 6s ease-in-out infinite}
+.ma-bubbles i:nth-child(1){width:42px;height:42px;left:112px;top:30px}
+.ma-bubbles i:nth-child(2){width:34px;height:34px;left:168px;top:-4px;animation-delay:-2s;animation-duration:7s}
+.ma-bubbles i:nth-child(3){width:28px;height:28px;left:214px;top:44px;animation-delay:-4s;animation-duration:8s}
 .ma-entry-title{display:grid;gap:6px}
-.ma-entry h1{font-size:28px;font-weight:800;line-height:1.15;letter-spacing:-.02em;overflow-wrap:anywhere;text-wrap:balance}
+.ma-entry h1{font-size:30px;font-weight:800;line-height:1.12;letter-spacing:-.03em;overflow-wrap:anywhere;text-wrap:balance}
 .ma-entry-title p{color:var(--ma-muted);font-size:16px}
 .ma-entry-actions{display:grid;gap:10px}
 .ma-steps{padding:16px;display:grid;gap:12px}
@@ -53,26 +62,33 @@
 .ma-profile{font-size:13px;font-weight:750;overflow:hidden}
 .ma-profile img{width:100%;height:100%;object-fit:cover}
 
-/* ── Tab bar ── */
-.ma-tabs{flex:none;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);padding:6px max(4px,calc(50% - 300px)) calc(6px + env(safe-area-inset-bottom));background:var(--cm-sidebar);border-top:1px solid var(--cm-border)}
-.ma-tabs :is(a,button){display:grid;justify-items:center;align-content:center;gap:2px;min-height:52px;min-width:0;padding:2px 0;border:0;background:none;border-radius:14px;font-size:11.5px;font-weight:650;line-height:1.2}
+/* ── Tab bar: a floating pill; the open tab shows its name, the others only the icon (the name stays for screen
+   readers). The round + button beside it opens the "Criar" sheet. ── */
+.ma-dock{flex:none;display:flex;align-items:center;gap:10px;padding:8px 14px calc(12px + env(safe-area-inset-bottom));background:linear-gradient(to top,var(--cm-background) 60%,transparent)}
+.ma-tabs{flex:1;min-width:0;display:flex;align-items:center;gap:2px;height:60px;padding:5px;border:1px solid color-mix(in srgb,var(--cm-border) 60%,transparent);border-radius:999px;background:var(--cm-sidebar);box-shadow:var(--ma-shadow-float)}
+.ma-tabs :is(a,button){flex:1 1 0;min-width:44px;height:48px;display:flex;align-items:center;justify-content:center;gap:5px;padding:0 6px;border:0;border-radius:999px;background:none;font-size:12.5px;font-weight:700;line-height:1;transition:flex-grow .35s var(--ma-ease),background .25s var(--ma-ease)}
 :is(.ma-tabs) :is(a,button):not([aria-current],[data-on]){color:var(--ma-muted)}
-.ma-tabs span{display:grid;place-items:center;width:min(56px,100%);height:30px;border-radius:999px;transition:background .25s var(--ma-ease)}
-.ma-tabs b{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:inherit}
-.ma-tabs :is([aria-current],[data-on]){font-weight:750}
-.ma-tabs :is([aria-current],[data-on]) span{background:var(--cm-tertiary);color:var(--ma-link)}
+.ma-tabs span{flex:none;display:grid;place-items:center}
+.ma-tabs b{max-width:0;opacity:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:inherit;transition:max-width .35s var(--ma-ease),opacity .2s}
+.ma-tabs :is([aria-current],[data-on]){flex-grow:3;background:var(--cm-tertiary);color:var(--ma-link)}
+.ma-tabs :is([aria-current],[data-on]) b{max-width:11ch;opacity:1}
+.ma-fab{flex:none;width:58px;height:58px;padding:0;border:0;border-radius:50%;display:grid;place-items:center;background:var(--cm-primary);box-shadow:0 16px 28px -12px color-mix(in srgb,var(--cm-primary) 70%,#000);transition:transform .25s var(--ma-ease)}
+:is(.ma-root,.ma-frame,.ma-dock) .ma-fab{color:var(--cm-onPrimary)}
+.ma-fab svg{transition:transform .3s var(--ma-ease)}
+.ma-fab[aria-expanded="true"] svg{transform:rotate(45deg)}
+.ma-fab:active{transform:scale(.94)}
 
 /* ── "Mais" sheet ── */
-.ma-veil{position:fixed;inset:0 0 var(--ma-bar,65px);z-index:40;display:flex;flex-direction:column;justify-content:flex-end;background:color-mix(in srgb,#000 46%,transparent);animation:ma-fade .2s both}
+.ma-veil{position:fixed;inset:0 0 var(--ma-bar,84px);z-index:40;display:flex;flex-direction:column;justify-content:flex-end;background:color-mix(in srgb,#000 46%,transparent);animation:ma-fade .2s both}
 .ma-sheet{width:min(640px,100%);max-height:100%;margin:0 auto;overflow-y:auto;overscroll-behavior:contain;display:grid;gap:12px;padding:10px 16px 18px;border-radius:26px 26px 0 0;background:var(--cm-background);animation:ma-rise .34s var(--ma-ease) both}
 .ma-sheet:focus{outline:none}
 .ma-sheet-grip{justify-self:center;width:40px;height:4px;border-radius:9px;background:var(--cm-border)}
 .ma-account{display:flex;align-items:center;gap:12px;padding:12px 14px;width:100%}
 .ma-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
-.ma-grid a{min-height:78px;padding:12px 4px;border:1px solid var(--cm-border);border-radius:18px;background:var(--cm-surface);display:grid;justify-items:center;align-content:center;gap:6px;font-size:12.5px;letter-spacing:-.01em;font-weight:650;text-align:center;min-width:0}
+.ma-grid :is(a,button){min-height:84px;padding:12px 4px;border:1px solid color-mix(in srgb,var(--cm-border) 55%,transparent);border-radius:20px;background:var(--cm-surface);box-shadow:var(--ma-shadow);display:grid;justify-items:center;align-content:center;gap:6px;font-size:12.5px;letter-spacing:-.01em;font-weight:650;text-align:center;min-width:0}
 .ma-grid:has(>:nth-child(4):last-child){grid-template-columns:repeat(2,minmax(0,1fr))}
-.ma-grid a span{max-width:100%;overflow:hidden;text-overflow:ellipsis}
-.ma-grid a svg{color:var(--ma-link)}
+.ma-grid :is(a,button) span{max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.ma-grid :is(a,button) svg{box-sizing:content-box;padding:9px;border-radius:14px;background:color-mix(in srgb,var(--cm-primary) 14%,var(--cm-surface));color:var(--ma-link)}
 .ma-grid a[aria-current]{background:var(--cm-tertiary)}
 .ma-lines{padding:2px 14px}
 .ma-line{width:100%;min-height:52px;padding:8px 0;border:0;background:none;display:flex;align-items:center;gap:12px;font-size:15px;font-weight:600;text-align:left}
@@ -90,13 +106,22 @@
 /* ── Início ── */
 .ma-home{width:min(680px,100%);margin:0 auto;padding:8px 16px 24px;display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
 .ma-home h1{font-size:26px;font-weight:800;line-height:1.2;letter-spacing:-.02em;color:var(--cm-font);overflow-wrap:anywhere}
-/* Atalhos: até três blocos lado a lado, ícone em cima e nome embaixo, sem nada cortado na borda da tela */
-.ma-chips{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px}
-.ma-chip{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-width:0;min-height:68px;padding:10px 6px;border:1px solid var(--cm-border);border-radius:16px;background:var(--cm-surface);font-size:13px;font-weight:650;line-height:1.2;text-align:center;overflow-wrap:anywhere}
-.ma-chip svg{color:var(--ma-link)}
-.ma-chip:active{background:var(--cm-tertiary)}
+/* Cartão herói: a cor da marca misturada com quase-preto, texto branco (contraste garantido para qualquer cor) */
+.ma-hero{position:relative;overflow:hidden;display:grid;gap:10px;padding:18px 18px 16px;border:1px solid rgb(255 255 255/.06);border-radius:26px;color:#fff;background:radial-gradient(120% 90% at 100% 0,color-mix(in srgb,var(--cm-primary) 26%,transparent),transparent 62%),linear-gradient(160deg,color-mix(in srgb,var(--cm-primary) 38%,#0b0d10),#0b0d10 85%);box-shadow:0 24px 44px -26px color-mix(in srgb,var(--cm-primary) 60%,#000)}
+.ma-hero header{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.ma-hero header span{font-size:14px;font-weight:650;color:rgb(255 255 255/.78)}
+.ma-hero-go{flex:none;width:44px;height:44px;margin:-8px -8px -8px 0;padding:0;border:1px solid rgb(255 255 255/.16);border-radius:50%;background:rgb(255 255 255/.08);display:grid;place-items:center}
+.ma-hero>b{font-size:38px;font-weight:800;line-height:1.05;letter-spacing:-.03em;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.ma-hero-bar{height:8px;margin-top:4px;border-radius:999px;background:rgb(255 255 255/.14);overflow:hidden}
+.ma-hero-bar i{display:block;height:100%;border-radius:inherit;background:color-mix(in srgb,var(--cm-primary) 62%,#fff);transform-origin:left;animation:ma-grow .9s .25s var(--ma-ease) both}
+.ma-home .ma-hero small{margin-top:-4px;color:rgb(255 255 255/.72)}
+.ma-hero-pills{display:flex;flex-wrap:wrap;gap:8px}
+.ma-hero-pills span{padding:6px 12px;border-radius:999px;background:rgb(255 255 255/.1);font-size:13px;font-weight:650}
+.ma-home>*{animation:ma-rise .45s var(--ma-ease) both}
+.ma-home>:nth-child(2){animation-delay:.04s}.ma-home>:nth-child(3){animation-delay:.08s}.ma-home>:nth-child(4){animation-delay:.12s}.ma-home>:nth-child(n+5){animation-delay:.16s}
 .ma-block{padding:14px 16px;display:grid;gap:6px}
-.ma-block>header{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:32px}
+.ma-block>header{display:flex;align-items:center;gap:10px;min-height:36px}
+.ma-block>header h2{flex:1;min-width:0}
 .ma-block h2{font-size:16px;font-weight:750;letter-spacing:-.01em;color:var(--cm-font)}
 .ma-more{flex:none;min-height:44px;margin:-8px -10px -8px 0;padding:0 10px;border:0;background:none;display:inline-flex;align-items:center;border-radius:999px;font-size:13.5px;font-weight:700}
 :is(.ma-home,.ma-frame) .ma-more{color:var(--ma-link)}
@@ -113,9 +138,7 @@
 .ma-check::before{content:"";position:absolute;inset:10px;border:2px solid color-mix(in srgb,var(--cm-font) 42%,var(--cm-surface));border-radius:50%;transition:background .2s,border-color .2s}
 .ma-check:is(:hover,:active)::before{border-color:var(--cm-primary);background:var(--cm-tertiary)}
 .ma-none{color:var(--ma-muted);font-size:14px;padding:4px 0 6px}
-.ma-total{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
-.ma-total b{font-size:24px;font-weight:800;letter-spacing:-.02em}
-.ma-empty{padding:34px 22px;border:1px dashed color-mix(in srgb,var(--cm-font) 24%,transparent);border-radius:18px;display:grid;justify-items:center;gap:8px;text-align:center;background:repeating-linear-gradient(135deg,transparent 0 12px,color-mix(in srgb,var(--cm-font) 3%,transparent) 12px 24px)}
+.ma-empty{padding:34px 22px;border:1px dashed color-mix(in srgb,var(--cm-font) 24%,transparent);border-radius:22px;display:grid;justify-items:center;gap:8px;text-align:center;background:repeating-linear-gradient(135deg,transparent 0 12px,color-mix(in srgb,var(--cm-font) 3%,transparent) 12px 24px)}
 .ma-empty>span{width:48px;height:48px;border-radius:50%;display:grid;place-items:center;background:var(--cm-tertiary);color:var(--ma-link)}
 .ma-empty h2{font-size:17px;font-weight:750;color:var(--cm-font)}
 .ma-empty p{color:var(--ma-muted);max-width:34ch}
@@ -123,10 +146,10 @@
 /* ── App mode: the platform inside the agency's app ── */
 :root:root[data-app-mode] :is(.shell,.shell.wide){grid-template-columns:minmax(0,1fr)}
 :root:root[data-app-mode] .shell>:is(.g-side,.sidebar){display:none}
-:root:root[data-app-mode] .workspace{min-width:0;padding-bottom:var(--ma-bar,65px)}
+:root:root[data-app-mode] .workspace{min-width:0;padding-bottom:var(--ma-bar,84px)}
 :root:root[data-app-mode] .workspace>.screen{padding-top:4px;scroll-padding-top:8px;min-width:0}
-:root[data-app-mode] .ma-tabs{position:fixed;inset:auto 0 0;z-index:41}
-:root[data-app-mode] .toaster{bottom:calc(var(--ma-bar,65px) + 12px)}
+:root[data-app-mode] .ma-dock{position:fixed;inset:auto 0 0;z-index:41}
+:root[data-app-mode] .toaster{bottom:calc(var(--ma-bar,84px) + 12px)}
 /* An open conversation takes the whole phone: the messages get the room of the title and the tabs. */
 @media (max-width:760px){
   :root:root[data-app-mode] .conversations-page:has(.inbox-shell.has-thread:not(.nav-open)) :is(.page-head,.g-utabs-head){display:none}
@@ -137,7 +160,7 @@
   :root[data-app-mode] .inbox-shell .message-compose .inline-gap{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
   :root[data-app-mode] .inbox-shell .message-compose .inline-gap>*{flex:none;white-space:nowrap}
 }
-@media (max-width:360px){.ma-head{padding-inline:12px;gap:6px}.ma-home{padding-inline:12px}.ma-tabs :is(a,button){font-size:10.5px}}
+@media (max-width:360px){.ma-head{padding-inline:12px;gap:6px}.ma-home{padding-inline:12px}.ma-dock{padding-inline:10px;gap:8px}.ma-fab{width:54px;height:54px}.ma-bubbles i:nth-child(3){display:none}}
 
 /* ── Preview in the creator: the same pieces at the size of a phone ── */
 .ma-frame{position:relative;isolation:isolate;width:375px;height:740px;overflow:hidden;display:flex;flex-direction:column;background:var(--cm-background);user-select:none}
@@ -149,4 +172,6 @@
 
 @keyframes ma-fade{from{opacity:0}}
 @keyframes ma-rise{from{transform:translateY(28px);opacity:0}}
-@media (prefers-reduced-motion:reduce){:is(.ma-root,.ma-frame,.ma-head,.ma-tabs,.ma-veil,.ma-home),:is(.ma-root,.ma-frame,.ma-head,.ma-tabs,.ma-veil,.ma-home) *{animation:none !important;transition:none !important}}
+@keyframes ma-grow{from{transform:scaleX(0)}}
+@keyframes ma-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-8px)}}
+@media (prefers-reduced-motion:reduce){:is(.ma-root,.ma-frame,.ma-head,.ma-dock,.ma-veil,.ma-home),:is(.ma-root,.ma-frame,.ma-head,.ma-dock,.ma-veil,.ma-home) *{animation:none !important;transition:none !important}}
