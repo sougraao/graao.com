@@ -128,7 +128,7 @@ dialog.sp-dialog{width:min(1100px,calc(100vw - 24px));overflow-x:hidden}dialog.s
 .sp-pv-comment{border-top:1px solid #eef1f5;padding:9px 12px;font-size:12.5px}
 .sp-pv-empty{display:grid;place-items:center;text-align:center;gap:8px;color:var(--dim);padding:60px 10px}
 .sp-cands{display:grid;gap:6px}.sp-cand,label.sp-cand{display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:var(--r-control);padding:8px 10px;cursor:pointer}
-.sp-cand img{width:32px;height:32px;border-radius:50%}.sp-cand span{flex:1}.sp-cand small{display:block}
+.sp-cand img{width:32px;height:32px;border-radius:50%;flex:none}.sp-cand>span:not(.sp-logo){flex:1;min-width:0}.sp-cand small{display:block}
 .sp-slot{display:flex;gap:6px;align-items:center;margin-bottom:6px}
 .sp-review{display:grid;gap:10px}
 @media (max-width:860px){.sp-composer{grid-template-columns:1fr}.sp-compose-side{position:static}.sp-day{min-height:86px}.sp-chip-text{display:none}.sp-cal.week .sp-grid{grid-template-columns:1fr}.sp-cal.week .sp-week{display:none}.sp-cal.week .sp-day{min-height:0;border-right:0}}
