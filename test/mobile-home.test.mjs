@@ -2,7 +2,7 @@
 // conversas, que no celular abre na lista.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { appStyle, barSplit, entryView, headerView, homeView, sampleHome, sheetView, tabsView } from '../ui/mobile-app-view.js';
+import { appStyle, barSplit, entryView, headerView, homeView, quickActions, quickView, sampleHome, sheetView, tabsView } from '../ui/mobile-app-view.js';
 import { homeData, shortAgo } from '../ui/mobile-home-data.js';
 import { accentText, contrast, themeFromColor, themeMode, themePresets } from '../ui/community-data.js';
 
@@ -60,6 +60,8 @@ test('Início: open tasks due today or late, and the open pipeline', () => {
   assert.equal(data.deals.count, 2);
   assert.match(data.deals.value, /R\$\s2\.000,50/);
   assert.equal(data.empty, false);
+  assert.deepEqual(data.today, { done: 1, total: 2 }, 'the bar counts tasks due today, done or not; late ones stay out');
+  assert.deepEqual(homeData({ ...s, tasks: [] }, { now }).today, { done: 0, total: 0 });
 });
 
 test('Início: each block follows the permission, and nothing pending is one empty state', () => {
@@ -70,7 +72,7 @@ test('Início: each block follows the permission, and nothing pending is one emp
   assert.deepEqual([only.blocks, only.tasks, only.deals.count, only.empty], [['replies'], [], 0, true]);
   const html = homeView(only);
   assert.match(html, /Tudo em dia/);
-  assert.match(html, /new-thread/);
+  assert.doesNotMatch(html, /ma-chip|ma-hero/, 'shortcuts moved to the + button; nothing pending has no hero');
   assert.doesNotMatch(html, /data-edit="contacts"|data-edit="appointments"|Oportunidades abertas/);
   assert.match(homeView(homeData(s, { now })), /Oportunidades abertas/);
 });
@@ -117,4 +119,50 @@ test('Conversations open on the list on a phone, with the folders on a wide scre
     globalThis.matchMedia = () => ({ matches: false });
     assert.equal(inboxState({}).nav, true);
   } finally { globalThis.matchMedia = before; }
+});
+
+test('Início: the hero card leads with the open pipeline and the tasks due today', () => {
+  const html = homeView({ ...sampleHome(), today: { done: 2, total: 5 } });
+  assert.match(html, /<section class="ma-hero"/);
+  assert.match(html, /Oportunidades abertas/);
+  assert.match(html, /R\$ 8\.400,00/);
+  assert.match(html, /6 em andamento/);
+  assert.match(html, /2 para responder/);
+  assert.match(html, /role="progressbar"[^>]*aria-valuenow="2"[^>]*aria-valuemax="5"/);
+  assert.match(html, /2\/5 tarefas de hoje feitas/);
+  assert.doesNotMatch(html, /ma-chip|ma-total/, 'no shortcut row and no old pipeline block');
+  assert.doesNotMatch(homeView({ ...sampleHome(), today: { done: 0, total: 0 } }), /progressbar/, 'no tasks due today, no bar');
+  assert.doesNotMatch(homeView({ ...sampleHome(), blocks: ['replies', 'agenda', 'tasks'] }), /ma-hero/, 'no pipeline permission, no hero');
+});
+
+test('Início: each block wears its icon on a soft tile', () => {
+  const html = homeView({ ...sampleHome(), today: { done: 0, total: 1 } });
+  assert.equal(html.match(/class="ma-ico"/g)?.length, 3);
+});
+
+test('The + button: shortcuts follow the permission, and with none there is no button', () => {
+  const keys = list => list.map(a => a.act || a.edit).join();
+  assert.equal(keys(quickActions(() => true)), 'new-thread,contacts,appointments');
+  assert.equal(keys(quickActions(route => route === 'contacts')), 'contacts');
+  assert.deepEqual(quickActions(() => false), []);
+  const tabs = barSplit({ modules: [] }).tabs;
+  assert.doesNotMatch(tabsView({ name: 'App', tabs, current: 'home' }), /ma-fab/);
+  const bar = tabsView({ name: 'App', tabs, current: 'home', quick: quickActions(() => true) });
+  assert.match(bar, /^<div class="ma-dock"><nav class="ma-tabs"/);
+  assert.match(bar, /<button type="button" class="ma-fab" data-ma-quick aria-haspopup="dialog" aria-expanded="false" aria-label="Criar">/);
+  assert.match(tabsView({ name: 'App', tabs, current: 'home', quick: quickActions(() => true), quickOpen: true }), /data-ma-quick[^>]*aria-expanded="true"/);
+});
+
+test('The "Criar" sheet holds the shortcuts and closes when one is chosen', () => {
+  const html = quickView(quickActions(() => true));
+  assert.match(html, /role="dialog"[^>]*aria-label="Criar"/);
+  assert.match(html, /data-act="new-thread"[^>]*data-ma-close/);
+  assert.match(html, /data-edit="contacts"[^>]*data-ma-close/);
+  assert.match(html, /data-edit="appointments"[^>]*data-ma-close/);
+  assert.doesNotMatch(quickView([{ act: 'x', label: '<b>', icon: 'plus' }]), /<b>/);
+});
+
+test('Entry: the app icon leads, with bubbles drifting around it (decoration only)', () => {
+  const html = entryView({ name: 'Clínica' });
+  assert.match(html, /<div class="ma-entry-mark"><span class="ma-bubbles" aria-hidden="true">(<i>.*?<\/i>){3}<\/span><span class="ma-tile ma-tile-lg"/);
 });

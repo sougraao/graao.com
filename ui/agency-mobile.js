@@ -8,7 +8,7 @@ import { colorPicker, mountColorPicker } from './color-picker.js';
 import { contrast, themeFromColor, themeIsDark, themePresets, themeTokens } from './community-data.js';
 import { icon as i } from './icons.js';
 import { langToggle, tr } from './i18n.js';
-import { androidSteps, appStyle, barSplit, entryView, headerView, homeView, installSteps, mobileIcons, mobileLabels, mobileRoutes, sampleHome, sheetView, tabsView } from './mobile-app-view.js';
+import { androidSteps, appStyle, barSplit, entryView, headerView, homeView, installSteps, mobileIcons, mobileLabels, mobileRoutes, quickActions, sampleHome, sheetView, tabsView } from './mobile-app-view.js';
 
 const h = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
 const t = text => h(tr(text));
@@ -152,7 +152,7 @@ export function createMobileCreator({ getApp, agencyId, origin, head, act, flash
     const theme = draftTheme(draft), own = themeIsDark(theme) ? 'dark' : 'light', seen = mode || own, first = tabs[0]?.route || '';
     const screen = draft.home ? homeView(sampleHome()) : `<div class="ma-home"><h1>${t(tabs[0]?.label || 'App')}</h1>${'<div class="mc-ghost"></div>'.repeat(3)}</div>`;
     const inside = shown === 'entry' ? entryView({ name, phrase: draft.loginTitle, icon: draft.icon, cover: draft.cover, stepsHtml: installSteps('', 'Instale no Android', androidSteps) })
-      : `<div class="ma-frame-screen">${headerView({ name, icon: draft.icon, account: tr('Clínica Aurora'), unread: 2, profile: { text: 'MS', label: '', attr: '' } })}${screen}${shown === 'more' ? sheetView({ account: tr('Clínica Aurora'), canSwitch: true, modules: more, links: config.custom, push: 'off', dark: seen === 'dark', language: langToggle(), signOut: true }) : ''}</div>${tabsView({ name, tabs, current: first, open: shown === 'more' })}`;
+      : `<div class="ma-frame-screen">${headerView({ name, icon: draft.icon, account: tr('Clínica Aurora'), unread: 2, profile: { text: 'MS', label: '', attr: '' } })}${screen}${shown === 'more' ? sheetView({ account: tr('Clínica Aurora'), canSwitch: true, modules: more, links: config.custom, push: 'off', dark: seen === 'dark', language: langToggle(), signOut: true }) : ''}</div>${tabsView({ name, tabs, current: first, open: shown === 'more', quick: quickActions() })}`;
     const seg = (items, current, attr, label) => `<div class="mc-seg" role="group" aria-label="${t(label)}">${items.map(([key, text, icn]) => `<button type="button" data-mc="${attr}" data-key="${key}" aria-pressed="${key === current}"${icn ? ` aria-label="${t(text)}"` : ''}>${icn ? i(icn, 15) : t(text)}</button>`).join('')}</div>`;
     return `<div class="mc-preview-tools">${seg(views, shown, 'view', 'Tela da prévia')}${shown === 'entry' ? '' : seg([['light', 'Claro', 'sun'], ['dark', 'Escuro', 'moon']], seen, 'mode', 'Modo da prévia')}</div>
       <div class="mc-phone" role="img" aria-label="${t('Prévia do app')}"><div class="ma-frame" inert style="${h(appStyle(theme, shown === 'entry' ? '' : seen))}">${inside}</div></div><p class="dim">${t('Prévia com dados de exemplo.')}</p>`;
