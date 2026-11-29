@@ -2207,5 +2207,7 @@ button.shc-card:active{
 /* antes de entrar na tela, a curva espera escondida para não aparecer pronta e depois se redesenhar */
 .fc-wait .fc-line{stroke-dasharray:1;stroke-dashoffset:1}
 .fc-wait .fc-area,.fc-wait .fc-now,.fc-wait .fc-halo{opacity:0}
+/* impressão e PDF do relatório: a curva sai pronta, inclusive a que nunca entrou na tela */
+@media print{.fc-chart *{animation:none!important}.fc-wait .fc-line,.fc-draw .fc-line{stroke-dashoffset:0}.fc-wait .fc-area,.fc-wait .fc-now,.fc-draw .fc-area,.fc-draw .fc-now{opacity:1}.fc-halo{display:none}}
 /* no celular o cartão é estreito: o sparkline desce para baixo da nota e ocupa a largura */
 @media (max-width:700px){.metric-hero .fc-spark{position:static;display:block;width:100%;height:28px;margin-top:10px}}

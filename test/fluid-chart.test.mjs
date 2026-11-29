@@ -67,3 +67,13 @@ test('sparkline estica na largura do cartão no celular sem deformar a linha', (
   assert.match(svg, /<svg class="fc-spark"[^>]*preserveAspectRatio="none"/);
   assert.match(svg, /class="fc-line"[^>]*vector-effect="non-scaling-stroke"/);
 });
+
+test('na impressão (relatório em PDF) a curva aparece pronta, mesmo a que nunca entrou na tela', async () => {
+  const { readFileSync } = await import('node:fs');
+  const css = readFileSync(new URL('../ui/graao.css', import.meta.url), 'utf8');
+  const print = [...css.matchAll(/@media print\{([^@]*?\})\}/g)].map(m => m[1]).find(b => b.includes('.fc-wait'));
+  assert.ok(print, 'falta um @media print para as curvas');
+  assert.match(print, /\.fc-wait \.fc-line[^{]*\{[^}]*stroke-dashoffset:0/);
+  assert.match(print, /\.fc-wait \.fc-area[^{]*\{[^}]*opacity:1/);
+  assert.match(print, /animation:none/);
+});
