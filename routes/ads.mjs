@@ -11,17 +11,18 @@ import { NEXT_ROUTE } from './next-route.mjs';
 
 export function createAdsRoutes(deps) {
   const {
-    store, localAccess, error, spaceId, privateSpace, stamp, adsAccess, adsCallbackPath, adsPopup, adsView, payload, publicBase, recordAudit, runAds, socialActor, socialRow, workspaceAccess
+    store, localAccess, error, spaceId, privateSpace, stamp, adsAccess, adsCallbackPath, adsPopup, adsView, payload, publicBase, recordAudit, runAds, socialActor, socialPopupOrigin, socialRow, workspaceAccess
   } = deps;
   return async function adsRoute({ req, res, p, method, url, id, json, send }) {
     // Anúncios: OAuth of Meta Ads / Google Ads, account choice, sync, campaign changes and Meta ad creation.
     if (p === adsCallbackPath && method === 'GET') {
       const base = publicBase(req);
       res.setHeader('Content-Security-Policy', "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'");
+      let pending = null;
       try {
         await socialRow('ads-oauth');
         const nonce = url.searchParams.get('state') || '';
-        const pending = await store.change('ads-oauth', row => { const v = row.states[nonce]; delete row.states[nonce]; return v; });
+        pending = await store.change('ads-oauth', row => { const v = row.states[nonce]; delete row.states[nonce]; return v; });
         if (!pending || Date.parse(pending.at) < Date.now() - 15 * 60_000) throw error('Este login expirou. Tente conectar de novo.',400);
         if (localAccess && pending.actor !== 'local-owner') req.localSocialUser = pending.actor;
         const who = await workspaceAccess(req, res, pending.workspace, { modules: ['marketing'] });
@@ -42,9 +43,9 @@ export function createAdsRoutes(deps) {
         await store.change(pending.workspace, s => markAdConnection(s, network, true));
         await recordAudit(who, `${label} conectado`, found.user || pending.workspace).catch(() => {});
         if (accountId) runAds(pending.workspace, network, { full: true }).catch(() => {});
-        return send(200,'text/html; charset=utf-8',adsPopup(base, { network }));
+        return send(200,'text/html; charset=utf-8',adsPopup(pending.returnOrigin || base, { network }));
       } catch (e) {
-        return send(200,'text/html; charset=utf-8',adsPopup(base, { error: e.message }));
+        return send(200,'text/html; charset=utf-8',adsPopup(pending?.returnOrigin || base, { error: e.message }));
       }
     }
     if (p.startsWith('/api/ads/workspace/')) {
@@ -60,7 +61,7 @@ export function createAdsRoutes(deps) {
         await socialRow('ads-oauth');
         await store.change('ads-oauth', row => {
           for (const [k, v] of Object.entries(row.states)) if (Date.parse(v.at) < Date.now() - 15 * 60_000) delete row.states[k];
-          row.states[nonce] = { workspace: id, network, at: stamp(), actor: socialActor(who) };
+          row.states[nonce] = { workspace: id, network, at: stamp(), actor: socialActor(who), returnOrigin: socialPopupOrigin(req, url.searchParams.get('returnOrigin')) };
         });
         res.writeHead(302, { Location: target }); return res.end();
       }

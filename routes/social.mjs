@@ -94,7 +94,7 @@ export function createSocialRoutes(deps) {
       const invite = validateInvite(row, key);
       await publicAccountPolicy(id, input.action !== 'info', 'marketing');
       if (input.action === 'info') return json({ expires: invite.expires, providers: availability() });
-      if (input.action === 'start') return json({ url: await startSocialOAuth(req, id, input.provider, key) });
+      if (input.action === 'start') return json({ url: await startSocialOAuth(req, id, input.provider, key, null, input.returnOrigin) });
       if (input.action === 'candidates' || input.action === 'attach') {
         const requestId = String(input.requestId || ''), pending = row.pending[requestId];
         if (!pending || pending.inviteKey !== key || Date.parse(pending.at) < Date.now() - 30 * 60_000) throw error('Esta autorização expirou.',404);
@@ -117,18 +117,18 @@ export function createSocialRoutes(deps) {
       if (!spaceId.test(id) && !privateSpace.test(id)) throw error('Workspace not found.',404);
       if (localAccess) req.localSocialUser = url.searchParams.get('user');
       const who = await workspaceAccess(req, res, id, { modules: ['marketing'] });
-      const target = await startSocialOAuth(req, id, socialStart[1], '', socialActor(who));
+      const target = await startSocialOAuth(req, id, socialStart[1], '', socialActor(who), url.searchParams.get('returnOrigin'));
       res.writeHead(302, { Location: target }); return res.end();
     }
     const socialBack = p.match(/^\/api\/social\/callback\/([a-z]+)$/);
     if (socialBack && method === 'GET') {
       const base = publicBase(req);
       res.setHeader('Content-Security-Policy', "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'");
-      let provider = socialBack[1];
+      let provider = socialBack[1], pending = null;
       try {
         await socialRow('social-oauth');
         const nonce = url.searchParams.get('state') || '';
-        const pending = await store.change('social-oauth', row => { const v = row.states[nonce]; delete row.states[nonce]; return v; });
+        pending = await store.change('social-oauth', row => { const v = row.states[nonce]; delete row.states[nonce]; return v; });
         if (!pending || Date.parse(pending.at) < Date.now() - 15 * 60_000 || callbackPath(pending.provider) !== p) throw error('Este login expirou. Tente conectar de novo.',400);
         if (pending.inviteKey) {
           validateInvite(await store.load(`social-${pending.workspace}`), pending.inviteKey);
@@ -148,9 +148,9 @@ export function createSocialRoutes(deps) {
           if (pending.inviteKey) validateInvite(row, pending.inviteKey);
           row.pending[requestId] = { provider, at: stamp(), candidates: seal(candidates), inviteKey: pending.inviteKey || '', actor: pending.actor };
         });
-        return send(200,'text/html; charset=utf-8',socialPopup(base, { requestId, provider }));
+        return send(200,'text/html; charset=utf-8',socialPopup(pending.returnOrigin || base, { requestId, provider }));
       } catch (e) {
-        return send(200,'text/html; charset=utf-8',socialPopup(base, { provider, error: e.message }));
+        return send(200,'text/html; charset=utf-8',socialPopup(pending?.returnOrigin || base, { provider, error: e.message }));
       }
     }
     if (p.startsWith('/api/social/') && method === 'POST') {
