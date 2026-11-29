@@ -519,7 +519,8 @@ export function socialEvents({ c, G, api, url, mutate, render, flash, dialog, cl
       return;
     }
     const acting = c.access?.session ? '' : '&user=' + encodeURIComponent(user());
-    window.open(url(`/api/social/connect/${provider}`) + acting, 'graao-social', 'width=620,height=760');
+    const returnOrigin = '&returnOrigin=' + encodeURIComponent(location.origin);
+    window.open(url(`/api/social/connect/${provider}`) + returnOrigin + acting, 'graao-social', 'width=620,height=760');
   };
   const pickAccounts = async requestId => {
     const d = await api(url('/api/social/candidates'), { requestId });
@@ -527,8 +528,15 @@ export function socialEvents({ c, G, api, url, mutate, render, flash, dialog, cl
       ${x.avatar ? `<img src="${h(x.avatar)}" alt="" referrerpolicy="no-referrer">` : logo(x.provider, 32)}<span><b>${h(x.name)}</b><small class="dim">${h([network(x.provider).name, x.kind, x.handle].filter(Boolean).join(' · '))}${x.connected ? ' · já conectada' : ''}</small></span>${logo(x.provider, 18)}</label>`).join('')}</div>
       <p class="form-status" role="alert"></p><footer class="sp-foot"><span class="spacer"></span><button type="button" class="secondary" data-act="close">Cancelar</button><button class="primary">Conectar selecionadas</button></footer></form>`, { description: 'Selecione as páginas, perfis ou canais que o planejador poderá usar.' });
   };
+  const socialCallbackOrigin = origin => {
+    try {
+      const current = new URL(location.origin), callback = new URL(origin);
+      const withoutWww = host => host.replace(/^www\./i, '');
+      return current.protocol === callback.protocol && current.port === callback.port && withoutWww(current.hostname) === withoutWww(callback.hostname);
+    } catch { return false; }
+  };
   window.addEventListener('message', ev => {
-    if (ev.origin !== location.origin || (ev.data?.type !== 'graao-social' && ev.data?.type !== 'graao-social')) return;
+    if (!socialCallbackOrigin(ev.origin) || ev.data?.type !== 'graao-social') return;
     if (ev.data.error) { flash(ev.data.error, true); return; }
     pickAccounts(ev.data.requestId).catch(e => flash(e.message, true));
   });

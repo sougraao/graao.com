@@ -175,8 +175,16 @@ export function installAds({ c, api, url, mutate, flash, dialog, close, render }
   };
   const post = (op, body) => api(url(`/api/ads/workspace/${op}`), body);
   requestStatus = loadStatus; // the screen asks for the connection state when it is drawn
+  // The OAuth callback may run on the apex while the app is open on www (or the reverse).
+  const sameApp = origin => {
+    try {
+      const current = new URL(location.origin), callback = new URL(origin);
+      const withoutWww = host => host.replace(/^www\./i, '');
+      return current.protocol === callback.protocol && current.port === callback.port && withoutWww(current.hostname) === withoutWww(callback.hostname);
+    } catch { return false; }
+  };
   window.addEventListener('message', async ev => {
-    if (ev.origin !== location.origin || ev.data?.type !== 'graao-ads') return;
+    if (!sameApp(ev.origin) || ev.data?.type !== 'graao-ads') return;
     if (ev.data.error) { flash(ev.data.error, true); return; }
     status = null; await loadStatus();
     try { take(await api(url('/api/state'))); } catch { /* the next render loads it */ }
@@ -207,7 +215,7 @@ export function installAds({ c, api, url, mutate, flash, dialog, close, render }
     if (el.dataset.adSet) { ui[el.dataset.adSet] = el.dataset.value; render(); return; }
     const { adAct: act, network, id } = el.dataset;
     try {
-      if (act === 'connect') window.open(`${url('/api/ads/workspace/connect')}&network=${network}`, 'graao-ads', 'width=600,height=760');
+      if (act === 'connect') window.open(`${url('/api/ads/workspace/connect')}&network=${network}&returnOrigin=${encodeURIComponent(location.origin)}`, 'graao-ads', 'width=600,height=760');
       if (act === 'sync') { loading = network; render(); const result = await post('sync', { network, full: event.shiftKey }); loading = ''; take(result); render(); flash(`${result.synced?.campaigns ?? 0} campanha(s) sincronizada(s).`); }
       if (act === 'disconnect') {
         if (!await ask(`${tr('Desconectar')} ${networkLabel(network)}?`, { text: 'As campanhas somem da lista; os números já sincronizados continuam nos relatórios.', ok: 'Desconectar' })) return;
