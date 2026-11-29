@@ -5,6 +5,7 @@ import { createMobileCreator } from './agency-mobile.js';
 import { formatTokens, formatUsd, usageKinds } from './ai-data.js';
 import { labCatalog, labModes } from './labs-data.js';
 import { sidebar, sideBrand } from './sidebar.js';
+import { aiCostChart, growthChart, heroMetric } from './agency-charts.js';
 import { topbar } from './topbar.js';
 import { applyBrandColor } from './graao.js';
 import { tr, translateDom, getLanguage } from './i18n.js';
@@ -346,15 +347,14 @@ export function startAgency(env) {
     const periods = `<div class="seg" role="group" aria-label="${h(tr('Período'))}">${aiPeriods.map(([v, label]) => btn(label, 'ai-period', `data-period="${v}" aria-pressed="${v === period}"`, 'seg-btn')).join('')}</div>`;
     if (u.error) return `${periods}<p class="form-status" role="alert">${h(u.error)}</p>${btn('Tentar de novo', 'ai-period', `data-period="${period}"`)}`;
     if (!u.data || u.period !== period) return `${periods}<p class="dim">${h(tr('Somando o uso de todas as subcontas…'))}</p>`;
-    const d = u.data, t = d.totals, days = Object.entries(d.byDay), max = Math.max(0.000001, ...days.map(([, x]) => x.cost));
-    const step = days.length > 31 ? 7 : days.length > 10 ? 3 : 1;
+    const d = u.data, t = d.totals, days = Object.entries(d.byDay);
     const kindLabel = key => usageKinds.find(([k]) => k === key)?.[1] || key;
     const rank = (obj, label) => Object.entries(obj).sort((a, b) => b[1].cost - a[1].cost || b[1].calls - a[1].calls)
       .map(([key, x]) => `<tr><td>${h(tr(label(key)))}</td><td>${x.calls}</td><td>${formatTokens(x.inputTokens + x.outputTokens)}</td><td>${formatUsd(x.cost)}</td><td>${bar(t.cost ? (x.cost / t.cost) * 100 : 0)}</td></tr>`);
     return `${periods}
       ${d.partial ? `<p class="surface padded ag-notice">${i('alert', 18)} ${h(tr('Alguma subconta muito ativa guarda só o mês atual completo: os dias mais antigos do período podem estar incompletos.'))}</p>` : ''}
       <div class="metrics">${metric('Custo estimado', formatUsd(t.cost), `${day(d.from)} a ${day(d.to)}`)}${metric('Chamadas de IA', t.calls)}${metric('Tokens', formatTokens(t.inputTokens + t.outputTokens), `${formatTokens(t.inputTokens)} de entrada`)}${metric('Erros', t.errors)}</div>
-      <section class="surface padded"><h2>${h(tr('Custo por dia'))}</h2><div class="ag-chart ag-ai-chart">${days.map(([date, x], index) => `<div class="ag-col" title="${h(date.split('-').reverse().join('/'))}: ${h(formatUsd(x.cost))} · ${x.calls} ${h(tr('chamadas'))}"><span class="ag-colbar">${x.cost > 0 ? `<span data-h="${(x.cost / max) * 100}"></span>` : ''}</span><small>${index % step === 0 ? h(date.slice(8, 10) + '/' + date.slice(5, 7)) : ''}</small></div>`).join('')}</div></section>
+      <section class="surface padded"><h2>${h(tr('Custo por dia'))}</h2>${aiCostChart(days, { money: formatUsd, tr })}</section>
       <h2 class="section-heading">${h(tr('Por subconta'))}</h2>${table(['Subconta', 'Chamadas', 'Tokens', 'Custo', ''], d.byAccount.map(x => `<tr><td><b>${h(x.name)}</b></td><td>${x.calls}</td><td>${formatTokens(x.inputTokens + x.outputTokens)}</td><td>${formatUsd(x.cost)}</td><td>${bar(t.cost ? (x.cost / t.cost) * 100 : 0)}</td></tr>`), empty('Nenhum uso de IA no período', 'As chamadas de IA das subcontas aparecem aqui.'))}
       <div class="ag-two"><section><h2 class="section-heading">${h(tr('Por produto'))}</h2>${table(['Produto', 'Chamadas', 'Tokens', 'Custo', ''], rank(d.byKind, kindLabel), `<p class="dim table-none">${h(tr('Nenhum uso de IA no período'))}</p>`)}</section>
       <section><h2 class="section-heading">${h(tr('Por modelo'))}</h2>${table(['Modelo', 'Chamadas', 'Tokens', 'Custo', ''], rank(d.byModel, key => key), `<p class="dim table-none">${h(tr('Nenhum uso de IA no período'))}</p>`)}</section></div>`;
@@ -425,15 +425,15 @@ export function startAgency(env) {
   }
 
   pages.dashboard = () => {
-    const t = O().totals, growth = O().growth, max = Math.max(1, ...growth.map(g => g.total));
+    const t = O().totals, growth = O().growth;
     const top = [...accounts()].sort((a, b) => b.contacts - a.contacts).slice(0, 8);
     if (isPlatformOwner() && !A.pf && !A.pfError) queueMicrotask(loadPlatform);
     return `<div class="page">${head('Painel da agência', `Boas-vindas, ${D().profile.first}. Métricas consolidadas das suas subcontas e registros da agência.`, primary('Criar subconta', 'new-account'))}
       ${isPlatformOwner() && A.pf ? platformBanner(A.pf, { h, tr }) : ''}
       ${D().abacatepay?.connected ? '' : `<div class="surface padded ag-notice">${i('pay', 20)}<div><b>Os KPIs de faturamento usam registros locais</b><p>A receita dos planos é calculada a partir do plano SaaS atribuído a cada subconta. Conecte o AbacatePay para cobrar as assinaturas por Pix ou cartão.</p></div><a class="secondary" href="#agency/settings/abacatepay">Conectar AbacatePay</a></div>`}
-      <div class="metrics">${metric('Receita recorrente mensal (MRR)', money(t.mrr), 'Dos planos SaaS de contas ativas')}${metric('Subcontas ativas', `${t.active} <small>/ ${t.accounts}</small>`, `${t.paused} pausada(s) · ${t.closed} encerrada(s)`)}${metric('Novas neste mês', t.newThisMonth)}${metric('Planos SaaS cadastrados', D().plans.length, 'Disponíveis no Configurador SaaS')}</div>
+      <div class="metrics">${metric('Receita recorrente mensal (MRR)', money(t.mrr), 'Dos planos SaaS de contas ativas')}${heroMetric({ label: tr('Subcontas ativas'), value: `${t.active} <small>/ ${t.accounts}</small>`, note: tr(`${t.paused} pausada(s) · ${t.closed} encerrada(s)`), series: growth.map(g => g.total) })}${metric('Novas neste mês', t.newThisMonth)}${metric('Planos SaaS cadastrados', D().plans.length, 'Disponíveis no Configurador SaaS')}</div>
       <div class="metrics">${metric('Contatos', t.contacts)}${metric('Oportunidades abertas', t.open)}${metric('Execuções de automação', t.runs)}${metric('Saldo da carteira', money(t.wallet))}</div>
-      <div class="ag-two"><section class="surface padded"><h2>Crescimento de subcontas</h2><p class="dim">Total de subcontas acumuladas no final de cada mês</p><div class="ag-chart">${growth.map(g => `<div class="ag-col"><b>${g.total}</b><span class="ag-colbar"><span data-h="${(g.total / max) * 100}"></span></span><small>${h(g.month.slice(5))}/${h(g.month.slice(2, 4))}</small></div>`).join('')}</div></section>
+      <div class="ag-two"><section class="surface padded"><h2>Crescimento de subcontas</h2><p class="dim">Total de subcontas acumuladas no final de cada mês</p>${growthChart(growth)}</section>
       <section class="surface padded"><h2>Configuração da agência</h2>${[['Identidade da marca', D().company.domain || D().company.logo, 'settings/company'], ['Primeiro setup', D().snapshots.length, 'snapshots'], ['Planos SaaS', D().plans.length, 'saas/plans'], ['Membros da equipe', D().users.length, 'settings/users'], ['Programa de afiliados', D().affiliate.accepted, 'affiliate']].map(([label, done, page]) => `<a class="line-item" href="#agency/${page}"><span>${done ? badge('Concluído', 'green') : badge('Pendente')} ${h(label)}</span>${i('arrow', 15)}</a>`).join('')}</section></div>
       <h2 class="section-heading">Subcontas por atividade</h2>${table(['Subconta', 'Status', 'Plano', 'Contatos', 'Negócios abertos', 'Último acesso', ''], top.map(a => `<tr><td><b>${h(a.name)}</b></td><td>${badge(a.status, tone(a.status))}</td><td>${h(a.plan || '—')}</td><td>${a.contacts}</td><td>${a.open}</td><td>${day(a.lastLogin, true)}</td><td class="right">${btn('Acessar', 'open-account', `data-id="${a.id}"`)}</td></tr>`), empty('Nenhuma subconta cadastrada', 'Crie uma subconta para acompanhar as métricas aqui.'))}</div>`;
   };
@@ -1277,7 +1277,6 @@ Authorization: Bearer &lt;sua-chave&gt;</pre></div>`,
     if (chatHost) graaoChat.mount(chatHost, { conversationId: A.sub });
     else graaoChat.unmount();
     for (const el of app.querySelectorAll('[data-w]')) el.style.width = `${el.dataset.w}%`;
-    for (const el of app.querySelectorAll('[data-h]')) el.style.height = `${Math.max(3, Number(el.dataset.h))}%`;
     for (const el of app.querySelectorAll('[data-bg]')) el.style.background = el.dataset.bg;
     if (A.page === 'presentations') {
       attachPresentationListeners(app, {

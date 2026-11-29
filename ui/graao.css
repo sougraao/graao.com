@@ -1538,8 +1538,7 @@ button.shc-card:active{
 }
 
 .metric b,
-.pr-metrics .pr-panel b,
-.ag-chart .ag-col b{
+.pr-metrics .pr-panel b{
   font-variant-numeric:tabular-nums;
   letter-spacing:-.04em;
 }

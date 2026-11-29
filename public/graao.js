@@ -1127,7 +1127,6 @@ function enhance(root) {
   fresh('.card-grid', n => glide(n, '.surface', true));
   fresh('.metrics', n => { glide(n, '.surface', true); n.querySelectorAll(':scope > .metric').forEach((m, idx) => { const b = m.querySelector('b'); if (b) countUp(b, `metric:${location.hash}:${m.firstElementChild?.textContent.trim() || idx}`, 1800); }); });
   fresh('.pr-metrics', n => { n.querySelectorAll(':scope > .pr-panel').forEach((panel, idx) => { const b = panel.querySelector('b'); if (b) countUp(b, `prospect:${location.hash}:${panel.querySelector('p')?.textContent.trim() || idx}`, 1800); }); });
-  fresh('.ag-chart', n => { n.querySelectorAll('.ag-col b').forEach((b, idx) => countUp(b, `ag-chart:${location.hash}:${idx}`, 1300)); });
   fresh('.dashboard-page .dash-card, .report-paper .dash-card', card => {
     const scope = card.closest('.dashboard-page')?.dataset.dashboardId || card.closest('.report-paper')?.getAttribute('aria-label') || location.hash || 'dash';
     enhanceDashboardCard(card, scope);
