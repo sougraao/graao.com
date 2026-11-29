@@ -13,7 +13,7 @@
 .sp-acct .sp-logo{position:absolute;right:-4px;bottom:-3px;box-shadow:0 0 0 2px var(--g-surface,#fff)}
 .sp-accts{display:flex;gap:6px;flex-wrap:wrap}
 .sp-hero{padding:34px 28px;text-align:center;margin-bottom:16px}.sp-hero h2{font-size:26px;letter-spacing:-.03em;margin-bottom:8px}.sp-hero>p{color:var(--dim);max-width:620px;margin:0 auto}
-.sp-hero-sub{margin-top:26px;font-size:16px}.sp-hero-actions{margin-top:22px;display:flex;justify-content:center;gap:10px;flex-wrap:wrap}
+.sp-hero-actions{margin-top:22px;display:flex;justify-content:center;gap:10px;flex-wrap:wrap}
 .sp-connect{text-align:left;margin-top:16px}.sp-connect h3{font-size:12.5px;color:var(--dim);font-weight:650;margin:18px 0 10px;text-transform:none}
 .sp-net-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(156px,1fr));gap:12px}
 .sp-net{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;min-height:146px;padding:26px 12px 15px;cursor:pointer;text-align:center;font:inherit}
