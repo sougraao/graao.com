@@ -143,6 +143,7 @@ function filters(c) {
 
 // ---- Accounts, categories, hashtags, RSS, CSV ----------------------------------------------------
 function accountsView(c) {
+  if (!c.s.socialAccounts.length) return onboarding(c);
   const rows = c.s.socialAccounts.map(a => `<tr><td><div class="sp-row">${accountChip(a)}<div><b>${h(a.name)}</b><small class="dim">${h([network(a.provider)?.name, a.kind, a.handle].filter(Boolean).join(' · '))}</small></div></div></td>
     <td>${a.status === 'connected' ? badge('Conectada', 'green') : `${badge('Reconectar', 'red')} <small class="sp-err">${h(a.error || '')}</small>`}</td><td>${fmt(a.connectedAt, zoneOf(c))}</td>
     <td class="right">${a.status !== 'connected' ? `<button class="secondary" data-sp-connect="${a.provider}">Reconectar</button>` : ''}<button class="danger plain" data-sp-disconnect="${a.id}">Desconectar</button></td></tr>`);
@@ -299,17 +300,14 @@ export function socialPlanner(c, { pageShell, utabs, marketingTabs }) {
     competitors: `<button class="primary" data-sp-edit="socialCompetitors">${i('plus', 16)} Novo concorrente</button>`,
     mcp: `<button class="primary" data-sp-edit="socialWebhooks">${i('plus', 16)} Novo webhook</button>` };
   const viewItems = views.map(([v, label, ico]) => ({ value: v, label, icon: ico, attrs: `data-sp-view="${v}" aria-pressed="${v === ui.view}"` }));
-  const isEmptyStart = !hasAccounts && !c.s.socialPosts.length && ['calendar', 'list'].includes(ui.view);
-  let inner;
-  if (isEmptyStart) {
-    inner = onboarding(c);
-  } else {
-    const review = c.s.socialPosts.filter(p => p.status === 'in_review').length, failed = c.s.socialPosts.filter(p => p.status === 'failed').length;
-    const changes = c.s.socialPosts.filter(p => p.status === 'draft' && p.approval === 'rejected').length;
-    const notes = `${review ? `<div class="sp-note">${i('bell', 15)} ${review} post(s) aguardando aprovação. <button class="text-link" data-sp-status-pick="in_review">Ver</button> · <button class="text-link" data-sp-approval>Enviar link de aprovação ao cliente</button></div>` : ''}${changes ? `<div class="sp-note">${i('note', 15)} ${changes} post(s) com ajustes pedidos na revisão. <button class="text-link" data-sp-status-pick="draft">Ver rascunhos</button></div>` : ''}${failed ?`<div class="sp-note bad">${i('alert', 15)} ${failed} post(s) falharam. <button class="text-link" data-sp-status-pick="failed">Ver</button></div>` : ''}`;
-    const content = { calendar: () => filters(c) + calendar(c), list: () => filters(c) + postList(c), accounts: () => accountsView(c), categories: () => categoriesView(c), hashtags: () => hashtagsView(c), rss: () => rssView(c), csv: () => csvView(c), competitors: () => competitorsView(c), mcp: () => aiView(c) }[ui.view]();
-    inner = `${notes}${content}`;
-  }
+  // Each tab shows its own content. Connecting networks lives in Contas; the calendar and the list only point there.
+  const noNetworks = !hasAccounts && ['calendar', 'list'].includes(ui.view)
+    ? `<div class="sp-note">${i('link', 15)} Nenhuma rede conectada ainda. Conecte o Facebook, o Instagram e as outras redes para publicar. <button class="text-link" data-sp-view="accounts">Conectar redes</button></div>` : '';
+  const review = c.s.socialPosts.filter(p => p.status === 'in_review').length, failed = c.s.socialPosts.filter(p => p.status === 'failed').length;
+  const changes = c.s.socialPosts.filter(p => p.status === 'draft' && p.approval === 'rejected').length;
+  const notes =`${review ? `<div class="sp-note">${i('bell', 15)} ${review} post(s) aguardando aprovação. <button class="text-link" data-sp-status-pick="in_review">Ver</button> · <button class="text-link" data-sp-approval>Enviar link de aprovação ao cliente</button></div>` : ''}${changes ? `<div class="sp-note">${i('note', 15)} ${changes} post(s) com ajustes pedidos na revisão. <button class="text-link" data-sp-status-pick="draft">Ver rascunhos</button></div>` : ''}${failed ?`<div class="sp-note bad">${i('alert', 15)} ${failed} post(s) falharam. <button class="text-link" data-sp-status-pick="failed">Ver</button></div>` : ''}`;
+  const content = { calendar: () => filters(c) + calendar(c), list: () => filters(c) + postList(c), accounts: () => accountsView(c), categories: () => categoriesView(c), hashtags: () => hashtagsView(c), rss: () => rssView(c), csv: () => csvView(c), competitors: () => competitorsView(c), mcp: () => aiView(c) }[ui.view]();
+  const inner = `${noNetworks}${notes}${content}`;
   const plannerCard = utabs({
     key: 'social-views',
     nested: true,
