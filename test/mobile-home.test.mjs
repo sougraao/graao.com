@@ -161,3 +161,8 @@ test('The "Criar" sheet holds the shortcuts and closes when one is chosen', () =
   assert.match(html, /data-edit="appointments"[^>]*data-ma-close/);
   assert.doesNotMatch(quickView([{ act: 'x', label: '<b>', icon: 'plus' }]), /<b>/);
 });
+
+test('Entry: the app icon leads, with bubbles drifting around it (decoration only)', () => {
+  const html = entryView({ name: 'Clínica' });
+  assert.match(html, /<div class="ma-entry-mark"><span class="ma-bubbles" aria-hidden="true">(<i>.*?<\/i>){3}<\/span><span class="ma-tile ma-tile-lg"/);
+});

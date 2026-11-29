@@ -38,7 +38,7 @@ const face = name => `<span class="ma-avatar" style="--av:${hue(name)}" aria-hid
 /** The install and sign-in screen; `installHtml` and `stepsHtml` are what depends on the phone. */
 export function entryView({ name, phrase, icon: picture, cover, target = '#', installHtml = '', stepsHtml = '' }) {
   return `<main class="ma-entry"><div class="ma-entry-band">${cover ? `<img src="${h(cover)}" alt="">` : ''}</div>
-    <div class="ma-entry-body">${tile(name, picture, 'ma-tile-lg')}
+    <div class="ma-entry-body"><div class="ma-entry-mark"><span class="ma-bubbles" aria-hidden="true"><i>${icon('chat', 18)}</i><i>${icon('cal', 16)}</i><i>${icon('star', 14)}</i></span>${tile(name, picture, 'ma-tile-lg')}</div>
       <div class="ma-entry-title"><h1>${h(name)}</h1>${phrase ? `<p>${h(phrase)}</p>` : ''}</div>
       <div class="ma-entry-actions"><a class="ma-pill" href="${h(target)}">${h(tr('Entrar'))}</a>${installHtml}</div>${stepsHtml}</div></main>`;
 }
