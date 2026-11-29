@@ -1101,6 +1101,31 @@ document.addEventListener('reset', e => {
   requestAnimationFrame(() => e.target.querySelectorAll('select[data-g-select]').forEach(s => s._gSync?.()));
 }, true);
 
+/* Curvas (fluid-chart.js): a linha se desenha na primeira vez que cada gráfico aparece na rota.
+   O app redesenha regiões inteiras; a chave (data-fc-key) evita redesenhar a cada render. */
+const chartDraws = new Map(); // chave -> null (esperando entrar na tela) ou o instante em que o desenho começou
+function waitToDraw(host, key) {
+  host.classList.add('fc-wait');
+  const io = new IntersectionObserver(entries => {
+    if (!entries.some(e => e.isIntersecting)) return;
+    io.disconnect();
+    if (chartDraws.get(key) === null) chartDraws.set(key, performance.now());
+    host.style.setProperty('--fc-t', `${-(performance.now() - chartDraws.get(key))}ms`);
+    host.classList.replace('fc-wait', 'fc-draw');
+  }, { threshold: .3 });
+  io.observe(host);
+}
+function drawChart(host) {
+  const key = host.dataset.fcKey || '';
+  if (reduce || !('IntersectionObserver' in window)) return;
+  const start = chartDraws.get(key);
+  if (start === undefined) chartDraws.set(key, null);
+  if (start == null) { waitToDraw(host, key); return; }
+  // redesenhado no meio da animação: continua de onde estava em vez de aparecer pronto
+  const elapsed = performance.now() - start;
+  if (elapsed < 1600) { host.style.setProperty('--fc-t', `${-elapsed}ms`); host.classList.add('fc-draw'); }
+}
+
 function enhance(root) {
   const fresh = (sel, fn) => root.querySelectorAll(sel).forEach(el => { if (el.dataset.g) return; el.dataset.g = '1'; fn(el); });
   fresh('.g-utabs', slidingUnderlineTabs);
@@ -1131,6 +1156,7 @@ function enhance(root) {
     const scope = card.closest('.dashboard-page')?.dataset.dashboardId || card.closest('.report-paper')?.getAttribute('aria-label') || location.hash || 'dash';
     enhanceDashboardCard(card, scope);
   });
+  fresh('.fc-chart', drawChart);
   fresh('.studio-tiles', n => glide(n, '.studio-tile', true));
   fresh('.ags-menu-list', n => enhanceFloatingMenu(n, 'a, button', false));
   fresh('.inbox-menu', n => enhanceFloatingMenu(n, 'button:not(:disabled)', false));
@@ -1186,7 +1212,7 @@ addEventListener('hashchange', () => {
   const nextSection = section();
   const nextRoute = routeKey();
   const pageChanged = nextSection !== shownSection || (nextSection === 'agency' && nextRoute !== shownRoute);
-  if (nextRoute !== shownRoute) { shownRoute = nextRoute; resetCountUps(); }
+  if (nextRoute !== shownRoute) { shownRoute = nextRoute; resetCountUps(); chartDraws.clear(); }
   if (nextSection !== shownSection) { shownSection = nextSection; entering = true; }
   if (pageChanged) { utabLast.clear(); utabActive.clear(); }
 });
@@ -1202,7 +1228,10 @@ const run = () => {
     const page = document.querySelector('#screen > .page, #screen > .dashboard-page, #screen .studio-main, #screen > .conversations-shell, .ag-shell .screen > .page, #app .workspace .page');
     if (page) {
       entering = false;
-      if (!reduce) { page.classList.add('g-enter'); setTimeout(() => page.classList.remove('g-enter'), 1100); }
+      if (!reduce) {
+        page.querySelectorAll('.metrics, .ag-two, .dashboard-grid').forEach(group => [...group.children].forEach((card, idx) => card.style.setProperty('--i', String(Math.min(idx, 8)))));
+        page.classList.add('g-enter'); setTimeout(() => page.classList.remove('g-enter'), 1100);
+      }
     }
   }
 };

@@ -154,13 +154,19 @@
 :root:root .page.wf-builder-page{padding-top:4px}
 :root:root .page>.page-head{margin-bottom:20px}
 :root:root .page>.page-head h1,:root:root .page-head h1{font-size:28px;font-weight:700;letter-spacing:-.022em;line-height:1.15}
-:root:root :is(.surface,.dash-card,.metric.surface,.calendar,.cp-card,.pr-panel,.pr-card,.wf-panel){border:1px solid var(--g-line);border-radius:var(--r-card);background:var(--g-surface);box-shadow:var(--g-shadow)}
+:root:root :is(.surface,.dash-card,.metric.surface,.calendar,.cp-card,.pr-panel,.pr-card,.wf-panel){border:1px solid var(--g-line);border-radius:var(--r-card);background:var(--g-surface);box-shadow:var(--g-card-shadow)}
 :root:root .padded{padding:20px}
 :root:root :is(.surface,.dash-card) h2{font-weight:650;letter-spacing:-.012em}
 :root:root .metric{padding:18px 18px 16px}
 :root:root .metric b{font-weight:700;letter-spacing:-.02em}
 :root:root .metrics>.metric .metric-icon{border-radius:50%;background:var(--g-fill);color:var(--g-ink-2)}
-:root:root a.metric:hover{transform:none;box-shadow:none;background:var(--g-surface-2)}
+:root:root a.metric:hover{background:var(--g-surface-2)}
+/* estética fluida: o cartão sobe 2px e a sombra cresce; o KPI de destaque leva o brilho da marca */
+:root:root :is(.metric,.dash-card){transition:transform .45s var(--ease-focus),box-shadow .45s var(--ease-focus),border-color .3s var(--ease-std),background-color .3s var(--ease-std)}
+:root:root :is(.metric,.dash-card:not(.dash-element)):hover{transform:translateY(-2px);box-shadow:var(--g-card-shadow-hover)}
+:root:root .metric:hover{border-color:color-mix(in srgb,var(--g-brand) 26%,var(--g-line))}
+:root:root .metric.metric-hero{position:relative;overflow:hidden;background:color-mix(in srgb,var(--g-brand) 14%,var(--g-surface));border-color:color-mix(in srgb,var(--g-brand) 34%,transparent)}
+@media (prefers-reduced-motion:reduce){:root:root :is(.metric,.dash-card:not(.dash-element)):hover{transform:none}}
 :root:root :is(.dashboard-page,.agent-studio){background:transparent}
 :root:root .ags-list{background:transparent}
 :root:root .dash-quick :is(button,b,strong,span,label){color:var(--g-dim)}

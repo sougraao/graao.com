@@ -61,3 +61,9 @@ test('sparkline é só área e linha, sem rótulos nem pontos', () => {
   assert.doesNotMatch(svg, /<text|fc-dot|fc-axis/);
   assert.match(svg, /aria-label="Subcontas por mês"/);
 });
+
+test('sparkline estica na largura do cartão no celular sem deformar a linha', () => {
+  const svg = sparkline({ values: [1, 2, 4], label: 'x' });
+  assert.match(svg, /<svg class="fc-spark"[^>]*preserveAspectRatio="none"/);
+  assert.match(svg, /class="fc-line"[^>]*vector-effect="non-scaling-stroke"/);
+});

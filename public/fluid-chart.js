@@ -49,13 +49,13 @@ function layout(values, width, height, inset) {
   return { max, pts };
 }
 
-function shapes(pts, height, id) {
+function shapes(pts, height, id, lineAttrs = '') {
   const line = smoothPath(pts);
   const first = pts[0], lastPt = pts[pts.length - 1];
   const area = pts.length === 1 ? '' : `${line} L${r(lastPt.x)},${height} L${r(first.x)},${height} Z`;
   return `<defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="currentColor" stop-opacity=".24"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></linearGradient></defs>`
     + (area ? `<path class="fc-area" d="${area}" fill="url(#${id})"/>` : '')
-    + `<path class="fc-line" d="${line}" pathLength="1"/>`;
+    + `<path class="fc-line" d="${line}" pathLength="1"${lineAttrs}/>`;
 }
 
 /**
@@ -78,7 +78,7 @@ export function areaChart({ values, labels, titles, label, width = 600, height =
 }
 
 /**
- * Sparkline de KPI: só área e linha, 120×36, sem rótulos nem pontos.
+ * Sparkline de KPI: só área e linha, 120×36, sem rótulos nem pontos. Estica na largura do cartão sem engrossar a linha.
  * @param {{values:number[], label:string}} o
  * @returns {string}
  */
@@ -86,5 +86,5 @@ export function sparkline({ values, label }) {
   const width = 120, height = 36;
   const { max, pts } = layout(values, width, height, 2);
   if (!(max > 0)) return '';
-  return `<svg class="fc-spark" viewBox="0 0 ${width} ${height}" role="img" aria-label="${h(label)}">${shapes(pts, height, `fc-grad-${++seq}`)}</svg>`;
+  return `<svg class="fc-spark" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" role="img" aria-label="${h(label)}">${shapes(pts, height, `fc-grad-${++seq}`, ' vector-effect="non-scaling-stroke"')}</svg>`;
 }

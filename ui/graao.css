@@ -2163,19 +2163,14 @@ button.shc-card:active{
 /* ───────── Estética fluida (2026-11-29) ─────────
    Cartões que flutuam (anel de 1px + sombra longa e suave), curvas de área na cor da marca,
    KPI de destaque e medidores em pílula. A cor vem sempre de --g-brand: cada agência vê a sua. */
-.surface,.dash-card{box-shadow:var(--g-card-shadow)}
-.metric,.dash-card{transition:transform .45s var(--ease-focus),box-shadow .45s var(--ease-focus),border-color .3s var(--ease-std)}
-.metric:hover,a.metric:hover,.dash-card:not(.dash-element):hover{transform:translateY(-2px);box-shadow:var(--g-card-shadow-hover)}
-.metric:hover{border-color:color-mix(in srgb,var(--g-brand) 26%,var(--g-line))}
 
 /* cascata: graao.js numera as filhas com --i ao entrar na página */
 .g-enter .metrics>*,.g-enter .ag-two>*,.g-enter .dashboard-grid>*{animation:g-rise .5s var(--ease-focus) both;animation-delay:calc(min(var(--i,0),8) * 40ms + 60ms)}
 
-/* KPI de destaque */
-.metric.metric-hero{position:relative;overflow:hidden;background:color-mix(in srgb,var(--g-brand) 14%,var(--g-surface));border-color:color-mix(in srgb,var(--g-brand) 34%,transparent)}
+/* KPI de destaque (fundo e borda ficam em liquid-glass.css, a última folha) */
 .metric.metric-hero::after{content:"";position:absolute;inset:auto -30% -60% auto;width:70%;aspect-ratio:1;border-radius:50%;background:radial-gradient(closest-side,color-mix(in srgb,var(--g-brand) 30%,transparent),transparent);pointer-events:none}
 .metric-hero .fc-spark{position:absolute;right:16px;bottom:14px;width:96px;height:auto;color:var(--g-brand)}
-.metric-hero small{max-width:calc(100% - 112px)}
+.metric-hero .fc-spark{top:16px;bottom:auto}
 
 /* curvas */
 .fc-chart{position:relative;display:grid;gap:8px;margin-top:14px;color:var(--fc-color,var(--dash-accent,var(--g-brand)))}
@@ -2185,14 +2180,14 @@ button.shc-card:active{
 .fc-hit{fill:transparent}
 .fc-dot{fill:var(--g-surface);stroke:currentColor;stroke-width:2;opacity:0;transition:opacity .2s var(--ease-std)}
 .fc-pt:hover .fc-dot{opacity:1}
-.fc-now{fill:currentColor;stroke:var(--g-surface);stroke-width:2}
+.fc-now{fill:currentColor;stroke:var(--g-surface);stroke-width:2;transform-box:fill-box;transform-origin:center}
 .fc-halo{fill:currentColor;opacity:.3;transform-box:fill-box;transform-origin:center;animation:fc-breathe 2.4s ease-in-out infinite}
 .fc-axis{display:flex;justify-content:space-between;color:var(--g-dim);font-size:12px;font-variant-numeric:tabular-nums}
-.fc-draw .fc-line{stroke-dasharray:1;stroke-dashoffset:1;animation:fc-draw .9s var(--ease-focus) forwards}
-.fc-draw .fc-area{opacity:0;animation:fc-fade .6s .3s var(--ease-std) forwards}
+.fc-draw .fc-line{stroke-dasharray:1;stroke-dashoffset:1;animation:fc-draw 1.2s cubic-bezier(.45,0,.2,1) var(--fc-t,0s) forwards}
+.fc-draw .fc-area{opacity:0;animation:fc-fade .8s var(--ease-std) calc(.4s + var(--fc-t,0s)) forwards}
 @keyframes fc-fade{to{opacity:1}}
-.fc-draw .fc-now,.fc-draw .fc-halo{opacity:0;animation:fc-pop .35s .8s var(--ease-spring) forwards}
-.fc-draw .fc-halo{animation:fc-pop .35s .8s var(--ease-spring) forwards,fc-breathe 2.4s 1.2s ease-in-out infinite}
+.fc-draw .fc-now,.fc-draw .fc-halo{opacity:0;animation:fc-pop .35s var(--ease-spring) calc(1.05s + var(--fc-t,0s)) forwards}
+.fc-draw .fc-halo{animation:fc-pop .35s var(--ease-spring) calc(1.05s + var(--fc-t,0s)) forwards,fc-breathe 2.4s ease-in-out calc(1.45s + var(--fc-t,0s)) infinite}
 @keyframes fc-draw{to{stroke-dashoffset:0}}
 @keyframes fc-pop{from{opacity:0;transform:scale(.4)}to{opacity:1;transform:none}}
 @keyframes fc-breathe{0%,100%{opacity:.3;transform:scale(1)}50%{opacity:0;transform:scale(2.2)}}
@@ -2208,5 +2203,9 @@ button.shc-card:active{
 @media (prefers-reduced-motion:reduce){
   .fc-halo,.fc-draw .fc-line,.fc-draw .fc-area,.fc-draw .fc-now,.fc-draw .fc-halo,.g-enter .dash-meter meter,
   .g-enter .metrics>*,.g-enter .ag-two>*,.g-enter .dashboard-grid>*{animation:none;opacity:1;stroke-dashoffset:0}
-  .metric:hover,a.metric:hover,.dash-card:not(.dash-element):hover{transform:none}
 }
+/* antes de entrar na tela, a curva espera escondida para não aparecer pronta e depois se redesenhar */
+.fc-wait .fc-line{stroke-dasharray:1;stroke-dashoffset:1}
+.fc-wait .fc-area,.fc-wait .fc-now,.fc-wait .fc-halo{opacity:0}
+/* no celular o cartão é estreito: o sparkline desce para baixo da nota e ocupa a largura */
+@media (max-width:700px){.metric-hero .fc-spark{position:static;display:block;width:100%;height:28px;margin-top:10px}}
