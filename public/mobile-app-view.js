@@ -56,11 +56,26 @@ export function headerView({ name, icon: picture, account, unread = 0, profile }
     ${profile ? `<button type="button" class="ma-round ma-profile" ${profile.attr} aria-label="${h(profile.label)}">${profile.picture ? `<img src="${h(profile.picture)}" alt="">` : h(profile.text)}</button>` : ''}</header>`;
 }
 
-/** The tab bar; `current` is the open view. */
-export function tabsView({ name, tabs, current, open = false }) {
-  const tab = item => `<a href="#${h(item.route)}"${!open && item.route === current ? ' aria-current="page"' : ''}><span>${icon(item.icon, 21)}</span><b>${h(barLabel(item))}</b></a>`;
+/** What the + button creates, only what this person can open: a conversation, a contact, an appointment. */
+export function quickActions(allowed = _route => true) {
+  return [allowed('conversations') && { act: 'new-thread', label: 'Nova conversa', icon: 'chat' },
+    allowed('contacts') && { edit: 'contacts', label: 'Contato', icon: 'contacts' },
+    allowed('calendars') && { edit: 'appointments', label: 'Agendar', icon: 'cal' }].filter(Boolean);
+}
+
+/** The tab bar, floating, and the + button beside it; `current` is the open view. */
+export function tabsView({ name, tabs, current, open = false, quick = [], quickOpen = false }) {
+  const tab = item => `<a href="#${h(item.route)}"${!open && !quickOpen && item.route === current ? ' aria-current="page"' : ''}><span>${icon(item.icon, 21)}</span><b>${h(barLabel(item))}</b></a>`;
   const onTab = tabs.some(item => item.route === current);
-  return `<nav class="ma-tabs" aria-label="${h(name)}">${tabs.map(tab).join('')}<button type="button" data-ma-more aria-haspopup="dialog" aria-expanded="${open}"${open || !onTab ? ' data-on' : ''}><span>${icon('menu', 21)}</span><b>${h(tr('Mais'))}</b></button></nav>`;
+  const fab = quick.length ? `<button type="button" class="ma-fab" data-ma-quick aria-haspopup="dialog" aria-expanded="${quickOpen}" aria-label="${h(tr('Criar'))}">${icon('plus', 24)}</button>` : '';
+  return `<div class="ma-dock"><nav class="ma-tabs" aria-label="${h(name)}">${tabs.map(tab).join('')}<button type="button" data-ma-more aria-haspopup="dialog" aria-expanded="${open}"${open || (!onTab && !quickOpen) ? ' data-on' : ''}><span>${icon('menu', 21)}</span><b>${h(tr('Mais'))}</b></button></nav>${fab}</div>`;
+}
+
+/** The "Criar" sheet: the + button's shortcuts; each one closes the sheet and runs in the platform. */
+export function quickView(actions) {
+  const item = a => `<button type="button" ${a.act ? `data-act="${h(a.act)}"` : `data-edit="${h(a.edit)}"`} data-ma-close>${icon(a.icon, 21)}<span>${h(tr(a.label))}</span></button>`;
+  return `<div class="ma-veil" data-ma-veil><div class="ma-sheet" role="dialog" aria-modal="true" aria-label="${h(tr('Criar'))}" tabindex="-1"><div class="ma-sheet-grip" aria-hidden="true"></div>
+    <div class="ma-grid ma-quick">${actions.map(item).join('')}</div></div></div>`;
 }
 
 /** The "Mais" sheet. `push`: 'on' | 'off' | '' (not available). */

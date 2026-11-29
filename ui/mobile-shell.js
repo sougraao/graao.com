@@ -5,7 +5,7 @@
 import { themeIsDark } from './community-data.js';
 import { setThemeFallback, toggleTheme } from './graao.js';
 import { getLanguage, langToggle, tr } from './i18n.js';
-import { appStyle, barSplit, headerView, homeView, sheetView, tabsView } from './mobile-app-view.js';
+import { appStyle, barSplit, headerView, homeView, quickActions, quickView, sheetView, tabsView } from './mobile-app-view.js';
 import { homeData } from './mobile-home-data.js';
 
 const KEY = 'graao-mobile-shell';
@@ -40,7 +40,8 @@ export async function installMobileShell({ c, app, api, url, flash, allowed, scr
   const bar = document.createElement('div'), sheet = document.createElement('div');
   bar.style.display = sheet.style.display = 'contents';
   document.body.append(bar, sheet);
-  let open = false, push = 'off', styled = '';
+  // open: '' (nothing), 'more' (the "Mais" sheet) or 'quick' (the + button's "Criar" sheet)
+  let open = '', push = 'off', styled = '';
 
   // The person's own choice of light or dark rules; without one, the agency's theme does.
   setThemeFallback(themeIsDark(config.theme) ? 'dark' : 'light');
@@ -59,29 +60,31 @@ export async function installMobileShell({ c, app, api, url, flash, allowed, scr
 
   const drawSheet = () => {
     if (!open) { sheet.innerHTML = ''; return; }
+    if (open === 'quick') { sheet.innerHTML = quickView(quickActions(allowed)); return; }
     const { more } = split();
     sheet.innerHTML = sheetView({ account: c.s?.profile.name || '', canSwitch: Boolean(c.access?.agency) || (c.workspaces || []).length > 1, modules: more, links: config.custom || [],
       push, dark: dark(), language: langToggle(), signOut: Boolean(c.access?.session), current: current() });
   };
   const drawBar = () => {
     const shown = active() && c.s && !c.account;
-    html.style.setProperty('--ma-bar', shown ? 'calc(65px + env(safe-area-inset-bottom))' : '0px');
-    bar.innerHTML = shown ? tabsView({ name: config.name, tabs: split().tabs, current: current(), open }) : '';
+    html.style.setProperty('--ma-bar', shown ? 'calc(84px + env(safe-area-inset-bottom))' : '0px');
+    bar.innerHTML = shown ? tabsView({ name: config.name, tabs: split().tabs, current: current(), open: open === 'more', quick: quickActions(allowed), quickOpen: open === 'quick' }) : '';
   };
   const toggle = (next, focus = true) => {
     if (open === next) return;
+    const was = open;
     open = next;
-    app.inert = open;
+    app.inert = Boolean(open);
     drawBar(); drawSheet();
     if (open) sheet.querySelector('.ma-sheet')?.focus();
-    else if (focus) bar.querySelector('[data-ma-more]')?.focus();
+    else if (focus) bar.querySelector(was === 'quick' ? '[data-ma-quick]' : '[data-ma-more]')?.focus();
   };
-  const paint = () => { paintTheme(); if (!active()) { toggle(false, false); } drawBar(); };
+  const paint = () => { paintTheme(); if (!active()) { toggle('', false); } drawBar(); };
 
   const registration = () => 'serviceWorker' in navigator ? navigator.serviceWorker.getRegistration(`/mobile/${id}/`) : Promise.resolve(null);
   const readPush = async () => {
     try { push = (await (await registration())?.pushManager?.getSubscription()) && Notification.permission === 'granted' ? 'on' : 'off'; } catch { push = 'off'; }
-    if (open) drawSheet();
+    if (open === 'more') drawSheet();
   };
   async function togglePush() {
     if (push === 'on') {
@@ -105,15 +108,16 @@ export async function installMobileShell({ c, app, api, url, flash, allowed, scr
   addEventListener('graao:theme-change', () => { paintTheme(); drawSheet(); });
   addEventListener('graao:languagechange', () => { drawBar(); drawSheet(); });
   addEventListener('hashchange', paint);
-  document.addEventListener('keydown', event => { if (event.key === 'Escape' && open) toggle(false); });
+  document.addEventListener('keydown', event => { if (event.key === 'Escape' && open) toggle(''); });
   document.addEventListener('click', async event => {
     const at = selector => event.target instanceof Element && event.target.closest(selector);
-    if (at('[data-ma-more]')) { toggle(!open); if (open) void readPush(); return; }
-    if (at('.ma-tabs a')) { toggle(false, false); return; }
-    if (at('[data-ma-close]')) { toggle(false, !at('[data-act]') && !at('a')); return; }
+    if (at('[data-ma-more]')) { toggle(open === 'more' ? '' : 'more'); if (open === 'more') void readPush(); return; }
+    if (at('[data-ma-quick]')) { toggle(open === 'quick' ? '' : 'quick'); return; }
+    if (at('.ma-tabs a')) { toggle('', false); return; }
+    if (at('[data-ma-close]')) { toggle('', !at('[data-act]') && !at('[data-edit]') && !at('a')); return; }
     if (at('[data-ma-mode]')) { void toggleTheme(); return; }
     if (at('[data-ma-push]')) { try { await togglePush(); } catch (error) { flash(error.message, true); } return; }
-    if (open && event.target instanceof Element && event.target.matches('[data-ma-veil]')) toggle(false);
+    if (open && event.target instanceof Element && event.target.matches('[data-ma-veil]')) toggle('');
   });
   // A module the agency left out of the app is still reachable by a link; the tab bar only marks what it has.
   return { active, paint, start: () => split().tabs[0]?.route || '', header() {
