@@ -23,3 +23,14 @@ test('A network card offers to connect until it has an account, then to add anot
   assert.doesNotMatch(facebook, /\+ Conectar/, 'a connected network no longer shows the connect call to action');
   assert.match(cardFoot(connectGrid(c), 'Instagram'), /\+ Conectar/, 'other networks keep their own state');
 });
+
+test('Calendar and list keep their own content when no network is connected; connecting lives in Contas', async () => {
+  const { pageShell, utabs } = await import('../ui/screens.js');
+  const { socialPlanner } = await import('../ui/social.js');
+  const c = { workspace: 'tabs', s: blank(), features: { social: { facebook: true } } };
+  const calendar = socialPlanner(c, { pageShell, utabs, marketingTabs: [['social', 'Planejador social']] });
+  assert.match(calendar, /Nenhuma rede conectada ainda/);
+  assert.match(calendar, /data-sp-view="accounts">Conectar redes/);
+  assert.doesNotMatch(calendar, /Publique em todas as redes em minutos/, 'the onboarding is not repeated on the calendar');
+  assert.doesNotMatch(calendar, /data-sp-connect=/, 'the network cards appear only in Contas');
+});
