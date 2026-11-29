@@ -3,6 +3,7 @@ import { h, money, fmt } from './screens.js';
 import { tr } from './i18n.js';
 import { comparisonMode, conversionTotals, dashboardPeriods, dashboardThemes, dateFields, dateMatches, dayAt, effectiveWidget, priorDates,
   recommendedWidgets, resolveDates, salesTotals, scopedDeals, sourceTotals, stageTotals, statusTotals, widgetText, widgets } from './dashboard-data.js';
+import { areaChart } from './fluid-chart.js';
 import { fixedCaption, metricByKind, metricCategories, metricGroups, metricTrend, metricValue } from './dashboard-metrics.js';
 
 const barColors = ['blue','green','red','gray'];
@@ -129,23 +130,18 @@ function showMetric(metric, value) {
   return integer(value);
 }
 
-function trendChart(metric, series) {
+export function trendChart(metric, series) {
   const rows = series.buckets;
-  const max = Math.max(...rows.map(row => row.value), 0);
-  if (!max) return emptyMessage('Nenhum dado no período');
-  const width = 600, height = 180, gap = rows.length > 40 ? 1 : 3;
-  const bar = Math.max(2,(width - gap * (rows.length - 1)) / rows.length);
+  const chart = areaChart({
+    values: rows.map(row => row.value),
+    labels: rows.map(row => row.name),
+    titles: rows.map(row => `${row.name}: ${showMetric(metric,row.value)}`),
+    label: metric.title
+  });
+  if (!chart) return emptyMessage('Nenhum dado no período');
   const total = rows.reduce((sum,row) => sum + row.value,0);
-  const ticks = [0, Math.floor((rows.length - 1) / 2), rows.length - 1].filter((value,index,all) => all.indexOf(value) === index);
   return `<div class="dash-trend"><div class="dash-trend-total"><b>${showMetric(metric,total)}</b><small>no período · por ${series.unit === 'day' ? 'dia' : series.unit === 'week' ? 'semana' : 'mês'}</small></div>
-    <svg viewBox="0 0 ${width} ${height + 22}" role="img" aria-label="${h(metric.title)}" preserveAspectRatio="none">
-      <line x1="0" x2="${width}" y1="${height}" y2="${height}" class="dash-axis"/>
-      ${rows.map((row,index) => {
-        const tall = row.value ? Math.max(3,row.value / max * (height - 8)) : 0;
-        return `<rect x="${(index * (bar + gap)).toFixed(1)}" y="${(height - tall).toFixed(1)}" width="${bar.toFixed(1)}" height="${tall.toFixed(1)}" rx="2"><title>${h(row.name)}: ${h(showMetric(metric,row.value))}</title></rect>`;
-      }).join('')}
-      ${ticks.map(index => `<text x="${Math.min(width - 2,Math.max(2,index * (bar + gap) + bar / 2)).toFixed(1)}" y="${height + 16}" text-anchor="${index === 0 ? 'start' : index === rows.length - 1 ? 'end' : 'middle'}">${h(rows[index].name)}</text>`).join('')}
-    </svg></div>`;
+    <div class="fc-chart" data-fc-key="dash:${h(metric.kind)}">${chart}</div></div>`;
 }
 
 function metricBody(c, config, ctx, comparison) {
