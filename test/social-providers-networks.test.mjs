@@ -114,6 +114,10 @@ test('Threads, LinkedIn e TikTok: troca de código e dados do perfil', async t =
 
   const [tt] = await exchange('tiktok', { code: 'c', redirectUri: 'https://x/cb' });
   assert.deepEqual([tt.externalId, tt.name, tt.secret.refresh], ['tt-open', 'Loja no TikTok', 'tt-refresh']);
+  // O TikTok recusa "application/x-www-form-urlencoded;charset=UTF-8" (o padrão do fetch do Node).
+  const ttGrant = find(calls, /open\.tiktokapis\.com\/v2\/oauth\/token/)[0];
+  assert.equal(ttGrant.headers['Content-Type'], 'application/x-www-form-urlencoded');
+  assert.deepEqual([ttGrant.body.client_secret, ttGrant.body.code, ttGrant.body.grant_type], ['tt-secret', 'c', 'authorization_code']);
 });
 
 test('Pinterest, YouTube e Perfil da Empresa: cada pasta, canal ou local vira uma conta', async t => {

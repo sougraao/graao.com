@@ -43,7 +43,10 @@ const form = data => new URLSearchParams(Object.entries(data).filter(([, v]) => 
 export const createOAuthVerifier = () => randomBytes(48).toString('base64url');
 const pkceChallenge = verifier => createHash('sha256').update(verifier).digest('base64url');
 async function call(url, { method = 'GET', token, headers = {}, json, body, raw = false, auth = 'Bearer' } = {}) {
-  const res = await fetcher(url, { method, headers: { ...(token ? { Authorization: `${auth} ${token}` } : {}), ...(json ? { 'Content-Type': 'application/json' } : {}), ...headers },
+  // Formulários vão com o tipo sem ";charset=UTF-8": o fetch do Node põe o charset sozinho e o TikTok recusa
+  // a troca do código com "The request parameters are malformed".
+  const kind = json ? { 'Content-Type': 'application/json' } : body instanceof URLSearchParams ? { 'Content-Type': 'application/x-www-form-urlencoded' } : {};
+  const res = await fetcher(url, { method, headers: { ...(token ? { Authorization: `${auth} ${token}` } : {}), ...kind, ...headers },
     body: json ? JSON.stringify(json) : body, signal: AbortSignal.timeout(60_000) });
   if (raw) { if (!res.ok) fail(`A rede recusou o envio (${res.status}).`, 502); return res; }
   const text = await res.text(); let data = {};
