@@ -182,6 +182,20 @@ test('Tokens are sealed so stored rows never hold them in clear text', () => {
   assert.equal(unseal(box.slice(0, -4) + 'AAAA'), null, 'tampered values are rejected');
 });
 
+test('a trailing slash in SOCIAL_PUBLIC_URL does not break the YouTube redirect_uri', async t => {
+  const names = ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'SOCIAL_PUBLIC_URL'];
+  const previous = Object.fromEntries(names.map(name => [name, process.env[name]]));
+  Object.assign(process.env, { GOOGLE_CLIENT_ID: 'google-id', GOOGLE_CLIENT_SECRET: 'google-secret', SOCIAL_PUBLIC_URL: 'https://graao.example.test/' });
+  t.after(() => { for (const name of names) if (previous[name] === undefined) delete process.env[name]; else process.env[name] = previous[name]; });
+  const local = await start(); t.after(local.close);
+
+  const startLogin = await local.call(local.q('/api/social/connect/youtube'));
+  assert.equal(startLogin.status, 302);
+  const auth = new URL(startLogin.location);
+  assert.equal(auth.host, 'accounts.google.com');
+  assert.equal(auth.searchParams.get('redirect_uri'), 'https://graao.example.test/api/social/callback/youtube');
+});
+
 test('Facebook login connects pages and Instagram accounts, then posts publish to each network', async t => {
   const previous = { appId: process.env.META_APP_ID, appSecret: process.env.META_APP_SECRET, publicUrl: process.env.SOCIAL_PUBLIC_URL };
   Object.assign(process.env, { META_APP_ID: 'app-id', META_APP_SECRET: 'app-secret', SOCIAL_PUBLIC_URL: 'https://graao.example.test' });

@@ -1433,7 +1433,8 @@ export function makeServer({
     catch { await store.insert(rowId, { profile:{ name:'Social Planner' }, tokens:{}, pending:{}, states:{} }); return store.load(rowId); }
   };
   const socialSecrets = async (workspace, mutate) => { await socialRow(`social-${workspace}`); return store.change(`social-${workspace}`, mutate); };
-  const publicBase = req => process.env.SOCIAL_PUBLIC_URL || `${req.headers['x-forwarded-proto'] || 'http'}://${req.headers['x-forwarded-host'] || req.headers.host}`;
+  // No trailing slash: OAuth providers compare redirect_uri byte for byte, and "//api/..." never matches the registered one.
+  const publicBase = req => (process.env.SOCIAL_PUBLIC_URL || `${req.headers['x-forwarded-proto'] || 'http'}://${req.headers['x-forwarded-host'] || req.headers.host}`).replace(/\/+$/, '');
   // A Vercel alias may send the OAuth callback through the apex while the app is open on www.
   // Keep the opener origin in the short-lived OAuth state, but never accept an arbitrary target.
   const socialPopupOrigin = (req, requested = '') => {
