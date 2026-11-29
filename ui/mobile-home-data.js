@@ -38,9 +38,13 @@ export function homeData(state, { allowed = () => true, name = '', now = new Dat
     .sort((a, b) => a.due.localeCompare(b.due)).slice(0, LIMIT)
     .map(row => ({ id: row.id, title: row.title, contact: contacts.get(row.contactId)?.name || '', late: row.due.slice(0, 10) < today }));
 
+  // The hero's bar: tasks due today, done or not (late ones are in the list, not in the day's count).
+  const dueToday = !blocks.includes('tasks') ? [] : (state.tasks || []).filter(row => row.due && row.due.slice(0, 10) === today);
+  const todayCount = { done: dueToday.filter(row => row.done).length, total: dueToday.length };
+
   const open = blocks.includes('deals') ? (state.opportunities || []).filter(row => row.status === 'Open') : [];
   const deals = { count: open.length, value: new Intl.NumberFormat(locale, { style: 'currency', currency }).format(open.reduce((sum, row) => sum + (Number(row.value) || 0), 0)) };
 
   return { greeting: hour < 5 || hour >= 18 ? 'night' : hour < 12 ? 'morning' : 'afternoon', name: String(name || '').trim().split(/\s+/)[0] || '',
-    blocks, replies, agenda, tasks, deals, empty: !replies.length && !agenda.length && !tasks.length && !open.length };
+    blocks, replies, agenda, tasks, deals, today: todayCount, empty: !replies.length && !agenda.length && !tasks.length && !open.length };
 }
