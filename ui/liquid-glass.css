@@ -32,10 +32,11 @@
   border-radius:var(--lg-side-r);
   z-index:6;
 }
-:root:root .g-side .nav-link{border-radius:calc(var(--lg-side-r) - 12px);height:38px;min-height:38px;font-weight:550}
+:root:root .g-side .nav-link{border-radius:var(--r-pill);height:38px;min-height:38px;font-weight:550;transition:background-color .3s var(--ease-std),color .2s var(--ease-std),box-shadow .3s var(--ease-std)}
 :root:root .g-side .nav-link:is(:hover,:focus-visible){background:var(--lg-tint-on);color:var(--g-ink)}
-:root:root .g-side .nav-link.current,:root:root .g-side .nav-link.current:is(:hover,:focus-visible){background:color-mix(in srgb,var(--g-brand) 16%,transparent);color:var(--g-ink);font-weight:650;box-shadow:none}
-:root:root .g-side .nav-link.current svg{color:var(--g-brand-text);opacity:1}
+/* estética fluida: o item aberto é uma pílula cheia da cor da marca (no recolhido, um círculo) */
+:root:root .g-side .nav-link.current,:root:root .g-side .nav-link.current:is(:hover,:focus-visible){border-radius:var(--r-pill);background:var(--g-brand-fill);color:var(--g-brand-on);font-weight:650;box-shadow:0 10px 20px -12px color-mix(in srgb,var(--g-brand-fill) 80%,transparent)}
+:root:root .g-side .nav-link.current svg{color:var(--g-brand-on);opacity:1}
 :root:root .g-spot{display:none}
 :root:root .side-label{font-size:12px;font-weight:600;letter-spacing:0;color:var(--g-dim)}
 :root:root .side-group+.side-group{border-top:0;margin-top:8px;padding-top:8px}
@@ -154,6 +155,7 @@
 :root:root .page.wf-builder-page{padding-top:4px}
 :root:root .page>.page-head{margin-bottom:20px}
 :root:root .page>.page-head h1,:root:root .page-head h1{font-size:28px;font-weight:700;letter-spacing:-.022em;line-height:1.15}
+:root:root .page-head h1::after{content:"";display:block;width:28px;height:4px;margin-top:9px;border-radius:var(--r-pill);background:var(--g-brand-fill)}
 :root:root :is(.surface,.dash-card,.metric.surface,.calendar,.cp-card,.pr-panel,.pr-card,.wf-panel){border:1px solid var(--g-line);border-radius:var(--r-card);background:var(--g-surface);box-shadow:var(--g-card-shadow)}
 :root:root .padded{padding:20px}
 :root:root :is(.surface,.dash-card) h2{font-weight:650;letter-spacing:-.012em}
@@ -181,17 +183,23 @@
 :root:root .badge.blue{background:var(--g-blue-100);color:var(--g-blue)}
 :root:root .badge.red{background:var(--g-red-100);color:var(--g-red)}
 :root:root .badge.pink{background:var(--g-brand-surface);color:var(--g-brand-text)}
-:root:root .bui-rec-tag{color:color-mix(in srgb,var(--tag-base,var(--g-ink)) 45%,var(--g-ink))}
+:root:root .bui-rec-tag{border-radius:var(--r-pill);padding:0 10px;color:color-mix(in srgb,var(--tag-base,var(--g-ink)) 45%,var(--g-ink))}
+/* estética fluida: a tabela de registros só separa linhas; as colunas respiram sem traço vertical */
+:root:root .bui-rec-th,:root:root .bui-rec-td{border-right:0}
+:root:root .bui-card.bui-rec{border-radius:var(--r-card);box-shadow:var(--g-card-shadow);overflow:hidden}
 :root:root .text-link{color:var(--g-brand-text);font-weight:600}
 :root:root .kanban-col{border:0;border-radius:var(--r-card);background:color-mix(in srgb,var(--g-ink) 4%,transparent)}
 :root:root .kanban-col::before{content:"";flex:none;display:block;width:26px;height:4px;margin:12px 14px 0;border-radius:var(--r-pill);background:var(--tone,var(--g-line-2))}
 :root:root .kanban-head{background:transparent;border-bottom:0;padding:14px 14px 6px}
 :root:root .kanban-head h2 span{background:var(--g-fill);color:var(--g-ink-2)}
-:root:root .deal{border:1px solid var(--g-line);border-radius:calc(var(--r-card) - 8px);background:var(--g-surface);box-shadow:var(--g-shadow)}
-:root:root .deal:hover{transform:none;border-color:var(--g-line-2);box-shadow:var(--g-shadow-lift)}
+:root:root .deal{border:1px solid var(--g-line);border-radius:calc(var(--r-card) - 8px);background:var(--g-surface);box-shadow:var(--g-card-shadow)}
+:root:root :is(.deal,.choice){transition:transform .45s var(--ease-focus),box-shadow .45s var(--ease-focus),border-color .3s var(--ease-std),background-color .3s var(--ease-std)}
 :root:root .day.today{background:transparent}
 :root:root .choice{border-radius:var(--r-group)}
-:root:root .choice:hover{transform:none;border-color:var(--g-line-strong)}
+:root:root .choice:hover{border-color:var(--g-line-strong)}
+:root:root .deal:hover{border-color:var(--g-line-2)}
+:root:root :is(.deal,.choice):hover{transform:translateY(-2px);box-shadow:var(--g-card-shadow-hover)}
+@media (prefers-reduced-motion:reduce){:root:root :is(.deal,.choice):hover{transform:none}}
 :root:root .choice.chosen{border-color:var(--g-brand);background:var(--g-brand-surface);box-shadow:none}
 :root:root .thread-preview.selected{background:var(--g-brand-surface)}
 :root:root .thread-preview:not(.selected):hover{background:var(--g-surface-2)}
@@ -272,18 +280,18 @@
 :root:root .ag-brand-mockup-tabs{width:max-content;max-width:100%;padding:3px;border:0;border-radius:var(--r-pill);background:var(--g-fill);gap:0}
 
 /* ───────── 9. Campos e controles ───────── */
-:root:root :is(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=file]),select,textarea){border:1px solid var(--g-line-2);border-radius:var(--r-control);background-color:var(--g-field);color:var(--g-ink)}
+:root:root :is(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=file]),select,textarea){border:1px solid var(--g-line-2);border-radius:var(--r-group);background-color:var(--g-field);color:var(--g-ink)}
 :root:root :is(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=file]),select,textarea):focus{border-color:var(--g-brand-accent-text);box-shadow:var(--g-focus);outline:none}
 :root:root :is(.search,.tag-filter){min-height:38px;border:0;border-radius:var(--r-pill);background:var(--g-fill);color:var(--g-dim);padding:0 14px}
 :root:root :is(.search,.tag-filter):focus-within{box-shadow:var(--g-focus);color:var(--g-ink)}
 :root:root :is(.search input,.tag-filter select,.tag-filter .g-select-trigger,.ask-composer input,.top-search input,.g-menu-search input,.thread-list .search input,.pr-search-field input){border:0 !important;background:transparent !important;box-shadow:none !important}
-:root:root .g-select-trigger{min-height:38px;border:1px solid var(--g-line-2);border-radius:var(--r-control);box-shadow:none}
+:root:root .g-select-trigger{min-height:38px;border:1px solid var(--g-line-2);border-radius:var(--r-group);box-shadow:none}
 :root:root .g-select-trigger:hover:not(:disabled){border-color:var(--g-line-strong);background:var(--g-select-bg)}
 :root:root .g-select-trigger:focus-visible,:root:root .g-select.is-open .g-select-trigger{border-color:var(--g-brand-accent-text);box-shadow:var(--g-focus)}
 :root:root .g-top .g-select-trigger,:root:root .g-top .g-select-trigger:hover:not(:disabled){border:0;background:var(--lg-regular)}
 :root:root .g-top .g-select-trigger:focus-visible,:root:root .g-top .g-select.is-open .g-select-trigger{box-shadow:var(--lg-rim),var(--g-focus)}
 :root:root .tag-filter .g-select-trigger{border-radius:var(--r-pill)}
-:root:root .phone-combo{border-color:var(--g-line-2);background:var(--g-field);overflow:hidden}
+:root:root .phone-combo{border-color:var(--g-line-2);border-radius:var(--r-group);background:var(--g-field);overflow:hidden}
 :root:root .phone-combo:focus-within{border-color:var(--g-brand-accent-text);box-shadow:var(--g-focus)}
 :root:root .phone-country-wrap{padding:0;border-radius:0;border-right-color:var(--g-line);background:var(--g-surface-2)}
 :root:root .phone-country-wrap:not(:has(.g-select)){padding:0 10px}
