@@ -78,7 +78,7 @@
   --g-glass:var(--lg-regular); --g-glass-strong:var(--lg-thick); --g-glass-edge:var(--lg-edge);
 
   /* ── Forma ── raio do filho = raio do pai − respiro */
-  --r-chip:8px; --r-control:12px; --r-group:16px; --r-card:20px; --r-sheet:28px; --r-pill:999px;
+  --r-chip:8px; --r-control:12px; --r-group:16px; --r-card:24px; --r-sheet:28px; --r-pill:999px;
   --lg-inset:10px; --lg-side-r:24px;
   --g-r-lg:var(--r-card); --g-r:var(--r-card); --g-r-sm:var(--r-control);
 
@@ -89,6 +89,9 @@
   /* ── Profundidade no conteúdo: quase nenhuma; quem flutua é o vidro ── */
   --g-shadow:0 1px 2px rgba(20,22,26,.04);
   --g-shadow-lift:0 2px 4px rgba(20,22,26,.05),0 14px 30px -14px rgba(20,22,26,.18);
+  /* cartão: a borda de 1px faz o anel; a sombra é longa, negativa e quase invisível, para o cartão flutuar sem peso */
+  --g-card-shadow:0 1px 1px rgba(15,17,20,.03),0 16px 32px -22px rgba(15,17,20,.28);
+  --g-card-shadow-hover:0 2px 6px rgba(15,17,20,.06),0 26px 50px -24px rgba(15,17,20,.38);
 
   /* ── Movimento ── */
   --ease-glide:cubic-bezier(.32,.72,0,1); --ease-out:cubic-bezier(.16,1,.3,1); --ease-focus:cubic-bezier(.22,1,.36,1); --ease-std:cubic-bezier(.4,0,.2,1);
@@ -162,6 +165,8 @@
 
   --g-shadow:none;
   --g-shadow-lift:0 18px 40px -20px rgba(0,0,0,.9);
+  --g-card-shadow:0 1px 1px rgba(0,0,0,.35),0 18px 36px -22px rgba(0,0,0,.9);
+  --g-card-shadow-hover:0 2px 6px rgba(0,0,0,.4),0 28px 56px -24px rgba(0,0,0,.95);
   --g-scrollbar-thumb:rgba(255,255,255,.2); --g-scrollbar-thumb-hover:rgba(255,255,255,.38);
   --g-gauge-track:#333333;
   --g-utabs-indicator:rgba(255,255,255,.16); --g-utabs-nested-bg:var(--g-surface-2);

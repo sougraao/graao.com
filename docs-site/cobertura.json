@@ -285,5 +285,12 @@
     "titulo": "Encontrar clientes no Google Maps com a Prospecção",
     "fase": "extra",
     "status": "escrito"
+  },
+  {
+    "grupo": "relatorios",
+    "artigo": "paineis",
+    "titulo": "Ler os painéis da agência e da subconta",
+    "fase": "extra",
+    "status": "escrito"
   }
 ]
