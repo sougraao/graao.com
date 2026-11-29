@@ -1434,6 +1434,16 @@ export function makeServer({
   };
   const socialSecrets = async (workspace, mutate) => { await socialRow(`social-${workspace}`); return store.change(`social-${workspace}`, mutate); };
   const publicBase = req => process.env.SOCIAL_PUBLIC_URL || `${req.headers['x-forwarded-proto'] || 'http'}://${req.headers['x-forwarded-host'] || req.headers.host}`;
+  // A Vercel alias may send the OAuth callback through the apex while the app is open on www.
+  // Keep the opener origin in the short-lived OAuth state, but never accept an arbitrary target.
+  const socialPopupOrigin = (req, requested = '') => {
+    const fallback = new URL(publicBase(req)).origin;
+    try {
+      const target = new URL(String(requested)).origin, base = new URL(fallback), next = new URL(target);
+      const withoutWww = host => host.replace(/^www\./i, '');
+      return base.protocol === next.protocol && base.port === next.port && withoutWww(base.hostname) === withoutWww(next.hostname) ? target : fallback;
+    } catch { return fallback; }
+  };
   // Documentos e contratos: signing links by e-mail/WhatsApp, and a per-IP limit on the public signing API.
   // Serviços de e-mail: the sub-account's verified sending domain, or '' to send from the platform address.
   // O domínio próprio da subconta; sem ele, o domínio dedicado da agência quando ela escolheu esta subconta.
@@ -1513,13 +1523,13 @@ export function makeServer({
     return { brand: state.profile?.name || '', zone, posts, reviewed };
   };
   const socialActor = who => who.session?.id || who.userId || 'local-owner';
-  async function startSocialOAuth(req, workspace, provider, inviteKey = '', actor = null) {
+  async function startSocialOAuth(req, workspace, provider, inviteKey = '', actor = null, returnOrigin = '') {
     const nonce = uid(), codeVerifier = provider === 'x' ? createOAuthVerifier() : '';
     const target = authUrl(provider, { redirectUri: publicBase(req) + callbackPath(provider), state: nonce, codeVerifier });
     await socialRow('social-oauth');
     await store.change('social-oauth', row => {
       for (const [k, v] of Object.entries(row.states)) if (Date.parse(v.at) < Date.now() - 15 * 60_000) delete row.states[k];
-      row.states[nonce] = { workspace, provider, at: stamp(), inviteKey, actor, codeVerifier };
+      row.states[nonce] = { workspace, provider, at: stamp(), inviteKey, actor, codeVerifier, returnOrigin: socialPopupOrigin(req, returnOrigin) };
     });
     return target;
   }
@@ -2415,7 +2425,7 @@ if (window.opener) { window.opener.postMessage(m, ${JSON.stringify(base)}); wind
   const platformRoute = createPlatformRoutes({ monitor: platformMonitor, verifiedUser, agencyOwnerId, auth, localAccess, error, payload });
   const aiGatewayRoute = createAiGatewayRoutes({ gateway: graaoAI, verifiedUser, agencyOwnerId, auth, localAccess, error, payload });
   const socialRoute = createSocialRoutes({ platformMonitor, store, auth, localAccess, redirectToR2, ready, root, error, spaceId, privateSpace, stamp, socialFilePath, socialInvitePath, socialApprovePath, accountIsActive, approvalView, brandVoiceOf, callbackPath, change, content, fileBytes, inviteAttach, meteredAI, openAI, payload, publicAccountPolicy, publicBase, routeMetaAccounts, runAllSocial, runSocial, socialActor, socialPopup, socialRow, socialSecrets, startSocialOAuth, validateApproval, validateInvite, whatsapp, workspaceAccess });
-  const adsRoute = createAdsRoutes({ store, localAccess, error, spaceId, privateSpace, stamp, adsAccess, adsCallbackPath, adsPopup, adsView, payload, publicBase, recordAudit, runAds, socialActor, socialRow, workspaceAccess });
+  const adsRoute = createAdsRoutes({ store, localAccess, error, spaceId, privateSpace, stamp, adsAccess, adsCallbackPath, adsPopup, adsView, payload, publicBase, recordAudit, runAds, socialActor, socialPopupOrigin, socialRow, workspaceAccess });
   const runCommand = createCommandRunner({ store, r2, messageMedia, clearVideoChunks, documentMail, error, privateSpace, mailSent, deliveryFailure, accountIsActive, change, deliverMetaMessage, emailLater, eventSendsLater, flushLater, listWorkspaces, publicBase, recordAudit, sendingAddress, whatsapp, workspaceAccess });
   const actionRoute = createActionRoutes({ error, spaceId, privateSpace, payload, workspaceAccess, runCommand });
   const mcpRoute = createMcpRoutes({ store, ready, root, auth, localAccess, error, spaceId, privateSpace, payload, runCommand, publicBase, stamp, recordAudit, listWorkspaces, access, apiCredential, changeAgency, loadAgency, requireWorkspaceAccess, workspaceAccess });

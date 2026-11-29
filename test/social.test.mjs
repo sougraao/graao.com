@@ -183,14 +183,20 @@ test('Tokens are sealed so stored rows never hold them in clear text', () => {
 });
 
 test('Facebook login connects pages and Instagram accounts, then posts publish to each network', async t => {
-  process.env.META_APP_ID = 'app-id'; process.env.META_APP_SECRET = 'app-secret';
-  t.after(() => { delete process.env.META_APP_ID; delete process.env.META_APP_SECRET; });
+  const previous = { appId: process.env.META_APP_ID, appSecret: process.env.META_APP_SECRET, publicUrl: process.env.SOCIAL_PUBLIC_URL };
+  Object.assign(process.env, { META_APP_ID: 'app-id', META_APP_SECRET: 'app-secret', SOCIAL_PUBLIC_URL: 'https://graao.example.test' });
+  t.after(() => {
+    for (const [name, value] of Object.entries({ META_APP_ID: previous.appId, META_APP_SECRET: previous.appSecret, SOCIAL_PUBLIC_URL: previous.publicUrl })) {
+      if (value === undefined) delete process.env[name]; else process.env[name] = value;
+    }
+  });
   let onRequest;
   const calls = fakeNetworks((path, body) => onRequest?.(path, body));
   const local = await start(); t.after(local.close);
 
   assert.equal((await local.call(local.q('/api/state'))).body.features.social.facebook, true);
-  const startLogin = await local.call(local.q('/api/social/connect/instagram'));
+  const returnOrigin = 'https://www.graao.example.test';
+  const startLogin = await local.call(local.q('/api/social/connect/instagram') + `&returnOrigin=${encodeURIComponent(returnOrigin)}`);
   assert.equal(startLogin.status, 302);
   const auth = new URL(startLogin.location);
   assert.equal(auth.host, 'www.facebook.com');
@@ -201,6 +207,7 @@ test('Facebook login connects pages and Instagram accounts, then posts publish t
   assert.match(bad.text, /expirou/);
   const back = await local.call(`/api/social/callback/facebook?code=good&state=${auth.searchParams.get('state')}`);
   assert.match(back.type, /text\/html/);
+  assert.ok(back.text.includes(`postMessage(m, ${JSON.stringify(returnOrigin)})`), 'the OAuth popup replies to the exact permitted app alias that opened it');
   const requestId = back.text.match(/"requestId":"([^"]+)"/)[1];
   assert.equal((await local.call(`/api/social/callback/facebook?code=good&state=${auth.searchParams.get('state')}`)).text.includes('expirou'), true, 'a state works once');
 

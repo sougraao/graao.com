@@ -42,7 +42,7 @@ const emptyBox = (title, text, cta = '') => `<div class="empty">${i('send', 26)}
 const newPost = (label = 'Novo post') => `<button class="primary" data-sp-new>${i('plus', 16)} ${label}</button>`;
 
 // ---- Connect cards (onboarding + accounts view) --------------------------------------------------
-function connectGrid(c) {
+export function connectGrid(c) {
   const ready = c.features?.social || {};
   const card = n => {
     const count = c.s.socialAccounts.filter(a => a.provider === n.id).length;
@@ -53,7 +53,7 @@ function connectGrid(c) {
       <b>${n.name}</b>
       <span class="sp-net-foot">
         ${count ? `<span class="sp-net-connected">${count} conectada${count > 1 ? 's' : ''}</span>` : ''}
-        <span class="sp-net-cta${ready[n.id] ? '' : ' off'}">${ready[n.id] ? '+ Conectar' : 'Configurar chaves'}</span>
+        <span class="sp-net-cta${!ready[n.id] ? ' off' : count ? ' more' : ''}">${!ready[n.id] ? 'Configurar chaves' : count ? '+ Adicionar outra' : '+ Conectar'}</span>
       </span>
     </button>`;
   };
@@ -64,7 +64,6 @@ function onboarding(c) {
   const feature = (ico, title, text, action) => `<button type="button" class="sp-feature" ${action}>${i(ico, 20)}<b>${title}</b><span>${text}</span></button>`;
   return `<section class="surface sp-hero"><h2>Publique em todas as redes em minutos</h2>
     <p>Crie o conteúdo uma vez e publique automaticamente no Facebook, Instagram, LinkedIn, TikTok e muito mais.</p>
-    <h3 class="sp-hero-sub">Conecte suas redes sociais</h3><p class="dim">Escolha onde quer publicar. Você pode adicionar ou remover redes quando quiser.</p>
     ${connectGrid(c)}<div class="sp-hero-actions"><button class="secondary" data-sp-invite>${i('link', 16)} Convidar cliente para conectar</button>${newPost('Começar com um rascunho')}</div></section>
     <section aria-label="Mais formas de planejar conteúdo"><h2 class="sp-feature-title">Mais formas de planejar conteúdo</h2><div class="sp-features">
     ${feature('upload', 'Agendamento em massa por CSV', 'Revise e importe várias publicações de uma vez.', 'data-sp-view="csv"')}
@@ -143,6 +142,7 @@ function filters(c) {
 
 // ---- Accounts, categories, hashtags, RSS, CSV ----------------------------------------------------
 function accountsView(c) {
+  if (!c.s.socialAccounts.length) return onboarding(c);
   const rows = c.s.socialAccounts.map(a => `<tr><td><div class="sp-row">${accountChip(a)}<div><b>${h(a.name)}</b><small class="dim">${h([network(a.provider)?.name, a.kind, a.handle].filter(Boolean).join(' · '))}</small></div></div></td>
     <td>${a.status === 'connected' ? badge('Conectada', 'green') : `${badge('Reconectar', 'red')} <small class="sp-err">${h(a.error || '')}</small>`}</td><td>${fmt(a.connectedAt, zoneOf(c))}</td>
     <td class="right">${a.status !== 'connected' ? `<button class="secondary" data-sp-connect="${a.provider}">Reconectar</button>` : ''}<button class="danger plain" data-sp-disconnect="${a.id}">Desconectar</button></td></tr>`);
@@ -299,17 +299,14 @@ export function socialPlanner(c, { pageShell, utabs, marketingTabs }) {
     competitors: `<button class="primary" data-sp-edit="socialCompetitors">${i('plus', 16)} Novo concorrente</button>`,
     mcp: `<button class="primary" data-sp-edit="socialWebhooks">${i('plus', 16)} Novo webhook</button>` };
   const viewItems = views.map(([v, label, ico]) => ({ value: v, label, icon: ico, attrs: `data-sp-view="${v}" aria-pressed="${v === ui.view}"` }));
-  const isEmptyStart = !hasAccounts && !c.s.socialPosts.length && ['calendar', 'list'].includes(ui.view);
-  let inner;
-  if (isEmptyStart) {
-    inner = onboarding(c);
-  } else {
-    const review = c.s.socialPosts.filter(p => p.status === 'in_review').length, failed = c.s.socialPosts.filter(p => p.status === 'failed').length;
-    const changes = c.s.socialPosts.filter(p => p.status === 'draft' && p.approval === 'rejected').length;
-    const notes = `${review ? `<div class="sp-note">${i('bell', 15)} ${review} post(s) aguardando aprovação. <button class="text-link" data-sp-status-pick="in_review">Ver</button> · <button class="text-link" data-sp-approval>Enviar link de aprovação ao cliente</button></div>` : ''}${changes ? `<div class="sp-note">${i('note', 15)} ${changes} post(s) com ajustes pedidos na revisão. <button class="text-link" data-sp-status-pick="draft">Ver rascunhos</button></div>` : ''}${failed ?`<div class="sp-note bad">${i('alert', 15)} ${failed} post(s) falharam. <button class="text-link" data-sp-status-pick="failed">Ver</button></div>` : ''}`;
-    const content = { calendar: () => filters(c) + calendar(c), list: () => filters(c) + postList(c), accounts: () => accountsView(c), categories: () => categoriesView(c), hashtags: () => hashtagsView(c), rss: () => rssView(c), csv: () => csvView(c), competitors: () => competitorsView(c), mcp: () => aiView(c) }[ui.view]();
-    inner = `${notes}${content}`;
-  }
+  // Each tab shows its own content. Connecting networks lives in Contas; the calendar and the list only point there.
+  const noNetworks = !hasAccounts && ['calendar', 'list'].includes(ui.view)
+    ? `<div class="sp-note">${i('link', 15)} Nenhuma rede conectada ainda. Conecte o Facebook, o Instagram e as outras redes para publicar. <button class="text-link" data-sp-view="accounts">Conectar redes</button></div>` : '';
+  const review = c.s.socialPosts.filter(p => p.status === 'in_review').length, failed = c.s.socialPosts.filter(p => p.status === 'failed').length;
+  const changes = c.s.socialPosts.filter(p => p.status === 'draft' && p.approval === 'rejected').length;
+  const notes =`${review ? `<div class="sp-note">${i('bell', 15)} ${review} post(s) aguardando aprovação. <button class="text-link" data-sp-status-pick="in_review">Ver</button> · <button class="text-link" data-sp-approval>Enviar link de aprovação ao cliente</button></div>` : ''}${changes ? `<div class="sp-note">${i('note', 15)} ${changes} post(s) com ajustes pedidos na revisão. <button class="text-link" data-sp-status-pick="draft">Ver rascunhos</button></div>` : ''}${failed ?`<div class="sp-note bad">${i('alert', 15)} ${failed} post(s) falharam. <button class="text-link" data-sp-status-pick="failed">Ver</button></div>` : ''}`;
+  const content = { calendar: () => filters(c) + calendar(c), list: () => filters(c) + postList(c), accounts: () => accountsView(c), categories: () => categoriesView(c), hashtags: () => hashtagsView(c), rss: () => rssView(c), csv: () => csvView(c), competitors: () => competitorsView(c), mcp: () => aiView(c) }[ui.view]();
+  const inner = `${noNetworks}${notes}${content}`;
   const plannerCard = utabs({
     key: 'social-views',
     nested: true,
@@ -519,7 +516,8 @@ export function socialEvents({ c, G, api, url, mutate, render, flash, dialog, cl
       return;
     }
     const acting = c.access?.session ? '' : '&user=' + encodeURIComponent(user());
-    window.open(url(`/api/social/connect/${provider}`) + acting, 'graao-social', 'width=620,height=760');
+    const returnOrigin = '&returnOrigin=' + encodeURIComponent(location.origin);
+    window.open(url(`/api/social/connect/${provider}`) + returnOrigin + acting, 'graao-social', 'width=620,height=760');
   };
   const pickAccounts = async requestId => {
     const d = await api(url('/api/social/candidates'), { requestId });
@@ -527,8 +525,15 @@ export function socialEvents({ c, G, api, url, mutate, render, flash, dialog, cl
       ${x.avatar ? `<img src="${h(x.avatar)}" alt="" referrerpolicy="no-referrer">` : logo(x.provider, 32)}<span><b>${h(x.name)}</b><small class="dim">${h([network(x.provider).name, x.kind, x.handle].filter(Boolean).join(' · '))}${x.connected ? ' · já conectada' : ''}</small></span>${logo(x.provider, 18)}</label>`).join('')}</div>
       <p class="form-status" role="alert"></p><footer class="sp-foot"><span class="spacer"></span><button type="button" class="secondary" data-act="close">Cancelar</button><button class="primary">Conectar selecionadas</button></footer></form>`, { description: 'Selecione as páginas, perfis ou canais que o planejador poderá usar.' });
   };
+  const socialCallbackOrigin = origin => {
+    try {
+      const current = new URL(location.origin), callback = new URL(origin);
+      const withoutWww = host => host.replace(/^www\./i, '');
+      return current.protocol === callback.protocol && current.port === callback.port && withoutWww(current.hostname) === withoutWww(callback.hostname);
+    } catch { return false; }
+  };
   window.addEventListener('message', ev => {
-    if (ev.origin !== location.origin || (ev.data?.type !== 'graao-social' && ev.data?.type !== 'graao-social')) return;
+    if (!socialCallbackOrigin(ev.origin) || ev.data?.type !== 'graao-social') return;
     if (ev.data.error) { flash(ev.data.error, true); return; }
     pickAccounts(ev.data.requestId).catch(e => flash(e.message, true));
   });

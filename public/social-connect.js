@@ -29,7 +29,7 @@ get('networks').addEventListener('click', async ev => {
   popup = window.open('about:blank', '_blank', 'width=620,height=760');
   try {
     if (!popup) throw Error('Permita pop-ups para conectar esta rede.');
-    const { url } = await api('start', { provider: id });
+    const { url } = await api('start', { provider: id, returnOrigin: location.origin });
     popup.location.replace(url);
   } catch (e) { popup?.close(); show(e.message); }
 });

@@ -167,8 +167,12 @@ test('Meta and Google sync campaigns and daily numbers; changes go to the right 
 });
 
 test('Connecting Meta Ads by OAuth, choosing the account, syncing, pausing, creating and disconnecting', async t => {
-  Object.assign(process.env, { META_APP_ID: 'app', META_APP_SECRET: 'secret' });
-  t.after(() => { delete process.env.META_APP_ID; delete process.env.META_APP_SECRET; });
+  const previousPublicUrl = process.env.SOCIAL_PUBLIC_URL;
+  Object.assign(process.env, { META_APP_ID: 'app', META_APP_SECRET: 'secret', SOCIAL_PUBLIC_URL: 'https://graao.example.test' });
+  t.after(() => {
+    delete process.env.META_APP_ID; delete process.env.META_APP_SECRET;
+    if (previousPublicUrl === undefined) delete process.env.SOCIAL_PUBLIC_URL; else process.env.SOCIAL_PUBLIC_URL = previousPublicUrl;
+  });
   const posted = [];
   useAdsFetch(async (url, init = {}) => {
     const u = new URL(url);
@@ -194,11 +198,15 @@ test('Connecting Meta Ads by OAuth, choosing the account, syncing, pausing, crea
   assert.deepEqual([before.body.configured.meta, before.body.configured.google, before.body.meta.connected], [true, false, false]);
   assert.equal((await ads('connect')).status, 400, 'the network is required');
   assert.equal((await fetch(`${base}/api/ads/workspace/connect?workspace=demo&network=google`, { redirect: 'manual' })).status, 409, 'Google Ads needs the OAuth client');
-  const go = await fetch(`${base}/api/ads/workspace/connect?workspace=demo&network=meta`, { redirect: 'manual' });
+  const foreign = new URL((await fetch(`${base}/api/ads/workspace/connect?workspace=demo&network=meta&returnOrigin=${encodeURIComponent('https://evil.example')}`, { redirect: 'manual' })).headers.get('location'));
+  const foreignPopup = await (await fetch(`${base}/api/ads/callback?state=${foreign.searchParams.get('state')}&error=access_denied`)).text();
+  assert.ok(foreignPopup.includes('postMessage(m, "https://graao.example.test")'), 'an origin outside the app falls back to the public address');
+  const go = await fetch(`${base}/api/ads/workspace/connect?workspace=demo&network=meta&returnOrigin=${encodeURIComponent('https://www.graao.example.test')}`, { redirect: 'manual' });
   const auth = new URL(go.headers.get('location'));
   assert.match(auth.searchParams.get('scope'), /ads_management/);
   const popup = await (await fetch(`${base}/api/ads/callback?state=${auth.searchParams.get('state')}&code=abc`)).text();
   assert.match(popup, /graao-ads/); assert.doesNotMatch(popup, /"error"/);
+  assert.ok(popup.includes('postMessage(m, "https://www.graao.example.test")'), 'the popup replies to the www alias that opened it');
   assert.match(await (await fetch(`${base}/api/ads/callback?state=${auth.searchParams.get('state')}&code=abc`)).text(), /expirou/, 'a state works once');
 
   const status = (await ads('status')).body.meta;
