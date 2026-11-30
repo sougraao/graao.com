@@ -4,8 +4,6 @@ import { randomUUID } from 'node:crypto';
 
 export const DEFAULT_TITLE = 'Novo chat';
 const OPENAI_URL = 'https://api.openai.com/v1';
-const GEMINI_URL = 'https://generativelanguage.googleapis.com/v1beta/openai';
-const NON_CHAT = /(audio|realtime|tts|transcribe|image|embedding|whisper|moderation|instruct|search|live|robotics|computer-use|customtools|nano-banana|translate)/;
 const DEFAULT_OPENAI_MODELS = ['gpt-4.1-mini', 'gpt-4.1', 'gpt-4o-mini', 'gpt-4o', 'o4-mini'];
 const MAX_STORED_CONVS = 200;
 const MAX_TEMP_CONVS = 40;
@@ -518,43 +516,29 @@ export async function localAgencyReply({ prompt, agency, overview, attachments =
   return `Aqui está o panorama atual da **${agency.company?.name || 'sua agência'}** com base nos registros locais:\n\n- **MRR:** ${fmtMoney(t.mrr)} em **${t.active}** subconta(s) ativa(s)\n- **Contatos:** ${t.contacts} | **Oportunidades abertas:** ${t.open}\n- **Setups de conta:** ${agency.snapshots?.length || 0} | **Equipe:** ${agency.users?.length || 0}\n\nVocê pode perguntar especificamente sobre **MRR e planos**, **ranking de contatos**, **subcontas sem login**, **setups de conta**, **equipe**, **prospects** ou **próximos passos**.\n\n> **Dica:** conecte sua chave da OpenAI em **Configurações → OpenAI** para conversar livremente com modelos generativos usando todos os dados da agência em tempo real.`;
 }
 
-// ---------- Provedor LLM (OpenAI conectada no Graao / env / Assistente local) ----------
+// ---------- Provedor LLM (OpenAI com a chave de quem pergunta / Assistente local) ----------
 
-async function resolveProvider({ openAI, session, env = process.env, request = fetch }) {
+// Só a OpenAI, com a chave que o próprio usuário conectou (Configurações → OpenAI). Sem chave, o Assistente local
+// responde com os dados da agência e oferece conectar a OpenAI; o graao não tem chave de IA própria.
+async function resolveProvider({ openAI, session, request = fetch }) {
   const userConn = await openAI.optionalConnection(session);
-  if (userConn) {
-    return createOpenAICompatProvider({
-      baseUrl: OPENAI_URL,
-      apiKey: userConn.apiKey,
-      defaultModel: userConn.model || 'gpt-4.1-mini',
-      request: userConn.request || request,
-      source: 'openai-account'
-    });
-  }
-  const hasGemini = Boolean(env.GEMINI_API_KEY) && !env.OPENAI_BASE_URL;
-  const baseUrl = (env.OPENAI_BASE_URL || (hasGemini ? GEMINI_URL : OPENAI_URL)).replace(/\/+$/, '');
-  const apiKey = hasGemini ? env.GEMINI_API_KEY : (env.OPENAI_API_KEY || '');
-  if (apiKey || baseUrl !== OPENAI_URL) {
-    return createOpenAICompatProvider({
-      baseUrl,
-      apiKey,
-      defaultModel: env.OPENAI_MODEL || (hasGemini ? 'gemini-flash-latest' : 'gpt-4.1-mini'),
-      request,
-      source: 'env'
-    });
-  }
-  return createLocalProvider();
+  if (!userConn) return createLocalProvider();
+  return createOpenAIProvider({
+    apiKey: userConn.apiKey,
+    defaultModel: userConn.model || 'gpt-4.1-mini',
+    request: userConn.request || request,
+    source: 'openai-account'
+  });
 }
 
-function createOpenAICompatProvider({ baseUrl, apiKey, defaultModel, request, source }) {
-  const isOpenAI = baseUrl === OPENAI_URL;
+function createOpenAIProvider({ apiKey, defaultModel, request, source }) {
   const headers = () => ({
     'Content-Type': 'application/json',
     ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {})
   });
 
   async function apiFetch(pathname, init) {
-    const res = await request(`${baseUrl}${pathname}`, { ...init, headers: headers() });
+    const res = await request(`${OPENAI_URL}${pathname}`, { ...init, headers: headers() });
     if (!res.ok) {
       const body = await res.text().catch(() => '');
       let detail = body.slice(0, 300);
@@ -570,19 +554,7 @@ function createOpenAICompatProvider({ baseUrl, apiKey, defaultModel, request, so
   }
 
   async function listModels() {
-    if (isOpenAI) {
-      return [defaultModel, ...DEFAULT_OPENAI_MODELS.filter(m => m !== defaultModel)];
-    }
-    try {
-      const res = await apiFetch('/models', { method: 'GET', signal: AbortSignal.timeout(8000) });
-      const ids = ((await res.json()).data || [])
-        .map(m => String(m.id || '').replace(/^models\//, ''))
-        .filter(id => id && !NON_CHAT.test(id));
-      const unique = [...new Set(ids)].sort((a, b) => a.localeCompare(b));
-      return defaultModel && !unique.includes(defaultModel) ? [defaultModel, ...unique] : unique;
-    } catch {
-      return defaultModel ? [defaultModel] : [];
-    }
+    return [defaultModel, ...DEFAULT_OPENAI_MODELS.filter(m => m !== defaultModel)];
   }
 
   async function stream({ model, messages, signal, onDelta, onReasoning }) {
@@ -620,7 +592,7 @@ function createOpenAICompatProvider({ baseUrl, apiKey, defaultModel, request, so
     return json.choices?.[0]?.message?.content || '';
   }
 
-  return { mode: 'live', source, baseUrl, defaultModel, listModels, stream, complete };
+  return { mode: 'live', source, defaultModel, listModels, stream, complete };
 }
 
 function createLocalProvider() {
@@ -635,7 +607,6 @@ function createLocalProvider() {
   return {
     mode: 'local',
     source: 'local',
-    baseUrl: null,
     defaultModel: 'local',
     listModels: async () => ['local'],
     async stream({ agency, overview, userText, attachments, signal, onDelta }) {

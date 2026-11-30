@@ -13,7 +13,7 @@ import Requisitos from '../../../components/Requisitos.astro';
 
 Um agente de IA trabalha sozinho quando algo acontece na subconta: responde quem mandou mensagem, qualifica um lead novo, confirma um agendamento ou escreve um resumo para a equipe. Cada agente tem instruções, gatilhos (quando ele age) e recursos (o que ele pode usar, como a base de conhecimento ou a pesquisa na web).
 
-<Requisitos permissao="Acesso ao módulo Agentes de IA na subconta" integracoes={['Chave da OpenAI conectada nas configurações da agência, para conversar com o agente no Modo de teste', 'Nas automações, sem a chave, o agente usa a IA gratuita do graao quando ela está liberada']} />
+<Requisitos permissao="Acesso ao módulo Agentes de IA na subconta" integracoes={['Chave da OpenAI conectada nas configurações da agência, para o agente conversar no Modo de teste e nas automações']} />
 
 ## Passo a passo
 
@@ -61,7 +61,7 @@ O agente sai da conversa quando passa o atendimento para a equipe ou quando algu
 Para escolher o canal, oferecer horários de um serviço, só sugerir a resposta para a equipe ou ligar o agente só para alguns contatos, use uma automação: gatilho **Cliente respondeu** e a ação **Ligar ou desligar o bot de IA**, no grupo **IA**. Nesse caso, tire o gatilho **Cliente respondeu** do agente, para ele não responder também sozinho.
 </Aside>
 
-O agente que responde sozinho usa a chave da OpenAI de quem o publicou; na automação, a de quem salvou o fluxo. Sem a chave, ele responde com a IA gratuita do graao, quando a plataforma a liberou. Agentes com **pesquisa na web** e as ações **Gerar imagem com IA** e **Gerar vídeo com IA** precisam da chave.
+O agente que responde sozinho usa a chave da OpenAI de quem o publicou; na automação, a de quem salvou o fluxo. Sem a chave, o agente não responde e o editor do fluxo avisa quando falta a chave.
 
 ## Perguntas frequentes
 
@@ -72,7 +72,7 @@ Se o agente tem o gatilho **Cliente respondeu**, se o botão mostra **Publicado*
 Na aba **Atividade** do editor e em **Logs**. Quando o agente precisa de aprovação antes de agir, o pedido aparece em **Aprovações**.
 
 **Preciso de uma chave da OpenAI para o agente atender no WhatsApp?**
-Não, quando a IA gratuita do graao está liberada: o editor do fluxo mostra "esta etapa usa a IA gratuita do graao". Com a chave conectada, o fluxo usa a OpenAI da agência.
+Sim. Toda a IA do graao usa a chave da OpenAI da agência: conecte em **Visão da agência**, **Configurações**, aba **OpenAI**, e publique o agente (ou salve o fluxo) de novo. O consumo é cobrado pela OpenAI direto na conta da agência.
 
 **Quanto de IA a subconta está usando?**
 Em **Uso de IA**, no canto inferior esquerdo da tela Agentes de IA.
