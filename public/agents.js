@@ -3,7 +3,7 @@ import { approvalCard, loadingState, taskRows, thinkingState } from './beautiful
 import { promptBar, streamingText } from './beautiful-ui-more.js';
 import { h } from './screens.js';
 import {
-  agentDraft, agentFieldNames, agentIcons, agentLimits, agentResources, agentRevision, agentTemplates, changedAgentFields,
+  agentDraft, agentFieldNames, agentIcons, agentLimits, agentResources, agentRevision, agentTemplates, changedAgentFields, needsRepublish,
   memoryKinds, triggerGroups, triggerLabel, triggerType, triggerTypes
 } from './agents-data.js';
 import { agentHubScreen, hubTabs } from './agent-hub.js';
@@ -247,7 +247,7 @@ function memoryPanel(agent) {
 function sidePane(agent, runs) {
   const draft = agentDraft(agent);
   const changes = changedAgentFields(agent);
-  const publishLabel = !agent.published ? 'Publicar' : changes.length ? 'Publicar alterações' : 'Publicado';
+  const publishLabel = !agent.published ? 'Publicar' : changes.length ? 'Publicar alterações' : needsRepublish(agent) ? 'Publicar de novo' : 'Publicado';
   const tabs = [['activity', 'Atividade', 'list'], ['approvals', 'Aprovações', 'check'], ['memory', 'Memória', 'book']];
   return `<aside class="ags-side" aria-label="Detalhes do agente">
     <div class="ags-side-head">
@@ -255,7 +255,7 @@ function sidePane(agent, runs) {
       <h2>${h(draft.name)}</h2>
       <p class="ags-side-status">${statusDot(agent)} ${h(status(agent)[1])}</p>
       <div class="ags-side-actions">
-        <button class="primary" type="button" data-agent-action="publish" ${agent.published && !changes.length ? 'disabled' : ''}>${publishLabel}</button>
+        <button class="primary" type="button" data-agent-action="publish" ${agent.published && !changes.length && !needsRepublish(agent) ? 'disabled' : ''}${needsRepublish(agent) ? ' title="Publique de novo para o agente responder sozinho nas conversas"' : ''}>${publishLabel}</button>
         <div class="ags-menu">
           <button class="icon-btn" type="button" data-agent-menu aria-haspopup="menu" aria-expanded="false" aria-label="Mais ações">${icon('dots', 18)}</button>
           <div class="ags-menu-list" role="menu" hidden>
@@ -819,9 +819,11 @@ function mountEditor({ root, workspace, model, agent, request, updateAgent }) {
   function refreshRelease() {
     const changes = changedAgentFields(agent).map(field => agentFieldNames[field]);
     if (agent.published && model && agent.published.model !== model) changes.push('Modelo');
-    publish.textContent = !agent.published ? 'Publicar' : changes.length || dirty() ? 'Publicar alterações' : 'Publicado';
-    publish.disabled = Boolean(agent.published && !changes.length && !dirty()) || conflict || actionPending;
-    publish.title = agent.published ? `Versão ${agent.published.version} publicada em ${fullFormat.format(new Date(agent.published.at))}` : '';
+    const again = needsRepublish(agent);
+    publish.textContent = !agent.published ? 'Publicar' : changes.length || dirty() ? 'Publicar alterações' : again ? 'Publicar de novo' : 'Publicado';
+    publish.disabled = Boolean(agent.published && !changes.length && !dirty() && !again) || conflict || actionPending;
+    publish.title = again ? 'Publique de novo para o agente responder sozinho nas conversas'
+      : agent.published ? `Versão ${agent.published.version} publicada em ${fullFormat.format(new Date(agent.published.at))}` : '';
   }
   function renderTriggers() {
     get('[data-agent-triggers]').innerHTML = triggerChips(triggers, true) || '<span class="dim">Nenhum gatilho. O agente só roda quando chamado no chat.</span>';

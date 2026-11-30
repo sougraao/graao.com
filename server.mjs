@@ -1741,6 +1741,10 @@ export function makeServer({
     if (localAccess && workflowAI) return { model: agentModel };
     return keyConnection(workspace, state, state.workflows.find(row => row.id === workflowId)?.aiKey, 'salve o fluxo de novo, com a OpenAI conectada, para usar as ações de IA', 'quem salvou o fluxo não tem mais acesso a esta subconta; salve o fluxo de novo', 'conecte a OpenAI de quem salvou o fluxo (Visão da agência → Configurações → OpenAI)');
   }
+  async function agentConnection(workspace, state, agentId) {
+    if (localAccess && workflowAI) return { model: agentModel };
+    return keyConnection(workspace, state, (state.agents || []).find(row => row.id === agentId)?.published?.aiKey, 'publique o agente de novo em Agentes de IA para ele responder sozinho', 'quem publicou o agente não tem mais acesso a esta subconta; publique o agente de novo', 'conecte a OpenAI de quem publicou o agente (Visão da agência → Configurações → OpenAI)');
+  }
   async function keyConnection(workspace, state, key, missing, revoked, disconnected) {
     if (!key?.session) throw error(missing, 409);
     const agencyId = state.agencyId || AGENCY_ID;
@@ -1759,7 +1763,10 @@ export function makeServer({
     // The bot switched on in a conversation has no run: its answer goes back by contact.
     const base = item.bot ? { runId: '', stepId: '', bot: true, contactId: item.contactId } : { runId: item.runId, stepId: item.stepId };
     try {
-      const connection = await workflowConnection(workspace, state, item.workflowId);
+      // An agent answering by itself ("Cliente respondeu", no workflow) uses the OpenAI of who published it.
+      const connection = item.bot && !item.workflowId
+        ? await agentConnection(workspace, state, item.agentId)
+        : await workflowConnection(workspace, state, item.workflowId);
       checkAiBudget(await store.load(workspace));
       const meter = usageMeter();
       try {
