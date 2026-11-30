@@ -72,7 +72,16 @@ export function createGhlImportRoutes(deps) {
       },
       // O valor vai dentro de { value }: a linha ganha profile.name (setup-sites-store.mjs) sem misturar com os dados.
       readTemp: async key => (await readRow(store, tempId(key)))?.value ?? null,
-      async writeTemp(key, value) { remember(tempId(key)); await putRow(store, tempId(key), { value }); },
+      async writeTemp(key, value) {
+        remember(tempId(key));
+        // Com o banco ocupado, o comando passa de 3 s e é cancelado (57014): nada foi gravado, então vale tentar de novo.
+        for (let attempt = 1; ; attempt++) {
+          try { return await putRow(store, tempId(key), { value }); } catch (problem) {
+            if (problem.dataApiCode !== '57014' || attempt === 3) throw problem;
+            await new Promise(resolve => setTimeout(resolve, attempt * 1000));
+          }
+        }
+      },
       async clearTemp() {
         for (const id of rows) await store.remove(id);
         job.rows = [];

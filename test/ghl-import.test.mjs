@@ -34,20 +34,27 @@ const publicDns = (privados = {}) => async host => [{ address: privados[host] ||
  * Um banco que recusa linha sem profile.name, como o Supabase: a coluna name de go_workspaces é gerada de
  * state.profile.name e é not null (supabase/migrations/20261116193826_go_workspace_storage.sql).
  */
-function supabaseLike(store) {
+function supabaseLike(store, { cancelOnce = () => false } = {}) {
   const check = (id, state) => {
     if (typeof state?.profile?.name !== 'string') throw Object.assign(new Error(`Supabase Data API request failed (400): ${id} sem profile.name`), { status: undefined });
   };
+  const cancelled = new Set();
+  // O banco de produção cancela o comando que passa de 3 s (57014) e o Supabase responde 500.
+  const cancel = id => {
+    if (cancelled.has(id) || !cancelOnce(id)) return;
+    cancelled.add(id);
+    throw Object.assign(new Error('Supabase Data API request failed (500).'), { dataApiCode: '57014' });
+  };
   return new Proxy(store, { get(target, key) {
-    if (key === 'insert') return async (id, state) => { check(id, state); return target.insert(id, state); };
+    if (key === 'insert') return async (id, state) => { check(id, state); cancel(id); return target.insert(id, state); };
     if (key === 'change') return (id, mutate) => target.change(id, state => { const out = mutate(state); check(id, state); return out; });
     const value = target[key];
     return typeof value === 'function' ? value.bind(target) : value;
   } });
 }
 
-async function start({ ghlFetch = fakeGhl(), ghlResolve = publicDns() } = {}) {
-  const store = supabaseLike(createSqliteStore(':memory:'));
+async function start({ ghlFetch = fakeGhl(), ghlResolve = publicDns(), cancelOnce } = {}) {
+  const store = supabaseLike(createSqliteStore(':memory:'), { cancelOnce });
   const { server, host } = makeServer({ allowLocalAccess: true, auth: null, store, port: 0, ghlFetch, ghlResolve });
   await new Promise((resolve, reject) => { server.on('error', reject); server.listen(0, host, resolve); });
   const base = `http://${host}:${server.address().port}`;
@@ -77,8 +84,8 @@ async function upload(local, code, source) {
 }
 
 /** Gera o código, envia a extração e avança os passos até o fim. */
-async function runImport(t, { ghlFetch, ghlResolve, source = fixture } = {}) {
-  const local = await start({ ghlFetch, ghlResolve }); t.after(local.close);
+async function runImport(t, { ghlFetch, ghlResolve, cancelOnce, source = fixture } = {}) {
+  const local = await start({ ghlFetch, ghlResolve, cancelOnce }); t.after(local.close);
   const issued = await local.call('/api/agency/ghl-import-code', {});
   assert.equal(issued.status, 200, JSON.stringify(issued.body));
   const jobId = await upload(local, issued.body.code, source);
@@ -118,6 +125,12 @@ test('imports a GHL location end to end', async t => {
   assert.equal(state.studioProjects.length, 1);
   const doc = await local.call(`/api/studio/doc?workspace=${account.body.result}&id=${state.studioProjects[0].id}`);
   assert.equal(doc.body.doc.pages.length, 2);
+});
+
+test('writes a temporary row again when the database cancels it for taking too long', async t => {
+  const { job, sites } = await runImport(t, { cancelOnce: id => /-tmp-(page|site)-/.test(id) });
+  assert.equal(job.status, 'done');
+  assert.ok(Object.values(sites).flatMap(doc => doc.pages).length > 0);
 });
 
 test('rejects expired, used and unknown codes', async t => {

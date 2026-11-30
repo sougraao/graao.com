@@ -3,6 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
 import { runStep } from '../ghl-import-run.mjs';
 
 const fixture = JSON.parse(readFileSync(new URL('./fixtures/ghl-location.json', import.meta.url), 'utf8'));
@@ -19,7 +20,7 @@ function bigSource(count) {
 /** Um io em memória que conta o que cada passo pede (`filler`: caracteres de texto a mais em cada página). */
 function memoryIo(source, imagesPerPage, { filler = 0 } = {}) {
   const temp = new Map();
-  const log = { parts: 0, reads: [], writes: [], inflight: 0, maxInflight: 0, step: '', biggest: '', biggestSize: 0, sites: null };
+  const log = { parts: 0, reads: [], writes: [], inflight: 0, maxInflight: 0, writing: 0, maxWriting: 0, step: '', biggest: '', biggestSize: 0, sites: null };
   const measure = (key, value) => {
     const size = JSON.stringify(value ?? null).length;
     if (size > log.biggestSize) { log.biggestSize = size; log.biggest = `${log.step}:${key}`; }
@@ -43,7 +44,14 @@ function memoryIo(source, imagesPerPage, { filler = 0 } = {}) {
       measure(key, value);
       return value;
     },
-    async writeTemp(key, value) { log.writes.push(`${log.step}:${key}`); measure(key, value); temp.set(key, structuredClone(value)); },
+    async writeTemp(key, value) {
+      log.writes.push(`${log.step}:${key}`);
+      measure(key, value);
+      log.maxWriting = Math.max(log.maxWriting, ++log.writing);
+      await new Promise(resolve => setImmediate(resolve));
+      log.writing--;
+      temp.set(key, structuredClone(value));
+    },
     async clearTemp() { temp.clear(); },
     async saveImages() {},
     async saveSites(_id, sites) { log.sites = sites; },
@@ -94,6 +102,20 @@ test('a big location never puts more than one page in a single temporary row', a
   assert.ok(pages.every(page => page.html.includes('x'.repeat(filler))), 'uma página perdeu o conteúdo');
 });
 
+// O banco de produção cancela o comando que passa de 3 s: uma página do GHL tem centenas de KB, e dez gravadas de uma vez
+// passaram desse tempo (500 do Supabase) numa subconta grande.
+test('keeps the html of the temporary rows compressed', async () => {
+  const filler = 200_000;
+  const { log } = await runAll(bigSource(5), 2, { filler });
+  assert.ok(log.biggestSize < filler / 10, `${log.biggest} tem ${log.biggestSize} caracteres`);
+  assert.ok(Object.values(log.sites).flatMap(doc => doc.pages).every(page => page.html.includes('x'.repeat(filler))), 'uma página perdeu o conteúdo');
+});
+
+test('writes at most 4 temporary rows at a time', async () => {
+  const { log } = await runAll(bigSource(25), 0);
+  assert.ok(log.maxWriting <= 4, `${log.maxWriting} gravações de uma vez`);
+});
+
 test('saves an import converted before the pages had rows of their own', async () => {
   const { io, log } = memoryIo(bigSource(3), 0);
   const job = { id: 'j1', status: 'received', notes: [], pagesDone: 0, pagesTotal: 0, imagesDone: 0, imagesTotal: 0 };
@@ -101,7 +123,8 @@ test('saves an import converted before the pages had rows of their own', async (
   // O formato antigo: os sites inteiros dentro de 'converted'.
   const { assets, pages } = await io.readTemp('converted');
   const sites = {};
-  for (const [projectId, total] of Object.entries(pages)) sites[projectId] = await Promise.all(Array.from({ length: total }, (_, i) => io.readTemp(`site-${projectId}-${i}`)));
+  const plain = ({ gz, ...page }) => ({ ...page, html: gunzipSync(Buffer.from(gz, 'base64')).toString('utf8') });
+  for (const [projectId, total] of Object.entries(pages)) sites[projectId] = await Promise.all(Array.from({ length: total }, async (_, i) => plain(await io.readTemp(`site-${projectId}-${i}`))));
   await io.writeTemp('converted', { assets, sites });
   await runStep(job, io);
   assert.equal(job.status, 'done', job.error);
