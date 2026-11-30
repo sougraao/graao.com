@@ -6,13 +6,21 @@ import { effectiveAccess, hasModule } from './authorization.mjs';
 const OWNER = 'owner';
 const admins = ['Agency Owner', 'Agency Admin', 'Account Admin'];
 
-/** A pessoa de uma requisição: o id do usuário ou `owner`, o dono da agência (que não tem linha em `agency.users`). */
+/**
+ * A pessoa de uma requisição: o id do usuário ou `owner`, o dono da agência (que não tem linha em `agency.users`).
+ * Não diz se ela tem a Produção: isso é o `hasModule(who, 'production')` do `effectiveAccess` da própria requisição.
+ */
 export const personOf = who => who?.userId || OWNER;
 
-/** Pode excluir qualquer demanda: administradores e o dono da agência. */
-export const isProductionAdmin = who => Boolean(who) && (!who.userId || admins.includes(who.role));
+/** Pode excluir qualquer demanda: só pelo papel. O dono entra como 'Agency Owner'; quem não tem papel (chave de API, sistema), não. */
+export const isProductionAdmin = who => Boolean(who) && admins.includes(who.role);
 
-/** A pessoa (`owner` ou o id de um usuário) tem a Produção nesta subconta? Id desconhecido ou removido: não. */
+/**
+ * A pessoa (`owner` ou o id de um usuário) tem a Produção nesta subconta? Id desconhecido ou removido: não.
+ * Serve para terceiros (a pessoa de uma etapa, quem recebe um aviso); quem faz a requisição é conferido pelo
+ * `effectiveAccess` dela. Não confere se a subconta é da agência: ela já tem de ter passado por `canOpen` ou vir
+ * do `listWorkspaces` da agência.
+ */
 export function canProduce(agency, personId, workspaceId) {
   if (!agency || typeof personId !== 'string' || !personId || typeof workspaceId !== 'string' || !workspaceId) return false;
   if (inTrash(agency, workspaceId)) return false;

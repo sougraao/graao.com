@@ -165,9 +165,15 @@ test('personOf e isProductionAdmin', () => {
   assert.equal(personOf({}), 'owner');
   for (const role of ['Agency Owner', 'Agency Admin', 'Account Admin']) assert.equal(isProductionAdmin({ userId: 'u1', role }), true, role);
   for (const role of ['Agency User', 'Account User']) assert.equal(isProductionAdmin({ userId: 'u1', role }), false, role);
-  assert.equal(isProductionAdmin({ userId: '', role: 'Agency Owner' }), true);
-  assert.equal(isProductionAdmin({ userId: '' }), true, 'o dono sem userId');
+  assert.equal(isProductionAdmin({ ...userAccess(agencyWith(), ''), userId: '' }), true, 'o dono como a sessão o monta');
+  assert.equal(isProductionAdmin({ userId: '', role: 'Agency Owner' }), true, 'o dono sem userId, pelo papel');
   assert.equal(isProductionAdmin(undefined), false);
+});
+
+test('Quem não tem papel (sistema, chave de API) não é administrador da Produção', () => {
+  assert.equal(isProductionAdmin({ modules: null }), false);
+  assert.equal(isProductionAdmin({ agencyId: 'agency', modules: null, scopes: [] }), false);
+  assert.equal(isProductionAdmin({ userId: '' }), false);
 });
 
 test('Funções de agência nunca guardam production: true', () => {
