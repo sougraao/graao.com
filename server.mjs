@@ -1801,7 +1801,7 @@ export function makeServer({
         }
         if (item.action === 'ai_agent' || item.action === 'conversation_ai') {
           // "Rodar agente de IA" and the bot of Conversas: the published agent answers; the run shows in the agent's history.
-          const request = agentWorkflowRequest(state, item.agentId, item.input);
+          const request = agentWorkflowRequest(state, item.agentId, item.input, item.action === 'conversation_ai' ? { limit: 12000, query: item.query } : {});
           const reply = String(await generateAgentReply({ ...request, model: request.model || agentModel }, { ...connection, onUsage: meter.onUsage }) || '');
           await store.change(workspace, current => {
             meter.charge(current, 'workflow', '');
