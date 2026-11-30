@@ -75,6 +75,13 @@ export function settleIndex(state, item, signature, outcome) {
   return outcome;
 }
 
+// Vectors of a base that no longer exists. Never fails the caller; without the table (migration not applied)
+// there is nothing to remove.
+export async function dropVectors(knowledge, workspace, baseId) {
+  try { await knowledge?.removeBase(workspace, baseId); }
+  catch (problem) { if (problem?.code !== 'knowledge_unavailable') console.error(`Bases de conhecimento (${workspace}): ${problem?.message || problem}`); }
+}
+
 export const indexError = problem => problem?.code === 'knowledge_unavailable'
   ? indexMessages.table : String(problem?.message || problem || 'erro desconhecido').slice(0, 300);
 

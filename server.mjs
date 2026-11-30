@@ -71,7 +71,7 @@ import { generatePage, revisePage, suggestSeo } from './studio-ai.mjs';
 import { validDesign } from './ui/studio-design.js';
 import { designAgent, replyAsAgent } from './agent-ai.mjs';
 import { createOpenAI, openAIEmbeddings, openAIModel } from './openai.mjs';
-import { indexBase, indexError, indexMessages, indexTarget, pendingIndexes, settleIndex, staleIndexMs } from './knowledge-index.mjs';
+import { dropVectors, indexBase, indexError, indexMessages, indexTarget, pendingIndexes, settleIndex, staleIndexMs } from './knowledge-index.mjs';
 import { agentWorkflowRequest, recordAgentRun } from './agent-model.mjs';
 import { agencyAiUsage, checkAiBudget, setAiAccess, setAiLimit, usageMeter } from './ai-model.mjs';
 import { setLabsOffer } from './labs-model.mjs';
@@ -1783,7 +1783,7 @@ export function makeServer({
         return settleIndex(current, item, target.signature, outcome);
       });
       // Deleted (or unpublished) while it was being indexed: drop what this run wrote.
-      if (settled === null) await store.knowledge.removeBase(workspace, target.base.id).catch(() => {});
+      if (settled === null) await dropVectors(store.knowledge, workspace, target.base.id);
     }
   }
   // One indexing pass at a time per sub-account in this instance; a save during a pass queues another one.

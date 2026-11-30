@@ -112,7 +112,15 @@ export function editAgent(state, operation, input) {
     case 'publish':
       // `keyed`: published after the agent started answering by itself, with the key of who published it. An older
       // version can be published again with no changes to get one.
-      if (agent.published?.keyed && !changedAgentFields(agent).length && agent.published.model === input.model) return agent;
+      if (agent.published?.keyed && !changedAgentFields(agent).length && agent.published.model === input.model) {
+        // Same version: only "Indexar de novo" for pasted sources whose index failed or never ran, with the
+        // OpenAI of whoever publishes now.
+        const status = agent.published.index?.status;
+        if (!agentKnowledgeBase(agent.id, agent.published) || status === 'pending' || status === 'ready') return agent;
+        agent.published.aiKey = keyOwner(input.aiKey);
+        agent.published.index = { status: 'pending', at };
+        break;
+      }
       agent.version = (agent.version || 0) + 1;
       // aiKey is set only by the server, from the publishing session: the OpenAI the agent uses when it answers alone.
       agent.published = { ...validDraft(agentDraft(agent)), version: agent.version, at, model: input.model, keyed: true, aiKey: keyOwner(input.aiKey) };

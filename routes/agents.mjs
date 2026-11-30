@@ -7,7 +7,7 @@ import { agentBuildRequest, agentPreview, applyAgentDesign, editAgent, recordAge
 import { checkAiBudget, editAgentTemplate, editKnowledgeBase, setAiLimit, usageMeter } from '../ai-model.mjs';
 import { requireCapability } from '../authorization.mjs';
 import { usageSummary } from '../ui/ai-data.js';
-import { withoutIndexKey } from '../knowledge-index.mjs';
+import { dropVectors as removeVectors, withoutIndexKey } from '../knowledge-index.mjs';
 import { NEXT_ROUTE } from './next-route.mjs';
 
 function meteredUsage() {
@@ -28,11 +28,7 @@ export function createAgentRoutes(deps) {
   const {
     store, localAccess, error, spaceId, privateSpace, agentModel, designAgentConfig, generateAgentReply, listWorkspaces, openAI, payload, recordAudit, workspaceAccess, indexLater
   } = deps;
-  // Vectors of a base that no longer exists. Without the table (migration not applied) there is nothing to remove.
-  const dropVectors = async (workspace, baseId) => {
-    try { await store.knowledge?.removeBase(workspace, baseId); }
-    catch (problem) { if (problem.code !== 'knowledge_unavailable') console.error(`Bases de conhecimento (${workspace}): ${problem.message}`); }
-  };
+  const dropVectors = (workspace, baseId) => removeVectors(store.knowledge, workspace, baseId);
   return async function agentRoute({ req, res, p, method, url, id, json }) {
     const aiAction = p.match(/^\/api\/ai\/(kb-create|kb-save|kb-delete|kb-index|template-save|template-delete|limit|usage)$/);
     if (aiAction && (method === 'POST' || aiAction[1] === 'usage')) {

@@ -3,17 +3,26 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { makeServer } from '../server.mjs';
 import { createSqliteStore } from '../storage.mjs';
-import { chunkHash, indexBase, indexError, pendingIndexes } from '../knowledge-index.mjs';
+import { chunkHash, indexBase, indexError, indexTarget, pendingIndexes, settleIndex } from '../knowledge-index.mjs';
 import { usageSummary } from '../ui/ai-data.js';
 
 const model = 'text-embedding-3-small';
 const vector = text => Array.from({ length: 8 }, (_, i) => (text.charCodeAt(i % text.length) % 7) + 1);
 
-// The OpenAI stand-in: counts the calls, books usage like openAIEmbeddings and can be told to fail.
+// The OpenAI stand-in: counts the calls, books usage like openAIEmbeddings and can be told to fail. `hold()` keeps
+// the next call waiting until the returned `release()`, to change the base while it is being indexed.
 function fakeEmbed() {
-  const fake = { calls: [], fail: '' };
+  const fake = { calls: [], fail: '', gate: null };
+  fake.hold = () => {
+    let release, reached;
+    const arrived = new Promise(resolve => { reached = resolve; });
+    fake.gate = { wait: new Promise(resolve => { release = resolve; }), reached };
+    return { arrived, release: () => { fake.gate = null; release(); } };
+  };
   fake.embed = async (inputs, connection) => {
     fake.calls.push(inputs);
+    const gate = fake.gate;
+    if (gate) { gate.reached(); await gate.wait; }
     if (fake.fail) throw Object.assign(new Error(fake.fail), { status: 422 });
     await connection.onUsage?.({ model, usage: { input_tokens: inputs.length * 10, output_tokens: 0 }, ms: 1 });
     return { vectors: inputs.map(vector), model };
@@ -197,4 +206,101 @@ test('Publishing an agent indexes its pasted sources; unpublish and delete remov
   assert.equal((await store.knowledge.list('demo', `agent:${saved.id}`)).length, 1);
   assert.equal((await request('/api/agents/delete', { id: third.id, revision: third.revision })).status, 200);
   assert.deepEqual(await store.knowledge.list('demo', `agent:${saved.id}`), []);
+});
+
+test('settleIndex never marks ready a base edited or deleted during the run', () => {
+  const at = '2026-11-30T12:00:00.000Z';
+  const ready = { status: 'ready', chunks: 1, model, at };
+  const base = { id: 'b1', name: 'Loja', sources: [{ id: 's1', title: 'Trocas', text: 'Até 30 dias.' }], index: { status: 'pending', at } };
+  const item = { kind: 'base', id: 'b1', key: null };
+  const { signature } = indexTarget({ knowledgeBases: [base] }, item);
+
+  const same = { knowledgeBases: [structuredClone(base)] };
+  assert.deepEqual(settleIndex(same, item, signature, ready), ready);
+  assert.deepEqual(same.knowledgeBases[0].index, ready);
+
+  const edited = { knowledgeBases: [{ ...structuredClone(base), sources: [{ id: 's1', title: 'Trocas', text: 'Até 60 dias.' }] }] };
+  settleIndex(edited, item, signature, ready);
+  assert.deepEqual(edited.knowledgeBases[0].index, { status: 'pending', at }, 'the newer save keeps its pending mark');
+  const renamed = { knowledgeBases: [{ ...structuredClone(base), name: 'Loja nova', index: { status: 'error', error: 'x', at } }] };
+  settleIndex(renamed, item, signature, { ...ready, at: '2026-11-30T12:05:00.000Z' });
+  assert.equal(renamed.knowledgeBases[0].index.status, 'pending');
+  const described = { knowledgeBases: [{ ...structuredClone(base), description: 'Só a descrição mudou' }] };
+  assert.equal(settleIndex(described, item, signature, ready).status, 'ready', 'the description is not embedded');
+
+  assert.equal(settleIndex({ knowledgeBases: [] }, item, signature, ready), null);
+
+  const agent = { id: 'a1', published: { name: 'Vendas', knowledge: [{ title: 'Preço', text: 'R$ 10.' }], index: { status: 'pending', at } } };
+  const agentItem = { kind: 'agent', id: 'a1', key: null };
+  const target = indexTarget({ agents: [agent] }, agentItem);
+  assert.equal(target.base.id, 'agent:a1');
+  assert.equal(settleIndex({ agents: [{ ...agent, published: null }] }, agentItem, target.signature, ready), null, 'unpublished meanwhile');
+  assert.equal(settleIndex({ agents: [{ ...agent, published: { ...agent.published, knowledge: [] } }] }, agentItem, target.signature, ready), null, 'republished without pasted sources');
+});
+
+const idle = () => new Promise(resolve => setTimeout(resolve, 10));
+
+test('A base deleted while it is being indexed keeps no vectors; one edited meanwhile ends indexed with the new text', async t => {
+  const fake = fakeEmbed();
+  const { request, settled, store, state } = await start(t, fake.embed);
+  let held = fake.hold();
+  const { base } = await request('/api/ai/kb-create', { name: 'Temporária', sources });
+  await held.arrived;
+  await request('/api/ai/kb-delete', { id: base.id });
+  // Let the run write its vectors after the deletion, then settle and clean them.
+  const original = store.knowledge.removeBase.bind(store.knowledge);
+  let cleaned = false;
+  store.knowledge.removeBase = async (...args) => { const out = await original(...args); if (args.length === 2) cleaned = true; return out; };
+  held.release();
+  for (let i = 0; i < 200 && !cleaned; i++) await idle();
+  store.knowledge.removeBase = original;
+  assert.ok(cleaned, 'the run noticed the deletion');
+  assert.deepEqual(await store.knowledge.list('demo', base.id), [], 'what the run wrote after the deletion is removed');
+  assert.equal((await state()).knowledgeBases.length, 0);
+
+  held = fake.hold();
+  const { base: kept } = await request('/api/ai/kb-create', { name: 'Políticas', sources });
+  await held.arrived;
+  const changed = [{ ...kept.sources[0], text: 'Trocas em até 60 dias.' }, kept.sources[1]];
+  await request('/api/ai/kb-save', { id: kept.id, name: 'Políticas', sources: changed });
+  const between = (await state()).knowledgeBases[0].index;
+  held.release();
+  assert.equal(between.status, 'pending');
+  const index = await settled(s => s.knowledgeBases[0].index);
+  assert.equal(index.status, 'ready');
+  assert.match(fake.calls.at(-1).join('\n'), /60 dias/, 'the second pass embedded the new text');
+  const [trocas] = (await store.knowledge.list('demo', kept.id)).filter(row => row.id.startsWith(`${kept.id}:${kept.sources[0].id}:`));
+  assert.equal(trocas.hash, chunkHash('Base: Políticas · Fonte: Trocas\nTrocas em até 60 dias.'));
+});
+
+test('Publishing an unchanged agent retries a failed index or indexes one published before the feature', async t => {
+  const fake = fakeEmbed();
+  fake.fail = 'A OpenAI recusou a chave.';
+  const { request, settled, store } = await start(t, fake.embed);
+  const { agent } = await request('/api/agents/create', { name: 'Suporte' });
+  const { agent: saved } = await request('/api/agents/save', { ...agent, knowledge: [{ title: 'Garantia', text: 'Um ano de garantia.' }] });
+  const { agent: published } = await request('/api/agents/publish', { id: saved.id, revision: saved.revision });
+  const failed = await settled(s => s.agents[0].published.index);
+  assert.equal(failed.status, 'error');
+  assert.equal(failed.error, 'A OpenAI recusou a chave.');
+
+  fake.fail = '';
+  const { agent: retried } = await request('/api/agents/publish', { id: published.id, revision: published.revision });
+  assert.equal(retried.version, published.version, 'same version, only the index runs again');
+  assert.equal(retried.published.index.status, 'pending');
+  assert.equal((await settled(s => s.agents[0].published.index)).status, 'ready');
+  assert.equal((await store.knowledge.list('demo', `agent:${saved.id}`)).length, 1);
+  const calls = fake.calls.length;
+  const { agent: again } = await request('/api/agents/publish', { id: retried.id, revision: retried.revision });
+  assert.equal(again.revision, retried.revision, 'a ready index is not redone');
+  assert.equal(fake.calls.length, calls);
+
+  // An agent published before the vector index existed: pasted sources and no `index`.
+  await store.change('demo', s => { delete s.agents[0].published.index; });
+  await store.knowledge.removeBase('demo', `agent:${saved.id}`);
+  const { agent: legacy } = await request('/api/agents/publish', { id: again.id, revision: again.revision });
+  assert.equal(legacy.version, again.version);
+  assert.equal(legacy.published.index.status, 'pending');
+  assert.equal((await settled(s => s.agents[0].published.index)).status, 'ready');
+  assert.equal((await store.knowledge.list('demo', `agent:${saved.id}`)).length, 1);
 });
