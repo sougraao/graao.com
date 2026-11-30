@@ -431,9 +431,17 @@ export function createSupabaseStore({ projectUrl, publishableKey, storageKey, re
       const rows = await table({ select: 'id', id: `eq.${id}`, 'state->>agencyId': agencyFilter(agencyId) });
       return rows.length !== 0;
     },
+    // Só as linhas de agência podem abrir o state. O Postgres testa os filtros do mais barato para o mais caro: com
+    // state=cs.{…} (um operador) na frente do OR do id (dois), ele lia o documento de toda linha da tabela (subcontas,
+    // setups, pedaços do GHL) e, com o cache frio, passava dos 3 s que o Supabase dá à chave anon (500). id LIKE
+    // 'agency%' custa um operador e state->chave @> valor custa dois, então o id vem antes. Valor simples no topo fica
+    // em state=cs.{…}: com ->, um array conteria o valor e a resposta mudaria.
     async findAgency(filter) {
-      const [row] = await table({ select: 'id,state', or: '(id.eq.agency,id.like.agency-*)',
-        state: 'cs.' + JSON.stringify(filter), order: 'created_at.asc,id.asc', limit: 1 });
+      const keys = Object.keys(filter);
+      const byKey = keys.length > 0 && keys.every(key => /^[A-Za-z_]\w*$/.test(key) && filter[key] && typeof filter[key] === 'object');
+      const contains = byKey ? Object.fromEntries(keys.map(key => [`state->${key}`, 'cs.' + JSON.stringify(filter[key])])) : { state: 'cs.' + JSON.stringify(filter) };
+      const [row] = await table({ select: 'id,state', id: 'like.agency*', or: '(id.eq.agency,id.like.agency-*)',
+        ...contains, order: 'created_at.asc,id.asc', limit: 1 });
       return row || null;
     },
     async insert(id, state) {
