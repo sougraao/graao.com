@@ -43,23 +43,30 @@ Alimente o agente com o que a empresa sabe (preços, horários, perguntas freque
 
 ## Colocar o agente para responder no WhatsApp
 
-Quem coloca o agente no WhatsApp é uma automação. Os gatilhos que aparecem no editor do agente ainda não fazem isso sozinhos.
+Basta o gatilho **Cliente respondeu** no agente. O modelo **Atendimento ao cliente** já vem com ele.
 
 <Steps>
 
-1. Publique o agente. A automação só mostra agentes publicados.
+1. No editor do agente, confira se **Executa quando** mostra **Cliente respondeu**. Se não mostrar, use **Adicionar gatilho** e escolha **Cliente respondeu**.
 
-2. Em **Automações**, crie um fluxo e adicione o gatilho **Cliente respondeu**, com **Canal** WhatsApp. Para achar mais rápido, digite *respondeu* na busca de gatilhos.
+2. Clique em **Publicar**. Se o agente foi publicado antes de 29/11/2026, o botão mostra **Publicar de novo**: clique nele uma vez, para o agente passar a responder com a sua chave da OpenAI.
 
-3. Adicione a ação **Ligar ou desligar o bot de IA**, no grupo **IA**. Escolha **Ligar**, o agente, o modo **Responder sozinho** e o canal **WhatsApp**. Com um serviço escolhido, o agente também oferece horários livres e marca o escolhido.
-
-4. Clique em **Publicar**. A partir daí, cada mensagem nova do cliente recebe a resposta do agente, até ele passar a conversa para a equipe, encerrar o atendimento ou ser desligado.
+3. Pronto. Cada mensagem nova de um cliente no WhatsApp, no chat do site, no Instagram, no Messenger ou por SMS recebe a resposta do agente em **Conversas**, no mesmo canal em que chegou.
 
 </Steps>
 
-As respostas usam a chave da OpenAI de quem salvou o fluxo. Sem a chave, o agente responde com a IA gratuita do graao, quando a plataforma a liberou; o editor do fluxo avisa qual das duas vale. Agentes com **pesquisa na web** e as ações **Gerar imagem com IA** e **Gerar vídeo com IA** precisam da chave.
+O agente sai da conversa quando passa o atendimento para a equipe ou quando alguém da equipe responde o cliente em **Conversas**, e volta a responder aquele contato 24 horas depois. E-mails ficam sempre com a equipe. Cada contato recebe até 30 respostas do agente por dia. Com mais de um agente com **Cliente respondeu**, responde o publicado por último.
+
+<Aside type="tip">
+Para escolher o canal, oferecer horários de um serviço, só sugerir a resposta para a equipe ou ligar o agente só para alguns contatos, use uma automação: gatilho **Cliente respondeu** e a ação **Ligar ou desligar o bot de IA**, no grupo **IA**. Nesse caso, tire o gatilho **Cliente respondeu** do agente, para ele não responder também sozinho.
+</Aside>
+
+O agente que responde sozinho usa a chave da OpenAI de quem o publicou; na automação, a de quem salvou o fluxo. Sem a chave, ele responde com a IA gratuita do graao, quando a plataforma a liberou. Agentes com **pesquisa na web** e as ações **Gerar imagem com IA** e **Gerar vídeo com IA** precisam da chave.
 
 ## Perguntas frequentes
+
+**Publiquei o agente e ele não respondeu no WhatsApp. O que confiro?**
+Se o agente tem o gatilho **Cliente respondeu**, se o botão mostra **Publicado** (e não **Publicar de novo**) e se alguém da equipe respondeu aquele contato nas últimas 24 horas. Quando a IA falha, a conversa ganha uma nota "O bot de IA não respondeu" com o motivo.
 
 **Onde vejo o que o agente fez?**
 Na aba **Atividade** do editor e em **Logs**. Quando o agente precisa de aprovação antes de agir, o pedido aparece em **Aprovações**.

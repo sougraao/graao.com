@@ -1752,6 +1752,10 @@ export function makeServer({
     if (localAccess && workflowAI) return { model: agentModel };
     return keyConnection(workspace, state, state.workflows.find(row => row.id === workflowId)?.aiKey, 'salve o fluxo de novo para usar as ações de IA', 'quem salvou o fluxo não tem mais acesso a esta subconta; salve o fluxo de novo', 'conecte a OpenAI de quem salvou o fluxo (Visão da agência → Configurações → OpenAI)', { org: workspace, feature: 'workflow.ai', ...scope });
   }
+  async function agentConnection(workspace, state, agentId) {
+    if (localAccess && workflowAI) return { model: agentModel };
+    return keyConnection(workspace, state, (state.agents || []).find(row => row.id === agentId)?.published?.aiKey, 'publique o agente de novo em Agentes de IA para ele responder sozinho', 'quem publicou o agente não tem mais acesso a esta subconta; publique o agente de novo', 'conecte a OpenAI de quem publicou o agente (Visão da agência → Configurações → OpenAI)', { org: workspace, feature: 'agent.reply', allowPlatform: true });
+  }
   async function keyConnection(workspace, state, key, missing, revoked, disconnected, scope = { org: workspace }) {
     if (!key?.session) throw error(missing, 409);
     const agencyId = state.agencyId || AGENCY_ID;
@@ -1774,7 +1778,10 @@ export function makeServer({
       // e o gateway escolhe um modelo gratuito que atenda (ou recusa, como no agente com busca na web).
       const media = ['ai_image_generate', 'ai_video_generate'].includes(item.action);
       const agent = ['ai_agent', 'conversation_ai'].includes(item.action);
-      const connection = await workflowConnection(workspace, state, item.workflowId, { feature: agent ? 'agent.reply' : 'workflow.ai', allowPlatform: !media });
+      // An agent answering by itself ("Cliente respondeu", no workflow) uses the OpenAI of who published it.
+      const connection = item.bot && !item.workflowId
+        ? await agentConnection(workspace, state, item.agentId)
+        : await workflowConnection(workspace, state, item.workflowId, { feature: agent ? 'agent.reply' : 'workflow.ai', allowPlatform: !media });
       checkAiBudget(await store.load(workspace));
       const meter = usageMeter();
       try {

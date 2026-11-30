@@ -97,7 +97,9 @@ export function createAgentRoutes(deps) {
         });
         return json({ agent, summary: design.summary });
       }
-      const agent = await store.change(id, state => editAgent(state, operation, { ...input, model: agentModel }));
+      // The key owner comes from the session, never from the request (same rule as the workflows' aiKey).
+      const aiKey = who.session ? { session: who.session.id, user: who.userId || '', agency: who.agencyId || '' } : null;
+      const agent = await store.change(id, state => editAgent(state, operation, { ...input, model: agentModel, aiKey }));
       if (!privateSpace.test(id) && operation !== 'save') {
         const labels = { create: 'Agente criado', publish: 'Agente publicado', unpublish: 'Agente despublicado', delete: 'Agente excluído' };
         const account = (await listWorkspaces(who.agencyId)).find(w => w.id === id)?.name || id;
