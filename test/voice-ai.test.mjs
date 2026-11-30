@@ -114,3 +114,57 @@ test('Server: the Voice AI answers a number, books a free time, transfers, and c
   assert.equal(xml, '<?xml version="1.0" encoding="UTF-8"?><Response><Hangup/></Response>', 'a voicemail answering is not a conversation');
   assert.equal((await state()).calls.find(row => row.id === outId).contactId, bia);
 });
+
+test('Server: the Voice AI searches the knowledge with what the caller said, not with the phone prompt', async t => {
+  const embedded = [];
+  const embedTexts = async inputs => {
+    embedded.push(inputs);
+    return { vectors: inputs.map(text => Array.from({ length: 8 }, (_, i) => (text.charCodeAt(i % text.length) % 7) + 1)), model: 'text-embedding-3-small' };
+  };
+  const asked = [];
+  const generateAgentReply = async request => { asked.push(request); return 'Temos estacionamento, sim.'; };
+  const twilioRequest = async (url, options = {}) => {
+    const form = options.body ? Object.fromEntries(new URLSearchParams(options.body)) : {};
+    if (url.endsWith('/IncomingPhoneNumbers.json')) return { ok: true, status: 200, json: async () => ({ sid: 'PN1', phone_number: form.PhoneNumber }) };
+    return { ok: false, status: 404, json: async () => ({}) };
+  };
+  const phoneEnv = { TWILIO_ACCOUNT_SID: 'AC1', TWILIO_AUTH_TOKEN: TOKEN, PHONE_PUBLIC_ORIGIN: 'https://graao.test' };
+  const { server, host } = makeServer({ dbPath: ':memory:', port: 0, auth: null, allowLocalAccess: true, socialScheduler: false, twilioRequest, phoneEnv, generateAgentReply, embedTexts, workflowAI: async () => ({ vars: {} }) });
+  await new Promise(resolve => server.listen(0, host, resolve));
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const base = `http://${host}:${server.address().port}`;
+  const call = async (path, body) => {
+    const r = await fetch(base + path, body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: base }, body: JSON.stringify(body) });
+    return { status: r.status, body: await r.json() };
+  };
+  const twilio = async (path, params) => {
+    const r = await fetch(base + path, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'X-Twilio-Signature': twilioSignature(`https://graao.test${path}`, params, TOKEN) }, body: new URLSearchParams(params).toString() });
+    assert.equal(r.status, 200);
+    return r.text();
+  };
+  const state = async () => (await call('/api/state?workspace=demo')).body.state;
+
+  // Pasted sources large enough to be searched (not sent whole), indexed on publish.
+  let { agent } = (await call('/api/agents/create?workspace=demo', { name: 'Recepcionista' })).body;
+  const notices = Array.from({ length: 4 }, (_, i) => ({ title: `Aviso ${i}`, text: `Comunicado interno número ${i}: ${'regras gerais da recepção e do atendimento ao público '.repeat(14)}` }));
+  ({ agent } = (await call('/api/agents/save?workspace=demo', { ...agent, knowledge: [...notices, { title: 'Estacionamento', text: 'O prédio tem estacionamento com manobrista na entrada da garagem.' }] })).body);
+  assert.equal((await call('/api/agents/publish?workspace=demo', { id: agent.id, revision: agent.revision })).status, 200);
+  for (let i = 0; i < 200 && (await state()).agents[0].published.index?.status !== 'ready'; i++) await new Promise(resolve => setTimeout(resolve, 10));
+  assert.equal((await state()).agents[0].published.index.status, 'ready');
+  embedded.length = 0;
+
+  const numberId = (await call('/api/phone/buy?workspace=demo', { number: '+551140001000' })).body.id;
+  assert.equal((await call('/api/action?workspace=demo', { type: 'phone-number-save', data: { id: numberId, mode: 'voice_ai', voiceAgentId: agent.id } })).status, 200);
+  const xml = await twilio('/api/phone/twilio/voice/demo', { CallSid: 'CAin1', From: '+5511955554444', To: '+551140001000' });
+  const callId = xml.match(/agent\/demo\?call=([^"&]+)/)[1];
+
+  await twilio(`/api/phone/twilio/agent/demo?call=${callId}`, { CallSid: 'CAin1', SpeechResult: 'Tem lugar para deixar o carro?' });
+  assert.match(asked.at(-1).messages.at(-1).content, /Ligação até agora:/, 'the agent still gets the whole phone prompt');
+  assert.deepEqual(embedded, [['Tem lugar para deixar o carro?']], 'the search question is what the caller said');
+  // A short follow-up carries the caller's previous turn (the same rule as the bot in Conversas).
+  await twilio(`/api/phone/twilio/agent/demo?call=${callId}`, { CallSid: 'CAin1', SpeechResult: 'E é de graça?' });
+  assert.deepEqual(embedded[1], ['Tem lugar para deixar o carro?\nE é de graça?']);
+  const runs = (await state()).agentRuns.filter(run => run.kind === 'voice');
+  assert.equal(runs.length, 2);
+  assert.equal(runs[0].retrieval, 'hybrid');
+});

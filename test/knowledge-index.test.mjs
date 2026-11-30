@@ -87,6 +87,91 @@ test('chunkHash is the first 16 hex characters of the SHA-256 and pendingIndexes
   assert.equal(indexError(new Error('A OpenAI recusou a chave.')), 'A OpenAI recusou a chave.');
 });
 
+test('pendingIndexes also picks what the rollout left behind: the table was missing, or an agent published before the index', () => {
+  const now = Date.parse('2026-11-30T12:00:00Z');
+  const ago = ms => new Date(now - ms).toISOString();
+  const key = { session: 's1', user: '', agency: 'a' };
+  const noTable = at => ({ status: 'error', error: 'migração do banco vetorial não aplicada', at: ago(at) });
+  const pasted = { knowledge: [{ title: 'Endereço', text: 'Rua das Flores, 10.' }] };
+  const state = {
+    knowledgeBases: [
+      { id: 'b1', index: noTable(3 * 60000), indexKey: key },
+      { id: 'b2', index: noTable(60000), indexKey: key },
+      { id: 'b3', index: noTable(9e6) },
+      { id: 'b4', index: { status: 'error', error: 'A OpenAI recusou a chave.', at: ago(9e6) }, indexKey: key },
+      { id: 'b5' },
+      { id: 'b6', indexKey: key }
+    ],
+    agents: [
+      { id: 'a1', published: { ...pasted, aiKey: key } },
+      { id: 'a2', published: { ...pasted, aiKey: key, index: noTable(5 * 60000) } },
+      { id: 'a3', published: { ...pasted, aiKey: key, index: noTable(30000) } },
+      { id: 'a4', published: { ...pasted } },
+      { id: 'a5', published: { knowledge: [], aiKey: key } },
+      { id: 'a6', published: { ...pasted, aiKey: key, index: { status: 'error', error: 'x', at: ago(9e6) } } }
+    ]
+  };
+  // A missing table is retried once per stale window, whatever the caller waits for; an agent never indexed, at once.
+  for (const olderThan of [0, 120000]) {
+    assert.deepEqual(pendingIndexes(state, { now, olderThan }), [
+      { kind: 'base', id: 'b1', key }, { kind: 'agent', id: 'a1', key }, { kind: 'agent', id: 'a2', key }
+    ]);
+  }
+});
+
+test('The periodic cycle retries a missing table, indexes an agent published before the index, and leaves keyless bases alone', async t => {
+  const cron = process.env.CRON_SECRET;
+  process.env.CRON_SECRET = 'cron-test';
+  t.after(() => { process.env.CRON_SECRET = cron || ''; });
+  const fake = fakeEmbed();
+  const { request, state, settled, store, cron: tick } = await start(t, fake.embed);
+  const key = { session: 'owner', user: '', agency: '' };
+  const { base: keyed } = await request('/api/ai/kb-create', { name: 'Preços', sources });
+  await settled(s => s.knowledgeBases[0].index);
+  const { base: keyless } = await request('/api/ai/kb-create', { name: 'Horários', sources });
+  await settled(s => s.knowledgeBases[1].index);
+  const { agent } = await request('/api/agents/create', { name: 'Atendimento' });
+  const { agent: saved } = await request('/api/agents/save', { ...agent, knowledge: [{ title: 'Endereço', text: 'Ficamos na Rua das Flores, 10.' }] });
+  await request('/api/agents/publish', { id: saved.id, revision: saved.revision });
+  await settled(s => s.agents[0].published.index);
+  for (const id of [keyed.id, keyless.id, `agent:${saved.id}`]) await store.knowledge.removeBase('demo', id);
+  // The rollout: the table was missing when the base was saved; the keyless base and the agent predate the index.
+  const noTable = minutes => ({ status: 'error', error: 'migração do banco vetorial não aplicada', at: new Date(Date.now() - minutes * 60000).toISOString() });
+  await store.change('demo', s => {
+    Object.assign(s.knowledgeBases[0], { index: noTable(1), indexKey: key });
+    delete s.knowledgeBases[1].index;
+    delete s.knowledgeBases[1].indexKey;
+    delete s.agents[0].published.index;
+    s.agents[0].published.aiKey = key;
+  });
+  fake.calls.length = 0;
+
+  // A paused account spends nothing in the background.
+  assert.equal((await request('/api/agency/action', { type: 'account-meta', id: 'demo', data: { status: 'Paused' } })).status, 200);
+  await tick();
+  await new Promise(resolve => setTimeout(resolve, 50));
+  assert.equal((await state()).agents[0].published.index, undefined);
+  assert.equal(fake.calls.length, 0);
+  assert.equal((await request('/api/agency/action', { type: 'account-reactivate', id: 'demo' })).status, 200);
+
+  await tick();
+  assert.equal((await settled(s => s.agents[0].published.index)).status, 'ready', 'the old agent is indexed by the cycle');
+  assert.equal((await store.knowledge.list('demo', `agent:${saved.id}`)).length, 1);
+  assert.equal((await state()).knowledgeBases[0].index.status, 'error', 'a table error from a minute ago waits for the stale window');
+  assert.equal(fake.calls.length, 1);
+
+  await store.change('demo', s => { s.knowledgeBases[0].index = noTable(3); });
+  await tick();
+  const retried = await settled(s => s.knowledgeBases[0].index.status === 'error' && Date.now() - Date.parse(s.knowledgeBases[0].index.at) > 60000 ? null : s.knowledgeBases[0].index);
+  assert.equal(retried.status, 'ready', 'the table exists now: the base is indexed');
+  assert.equal((await store.knowledge.list('demo', keyed.id)).length, 2);
+
+  const after = await state();
+  assert.equal(after.knowledgeBases[1].index, undefined, 'no index and no key: the user clicks "Indexar de novo"');
+  assert.deepEqual(await store.knowledge.list('demo', keyless.id), []);
+  assert.equal(fake.calls.length, 2);
+});
+
 test('indexBase embeds only new or changed passages, in batches of 100, and drops the ones that left', async () => {
   const store = createSqliteStore(':memory:');
   const batches = [];

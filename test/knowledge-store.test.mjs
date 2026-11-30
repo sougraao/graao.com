@@ -39,6 +39,33 @@ test('Supabase: a project without the table answers knowledge_unavailable', asyn
   await assert.rejects(knowledge.search('ws', { bases: ['b1'], embedding: [1], model: 'm', limit: 3 }), { code: 'knowledge_unavailable' });
 });
 
+test('Supabase: list reads a base past the 1000 rows PostgREST returns per request', async () => {
+  const pages = [];
+  const ids = Array.from({ length: 1003 }, (_, n) => `b1:s1:${String(n).padStart(4, '0')}`);
+  const knowledge = supabase(async url => {
+    const query = Object.fromEntries(url.searchParams);
+    pages.push(query);
+    // The server caps every answer at max-rows = 1000, whatever limit is asked.
+    const start = Number(query.offset || 0), size = Math.min(Number(query.limit || 1000), 1000);
+    return Response.json(ids.slice(start, start + size).map(id => ({ id, hash: 'h', model: 'm' })));
+  });
+  const rows = await knowledge.list('ws', 'b1');
+  assert.equal(rows.length, 1003);
+  assert.deepEqual(rows.map(row => row.id), ids);
+  assert.deepEqual(pages.map(query => [query.order, query.limit, query.offset]), [['id.asc', '1000', '0'], ['id.asc', '1000', '1000']]);
+
+  // removeBase sees the stale rows past the first 1000 too.
+  pages.length = 0;
+  const deletes = [];
+  const removing = supabase(async (url, options) => {
+    if (options.method === 'DELETE') { deletes.push(url.searchParams.get('id')); return new Response(null, { status: 204 }); }
+    const query = Object.fromEntries(url.searchParams), start = Number(query.offset || 0);
+    return Response.json(ids.slice(start, start + 1000).map(id => ({ id, hash: 'h', model: 'm' })));
+  });
+  await removing.removeBase('ws', 'b1', ids.slice(0, 1000));
+  assert.deepEqual(deletes, [`in.(${ids.slice(1000).map(id => `"${id}"`).join(',')})`]);
+});
+
 test('Supabase: search, upsert, list and removals use the Data API', async () => {
   const calls = [];
   let stale = [];
@@ -59,7 +86,7 @@ test('Supabase: search, upsert, list and removals use the Data API', async () =>
   assert.deepEqual([calls[1].body.length, calls[2].body.length], [500, 1]);
   assert.deepEqual(calls[1].body[0], { workspace: 'ws', id: 'b1:s1:0', base_id: 'b1', source_id: 's1', ord: 0, hash: 'h-b1:s1:0', model: 'm1', embedding: '[0.5,0.25]' });
   assert.deepEqual(await knowledge.list('ws', 'b1'), [{ id: 'b1:s1:0', hash: 'h', model: 'm' }]);
-  assert.deepEqual(calls[3].query, { select: 'id,hash,model', workspace: 'eq.ws', base_id: 'eq.b1', order: 'id.asc', limit: '10000' });
+  assert.deepEqual(calls[3].query, { select: 'id,hash,model', workspace: 'eq.ws', base_id: 'eq.b1', order: 'id.asc', limit: '1000', offset: '0' });
   await knowledge.removeBase('ws', 'b1', ['b1:s1:0']);
   assert.equal(calls.length, 5, 'nothing stale: only the list call, no delete');
   stale = Array.from({ length: 101 }, (_, n) => ({ id: n === 0 ? 'b1:"x"' : `b1:old:${n}`, hash: 'h', model: 'm' }));
@@ -72,4 +99,13 @@ test('Supabase: search, upsert, list and removals use the Data API', async () =>
   assert.deepEqual(calls[8].query, { workspace: 'eq.ws', base_id: 'eq.b1' });
   await knowledge.removeWorkspace('ws');
   assert.deepEqual([calls[9].method, calls[9].query], ['DELETE', { workspace: 'eq.ws' }]);
+});
+
+test('The migration has no global approximate index: the search is exact over the bases of one sub-account', async () => {
+  const { readFileSync } = await import('node:fs');
+  const sql = readFileSync(new URL('../supabase/migrations/20261201120000_go_kb_chunks.sql', import.meta.url), 'utf8');
+  const statements = sql.split('\n').filter(line => !line.startsWith('--')).join('\n');
+  assert.doesNotMatch(statements, /using\s+(hnsw|ivfflat)/i);
+  assert.match(statements, /create index go_kb_chunks_base on public\.go_kb_chunks \(workspace, base_id\);/);
+  assert.match(statements, /where c\.workspace = p_workspace and c\.base_id = any \(p_bases\)/);
 });

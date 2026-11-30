@@ -36,6 +36,33 @@ test('openAIEmbeddings rejects more than 100 inputs and a short response', async
     request: reply({ usage: {}, data: [{ index: 0, embedding: [1] }] }) }), /indexar/);
 });
 
+// A request that only ends when its signal aborts: a hung /embeddings call.
+const hung = (url, init) => new Promise((resolve, reject) => init.signal.addEventListener('abort', () => reject(init.signal.reason)));
+
+test('openAIEmbeddings gives up after the timeout it is given (30 s by default, for indexing)', async () => {
+  let signal;
+  await assert.rejects(openAIEmbeddings(['a'], { apiKey: 'sk-x', request: async (url, init) => { signal = init.signal; throw new Error('offline'); } }));
+  assert.equal(signal.aborted, false, 'the default leaves a long window');
+  const started = Date.now();
+  await assert.rejects(openAIEmbeddings(['a'], { apiKey: 'sk-x', request: hung, timeout: 50 }), /indexar/);
+  assert.ok(Date.now() - started < 1000, `gave up after ${Date.now() - started} ms`);
+});
+
+test('A hung question embedding falls back to the word search within the short timeout', async () => {
+  const { searchKnowledge } = await import('../knowledge-index.mjs');
+  const { knowledgeChunks } = await import('../ui/ai-data.js');
+  const sources = Array.from({ length: 8 }, (_, i) => ({ id: `s${i}`, kind: 'text', title: `Aviso ${i}`, text: `Comunicado ${i}: ${'regras gerais da recepção e do atendimento '.repeat(8)}pagamento com pix.` }));
+  const base = { id: 'kb', name: 'Avisos', sources, index: { status: 'ready', model: embeddingModel, chunks: 8, at: '2026-11-30T12:00:00.000Z' } };
+  assert.ok(knowledgeChunks([base]).length > 0);
+  const knowledge = { search: async () => { throw new Error('not reached'); } };
+  const embed = inputs => openAIEmbeddings(inputs, { apiKey: 'sk-x', request: hung, timeout: 50 });
+  const started = Date.now();
+  const found = await searchKnowledge({ knowledge, workspace: 'w', state: { knowledgeBases: [base] }, baseIds: ['kb'], question: 'Aceitam pix?', embed });
+  assert.equal(found.mode, 'lexical');
+  assert.ok(found.retrieved.length > 0);
+  assert.ok(Date.now() - started < 1000);
+});
+
 test('embedding price and usage kind', () => {
   assert.equal(usageCost('text-embedding-3-small', 1_000_000, 0), 0.02);
   assert.ok(usageKinds.some(([kind]) => kind === 'kb-index'));

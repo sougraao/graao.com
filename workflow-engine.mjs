@@ -49,6 +49,15 @@ const BOT_DAILY_REPLIES = 30;
 const AGENT_PAUSE_MS = 24 * 60 * 60 * 1000;
 const BOT_INPUT_CHARS = 12000;
 
+/** What a knowledge base is searched with: what the client said last (a message, a phone turn), not the whole
+ *  prompt. A short one ("e quanto custa?") takes the one before it along, for the subject. */
+export function searchQuestion(said) {
+  const turns = (said || []).map(text => String(text || '').trim()).filter(Boolean);
+  const last = turns.at(-1) || '';
+  const short = (last.match(/[\p{L}\p{N}]{4,}/gu) || []).length < 3;
+  return (short && turns.length > 1 ? `${turns.at(-2)}\n${last}` : last).slice(0, 2000);
+}
+
 /** The agent's answer split into the text for the client and what the bot decided ([[TRANSFERIR]], [[ENCERRAR]], [[AGENDAR AAAA-MM-DD HH:MM]]). */
 export function botDecision(reply) {
   const raw = String(reply ?? '');
@@ -1579,14 +1588,9 @@ export function createEngine({ add, now, preferencePath = null, makeAffiliate = 
     while (lines.length > 1 && head.length + lines.join('\n').length + 1 > BOT_INPUT_CHARS) lines.shift();
     return `${head}\n${lines.join('\n') || '(sem mensagens)'}`.slice(-BOT_INPUT_CHARS);
   }
-  // What the knowledge base is searched with: the client's last message, not the whole prompt. A short one
-  // ("e quanto custa?") takes the message before it along, for the subject.
   function botQuery(s, contact) {
-    const said = s.messages.filter(row => row.contactId === contact.id && row.direction === 'Inbound' && row.channel !== 'Note')
-      .sort((a, b) => String(a.created).localeCompare(String(b.created))).map(row => String(row.body || '').trim()).filter(Boolean);
-    const last = said.at(-1) || '';
-    const short = (last.match(/[\p{L}\p{N}]{4,}/gu) || []).length < 3;
-    return (short && said.length > 1 ? `${said.at(-2)}\n${last}` : last).slice(0, 2000);
+    return searchQuestion(s.messages.filter(row => row.contactId === contact.id && row.direction === 'Inbound' && row.channel !== 'Note')
+      .sort((a, b) => String(a.created).localeCompare(String(b.created))).map(row => row.body));
   }
   // The bot's answer: book, hand off or end, then the reply goes out on the channel (or as a suggestion note).
   // `run` is the workflow run of a "Bot de IA na conversa" step, or a stand-in for the bot switched on in the conversation.

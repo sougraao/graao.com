@@ -7,7 +7,7 @@ import { createSqliteStore } from '../storage.mjs';
 import { chunkHash, indexBase, retrievalRun, searchKnowledge } from '../knowledge-index.mjs';
 import { agentInstructions } from '../agent-ai.mjs';
 import { agentKnowledgeBase, kbLimits, knowledgeChunks } from '../ui/ai-data.js';
-import { embeddingModel } from '../openai.mjs';
+import { embeddingModel, questionEmbedMs } from '../openai.mjs';
 
 const evaluation = JSON.parse(readFileSync(new URL('./fixtures/knowledge-eval.json', import.meta.url), 'utf8'));
 
@@ -35,13 +35,14 @@ const conceptVector = text => {
   return vector;
 };
 function fakeEmbed() {
-  const calls = [];
+  const calls = [], timeouts = [];
   const embed = async (inputs, connection) => {
     calls.push(inputs);
+    timeouts.push(connection?.timeout);
     await connection?.onUsage?.({ model: embeddingModel, usage: { input_tokens: inputs.length * 10, output_tokens: 0 }, ms: 1 });
     return { vectors: inputs.map(conceptVector), model: embeddingModel };
   };
-  return { calls, embed };
+  return { calls, timeouts, embed };
 }
 
 const ready = (base, chunks) => ({ ...base, index: { status: 'ready', model: embeddingModel, chunks, at: '2026-11-30T12:00:00.000Z' } });
@@ -75,7 +76,8 @@ test('20-question set: the expected passage comes in at least 18 times and quest
   for (const { question, expected } of evaluation.questions) {
     const found = await searchKnowledge({ knowledge, workspace: 'w', state, baseIds: ['kb-lumen'], agentBase: null, question, embed: fake.embed });
     const words = await searchKnowledge({ knowledge, workspace: 'w', state, baseIds: ['kb-lumen'], agentBase: null, question });
-    assert.equal(found.mode, 'hybrid');
+    // A question outside the base has no usable vector: the run says words only.
+    assert.equal(found.mode, expected === null ? 'lexical' : 'hybrid', question);
     assert.ok(found.retrieved.length <= kbLimits.retrievalPassages, question);
     assert.ok(found.retrieved.reduce((sum, item) => sum + item.text.length, 0) <= kbLimits.retrievalChars, question);
     const ok = expected === null ? found.retrieved.length === 0 : titles(found).includes(expected);
@@ -83,8 +85,8 @@ test('20-question set: the expected passage comes in at least 18 times and quest
     if (ok) hits += 1; else misses.push(question);
     if (expected === null ? words.retrieved.length === 0 : titles(words).includes(expected)) lexicalHits += 1;
   }
-  console.log(`knowledge-eval: hybrid ${hits}/20, words only ${lexicalHits}/20${misses.length ? `; missed: ${misses.join(' | ')}` : ''}`);
   assert.ok(hits >= 18, `hybrid found ${hits}/20 (missed: ${misses.join(' | ')})`);
+  assert.ok(hits > lexicalHits, `the meaning search must add to the words: hybrid ${hits}/20, words only ${lexicalHits}/20`);
 });
 
 test('A passage whose indexed hash is old stays out of the vector part, and still counts for words', async () => {
@@ -103,8 +105,14 @@ test('A passage whose indexed hash is old stays out of the vector part, and stil
   assert.notEqual(row.hash, chunkHash(stale.embedText), 'the index holds the old text');
 
   const meaning = await searchKnowledge({ knowledge: store.knowledge, workspace: 'w', state: {}, baseIds: [], agentBase, question: 'Tem lugar para deixar o veículo?', embed: fake.embed });
-  assert.equal(meaning.mode, 'hybrid');
+  assert.equal(meaning.mode, 'lexical', 'the vector search brought nothing usable: the run says words only');
   assert.deepEqual(meaning.retrieved, [], 'the old vector does not bring the new text in');
+  // Rows below the similarity floor count as nothing too.
+  const far = { search: async () => [{ id: knowledgeChunks([agentBase])[1].id, hash: chunkHash(knowledgeChunks([agentBase])[1].embedText), similarity: kbLimits.minSimilarity / 2 }] };
+  const weak = await searchKnowledge({ knowledge: far, workspace: 'w', state: {}, baseIds: [], agentBase, question: 'Tem lugar para deixar o veículo?', embed: fake.embed });
+  assert.equal(weak.mode, 'lexical');
+  const near = { search: async () => [{ ...(await far.search())[0], similarity: 0.9 }] };
+  assert.equal((await searchKnowledge({ knowledge: near, workspace: 'w', state: {}, baseIds: [], agentBase, question: 'Tem lugar para deixar o veículo?', embed: fake.embed })).mode, 'hybrid');
   const words = await searchKnowledge({ knowledge: store.knowledge, workspace: 'w', state: {}, baseIds: [], agentBase, question: 'Tem manobrista?', embed: fake.embed });
   assert.deepEqual(titles(words), ['Estacionamento'], 'the word search still sees the current text');
 });
@@ -153,7 +161,7 @@ test('Only the indexed bases go through the vector search; the word search cover
   const searched = [];
   const spy = { search: async (workspace, options) => { searched.push(options.bases); return knowledge.search(workspace, options); } };
   const agentBase = agentKnowledgeBase('a1', { name: 'Ana', knowledge: [{ title: 'Endereço da filial', text: 'A filial fica na Rua Augusta, 200.' }] });
-  const found = await searchKnowledge({ knowledge: spy, workspace: 'w', state, baseIds: ['kb-lumen'], agentBase, question: 'Qual a rua da filial?', embed: fake.embed });
+  const found = await searchKnowledge({ knowledge: spy, workspace: 'w', state, baseIds: ['kb-lumen'], agentBase, question: 'Qual o endereço da filial?', embed: fake.embed });
   assert.equal(found.mode, 'hybrid');
   assert.deepEqual(searched, [['kb-lumen']], 'the agent sources were never indexed');
   assert.ok(titles(found).includes('Endereço da filial'));
@@ -207,7 +215,9 @@ test('Server: the WhatsApp bot searches an indexed base by meaning and the run s
   let { agent } = await request('/api/agents/create', { template: 'support' });
   ({ agent } = await request('/api/agents/save', { ...agent, bases: [kb.id] }));
   assert.equal((await request('/api/agents/publish', { id: agent.id, revision: agent.revision })).status, 200);
+  assert.ok(fake.timeouts.every(timeout => timeout === undefined), 'indexing keeps the long default timeout');
   fake.calls.length = 0;
+  fake.timeouts.length = 0;
   const bia = (await request('/api/action', { type: 'save', key: 'contacts', data: { name: 'Bia', phone: '+5511999990000', tags: [], custom: {} } })).id;
   await request('/api/action', { type: 'message', data: { contactId: bia, channel: 'WhatsApp', direction: 'Inbound', body: 'Qual o valor para branquear os dentes?' } });
   const run = await waitFor(s => (s.agentRuns || []).find(row => row.kind === 'workflow'));
@@ -218,6 +228,8 @@ test('Server: the WhatsApp bot searches an indexed base by meaning and the run s
   assert.equal(run.model, 'gpt-4.1-mini');
   assert.equal(fake.calls.length, 1);
   assert.match(fake.calls[0][0], /branquear/);
+  assert.deepEqual(fake.timeouts, [questionEmbedMs], 'the live question waits 3 s at most');
+  assert.equal(questionEmbedMs, 3000);
   assert.ok(asked[0].retrieved.some(item => item.title === 'Preços'));
   const ledger = (await state()).ai.ledger;
   assert.ok(ledger.some(entry => entry.kind === 'workflow' && entry.model === embeddingModel), 'the question embedding is billed with the bot');

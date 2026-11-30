@@ -1,6 +1,9 @@
 -- Vetores das bases de conhecimento dos agentes (busca por significado, banco vetorial).
 -- O app funciona com ou sem esta migração: sem ela a busca nas bases segue por palavras.
 -- Depois de aplicar, rode de novo supabase/provision-storage.sql: é ele que dá acesso ao servidor (papel anon + chave).
+-- Sem índice aproximado (HNSW/IVFFlat) de propósito: um índice global devolve os ~40 vizinhos de todas as subcontas
+-- (ef_search) e só depois filtra, e uma subconta pequena ficaria com poucos trechos ou nenhum. A busca usa o índice
+-- (workspace, base_id) e calcula o cosseno exato só nos trechos das bases pedidas (até 5 bases, ~1–2 mil trechos).
 create extension if not exists vector with schema extensions;
 
 create table public.go_kb_chunks (
@@ -16,14 +19,14 @@ create table public.go_kb_chunks (
   primary key (workspace, id)
 );
 
-create index go_kb_chunks_embedding on public.go_kb_chunks using hnsw (embedding extensions.vector_cosine_ops);
 create index go_kb_chunks_base on public.go_kb_chunks (workspace, base_id);
 
 alter table public.go_kb_chunks enable row level security;
 revoke all on table public.go_kb_chunks from public, anon, authenticated, service_role;
 grant select, insert, update, delete on table public.go_kb_chunks to service_role;
 
--- Os trechos mais parecidos com a pergunta, só da subconta, das bases pedidas e do mesmo modelo de embedding.
+-- Os trechos mais parecidos com a pergunta, só da subconta, das bases pedidas e do mesmo modelo de embedding
+-- (cosseno exato sobre as linhas filtradas pelo índice go_kb_chunks_base).
 -- Roda com o acesso de quem chama (as políticas da tabela continuam valendo).
 create function public.go_kb_search(p_workspace text, p_bases text[], p_embedding extensions.vector, p_model text, p_limit int)
 returns table (id text, base_id text, hash text, similarity double precision)

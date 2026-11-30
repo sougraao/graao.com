@@ -70,7 +70,7 @@ import { accountProfile, authFromEnv } from './auth.mjs';
 import { generatePage, revisePage, suggestSeo } from './studio-ai.mjs';
 import { validDesign } from './ui/studio-design.js';
 import { designAgent, replyAsAgent } from './agent-ai.mjs';
-import { createOpenAI, openAIEmbeddings, openAIModel } from './openai.mjs';
+import { createOpenAI, openAIEmbeddings, openAIModel, questionEmbedMs } from './openai.mjs';
 import { dropVectors, indexBase, indexError, indexMessages, indexTarget, pendingIndexes, retrievalRun, searchKnowledge, settleIndex, staleIndexMs } from './knowledge-index.mjs';
 import { agentWorkflowRequest, recordAgentRun } from './agent-model.mjs';
 import { agencyAiUsage, checkAiBudget, setAiAccess, setAiLimit, usageMeter } from './ai-model.mjs';
@@ -345,14 +345,15 @@ export function makeServer({
   }
   // Toda IA da plataforma é da OpenAI, com a chave que o dono da agência conectou (Visão da agência → Configurações → OpenAI).
   const openAI = createOpenAI({ store, model: agentModel, secret: openAISecret, request: openAIRequest });
-  async function voiceAgentReply(workspace, { agentId, input, workflowId = '', voiceKey = null }) {
+  // `query` is what the caller said (phone-server.mjs, agentTurn): the knowledge is searched with it, not the prompt.
+  async function voiceAgentReply(workspace, { agentId, input, query = '', workflowId = '', voiceKey = null }) {
     const state = await store.load(workspace);
     const connection = localAccess && generateAgentReply !== replyAsAgent ? { model: agentModel }
       : workflowId ? await workflowConnection(workspace, state, workflowId)
       : await keyConnection(workspace, state, voiceKey, 'Voice AI: salve o número de novo, com a OpenAI conectada', 'quem ligou o Voice AI não tem mais acesso a esta subconta; salve o número de novo', 'conecte a OpenAI de quem ligou o Voice AI (Visão da agência → Configurações → OpenAI)');
     checkAiBudget(state);
     const meter = usageMeter();
-    const { knowledge, ...request } = agentWorkflowRequest(state, agentId, input);
+    const { knowledge, ...request } = agentWorkflowRequest(state, agentId, input, { query });
     const metered = { ...connection, onUsage: meter.onUsage };
     const found = await searchKnowledge({ knowledge: store.knowledge, workspace, state, ...knowledge, embed: questionEmbed(metered) });
     request.retrieved = found.retrieved;
@@ -1753,8 +1754,9 @@ export function makeServer({
   // for it, with the OpenAI of whoever saved (or published). Tests inject `embedTexts` and run locally with no key.
   const embedWith = embedTexts || ((inputs, connection) => openAIEmbeddings(inputs, { ...connection, request: openAIRequest }));
   // The question of an agent reply is embedded with the key and the meter of that reply; without a key, words only.
+  // A live turn (a phone call inside Twilio's webhook window, the bot) waits at most 3 s for it, then goes on by words.
   function questionEmbed(connection) {
-    return embedTexts || connection?.apiKey ? inputs => embedWith(inputs, connection) : null;
+    return embedTexts || connection?.apiKey ? inputs => embedWith(inputs, { ...connection, timeout: questionEmbedMs }) : null;
   }
   function indexConnection(workspace, state, item) {
     if (localAccess && embedTexts) return {};
@@ -1766,6 +1768,14 @@ export function makeServer({
     for (const item of pendingIndexes(state, { now: Date.now(), olderThan })) {
       const target = indexTarget(state, item);
       if (!target) continue;
+      // Picked up by the cycle (missing table retried, agent published before the index): show it as indexing.
+      if (target.holder.index?.status !== 'pending') {
+        const at = new Date().toISOString();
+        await store.change(workspace, current => {
+          const now = indexTarget(current, item)?.holder;
+          if (now && now.index?.status !== 'pending') now.index = { status: 'pending', at };
+        });
+      }
       const meter = usageMeter();
       let connection = null, called = false, embedProblem = '';
       // The key and the AI limit are checked only when a passage really needs a new vector.
@@ -1803,9 +1813,12 @@ export function makeServer({
     return run;
   }
   const indexLater = workspace => { inBackground(`Bases de conhecimento (${workspace})`, () => indexKnowledge(workspace)); };
-  // The periodic cycle resumes an index left `pending` for more than 2 minutes (a function frozen mid-way).
+  // The periodic cycle resumes an index left `pending` for more than 2 minutes (a function frozen mid-way), retries
+  // the bases saved while the vector table was missing and indexes agents published before the index
+  // (pendingIndexes). Only for an active account: a paused one never spends embeddings in the background.
   async function resumeKnowledgeIndex(workspace, state, at = Date.now()) {
     if (!pendingIndexes(state, { now: at, olderThan: staleIndexMs }).length) return;
+    if (!privateSpace.test(workspace) && !(await accountIsActive(state.agencyId || AGENCY_ID, workspace).catch(() => false))) return;
     await indexKnowledge(workspace, staleIndexMs).catch(problem => console.error(`Bases de conhecimento (${workspace}): ${problem.message}`));
   }
   async function keyConnection(workspace, state, key, missing, revoked, disconnected) {

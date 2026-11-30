@@ -1,7 +1,8 @@
 // Indexação das bases de conhecimento no banco vetorial (go_kb_chunks / kb_chunks).
 // Cada trecho guarda o hash do texto que vira embedding: ao salvar de novo, só os trechos novos ou mudados voltam
 // à API de embeddings, e os que sumiram são apagados. O servidor roda isto em segundo plano (server.mjs, indexLater)
-// e o ciclo periódico retoma o que ficou parado em `pending` há mais de 2 minutos.
+// e o ciclo periódico retoma o que ficou parado em `pending` há mais de 2 minutos, tenta de novo (a cada 2 minutos)
+// as bases que falharam por falta da tabela e indexa os agentes publicados antes do banco vetorial.
 import { createHash } from 'node:crypto';
 import { agentKnowledgeBase, fuseKnowledge, kbLimits, knowledgeChunks, lexicalCandidates, retrieveKnowledge, smallKnowledge } from './ui/ai-data.js';
 import { embeddingModel } from './openai.mjs';
@@ -39,12 +40,22 @@ export async function indexBase({ knowledge, workspace, base, embed }) {
 }
 
 const waiting = (index, now, olderThan) => index?.status === 'pending' && now - (Date.parse(index.at) || 0) >= olderThan;
+// Saved while the vector table did not exist yet (the migration came later): retried at most once per stale window,
+// so a table still missing costs one cheap request every 2 minutes, never a retry on every cycle.
+const tableMissing = (index, now) => index?.status === 'error' && index.error === indexMessages.table && now - (Date.parse(index.at) || 0) >= staleIndexMs;
+// What the rollout left behind and still has a key to pay with. A base with no index and no key waits for the user's
+// "Indexar de novo"; an agent published before the index (no `index`) is indexed if it has pasted sources.
+const leftBehind = (index, key, now) => Boolean(key) && tableMissing(index, now);
+const agentLeftBehind = (agent, now) => Boolean(agent.published.aiKey) && (!agent.published.index || tableMissing(agent.published.index, now))
+  && Boolean(agentKnowledgeBase(agent.id, agent.published));
 
 // Bases and published agents waiting for their index, with the key that pays for it.
 export function pendingIndexes(state, { now = Date.now(), olderThan = 0 } = {}) {
   return [
-    ...(state.knowledgeBases || []).filter(base => waiting(base.index, now, olderThan)).map(base => ({ kind: 'base', id: base.id, key: base.indexKey || null })),
-    ...(state.agents || []).filter(agent => waiting(agent.published?.index, now, olderThan)).map(agent => ({ kind: 'agent', id: agent.id, key: agent.published.aiKey || null }))
+    ...(state.knowledgeBases || []).filter(base => waiting(base.index, now, olderThan) || leftBehind(base.index, base.indexKey, now))
+      .map(base => ({ kind: 'base', id: base.id, key: base.indexKey || null })),
+    ...(state.agents || []).filter(agent => agent.published && (waiting(agent.published.index, now, olderThan) || agentLeftBehind(agent, now)))
+      .map(agent => ({ kind: 'agent', id: agent.id, key: agent.published.aiKey || null }))
   ];
 }
 
@@ -102,8 +113,10 @@ export async function searchKnowledge({ knowledge, workspace, state, baseIds = [
     const { vectors } = await embed([text]);
     const rows = await knowledge.search(workspace, { bases: indexed, embedding: vectors[0], model: embeddingModel, limit: kbLimits.candidates });
     const byId = new Map(chunks.map(chunk => [chunk.id, chunk]));
-    const vector = rows.filter(row => byId.has(row.id) && row.hash === chunkHash(byId.get(row.id).embedText))
+    const vector = rows.filter(row => byId.has(row.id) && row.hash === chunkHash(byId.get(row.id).embedText) && row.similarity >= kbLimits.minSimilarity)
       .map(({ id, similarity }) => ({ id, similarity }));
+    // No usable row (all stale or too far from the question): the passages came from the words alone.
+    if (!vector.length) return words();
     return { retrieved: fuseKnowledge({ chunks, lexical, vector }), mode: 'hybrid' };
   } catch {
     return words();

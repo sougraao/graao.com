@@ -310,8 +310,14 @@ export function createSupabaseStore({ projectUrl, publishableKey, storageKey, re
   const vectors = optionalTable('knowledge vectors', 'knowledge_unavailable');
   const vectorText = embedding => `[${embedding.join(',')}]`;
   const knowledge = {
+    // PostgREST answers at most `max-rows` (1000) rows per request and a base can hold more: read page by page.
     async list(workspace, baseId) {
-      return (await vectors('go_kb_chunks', { select: 'id,hash,model', workspace: `eq.${workspace}`, base_id: `eq.${baseId}`, order: 'id.asc', limit: '10000' })).json();
+      const rows = [], page = 1000;
+      for (let offset = 0; ; offset += page) {
+        const found = await (await vectors('go_kb_chunks', { select: 'id,hash,model', workspace: `eq.${workspace}`, base_id: `eq.${baseId}`, order: 'id.asc', limit: String(page), offset: String(offset) })).json();
+        rows.push(...found);
+        if (found.length < page) return rows;
+      }
     },
     async upsert(workspace, rows) {
       const body = rows.map(row => ({ workspace, id: row.id, base_id: row.baseId, source_id: row.sourceId, ord: row.ord, hash: row.hash, model: row.model, embedding: vectorText(row.embedding) }));
