@@ -7,6 +7,7 @@
 // Saída: docs-site/.midia/<grupo>/<artigo>/<nn>-<passo>.webp (1440 px de largura). Depois envie com
 // `npm run docs:midia -- enviar docs-site/.midia/<grupo>/<artigo> <grupo> <artigo>`.
 // Usa o Chrome instalado na máquina (ou o Edge, com DOCS_NAVEGADOR=msedge); não baixa navegador.
+// Um passo com `recorte: { x, y, width, height }` (pixels da janela de 1440 × 900) guarda só esse pedaço da tela.
 import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -70,9 +71,9 @@ export async function capturar(roteiro, { base, saida, navegador = process.env.D
     for (const [i, passo] of roteiro.passos.entries()) {
       if (passo.acao) await passo.acao(page);
       await page.waitForTimeout(passo.espera ?? 500);
-      const png = await comDestaque(page, passo.destacar, () => page.screenshot({ type: 'png' }));
+      const png = await comDestaque(page, passo.destacar, () => page.screenshot({ type: 'png', ...(passo.recorte && { clip: passo.recorte }) }));
       const arquivo = resolve(pasta, nomeArquivo(i, passo));
-      await writeFile(arquivo, await sharp(png).resize({ width: 1440 }).webp({ quality: 82 }).toBuffer());
+      await writeFile(arquivo, await sharp(png).resize({ width: 1440, withoutEnlargement: true }).webp({ quality: 82 }).toBuffer());
       arquivos.push(arquivo);
     }
   } finally {

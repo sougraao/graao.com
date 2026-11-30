@@ -105,7 +105,9 @@ export default {
       await page.locator(`${cartao('Políticas de atendimento')} >> text=Indexar de novo`).waitFor();
       embedding.falhar = false;
     }, destacar: `${cartao('Políticas de atendimento')} .kb-index` },
-    // Na aba Atividade do agente, a execução diz que usou a busca por significado.
+    // Na aba Atividade do agente, a execução diz que usou a busca por significado. A demo não tem OpenAI conectada,
+    // então o chat de teste mostra o aviso "Conecte uma chave da OpenAI…" embaixo: o print guarda só a parte de cima
+    // da tela, que tem a Atividade, e o contorno fica por dentro do cartão (o painel corta o que passa da borda).
     { nome: 'atividade', acao: async page => {
       const { state } = await page.evaluate(async () => (await fetch(`/api/state?workspace=${new URLSearchParams(location.search).get('workspace')}`)).json());
       const bases = state.knowledgeBases.filter(base => base.name !== 'Políticas de atendimento').map(base => base.id);
@@ -114,6 +116,7 @@ export default {
       await api(page, '/api/agents/test', { id: salvo.id, revision: salvo.revision, version: 'draft', messages: [PERGUNTA] });
       await abrir(page, `#ai-agents/agent/${encodeURIComponent(salvo.id)}`);
       await page.locator('main .bui-task-head').first().click();
-    }, espera: 1200, destacar: 'main .bui-task.is-open' },
+      await page.addStyleTag({ content: 'main .bui-task.is-open { outline-offset: -3px !important; }' });
+    }, espera: 1200, destacar: 'main .bui-task.is-open', recorte: { x: 0, y: 0, width: 1440, height: 560 } },
   ],
 };

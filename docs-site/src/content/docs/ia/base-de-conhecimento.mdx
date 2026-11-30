@@ -31,7 +31,7 @@ A base de conhecimento é o que a empresa sabe, escrito de um jeito que o agente
 
    <Print src="docs/ia/base-de-conhecimento/03-adicionar-fonte.95902e82.webp" alt="Fonte do tipo Texto com o título Preços, horários e pagamento e o conteúdo com preços e horários da clínica." />
 
-4. Em **Testar a busca**, escreva uma pergunta como um cliente faria e clique em **Buscar**. Aparecem os trechos que batem com as palavras da pergunta. Esse teste roda só no navegador, busca por palavras e não gasta IA: o agente, além dele, busca pelo significado.
+4. Em **Testar a busca**, escreva uma pergunta como um cliente faria e clique em **Buscar**. Aparecem os trechos que o agente receberia, primeiro os que têm palavras da pergunta. Numa base pequena aparecem todos, porque ela cabe inteira na resposta. Esse teste roda só no navegador, busca por palavras e não gasta IA: o agente, além dele, busca pelo significado.
 
    <Print src="docs/ia/base-de-conhecimento/04-testar-a-busca.0c7d0119.webp" alt="Teste da busca com a pergunta Quanto custa a avaliação e o trecho da fonte de preços como resultado." />
 
@@ -86,10 +86,10 @@ As **Fontes do agente**, coladas direto no editor do agente, também são prepar
 Depois de uma conversa de teste, abra a aba **Atividade** do agente e clique na conversa. A linha da busca diz como o agente achou os trechos e quantos caracteres recebeu:
 
 - **Busca por significado**: juntou a busca por significado e a por palavras.
-- **Busca por palavras**: buscou só pelas palavras (a base não está indexada ou a OpenAI não respondeu).
+- **Busca por palavras**: os trechos vieram só da busca por palavras (a base não está indexada, a OpenAI não respondeu a tempo ou nenhum trecho chegou perto da pergunta pelo significado).
 - **Base inteira**: tudo o que o agente sabe coube no limite e foi inteiro.
 
-<Print src="docs/ia/base-de-conhecimento/07-atividade.588892d6.webp" alt="Aba Atividade do agente Recepção da clínica com uma conversa aberta mostrando Fontes consultadas, Busca por significado com 1.707 caracteres e a resposta sobre o clareamento." />
+<Print src="docs/ia/base-de-conhecimento/07-atividade.166aedf6.webp" alt="Aba Atividade do agente Recepção da clínica com uma conversa aberta mostrando Fontes consultadas, Busca por significado com 1.707 caracteres e a resposta sobre o clareamento." />
 
 ## Perguntas frequentes
 
