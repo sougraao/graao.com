@@ -48,16 +48,23 @@ function findBase(state, id) {
   return base;
 }
 
+// Who owns an OpenAI key: set only by the server, from the session (never from the request body).
+export const keyOwner = key => key && typeof key === 'object' && typeof key.session === 'string'
+  ? { session: key.session.slice(0, 80), user: String(key.user || '').slice(0, 80), agency: String(key.agency || '').slice(0, 120) } : null;
+
+// `create`, `save` and `index` ("Indexar de novo") leave the base waiting for the background indexing, paid by the
+// OpenAI of whoever did it (`indexKey`). `delete` returns the removed base so the server drops its vectors.
 export function editKnowledgeBase(state, operation, input) {
   state.knowledgeBases ||= [];
   const at = new Date().toISOString();
+  const pending = { index: { status: 'pending', at }, indexKey: keyOwner(input.indexKey) };
   if (operation === 'create') {
     if (state.knowledgeBases.length >= kbLimits.bases) fail(`A subconta guarda até ${kbLimits.bases} bases de conhecimento.`);
     const base = {
       id: randomUUID(), created: at, updated: at,
       name: required(input.name || 'Nova base de conhecimento', kbLimits.name, 'o nome da base'),
       description: optional(input.description, kbLimits.description, 'a descrição'),
-      sources: validSources(input.sources || [])
+      sources: validSources(input.sources || []), ...pending
     };
     state.knowledgeBases.push(base);
     return base;
@@ -69,14 +76,15 @@ export function editKnowledgeBase(state, operation, input) {
       if (agent.bases?.includes(base.id)) agent.bases = agent.bases.filter(id => id !== base.id);
       if (agent.published?.bases?.includes(base.id)) agent.published.bases = agent.published.bases.filter(id => id !== base.id);
     }
-    return null;
+    return base;
   }
+  if (operation === 'index') return Object.assign(base, pending);
   if (operation !== 'save') fail('Operação desconhecida.', 404);
   Object.assign(base, {
     name: required(input.name, kbLimits.name, 'o nome da base'),
     description: optional(input.description, kbLimits.description, 'a descrição'),
     sources: validSources(input.sources || [], base.sources),
-    updated: at
+    updated: at, ...pending
   });
   return base;
 }

@@ -3,8 +3,8 @@ import {
   agentDraft, agentIcons, agentLimits, agentResources, agentRevision, agentTemplate as templateById, changedAgentFields,
   memoryKinds, scheduleOptions, triggerType
 } from './ui/agents-data.js';
-import { agentKnowledge, validBases } from './ai-model.mjs';
-import { kbLimits } from './ui/ai-data.js';
+import { agentKnowledge, keyOwner, validBases } from './ai-model.mjs';
+import { agentKnowledgeBase, kbLimits } from './ui/ai-data.js';
 
 const fail = (message, status = 400) => { throw Object.assign(new Error(message), { status }); };
 const text = value => (typeof value === 'string' ? value.trim() : '');
@@ -69,9 +69,6 @@ function validDraft(draft) {
   };
 }
 
-const validKey = key => key && typeof key === 'object' && typeof key.session === 'string'
-  ? { session: key.session.slice(0, 80), user: String(key.user || '').slice(0, 80), agency: String(key.agency || '').slice(0, 120) } : null;
-
 function findAgent(state, id) {
   const agent = state.agents.find(item => item.id === id);
   if (!agent) fail('Agente não encontrado nesta subconta.', 404);
@@ -118,7 +115,9 @@ export function editAgent(state, operation, input) {
       if (agent.published?.keyed && !changedAgentFields(agent).length && agent.published.model === input.model) return agent;
       agent.version = (agent.version || 0) + 1;
       // aiKey is set only by the server, from the publishing session: the OpenAI the agent uses when it answers alone.
-      agent.published = { ...validDraft(agentDraft(agent)), version: agent.version, at, model: input.model, keyed: true, aiKey: validKey(input.aiKey) };
+      agent.published = { ...validDraft(agentDraft(agent)), version: agent.version, at, model: input.model, keyed: true, aiKey: keyOwner(input.aiKey) };
+      // The pasted sources become the base `agent:<id>`, indexed in the background with that same key.
+      if (agentKnowledgeBase(agent.id, agent.published)) agent.published.index = { status: 'pending', at };
       agent.active = true;
       break;
     case 'unpublish':

@@ -1,0 +1,200 @@
+// Indexação das bases de conhecimento em segundo plano (banco vetorial dos agentes, tarefa 4).
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { makeServer } from '../server.mjs';
+import { createSqliteStore } from '../storage.mjs';
+import { chunkHash, indexBase, indexError, pendingIndexes } from '../knowledge-index.mjs';
+import { usageSummary } from '../ui/ai-data.js';
+
+const model = 'text-embedding-3-small';
+const vector = text => Array.from({ length: 8 }, (_, i) => (text.charCodeAt(i % text.length) % 7) + 1);
+
+// The OpenAI stand-in: counts the calls, books usage like openAIEmbeddings and can be told to fail.
+function fakeEmbed() {
+  const fake = { calls: [], fail: '' };
+  fake.embed = async (inputs, connection) => {
+    fake.calls.push(inputs);
+    if (fake.fail) throw Object.assign(new Error(fake.fail), { status: 422 });
+    await connection.onUsage?.({ model, usage: { input_tokens: inputs.length * 10, output_tokens: 0 }, ms: 1 });
+    return { vectors: inputs.map(vector), model };
+  };
+  return fake;
+}
+
+async function start(t, embedTexts) {
+  const store = createSqliteStore(':memory:');
+  const { server, host } = makeServer({ store, port: 0, auth: null, allowLocalAccess: true, socialScheduler: false, agentModel: 'gpt-4.1-mini', embedTexts });
+  await new Promise(resolve => server.listen(0, host, resolve));
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const base = `http://${host}:${server.address().port}`;
+  const request = async (path, body) => {
+    const response = await fetch(base + path, body === undefined ? {} : {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+    });
+    return { status: response.status, ...await response.json() };
+  };
+  const state = async () => (await request('/api/state')).state;
+  // Waits for the background work to leave `pending`.
+  const settled = async read => {
+    for (let i = 0; i < 200; i++) {
+      const index = read(await state());
+      if (index && index.status !== 'pending') return index;
+      await new Promise(resolve => setTimeout(resolve, 10));
+    }
+    return read(await state());
+  };
+  return { request, state, settled, store, cron: () => fetch(`${base}/api/social/cron`, { headers: { Authorization: 'Bearer cron-test' } }) };
+}
+
+const sources = [
+  { kind: 'text', title: 'Trocas', text: 'Trocas são aceitas em até 30 dias com nota fiscal.' },
+  { kind: 'faq', title: 'Frete', question: 'Vocês cobram frete?', text: 'O frete é grátis acima de R$ 200.' }
+];
+
+test('chunkHash is the first 16 hex characters of the SHA-256 and pendingIndexes picks what waits', () => {
+  assert.equal(chunkHash('abc'), 'ba7816bf8f01cfea');
+  const now = Date.parse('2026-11-30T12:00:00Z');
+  const ago = ms => new Date(now - ms).toISOString();
+  const key = { session: 's1', user: '', agency: 'a' };
+  const state = {
+    knowledgeBases: [
+      { id: 'b1', index: { status: 'pending', at: ago(3 * 60000) }, indexKey: key },
+      { id: 'b2', index: { status: 'pending', at: ago(60000) } },
+      { id: 'b3', index: { status: 'ready', chunks: 1, model, at: ago(9e6) } },
+      { id: 'b4' }
+    ],
+    agents: [
+      { id: 'a1', published: { index: { status: 'pending', at: ago(5 * 60000) }, aiKey: key } },
+      { id: 'a2', published: null },
+      { id: 'a3', published: { index: { status: 'error', error: 'x', at: ago(9e6) } } }
+    ]
+  };
+  assert.deepEqual(pendingIndexes(state, { now }).map(item => item.id), ['b1', 'b2', 'a1']);
+  assert.deepEqual(pendingIndexes(state, { now, olderThan: 120000 }), [
+    { kind: 'base', id: 'b1', key }, { kind: 'agent', id: 'a1', key }
+  ]);
+  assert.deepEqual(pendingIndexes({}, { now }), []);
+  assert.equal(indexError(Object.assign(new Error('relation does not exist'), { code: 'knowledge_unavailable' })), 'migração do banco vetorial não aplicada');
+  assert.equal(indexError(new Error('A OpenAI recusou a chave.')), 'A OpenAI recusou a chave.');
+});
+
+test('indexBase embeds only new or changed passages, in batches of 100, and drops the ones that left', async () => {
+  const store = createSqliteStore(':memory:');
+  const batches = [];
+  const embed = async inputs => { batches.push(inputs.length); return { vectors: inputs.map(vector), model }; };
+  const many = Array.from({ length: 101 }, (_, i) => ({ id: `s${i}`, title: `Fonte ${i}`, text: `Texto número ${i}.` }));
+  const base = { id: 'kb1', name: 'Loja', sources: many };
+  assert.deepEqual(await indexBase({ knowledge: store.knowledge, workspace: 'w', base, embed }), { chunks: 101, embedded: 101, model });
+  assert.deepEqual(batches, [100, 1]);
+  const [first] = await store.knowledge.list('w', 'kb1');
+  assert.equal(first.hash.length, 16);
+  assert.deepEqual(await indexBase({ knowledge: store.knowledge, workspace: 'w', base: { ...base, sources: many.slice(0, 50) }, embed }), { chunks: 50, embedded: 0, model });
+  assert.equal((await store.knowledge.list('w', 'kb1')).length, 50);
+  const renamed = await indexBase({ knowledge: store.knowledge, workspace: 'w', base: { ...base, name: 'Loja nova', sources: many.slice(0, 2) }, embed });
+  assert.equal(renamed.embedded, 2, 'the base name is part of the embedded text');
+});
+
+test('Saving a base indexes it in the background, only changed passages go back to the API', async t => {
+  const fake = fakeEmbed();
+  const { request, state, settled, store } = await start(t, fake.embed);
+  const { status, base } = await request('/api/ai/kb-create', { name: 'Políticas', sources });
+  assert.equal(status, 201);
+  assert.equal(base.index.status, 'pending');
+  assert.equal(base.indexKey, undefined, 'the key owner never goes to the browser');
+  const ready = await settled(s => s.knowledgeBases[0].index);
+  assert.equal(ready.status, 'ready');
+  assert.equal(ready.chunks, 2);
+  assert.equal(ready.model, model);
+  assert.equal(fake.calls.length, 1);
+  assert.equal(fake.calls[0].length, 2);
+  assert.equal((await store.knowledge.list('demo', base.id)).length, 2);
+  assert.equal((await state()).knowledgeBases[0].indexKey, undefined);
+
+  const changed = [{ ...base.sources[0] }, { ...base.sources[1], text: 'O frete é grátis acima de R$ 300.' }];
+  await request('/api/ai/kb-save', { id: base.id, name: 'Políticas', sources: changed });
+  assert.equal((await settled(s => s.knowledgeBases[0].index)).status, 'ready');
+  assert.equal(fake.calls.length, 2);
+  assert.equal(fake.calls[1].length, 1);
+  assert.match(fake.calls[1][0], /R\$ 300/);
+  assert.match(fake.calls[1][0], /^Base: Políticas · Fonte: Frete\n/);
+
+  const ledger = (await state()).ai.ledger.filter(entry => entry.kind === 'kb-index');
+  assert.equal(ledger.length, 2);
+  assert.equal(ledger[0].model, model);
+  assert.equal(usageSummary((await state()).ai).byKind['kb-index'].inputTokens, 30);
+
+  assert.equal((await request('/api/ai/kb-delete', { id: base.id })).status, 200);
+  assert.deepEqual(await store.knowledge.list('demo', base.id), []);
+});
+
+test('A pending index stuck for more than 2 minutes is resumed by the periodic cycle', async t => {
+  const cron = process.env.CRON_SECRET;
+  process.env.CRON_SECRET = 'cron-test';
+  t.after(() => { process.env.CRON_SECRET = cron || ''; });
+  const fake = fakeEmbed();
+  const { request, state, settled, store, cron: tick } = await start(t, fake.embed);
+  const { base } = await request('/api/ai/kb-create', { name: 'Preços', sources });
+  await settled(s => s.knowledgeBases[0].index);
+  await store.knowledge.removeBase('demo', base.id);
+  const stall = minutes => store.change('demo', s => { s.knowledgeBases[0].index = { status: 'pending', at: new Date(Date.now() - minutes * 60000).toISOString() }; });
+
+  await stall(1);
+  await tick();
+  assert.equal((await state()).knowledgeBases[0].index.status, 'pending', 'a recent save is still being indexed');
+  assert.equal(fake.calls.length, 1);
+
+  await stall(3);
+  await tick();
+  const index = await settled(s => s.knowledgeBases[0].index);
+  assert.equal(index.status, 'ready');
+  assert.equal(fake.calls.length, 2);
+  assert.equal((await store.knowledge.list('demo', base.id)).length, 2);
+});
+
+test('An OpenAI error stays on the base and "Indexar de novo" retries it', async t => {
+  const fake = fakeEmbed();
+  fake.fail = 'A OpenAI recusou a chave.';
+  const { request, settled, store } = await start(t, fake.embed);
+  const { base } = await request('/api/ai/kb-create', { name: 'Horários', sources });
+  const failed = await settled(s => s.knowledgeBases[0].index);
+  assert.equal(failed.status, 'error');
+  assert.equal(failed.error, 'A OpenAI recusou a chave.');
+  assert.deepEqual(await store.knowledge.list('demo', base.id), []);
+
+  fake.fail = '';
+  const retry = await request('/api/ai/kb-index', { id: base.id });
+  assert.equal(retry.status, 200);
+  assert.equal(retry.base.index.status, 'pending');
+  assert.equal(retry.base.indexKey, undefined);
+  assert.equal((await settled(s => s.knowledgeBases[0].index)).status, 'ready');
+  assert.equal((await store.knowledge.list('demo', base.id)).length, 2);
+  assert.equal((await request('/api/ai/kb-index', { id: 'nenhuma' })).status, 404);
+});
+
+test('Publishing an agent indexes its pasted sources; unpublish and delete remove the vectors', async t => {
+  const fake = fakeEmbed();
+  const { request, settled, store } = await start(t, fake.embed);
+  const { agent } = await request('/api/agents/create', { name: 'Atendimento' });
+  const { agent: saved } = await request('/api/agents/save', { ...agent, knowledge: [{ title: 'Endereço', text: 'Ficamos na Rua das Flores, 10.' }] });
+  const { agent: published } = await request('/api/agents/publish', { id: saved.id, revision: saved.revision });
+  assert.equal(published.published.index.status, 'pending');
+  const ready = await settled(s => s.agents[0].published.index);
+  assert.equal(ready.status, 'ready');
+  assert.equal(ready.chunks, 1);
+  assert.match(fake.calls[0][0], /^Base: Atendimento · Fonte: Endereço\n/);
+  assert.equal((await store.knowledge.list('demo', `agent:${saved.id}`)).length, 1);
+
+  const { agent: off } = await request('/api/agents/unpublish', { id: published.id, revision: published.revision });
+  assert.deepEqual(await store.knowledge.list('demo', `agent:${saved.id}`), []);
+
+  const { agent: bare } = await request('/api/agents/save', { ...off, knowledge: [] });
+  const { agent: again } = await request('/api/agents/publish', { id: bare.id, revision: bare.revision });
+  assert.equal(again.published.index, undefined, 'no pasted sources, nothing to index');
+
+  const { agent: withSources } = await request('/api/agents/save', { ...again, knowledge: [{ title: 'Horário', text: 'Abrimos às 9h.' }] });
+  const { agent: third } = await request('/api/agents/publish', { id: withSources.id, revision: withSources.revision });
+  assert.equal((await settled(s => s.agents[0].published.index)).status, 'ready');
+  assert.equal((await store.knowledge.list('demo', `agent:${saved.id}`)).length, 1);
+  assert.equal((await request('/api/agents/delete', { id: third.id, revision: third.revision })).status, 200);
+  assert.deepEqual(await store.knowledge.list('demo', `agent:${saved.id}`), []);
+});

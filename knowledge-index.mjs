@@ -1,0 +1,86 @@
+// Indexação das bases de conhecimento no banco vetorial (go_kb_chunks / kb_chunks).
+// Cada trecho guarda o hash do texto que vira embedding: ao salvar de novo, só os trechos novos ou mudados voltam
+// à API de embeddings, e os que sumiram são apagados. O servidor roda isto em segundo plano (server.mjs, indexLater)
+// e o ciclo periódico retoma o que ficou parado em `pending` há mais de 2 minutos.
+import { createHash } from 'node:crypto';
+import { agentKnowledgeBase, knowledgeChunks } from './ui/ai-data.js';
+import { embeddingModel } from './openai.mjs';
+
+const batchSize = 100;
+// An index still `pending` after this long was frozen mid-way (a serverless function, a restart): resume it.
+export const staleIndexMs = 2 * 60000;
+export const indexMessages = {
+  key: 'conecte a OpenAI de quem salvou a base (Visão da agência → Configurações → OpenAI)',
+  table: 'migração do banco vetorial não aplicada'
+};
+
+// SHA-256 in hex, first 16 characters: enough to tell two versions of a passage apart.
+export const chunkHash = text => createHash('sha256').update(String(text)).digest('hex').slice(0, 16);
+
+export async function indexBase({ knowledge, workspace, base, embed }) {
+  const chunks = knowledgeChunks([base]);
+  const stored = new Map((await knowledge.list(workspace, base.id)).map(row => [row.id, row]));
+  const fresh = chunks.map(chunk => ({ chunk, hash: chunkHash(chunk.embedText) })).filter(({ chunk, hash }) => {
+    const row = stored.get(chunk.id);
+    return !row || row.hash !== hash || row.model !== embeddingModel;
+  });
+  let model = embeddingModel;
+  for (let i = 0; i < fresh.length; i += batchSize) {
+    const batch = fresh.slice(i, i + batchSize);
+    const result = await embed(batch.map(item => item.chunk.embedText));
+    model = result.model || embeddingModel;
+    // Each batch is saved as it arrives, so a resumed run starts where this one stopped.
+    await knowledge.upsert(workspace, batch.map(({ chunk, hash }, j) => ({
+      id: chunk.id, baseId: base.id, sourceId: String(chunk.sourceId), ord: chunk.ord, hash, model, embedding: result.vectors[j]
+    })));
+  }
+  await knowledge.removeBase(workspace, base.id, chunks.map(chunk => chunk.id));
+  return { chunks: chunks.length, embedded: fresh.length, model };
+}
+
+const waiting = (index, now, olderThan) => index?.status === 'pending' && now - (Date.parse(index.at) || 0) >= olderThan;
+
+// Bases and published agents waiting for their index, with the key that pays for it.
+export function pendingIndexes(state, { now = Date.now(), olderThan = 0 } = {}) {
+  return [
+    ...(state.knowledgeBases || []).filter(base => waiting(base.index, now, olderThan)).map(base => ({ kind: 'base', id: base.id, key: base.indexKey || null })),
+    ...(state.agents || []).filter(agent => waiting(agent.published?.index, now, olderThan)).map(agent => ({ kind: 'agent', id: agent.id, key: agent.published.aiKey || null }))
+  ];
+}
+
+// What is indexed for an item now: the base (an agent's pasted sources form `agent:<id>`), the object that holds
+// its `index`, and a signature of the embedded text to notice edits made while it was being indexed.
+export function indexTarget(state, item) {
+  let base = null, holder = null;
+  if (item.kind === 'base') holder = base = (state.knowledgeBases || []).find(row => row.id === item.id) || null;
+  else {
+    holder = (state.agents || []).find(row => row.id === item.id)?.published || null;
+    base = holder && agentKnowledgeBase(item.id, holder);
+  }
+  if (!base) return null;
+  const signature = chunkHash(knowledgeChunks([base]).map(chunk => `${chunk.id}\n${chunk.embedText}`).join('\n\n'));
+  return { base, holder, signature };
+}
+
+// Writes the outcome of one run. Returns null when the base (or the agent's published sources) is gone, so the
+// server drops any vector written meanwhile; an edit made during the run leaves the index `pending`.
+export function settleIndex(state, item, signature, outcome) {
+  const target = indexTarget(state, item);
+  if (!target) return null;
+  if (target.signature !== signature) {
+    if (target.holder.index?.status !== 'pending') target.holder.index = { status: 'pending', at: outcome.at };
+    return target.holder.index;
+  }
+  target.holder.index = outcome;
+  return outcome;
+}
+
+export const indexError = problem => problem?.code === 'knowledge_unavailable'
+  ? indexMessages.table : String(problem?.message || problem || 'erro desconhecido').slice(0, 300);
+
+// The key owner is kept on the server only; the browser sees the index state.
+export const withoutIndexKey = base => {
+  if (!base || !('indexKey' in base)) return base;
+  const { indexKey: _key, ...visible } = base;
+  return visible;
+};

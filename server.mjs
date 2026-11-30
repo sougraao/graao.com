@@ -70,7 +70,8 @@ import { accountProfile, authFromEnv } from './auth.mjs';
 import { generatePage, revisePage, suggestSeo } from './studio-ai.mjs';
 import { validDesign } from './ui/studio-design.js';
 import { designAgent, replyAsAgent } from './agent-ai.mjs';
-import { createOpenAI, openAIModel } from './openai.mjs';
+import { createOpenAI, openAIEmbeddings, openAIModel } from './openai.mjs';
+import { indexBase, indexError, indexMessages, indexTarget, pendingIndexes, settleIndex, staleIndexMs } from './knowledge-index.mjs';
 import { agentWorkflowRequest, recordAgentRun } from './agent-model.mjs';
 import { agencyAiUsage, checkAiBudget, setAiAccess, setAiLimit, usageMeter } from './ai-model.mjs';
 import { setLabsOffer } from './labs-model.mjs';
@@ -311,7 +312,7 @@ const defaultDbPath = process.env.GO_DB_PATH ? resolve(process.env.GO_DB_PATH) :
 export function makeServer({
   pushEnv=process.env, pushRequest=fetch, connectorRequest=fetch, dbPath=defaultDbPath, port=defaultPort, store=createSqliteStore(dbPath), socialScheduler=localScheduler(store.kind), cronConcurrency=4, cronBudgetMs=45_000,
   auth=authFromEnv(), agencyOwnerId=process.env.GO_AGENCY_OWNER_ID, agentModel=openAIModel, generateAgentReply=replyAsAgent, contentAI=null, workflowAI=null, mediaAI=null, brandFetch=fetch, ghlFetch=fetch, ghlResolve=null, metaFetch=fetch, inboundFetch=fetch, twilioRequest=fetch, phoneEnv=process.env, brandResolve=null, designAgentConfig=designAgent,
-  emailResolver=undefined, openAISecret=process.env.GO_STORAGE_KEY, openAIRequest=fetch, fetchMedia=fetchPage, wahaRequest=fetch, whatsappRequest=fetch, abacatePayRequest=fetch,
+  emailResolver=undefined, openAISecret=process.env.GO_STORAGE_KEY, openAIRequest=fetch, embedTexts=null, fetchMedia=fetchPage, wahaRequest=fetch, whatsappRequest=fetch, abacatePayRequest=fetch,
   wuzapiBaseUrl=process.env.WUZAPI_BASE_URL || '', wuzapiAdminToken=process.env.WUZAPI_ADMIN_TOKEN || '',
   phoneVerify={ number: process.env.GRAAO_VERIFY_WHATSAPP || '', instance: process.env.GRAAO_VERIFY_INSTANCE || '', secret: process.env.GRAAO_VERIFY_SECRET || '' },
   portalOptions={}, prospectAudit=collectProspectAudit, reportMail=reportMailer(), documentMail=documentMailer(), emailDomainApi=emailDomains(), campaignMail=campaignMailer(),
@@ -1745,6 +1746,61 @@ export function makeServer({
     if (localAccess && workflowAI) return { model: agentModel };
     return keyConnection(workspace, state, (state.agents || []).find(row => row.id === agentId)?.published?.aiKey, 'publique o agente de novo em Agentes de IA para ele responder sozinho', 'quem publicou o agente não tem mais acesso a esta subconta; publique o agente de novo', 'conecte a OpenAI de quem publicou o agente (Visão da agência → Configurações → OpenAI)');
   }
+  // Knowledge bases (banco vetorial): after a save, the background indexes the bases and published agents waiting
+  // for it, with the OpenAI of whoever saved (or published). Tests inject `embedTexts` and run locally with no key.
+  const embedWith = embedTexts || ((inputs, connection) => openAIEmbeddings(inputs, { ...connection, request: openAIRequest }));
+  function indexConnection(workspace, state, item) {
+    if (localAccess && embedTexts) return {};
+    if (item.kind === 'agent') return keyConnection(workspace, state, item.key, 'publique o agente de novo em Agentes de IA para indexar as fontes coladas', 'quem publicou o agente não tem mais acesso a esta subconta; publique o agente de novo', 'conecte a OpenAI de quem publicou o agente (Visão da agência → Configurações → OpenAI)');
+    return keyConnection(workspace, state, item.key, indexMessages.key, indexMessages.key, indexMessages.key);
+  }
+  async function indexPending(workspace, olderThan) {
+    const state = await store.load(workspace);
+    for (const item of pendingIndexes(state, { now: Date.now(), olderThan })) {
+      const target = indexTarget(state, item);
+      if (!target) continue;
+      const meter = usageMeter();
+      let connection = null, called = false, embedProblem = '';
+      // The key and the AI limit are checked only when a passage really needs a new vector.
+      const embed = async inputs => {
+        if (!connection) {
+          connection = await indexConnection(workspace, state, item);
+          checkAiBudget(await store.load(workspace));
+        }
+        called = true;
+        try { return await embedWith(inputs, { ...connection, onUsage: meter.onUsage }); }
+        catch (problem) { embedProblem = problem.message; throw problem; }
+      };
+      let outcome;
+      try {
+        const result = await indexBase({ knowledge: store.knowledge, workspace, base: target.base, embed });
+        outcome = { status: 'ready', chunks: result.chunks, model: result.model, at: new Date().toISOString() };
+      } catch (problem) {
+        outcome = { status: 'error', error: indexError(problem), at: new Date().toISOString() };
+      }
+      const settled = await store.change(workspace, current => {
+        if (called) meter.charge(current, 'kb-index', '', embedProblem);
+        return settleIndex(current, item, target.signature, outcome);
+      });
+      // Deleted (or unpublished) while it was being indexed: drop what this run wrote.
+      if (settled === null) await store.knowledge.removeBase(workspace, target.base.id).catch(() => {});
+    }
+  }
+  // One indexing pass at a time per sub-account in this instance; a save during a pass queues another one.
+  const indexQueue = new Map();
+  function indexKnowledge(workspace, olderThan = 0) {
+    const run = (indexQueue.get(workspace) || Promise.resolve()).then(() => indexPending(workspace, olderThan));
+    const tail = run.catch(() => {});
+    indexQueue.set(workspace, tail);
+    tail.then(() => { if (indexQueue.get(workspace) === tail) indexQueue.delete(workspace); });
+    return run;
+  }
+  const indexLater = workspace => { inBackground(`Bases de conhecimento (${workspace})`, () => indexKnowledge(workspace)); };
+  // The periodic cycle resumes an index left `pending` for more than 2 minutes (a function frozen mid-way).
+  async function resumeKnowledgeIndex(workspace, state, at = Date.now()) {
+    if (!pendingIndexes(state, { now: at, olderThan: staleIndexMs }).length) return;
+    await indexKnowledge(workspace, staleIndexMs).catch(problem => console.error(`Bases de conhecimento (${workspace}): ${problem.message}`));
+  }
   async function keyConnection(workspace, state, key, missing, revoked, disconnected) {
     if (!key?.session) throw error(missing, 409);
     const agencyId = state.agencyId || AGENCY_ID;
@@ -1999,6 +2055,7 @@ export function makeServer({
   }
   async function runWorkflows(workspace, at = Date.now()) {
     const state = await store.load(workspace);
+    await resumeKnowledgeIndex(workspace, state, at);
     if (!state.workflows?.some(row => row.active) && !state.runs?.some(row => row.status === 'Waiting')) return null;
     if (!privateSpace.test(workspace) && !(await accountIsActive(state.agencyId || AGENCY_ID, workspace, 'automation').catch(() => false))) return null;
     if (state.aiVideoJobs?.length) await pollAiVideos(workspace, state).catch(e => console.error(`AI video (${workspace}): ${e.message}`));
@@ -2424,7 +2481,7 @@ if (window.opener) { window.opener.postMessage(m, ${JSON.stringify(base)}); wind
   const metaRoute = createMetaRoutes({ store, ready, error, change, flushLater, metaFetch, metaRoutesRow, metaSender, publicAccountPolicy });
   const googleRoute = createGoogleRoutes({ store, ready, localAccess, error, spaceId, privateSpace, stamp, workspaceSegment, flushLater, googleCache, googleCallbackPath, googleData, googlePopup, googleView, payload, publicAccountPolicy, publicBase, recordAudit, searchCache, socialActor, socialRow, workspaceAccess });
   const gbpRoute = createGbpRoutes({ store, error, spaceId, change, flushLater, gbpAccess, gbpStatus, payload, recordAudit, workspaceAccess });
-  const agentRoute = createAgentRoutes({ store, localAccess, error, spaceId, privateSpace, agentModel, designAgentConfig, generateAgentReply, listWorkspaces, openAI, payload, recordAudit, workspaceAccess });
+  const agentRoute = createAgentRoutes({ store, localAccess, error, spaceId, privateSpace, agentModel, designAgentConfig, generateAgentReply, listWorkspaces, openAI, payload, recordAudit, workspaceAccess, indexLater });
   const studioRoute = createStudioRoutes({ store, error, change, openAI, payload, siteDoc, studioGuard, studioRequest, syncMeta });
   const billingRoute = createBillingRoutes({ abacate, accessContext, verifiedUser, canOpen, changeAgency, recordAudit, error, pausedError, publicBase, retryPolicyOf, spaceId,
     store, access, requireCapability, workspaceAccess, listWorkspaces });
