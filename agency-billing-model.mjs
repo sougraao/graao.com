@@ -130,7 +130,7 @@ export function platformEvent(billing, event, data, now) {
   if (!same(sub)) {
     const old = (billing.previous || []).find(same);
     const starts = ['trial_started', 'completed', 'renewed'].includes(name);
-    const alive = sub && sub.status !== 'Cancelled' && ['Trial', 'Active', 'PastDue'].includes(billing.status);
+    const alive = sub && !['Cancelled', 'Pending'].includes(sub.status) && ['Trial', 'Active', 'PastDue'].includes(billing.status);
     if (old && starts && !alive && old.status !== 'Cancelled' && (!sub || sub.status === 'Pending') && billing.status !== 'Courtesy' && data?.subscription?.status !== 'CANCELLED') {
       // O link antigo foi pago primeiro, com a assinatura nova ainda pendente: o antigo passa a ser o atual.
       billing.previous = [...(billing.previous || []).filter(item => item !== old), ...(sub ? [sub] : [])].slice(-12);

@@ -211,7 +211,7 @@ test('plan_changed só entra no histórico', () => {
 });
 
 test('Link antigo pago com a assinatura atual viva: duplicate com o id da antiga; sem casar, ignored', () => {
-  const b = mk('Trial', { previous: [sub({ checkoutId: 'bill_old', subscriptionId: 'subs_old', status: 'Pending' })] });
+  const b = mk('Trial', { sub: { status: 'Trial' }, previous: [sub({ checkoutId: 'bill_old', subscriptionId: 'subs_old', status: 'Pending' })] });
   const out = platformEvent(b, 'renewed', { subscription: { id: 'subs_old' }, checkout: { id: 'bill_old' }, payment: { id: 'p9', amount: 9700 } }, now);
   assert.deepEqual(out, { effect: 'duplicate', cancelSubscriptionId: 'subs_old' });
   assert.equal(b.status, 'Trial');
@@ -264,4 +264,13 @@ test('Link antigo pago primeiro com o novo pendente: o antigo vira o atual e o n
   assert.deepEqual(dup, { effect: 'duplicate', cancelSubscriptionId: 'subs_starter' });
   assert.equal(platformEvent(b, 'renewed', { subscription: { id: 'subs_starter' }, checkout: { id: 'bill_starter' }, payment: { id: 'ps', amount: 9700 } }, now).effect, 'duplicate');
   assert.equal(b.subscription.checkoutId, 'bill_unl');
+});
+
+test('Teste antigo com assinatura pendente: o link antigo pago é adotado, não duplicate', () => {
+  const b = hydrateBilling({ status: 'Trial', trialEndsAt: '2026-12-20T00:00:00.000Z', plan: 'Starter', subscription: sub({ checkoutId: 'bill_starter', plan: 'Starter' }),
+    previous: [sub({ checkoutId: 'bill_unl', plan: 'Unlimited', amount: 29700 })] }, { root: false });
+  const out = platformEvent(b, 'renewed', { subscription: { id: 'subs_unl', method: 'CARD', status: 'ACTIVE' }, checkout: { id: 'bill_unl' }, payment: { id: 'pu', amount: 29700 } }, now);
+  assert.deepEqual([out.effect, out.payment.id, b.status, b.plan, b.subscription.checkoutId], ['active', 'pu', 'Active', 'Unlimited', 'bill_unl']);
+  assert.deepEqual(b.previous.map(item => item.checkoutId), ['bill_starter']);
+  assert.deepEqual(platformEvent(b, 'trial_started', { subscription: { id: 'subs_starter' }, checkout: { id: 'bill_starter' }, payment: { id: 'ps', amount: 0 } }, now), { effect: 'duplicate', cancelSubscriptionId: 'subs_starter' });
 });
