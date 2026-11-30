@@ -6,6 +6,7 @@ import { requireWorkspaceCommand, workspaceView } from '../authorization.mjs';
 import { inboundAddress } from '../email-inbound.mjs';
 import { r2KeysOf } from '../media-model.mjs';
 import { mediaMessageIds } from '../message-media.mjs';
+import { isProductionAdmin, personOf } from '../production-access.mjs';
 import { eachStep } from '../ui/workflow-data.js';
 import { NEXT_ROUTE } from './next-route.mjs';
 
@@ -29,6 +30,8 @@ export function createCommandRunner(deps) {
   return async function runCommand({ req, res, who, id, command }) {
     requireWorkspaceCommand(who, command);
     command.actor = who.name;
+    // Produção: quem age e se é administrador saem da sessão; um `person` mandado pelo navegador é descartado.
+    if (/^demand-/.test(command.type) || command.type === 'production-team-save') command.person = { id: personOf(who), name: who.name, admin: isProductionAdmin(who) };
     // Whose OpenAI key the workflow's AI steps use: always the saving user, never a value from the client.
     if (command.type === 'save' && command.key === 'workflows' && command.data && typeof command.data === 'object') {
       // "Copiar contato": whoever saves the workflow must be able to open the target sub-account's contacts.

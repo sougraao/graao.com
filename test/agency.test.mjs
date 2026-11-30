@@ -182,7 +182,9 @@ test('A snapshot copies assets into a new sub-account as drafts and keeps existi
   const denied = await local.call('/api/agency/snapshot-load', { id: snap.id, workspaces: ['demo', id], mode: 'overwrite' });
   assert.equal(denied.body.code, 'ACCOUNT_SUSPENDED');
   assert.equal((await local.call('/api/state?workspace=demo')).body.state.forms[0].active, true, 'the entire batch is checked before the first change');
-  assert.deepEqual((await local.call(`/api/state?workspace=${id}`)).body.state, state);
+  // A paused sub-account hides Produção (spec 11.1); everything else is unchanged.
+  const { demands: _demands, productionFlows: _flows, productionTeam: _team, ...unchanged } = state;
+  assert.deepEqual((await local.call(`/api/state?workspace=${id}`)).body.state, unchanged);
 });
 
 test('Snapshots carry account data (fields, values, tags, calendars, templates), load picked records with a conflict preview, and share with asset protection', async t => {

@@ -106,7 +106,7 @@ test('workspaceView nunca mostra productionOutbox; sem Produção não mostra de
   const without = workspaceView({ modules: ['contacts', 'production'] }, state).state;
   assert.equal('productionOutbox' in without, false);
   assert.notDeepEqual(without.demands, state.demands, 'a lista de módulos sozinha não abre a Produção');
-  assert.equal(without.productionTeam, undefined);
+  assert.deepEqual(without.productionTeam, blank().productionTeam, 'só a equipe vazia de blank()');
 });
 
 test('requireWorkspaceCommand recusa demand-move sem Produção', () => {
