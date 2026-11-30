@@ -7218,6 +7218,7 @@ export default {
   "Respostas a avaliações": "Respuestas a reseñas",
   "Marca (voz com IA)": "Marca (voz con IA)",
   "Reuniões (transcrição e resumo)": "Reuniones (transcripción y resumen)",
+  "Bases de conhecimento (indexação)": "Bases de conocimiento (indexación)",
   "Outros usos de IA": "Otros usos de IA",
   "JSON inválido": "JSON inválido",
   "Busca na web": "Búsqueda en la web",
