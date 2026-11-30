@@ -4,7 +4,7 @@
 // Tudo o que o passo lê e grava passa por `io` (routes/ghl-import.mjs), para o módulo não conhecer o banco.
 import { createHash } from 'node:crypto';
 import { isIP } from 'node:net';
-import { isPrivateAddress } from './ai-gateway/ssrf.mjs';
+import { privateAddress as isPrivateAddress } from './workflow-delivery.mjs';
 import { uid } from './model.mjs';
 import { convert, pagesOf } from './ghl-convert/convert.mjs';
 import { imageUrls, replaceUrls } from './ghl-convert/page-html.mjs';

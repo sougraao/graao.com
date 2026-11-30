@@ -3,14 +3,15 @@ import assert from 'node:assert/strict';
 import { makeServer } from '../server.mjs';
 import { createSqliteStore } from '../storage.mjs';
 
-// Caminho "ao vivo" do Pergunte ao Graao: um provedor compatível com a OpenAI (aqui simulado por
-// openAIRequest, sem rede) com streaming e raciocínio.
-const AI_BASE = 'http://ia.teste/v1';
+// Caminho "ao vivo" do Pergunte ao Graao: a OpenAI com a chave que o próprio usuário conectou (aqui simulada por
+// openAIRequest, sem rede), com streaming e raciocínio. Chaves da plataforma no ambiente não valem para o chat.
+const AI_BASE = 'https://api.openai.com/v1';
+const USER_KEY = 'sk-chave-do-usuario-teste';
 
-function useAiEnv(t) {
-  const keys = ['OPENAI_BASE_URL', 'OPENAI_API_KEY', 'OPENAI_MODEL'];
+function usePlatformKeys(t) {
+  const keys = ['OPENAI_BASE_URL', 'OPENAI_API_KEY', 'OPENAI_MODEL', 'GEMINI_API_KEY'];
   const before = Object.fromEntries(keys.map(key => [key, process.env[key]]));
-  Object.assign(process.env, { OPENAI_BASE_URL: AI_BASE, OPENAI_API_KEY: 'chave-teste', OPENAI_MODEL: 'modelo-teste' });
+  Object.assign(process.env, { OPENAI_BASE_URL: 'http://ia.teste/v1', OPENAI_API_KEY: 'chave-da-plataforma', OPENAI_MODEL: 'modelo-plataforma', GEMINI_API_KEY: 'gemini-da-plataforma' });
   t.after(() => { for (const key of keys) if (before[key] === undefined) delete process.env[key]; else process.env[key] = before[key]; });
 }
 
@@ -20,9 +21,17 @@ const sse = events => new Response(events.map(event => `data: ${typeof event ===
 // O chat também pede ao modelo, sem streaming, um título para a conversa.
 const titleReply = () => Response.json({ choices: [{ message: { content: 'Padarias em Santos' } }] });
 
-async function start(t, openAIRequest) {
-  const { server, host } = makeServer({ allowLocalAccess: true, auth: null, store: createSqliteStore(':memory:'), port: 0, openAIRequest,
-    openAISecret: 'graao-chat-live-seal-secret-32ch!!' });
+// `connect`: conecta a chave do usuário antes (a OpenAI simulada aceita a verificação do modelo).
+async function start(t, chat, { connect = true } = {}) {
+  const openAIRequest = async (url, init = {}) => {
+    if (url.startsWith(`${AI_BASE}/models/`) && (init.method || 'GET') === 'GET') return Response.json({ id: 'modelo-teste' });
+    return chat(url, init);
+  };
+  // A chave é de uma pessoa: o teste entra como o dono da agência (sem login não há de quem ler a chave).
+  const owner = { id: 'dono-da-agencia', email: 'dono@agencia.test' };
+  const auth = { user: async () => owner, hasSession: () => true, session: async () => owner };
+  const { server, host } = makeServer({ allowLocalAccess: false, auth, agencyOwnerId: owner.id, store: createSqliteStore(':memory:'), port: 0, socialScheduler: false,
+    openAIRequest, agentModel: 'modelo-teste', openAISecret: 'graao-chat-live-seal-secret-32ch!!' });
   await new Promise((resolve, reject) => { server.on('error', reject); server.listen(0, host, resolve); });
   t.after(() => new Promise(resolve => server.close(resolve)));
   const base = `http://${host}:${server.address().port}`;
@@ -42,29 +51,40 @@ async function start(t, openAIRequest) {
     const text_ = events.filter(e => e.event === 'delta').map(e => e.data.v).join('');
     return { status: r.status, events, text: text_ };
   };
+  if (connect) assert.equal((await call('/api/openai', { action: 'connect', apiKey: USER_KEY })).status, 200);
   return { call, ask };
 }
 
-test('modelo ao vivo: lista de modelos vem da API, sem embeddings e com o modelo padrão primeiro', async t => {
-  useAiEnv(t);
-  const local = await start(t, async url => {
-    assert.equal(url, `${AI_BASE}/models`);
-    return Response.json({ data: [{ id: 'models/modelo-b' }, { id: 'text-embedding-3-small' }, { id: 'modelo-a' }, { id: 'modelo-a' }] });
-  });
+test('modelo ao vivo: com a chave do usuário, os modelos são da OpenAI e o padrão vem primeiro', async t => {
+  const local = await start(t, async url => assert.fail(`chamada inesperada: ${url}`));
   const state = await local.call('/api/ask/state');
   assert.equal(state.status, 200);
   assert.equal(state.body.config.mode, 'live');
-  assert.deepEqual(state.body.config.models ?? state.body.models, ['modelo-teste', 'modelo-a', 'modelo-b']);
+  assert.equal(state.body.config.source, 'openai-account');
+  assert.deepEqual(state.body.config.models, ['modelo-teste', 'gpt-4.1-mini', 'gpt-4.1', 'gpt-4o-mini', 'gpt-4o', 'o4-mini']);
+});
+
+test('sem a chave do usuário, o chat não usa chaves da plataforma: fica no Assistente local', async t => {
+  usePlatformKeys(t);
+  const local = await start(t, async url => assert.fail(`não deveria chamar IA: ${url}`), { connect: false });
+  const state = await local.call('/api/ask/state');
+  assert.equal(state.status, 200);
+  assert.equal(state.body.config.mode, 'local');
+  assert.deepEqual(state.body.config.models, ['local']);
+  const answer = await local.ask('Como está a agência?');
+  assert.equal(answer.status, 200);
+  assert.match(answer.text, /OpenAI/);
 });
 
 test('modelo ao vivo: transmite resposta e raciocínio, sem ferramentas externas', async t => {
-  useAiEnv(t);
+  usePlatformKeys(t);
   const aiCalls = [];
   const local = await start(t, async (url, init) => {
     const payload = JSON.parse(init.body);
     if (!payload.stream) return titleReply(payload);
     aiCalls.push(payload);
-    assert.equal(init.headers.Authorization, 'Bearer chave-teste');
+    assert.equal(url, `${AI_BASE}/chat/completions`);
+    assert.equal(init.headers.Authorization, `Bearer ${USER_KEY}`);
     return sse([
       { choices: [{ delta: { reasoning_content: 'Comparando avaliações.' } }] },
       { choices: [{ delta: { content: 'Achei a ' } }] },
@@ -87,7 +107,6 @@ test('modelo ao vivo: transmite resposta e raciocínio, sem ferramentas externas
 });
 
 test('modelo ao vivo: chave recusada vira uma mensagem clara, sem derrubar a conversa', async t => {
-  useAiEnv(t);
   const local = await start(t, async () => new Response(JSON.stringify({ error: { message: 'Incorrect API key' } }), { status: 401 }));
   const answer = await local.ask('Oi');
   assert.equal(answer.status, 200);
