@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { TRIAL_DAYS, agencyAccess, confirmPhone, effectivePlan, hydrateBilling, legacyTrial, planFit, publicBilling, startTrial, usageOf } from '../agency-billing-model.mjs';
+import { TRIAL_DAYS, agencyAccess, confirmPhone, effectivePlan, hydrateBilling, legacyTrial, planFit, platformEvent, platformRefund, publicBilling, startTrial, usageOf } from '../agency-billing-model.mjs';
 import { AGENCY_ID, blankAgency, hydrateAgency } from '../agency-model.mjs';
 
 const now = new Date('2026-12-10T12:00:00Z');
@@ -98,4 +98,138 @@ test('A cobrança pública traz plano efetivo, datas, cortesia e o que cabe', ()
   assert.deepEqual([v.effectivePlan, v.cancelAt, v.nextChargeAt, v.blockedReason, v.everPaid, v.courtesy], ['Starter', '2027-02-01', '2027-01-01', 'x', true, { plan: 'Unlimited', reason: 'parceiro' }]);
   assert.deepEqual(v.fit, { Starter: ['subaccounts:2'], Unlimited: [], 'Agency Pro': [] });
   assert.equal('fit' in publicBilling(b, now), false);
+});
+
+// ---- Avisos do AbacatePay ----
+const DAYMS = 86400000;
+const sub = (extra = {}) => ({ provider: 'abacatepay', checkoutId: 'bill_1', url: '', plan: 'Starter', amount: 9700, trial: true, status: 'Pending', subscriptionId: '', createdAt: '2026-12-01', ...extra });
+const mk = (status = 'PlanRequired', { sub: subExtra, ...rest } = {}) => hydrateBilling({ status, subscription: sub(subExtra), ...rest }, { root: false });
+const payload = ({ amount = 9700, status = 'ACTIVE', pay = 'pay_1', ...extra } = {}) => ({
+  subscription: { id: 'subs_1', method: 'CARD', status, ...extra.subscription },
+  checkout: { id: 'bill_1', platformFee: 80, ...extra.checkout },
+  payment: { id: pay, amount, paidAmount: amount || null, receiptUrl: 'https://r/1', ...extra.payment },
+  ...(extra.retryNumber ? { retryNumber: extra.retryNumber } : {})
+});
+
+test('trial_started: Trial, 15 dias a partir de agora, guarda o id da assinatura', () => {
+  const b = mk();
+  assert.deepEqual(platformEvent(b, 'subscription.trial_started', payload({ amount: 0 }), now), { effect: 'trial' });
+  assert.deepEqual([b.status, b.trialEndsAt, b.subscription.subscriptionId, b.subscription.status], ['Trial', new Date(now.getTime() + 15 * DAYMS).toISOString(), 'subs_1', 'Trial']);
+});
+
+test('trial_started usa a data da próxima cobrança quando o aviso traz', () => {
+  const b = mk();
+  platformEvent(b, 'trial_started', payload({ amount: 0, subscription: { nextChargeAt: '2026-12-20T00:00:00.000Z' } }), now);
+  assert.equal(b.trialEndsAt, '2026-12-20T00:00:00.000Z');
+});
+
+test('completed de valor zero em assinatura de teste vale como trial_started', () => {
+  const b = mk();
+  assert.equal(platformEvent(b, 'completed', payload({ amount: 0 }), now).effect, 'trial');
+  assert.deepEqual([b.status, b.everPaid], ['Trial', false]);
+  const direct = mk('PlanRequired', { sub: { trial: false } });
+  assert.equal(platformEvent(direct, 'completed', payload({ amount: 0 }), now).effect, 'ignored');
+  assert.equal(direct.status, 'PlanRequired');
+});
+
+test('completed e renewed com valor pago: Active, everPaid, limpa falhas, devolve o pagamento', () => {
+  const b = mk('PastDue', { failures: [{ at: 'x', retryNumber: 1 }] });
+  const out = platformEvent(b, 'subscription.renewed', payload(), now);
+  assert.deepEqual(out, { effect: 'active', payment: { id: 'pay_1', cents: 9700, feeCents: 80, method: 'Card', receiptUrl: 'https://r/1' } });
+  assert.deepEqual([b.status, b.everPaid, b.failures, b.subscription.status], ['Active', true, [], 'Active']);
+  assert.equal(platformEvent(mk(), 'completed', payload({ subscription: { method: 'PIX' } }), now).payment.method, 'Pix');
+});
+
+test('renewed repetido devolve o pagamento só na primeira vez', () => {
+  const b = mk();
+  assert.ok(platformEvent(b, 'renewed', payload(), now).payment);
+  const again = platformEvent(b, 'renewed', payload(), now);
+  assert.deepEqual(again, { effect: 'active' });
+  assert.equal(b.payments.length, 1);
+});
+
+test('trial_started depois de renewed mantém Active', () => {
+  const b = mk();
+  platformEvent(b, 'renewed', payload(), now);
+  assert.equal(platformEvent(b, 'trial_started', payload({ amount: 0 }), now).effect, '');
+  assert.deepEqual([b.status, b.subscription.status], ['Active', 'Active']);
+});
+
+test('payment_failed: sem pagamento anterior bloqueia; com pagamento fica em atraso e avisa uma vez por tentativa', () => {
+  const first = mk('Trial');
+  assert.equal(platformEvent(first, 'payment_failed', payload({ amount: 0 }), now).effect, 'blocked');
+  assert.deepEqual([first.status, first.blockedReason], ['Blocked', 'payment_failed']);
+  const b = mk('Active', { everPaid: true });
+  assert.deepEqual(platformEvent(b, 'payment_failed', { ...payload(), retryNumber: 1 }, now), { effect: 'past_due', notify: 1 });
+  assert.equal(b.status, 'PastDue');
+  assert.deepEqual(platformEvent(b, 'payment_failed', { ...payload(), retryNumber: 1 }, now), { effect: 'past_due' });
+  assert.equal(platformEvent(b, 'payment_failed', { ...payload(), retryNumber: 2 }, now).notify, 2);
+});
+
+test('cancelled por tentativas, disputa ou pelo próprio graao bloqueia na hora', () => {
+  const run = (billing, due) => [platformEvent(billing, 'cancelled', payload({ subscription: { cancelledDueTo: due } }), now), billing.status, billing.blockedReason];
+  assert.deepEqual(run(mk('Active'), 'max_payment_retries_exceeded'), [{ effect: 'blocked' }, 'Blocked', 'payment_failed']);
+  assert.deepEqual(run(mk('Active'), 'dispute_opened'), [{ effect: 'blocked' }, 'Blocked', 'dispute']);
+  assert.deepEqual(run(mk('Active', { cancelAt: '2026-12-09T00:00:00.000Z' }), null), [{ effect: 'blocked' }, 'Blocked', 'cancelled']);
+});
+
+test('cancelled com reembolso pedido no portal ou último pagamento devolvido bloqueia na hora', () => {
+  const b = mk('Active');
+  const out = platformEvent(b, 'cancelled', payload({ subscription: { cancelledDueTo: 'Cancelada pelo Reembolso pedido pelo cliente no portal' } }), now);
+  assert.deepEqual([out.effect, b.status, b.blockedReason], ['blocked', 'Blocked', 'cancelled']);
+  const paid = mk('Active', { payments: [{ id: 'pay_1', at: '2026-12-01', amount: 97, refunded: true }] });
+  assert.equal(platformEvent(paid, 'cancelled', payload({ subscription: { cancelledDueTo: 'outro' } }), now).effect, 'blocked');
+});
+
+test('cancelled por outro motivo agenda o fim: fim do teste, próxima cobrança ou 30 dias', () => {
+  const trial = mk('Trial', { trialEndsAt: '2026-12-20T00:00:00.000Z' });
+  const out = platformEvent(trial, 'cancelled', payload({ subscription: { cancelPolicy: 'NEXT_CYCLE', cancelledDueTo: 'Cancelada pelo cliente no portal' } }), now);
+  assert.deepEqual([out, trial.status, trial.cancelAt, trial.subscription.status], [{ effect: 'scheduled_end' }, 'Trial', '2026-12-20T00:00:00.000Z', 'Cancelled']);
+  const active = mk('Active', { sub: { nextChargeAt: '2027-01-05T00:00:00.000Z' } });
+  platformEvent(active, 'cancelled', payload(), now);
+  assert.equal(active.cancelAt, '2027-01-05T00:00:00.000Z');
+  const none = mk('Active');
+  platformEvent(none, 'cancelled', payload(), now);
+  assert.equal(none.cancelAt, new Date(now.getTime() + 30 * DAYMS).toISOString());
+});
+
+test('Fora de ordem: depois de cancelled nada reativa, nem o status CANCELLED do aviso', () => {
+  const b = mk('Active');
+  platformEvent(b, 'cancelled', payload(), now);
+  assert.equal(platformEvent(b, 'trial_started', payload({ amount: 0 }), now).effect, 'ignored');
+  assert.equal(platformEvent(b, 'cancelled', payload(), now).effect, 'ignored');
+  assert.deepEqual([b.status, b.subscription.status], ['Active', 'Cancelled']);
+  const late = mk('Trial');
+  assert.equal(platformEvent(late, 'renewed', payload({ status: 'CANCELLED' }), now).effect, 'ignored');
+  assert.deepEqual([late.status, late.subscription.status], ['Trial', 'Cancelled']);
+});
+
+test('plan_changed só entra no histórico', () => {
+  const b = mk('Active');
+  assert.deepEqual(platformEvent(b, 'plan_changed', payload(), now), { effect: '' });
+  assert.deepEqual([b.status, b.history.length, b.history[0].event], ['Active', 1, 'subscription.plan_changed']);
+});
+
+test('Link antigo pago com a assinatura atual viva: duplicate com o id da antiga; sem casar, ignored', () => {
+  const b = mk('Trial', { previous: [sub({ checkoutId: 'bill_old', subscriptionId: 'subs_old', status: 'Pending' })] });
+  const out = platformEvent(b, 'renewed', { subscription: { id: 'subs_old' }, checkout: { id: 'bill_old' }, payment: { id: 'p9', amount: 9700 } }, now);
+  assert.deepEqual(out, { effect: 'duplicate', cancelSubscriptionId: 'subs_old' });
+  assert.equal(b.status, 'Trial');
+  assert.equal(platformEvent(b, 'renewed', { checkout: { id: 'bill_zzz' }, payment: { id: 'p', amount: 1 } }, now).effect, 'ignored');
+  assert.equal(platformEvent(hydrateBilling({}, { root: false }), 'renewed', payload(), now).effect, 'ignored');
+});
+
+test('platformRefund marca refunded uma vez e distingue disputa', () => {
+  const b = mk('Active');
+  platformEvent(b, 'renewed', payload(), now);
+  const charge = { checkoutId: 'bill_1', status: 'REFUNDED', updatedAt: '2026-12-20T00:00:00Z' };
+  assert.deepEqual(platformRefund(b, charge, 'checkout.refunded'), { kind: 'refund', paymentId: 'pay_1', cents: 9700 });
+  assert.equal(b.payments[0].refunded, true);
+  assert.equal(platformRefund(b, charge, 'checkout.refunded').kind, '');
+  const d = mk('Active');
+  platformEvent(d, 'renewed', payload(), now);
+  assert.equal(platformRefund(d, { checkoutId: 'bill_1', status: 'UNDER_DISPUTE', updatedAt: '2026-12-20T00:00:00Z' }, 'checkout.disputed').kind, 'dispute_opened');
+  assert.equal(platformRefund(d, { checkoutId: 'bill_1', status: 'PAID', updatedAt: '2026-12-21T00:00:00Z' }, 'checkout.disputed').kind, 'dispute_won');
+  assert.equal(platformRefund(d, { checkoutId: 'bill_1', lost: true, updatedAt: '2026-12-22T00:00:00Z' }, 'checkout.disputed').kind, 'dispute_lost');
+  assert.equal(platformRefund(d, { checkoutId: 'bill_x', status: 'REFUNDED' }, 'checkout.refunded').kind, '');
 });

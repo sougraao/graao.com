@@ -2,6 +2,7 @@
 // Puro: o servidor decide quando gravar; aqui só as regras.
 export const TRIAL_DAYS = 15;
 import { planLimits } from './ui/agency-data.js';
+import { paymentOf } from './gateway-events.mjs';
 const DAY = 86400000;
 const STATUSES = ['Unverified', 'PlanRequired', 'Trial', 'Active', 'PastDue', 'Courtesy', 'Blocked', 'Exempt'];
 
@@ -91,4 +92,127 @@ export function publicBilling(billing, now, { usage } = {}) {
   };
   if (usage) view.fit = Object.fromEntries(Object.keys(planLimits).map(name => [name, planFit(name, usage)]));
   return view;
+}
+
+// ---- Avisos do AbacatePay -------------------------------------------------------------------
+const whole = value => Number.isInteger(value) ? value : null;
+const METHODS = { CARD: 'Card', PIX: 'Pix' };
+const iso = (value, fallback = '') => Number.isFinite(Date.parse(value || '')) ? new Date(value).toISOString() : fallback;
+
+/** Bloqueia a agência: o acesso acaba na hora. */
+function block(billing, reason, now) {
+  billing.status = 'Blocked';
+  billing.blockedAt = now.toISOString();
+  billing.blockedReason = reason;
+  if (billing.subscription) billing.subscription.status = 'Cancelled';
+  return { effect: 'blocked' };
+}
+
+/** Guarda o pagamento no livro da agência; false quando o id já estava lá. */
+function recordPayment(billing, payment, now) {
+  const list = billing.payments ||= [];
+  if (payment.id && list.some(item => item.id === payment.id)) return false;
+  list.push({ id: payment.id, at: now.toISOString(), amount: payment.cents / 100, cents: payment.cents, refunded: false });
+  billing.payments = list.slice(-100);
+  return true;
+}
+
+/**
+ * Aplica um aviso do AbacatePay à cobrança da agência (muda `billing` no lugar).
+ * A ordem de chegada não é garantida: o que já terminou não volta, e o teste não desfaz o pago.
+ */
+export function platformEvent(billing, event, data, now) {
+  const name = String(event || '').replace(/^subscription\./, '');
+  const sub = billing.subscription;
+  const ids = [data?.checkout?.id, data?.subscription?.id].filter(Boolean);
+  const same = item => Boolean(item) && ids.some(id => id === item.checkoutId || id === item.subscriptionId);
+  if (billing.status === 'Exempt') return { effect: 'ignored' };
+  if (!same(sub)) {
+    const old = (billing.previous || []).find(same);
+    const alive = sub && sub.status !== 'Cancelled' && ['Trial', 'Active', 'PastDue'].includes(billing.status);
+    if (old && alive && ['trial_started', 'completed', 'renewed'].includes(name)) {
+      return { effect: 'duplicate', cancelSubscriptionId: old.subscriptionId || data?.subscription?.id || '' };
+    }
+    return { effect: 'ignored' };
+  }
+  const gateway = data?.subscription || {};
+  if (gateway.id) sub.subscriptionId = gateway.id;
+  billing.history = [...(billing.history || []), { at: now.toISOString(), event: `subscription.${name}`, detail: String(gateway.cancelledDueTo || '').slice(0, 200) }].slice(-100);
+  if (name === 'plan_changed') return { effect: '' };
+  if (name === 'cancelled') return cancelled(billing, sub, gateway, now);
+  const paidCents = whole(data?.payment?.paidAmount) ?? whole(data?.payment?.amount) ?? 0;
+  const paid = ['completed', 'renewed'].includes(name) && paidCents > 0;
+  const payment = { id: String(data?.payment?.id || ''), cents: paidCents, feeCents: whole(data?.checkout?.platformFee) ?? whole(data?.payment?.platformFee),
+    method: METHODS[gateway.method] || '', receiptUrl: String(data?.payment?.receiptUrl || '') };
+
+  if (gateway.status === 'CANCELLED' || sub.status === 'Cancelled') {
+    // Cancelada antes do aviso chegar: não reativa, mas o dinheiro que entrou conta.
+    sub.status = 'Cancelled';
+    if (paid && recordPayment(billing, payment, now)) { billing.everPaid = true; return { effect: 'ignored', payment }; }
+    return { effect: 'ignored' };
+  }
+  if (paid) {
+    const fresh = recordPayment(billing, payment, now);
+    billing.status = 'Active';
+    billing.everPaid = true;
+    billing.failures = [];
+    billing.blockedAt = '';
+    billing.blockedReason = '';
+    sub.status = 'Active';
+    if (gateway.nextChargeAt) sub.nextChargeAt = iso(gateway.nextChargeAt, sub.nextChargeAt || '');
+    return fresh ? { effect: 'active', payment } : { effect: 'active' };
+  }
+  // Teste: o aviso próprio ou uma cobrança de valor zero numa assinatura em teste.
+  if (name === 'trial_started' || (name === 'completed' && sub.trial)) {
+    if (billing.everPaid || billing.status === 'Active') return { effect: '' };
+    billing.status = 'Trial';
+    billing.trialEndsAt = iso(gateway.trialEndsAt || gateway.nextChargeAt, new Date(now.getTime() + TRIAL_DAYS * DAY).toISOString());
+    billing.blockedAt = '';
+    billing.blockedReason = '';
+    sub.status = 'Trial';
+    return { effect: 'trial' };
+  }
+  if (name === 'payment_failed') {
+    if (billing.status === 'Blocked') return { effect: 'ignored' };
+    if (!billing.everPaid) return block(billing, 'payment_failed', now);
+    const retry = Math.max(1, Math.round(Number(data?.retryNumber) || billing.failures.length + 1));
+    billing.status = 'PastDue';
+    const out = { effect: 'past_due' };
+    if (!billing.failures.some(item => item.retryNumber === retry)) {
+      billing.failures = [...billing.failures, { at: now.toISOString(), retryNumber: retry }].slice(-40);
+      out.notify = retry;
+    }
+    return out;
+  }
+  return { effect: 'ignored' };
+}
+
+function cancelled(billing, sub, gateway, now) {
+  if (billing.status === 'Blocked') return { effect: 'ignored' };
+  const reason = String(gateway.cancelledDueTo || '');
+  if (reason === 'max_payment_retries_exceeded') return block(billing, 'payment_failed', now);
+  if (reason === 'dispute_opened') return block(billing, 'dispute', now);
+  if (/reembolso/i.test(reason) || (billing.payments || []).at(-1)?.refunded) return block(billing, 'cancelled', now);
+  if (billing.cancelAt && Date.parse(billing.cancelAt) <= now.getTime()) return block(billing, 'cancelled', now);
+  if (sub.status === 'Cancelled') return { effect: 'ignored' };
+  const end = billing.status === 'Trial' && billing.trialEndsAt ? billing.trialEndsAt : sub.nextChargeAt || new Date(now.getTime() + 30 * DAY).toISOString();
+  if (Date.parse(end) <= now.getTime()) return block(billing, 'cancelled', now);
+  billing.cancelAt = end;
+  sub.status = 'Cancelled';
+  return { effect: 'scheduled_end' };
+}
+
+/** Reembolso ou disputa do pagamento do plano; marca `refunded` uma vez só (mesma regra do planReversal). */
+export function platformRefund(billing, charge, event) {
+  const none = { kind: '', paymentId: '', cents: 0 };
+  const mine = [billing.subscription, ...(billing.previous || [])].some(item => item && charge.checkoutId && item.checkoutId === charge.checkoutId);
+  const payments = (billing.payments || []).filter(item => item.id);
+  if (!mine || !payments.length) return none;
+  const payment = paymentOf(payments, charge.updatedAt, { at: item => item.at, returned: item => Boolean(item.refunded) });
+  if (!payment) return none;
+  const lost = Boolean(charge.lost) || (/\.disputed$/.test(event) && charge.status === 'REFUNDED'), back = lost || /\.refunded$/.test(event);
+  const kind = lost ? 'dispute_lost' : back ? 'refund' : charge.status === 'UNDER_DISPUTE' ? 'dispute_opened' : charge.status === 'PAID' ? 'dispute_won' : '';
+  if (!kind || (back && payment.refunded)) return none;
+  if (back) payment.refunded = true;
+  return { kind, paymentId: payment.id, cents: payment.cents ?? Math.round(payment.amount * 100) };
 }
