@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { TRIAL_DAYS, agencyAccess, confirmPhone, effectivePlan, hydrateBilling, legacyTrial, planFit, platformEvent, platformRefund, publicBilling, startTrial, usageOf } from '../agency-billing-model.mjs';
+import { TRIAL_DAYS, agencyAccess, confirmPhone, effectivePlan, hydrateBilling, legacyFloor, legacyTrial, planFit, platformEvent, platformRefund, publicBilling, startTrial, sweepDue, usageOf } from '../agency-billing-model.mjs';
 import { AGENCY_ID, blankAgency, hydrateAgency } from '../agency-model.mjs';
 
 const now = new Date('2026-12-10T12:00:00Z');
@@ -273,4 +273,82 @@ test('Teste antigo com assinatura pendente: o link antigo pago é adotado, não 
   assert.deepEqual([out.effect, out.payment.id, b.status, b.plan, b.subscription.checkoutId], ['active', 'pu', 'Active', 'Unlimited', 'bill_unl']);
   assert.deepEqual(b.previous.map(item => item.checkoutId), ['bill_starter']);
   assert.deepEqual(platformEvent(b, 'trial_started', { subscription: { id: 'subs_starter' }, checkout: { id: 'bill_starter' }, payment: { id: 'ps', amount: 0 } }, now), { effect: 'duplicate', cancelSubscriptionId: 'subs_starter' });
+});
+
+test('Teste antigo inclui assinatura ainda Pending e mantém Agency Pro', () => {
+  const pending = { status: 'Trial', subscription: { status: 'Pending' } };
+  assert.equal(legacyTrial(pending), true);
+  assert.equal(effectivePlan(pending), 'Agency Pro');
+  assert.equal(legacyTrial({ status: 'Trial', subscription: { status: 'Trial' } }), false);
+});
+
+const sweepNow = new Date('2026-12-01T12:00:00Z');
+const trialOf = (extra = {}, subExtra) => hydrateBilling({ status: 'Trial', subscription: subExtra === undefined ? sub({ status: 'Trial' }) : subExtra, ...extra }, { root: false });
+const iso = ms => new Date(sweepNow.getTime() + ms).toISOString();
+
+test('legacyFloor: teste antigo vencido ganha 7 dias e a varredura no mesmo instante não age', () => {
+  const b = trialOf({ trialEndsAt: '2026-01-01T00:00:00.000Z' }, null);
+  assert.equal(legacyFloor(b, sweepNow), true);
+  assert.equal(b.trialEndsAt, iso(7 * DAYMS));
+  assert.deepEqual(sweepDue(b, sweepNow), { action: '' });
+});
+
+test('legacyFloor: não mexe em teste antigo com 7 dias ou mais, em teste com cartão nem em outros estados', () => {
+  const far = trialOf({ trialEndsAt: iso(8 * DAYMS) }, null);
+  assert.equal(legacyFloor(far, sweepNow), false);
+  assert.equal(far.trialEndsAt, iso(8 * DAYMS));
+  const card = trialOf({ trialEndsAt: '2026-01-01T00:00:00.000Z' });
+  assert.equal(legacyFloor(card, sweepNow), false);
+  assert.equal(card.trialEndsAt, '2026-01-01T00:00:00.000Z');
+  assert.equal(legacyFloor(mk('Active'), sweepNow), false);
+});
+
+test('legacyFloor: data vazia conta como vencida', () => {
+  const b = trialOf({ trialEndsAt: '' }, null);
+  assert.equal(legacyFloor(b, sweepNow), true);
+  assert.equal(b.trialEndsAt, iso(7 * DAYMS));
+});
+
+test('sweepDue: cancelAt vencido cancela, em Active também', () => {
+  assert.deepEqual(sweepDue(mk('Active', { cancelAt: iso(-1000) }), sweepNow), { action: 'cancel_now' });
+  assert.deepEqual(sweepDue(trialOf({ cancelAt: iso(0), trialEndsAt: iso(10 * DAYMS) }), sweepNow), { action: 'cancel_now' });
+  assert.deepEqual(sweepDue(mk('Active', { cancelAt: iso(DAYMS) }), sweepNow), { action: '' });
+});
+
+test('sweepDue: teste antigo vencido bloqueia, ou consulta o gateway se há assinatura Pending', () => {
+  assert.deepEqual(sweepDue(trialOf({ trialEndsAt: iso(-1000) }, null), sweepNow), { action: 'block_trial' });
+  assert.deepEqual(sweepDue(trialOf({ trialEndsAt: iso(-1000) }, sub()), sweepNow), { action: 'check_gateway' });
+});
+
+test('sweepDue: teste com cartão só consulta o gateway 1 dia depois do fim', () => {
+  assert.deepEqual(sweepDue(trialOf({ trialEndsAt: iso(-DAYMS) }), sweepNow), { action: 'check_gateway' });
+  assert.deepEqual(sweepDue(trialOf({ trialEndsAt: iso(-DAYMS + 1000) }), sweepNow), { action: '' });
+});
+
+test('sweepDue: Courtesy, Exempt, Blocked, PlanRequired e Unverified não fazem nada, mesmo vencidos', () => {
+  for (const status of ['Courtesy', 'Exempt', 'Blocked', 'PlanRequired', 'Unverified']) {
+    const b = hydrateBilling({ status, cancelAt: iso(-DAYMS), trialEndsAt: iso(-5 * DAYMS), subscription: null }, { root: false });
+    assert.deepEqual(sweepDue(b, sweepNow), { action: '' }, status);
+  }
+});
+
+test('sweepDue: aviso a 3 dias do fim, uma vez só', () => {
+  const b = trialOf({ trialEndsAt: iso(3 * DAYMS) });
+  const key = 'agency-trial-' + b.trialEndsAt;
+  assert.deepEqual(sweepDue(b, sweepNow), { action: 'warn_trial', key });
+  b.warned.trial = key;
+  assert.deepEqual(sweepDue(b, sweepNow), { action: '' });
+  assert.deepEqual(sweepDue(trialOf({ trialEndsAt: iso(3 * DAYMS + 1000) }), sweepNow), { action: '' });
+});
+
+test('sweepDue: teste cancelado não recebe aviso e a varredura não altera a cobrança', () => {
+  const b = trialOf({ trialEndsAt: iso(2 * DAYMS), cancelAt: iso(2 * DAYMS) });
+  const before = JSON.stringify(b);
+  assert.deepEqual(sweepDue(b, sweepNow), { action: '' });
+  assert.equal(JSON.stringify(b), before);
+});
+
+test('sweepDue: trialEndsAt vazio ou inválido não dispara ação por data', () => {
+  assert.deepEqual(sweepDue(trialOf({ trialEndsAt: '' }), sweepNow), { action: '' });
+  assert.deepEqual(sweepDue(trialOf({ trialEndsAt: 'x' }, null), sweepNow), { action: '' });
 });

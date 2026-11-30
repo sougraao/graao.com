@@ -38,8 +38,8 @@ export function confirmPhone(billing, now) {
   if (billing.status === 'Unverified') billing.status = 'PlanRequired';
 }
 
-/** Teste antigo (de antes dos planos): sem assinatura, ainda com tudo liberado. */
-export const legacyTrial = billing => billing?.status === 'Trial' && !billing.subscription;
+/** Teste antigo (de antes dos planos): sem assinatura, ou com o checkout aberto e nada pago; ainda com tudo liberado. */
+export const legacyTrial = billing => billing?.status === 'Trial' && (!billing.subscription || billing.subscription.status === 'Pending');
 
 /** Plano que vale para os limites: null = sem limite (raiz). */
 export function effectivePlan(billing) {
@@ -229,4 +229,33 @@ export function platformRefund(billing, charge, event) {
   if (!kind || (back && payment.refunded)) return none;
   if (back) payment.refunded = true;
   return { kind, paymentId: payment.id, cents: payment.cents ?? Math.round(payment.amount * 100) };
+}
+
+/** Primeira varredura: teste antigo com menos de 7 dias (ou sem data) ganha 7 dias a partir de agora. Devolve se mexeu. */
+export function legacyFloor(billing, now) {
+  if (!legacyTrial(billing)) return false;
+  const floor = now.getTime() + 7 * DAY;
+  const end = Date.parse(billing.trialEndsAt);
+  if (Number.isFinite(end) && end >= floor) return false;
+  billing.trialEndsAt = new Date(floor).toISOString();
+  return true;
+}
+
+const NO_SWEEP = ['Courtesy', 'Exempt', 'Blocked', 'PlanRequired', 'Unverified'];
+
+/** O que a varredura horária deve fazer com a agência; não altera a cobrança. */
+export function sweepDue(billing, now) {
+  if (NO_SWEEP.includes(billing.status)) return { action: '' };
+  const t = now.getTime();
+  const cancelAt = Date.parse(billing.cancelAt);
+  if (Number.isFinite(cancelAt) && cancelAt <= t) return { action: 'cancel_now' };
+  if (billing.status !== 'Trial') return { action: '' };
+  const end = Date.parse(billing.trialEndsAt);
+  if (!Number.isFinite(end)) return { action: '' };
+  if (legacyTrial(billing)) {
+    if (end <= t) return { action: billing.subscription ? 'check_gateway' : 'block_trial' };
+  } else if (end + DAY <= t) return { action: 'check_gateway' };
+  const left = end - t;
+  if (left > 0 && left <= 3 * DAY && !billing.warned?.trial && !billing.cancelAt) return { action: 'warn_trial', key: 'agency-trial-' + billing.trialEndsAt };
+  return { action: '' };
 }
