@@ -4,6 +4,7 @@ import { makeServer } from '../server.mjs';
 import { createSqliteStore } from '../storage.mjs';
 import { blank } from '../model.mjs';
 import { publicBilling } from '../agency-billing-model.mjs';
+import { hash } from '../agency-model.mjs';
 
 const WS = '11111111-2222-4333-8444-555555555555';
 const PAGE = '66666666-7777-4888-9999-aaaaaaaaaaaa';
@@ -27,11 +28,15 @@ async function boot(t, options = {}) {
   await new Promise(resolve => server.listen(0, host, resolve));
   t.after(() => new Promise(resolve => server.close(resolve)));
   const base = `http://${host}:${server.address().port}`;
-  const get = async (path, who) => {
-    const r = await fetch(base + path, { headers: who ? { 'x-test-user': who } : {} });
+  const get = async (path, who, headers = {}) => {
+    const r = await fetch(base + path, { headers: { ...(who && { 'x-test-user': who }), ...headers } });
     return { status: r.status, body: await r.json().catch(() => null) };
   };
-  return { store, get };
+  const post = async (path, body, who) => {
+    const r = await fetch(base + path, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: base, ...(who && { 'x-test-user': who }) }, body: JSON.stringify(body) });
+    return { status: r.status, body: await r.json().catch(() => null) };
+  };
+  return { store, get, post };
 }
 
 test('Agência nova fica fechada até confirmar o celular, mas vê a própria tela de agência', async t => {
@@ -73,6 +78,75 @@ test('Página pública de subconta de agência sem celular confirmado continua n
   await store.change('agency-u1', state => { state.accounts[WS] = { name: 'Cliente', status: 'Active' }; });
   const view = await get(`/api/view/p/${WS}/${PAGE}`);
   assert.equal(view.status, 200, JSON.stringify(view.body));
+});
+
+// Põe a agência de teste no estado pedido e dá a ela uma chave de API.
+async function withKey(store, get, status) {
+  await get('/api/agency', 'nova');
+  const secret = 'go_chave-de-teste';
+  await store.change('agency-u1', state => {
+    state.billing.status = status;
+    state.apiKeys.push({ id: 'k1', name: 'Teste', hash: hash(secret), last4: 'este', created: '', lastUsed: '' });
+    state.accounts[WS] = { name: 'Cliente', status: 'Active' };
+  });
+  await store.insert(WS, { ...blank(), agencyId: 'agency-u1' });
+  return { Authorization: `Bearer ${secret}` };
+}
+
+test('Convidado de agência esperando o plano também recebe o aviso do responsável', async t => {
+  const { store, get } = await boot(t);
+  await get('/api/agency', 'nova');
+  await store.change('agency-u1', state => {
+    state.billing.status = 'PlanRequired';
+    state.users.push({ id: 'm2', first: 'Con', last: 'Vidado', email: 'convidado@agencia.test', role: 'Agency User', loginEnabled: true });
+  });
+  const denied = await get('/api/workspaces', 'convidado');
+  assert.deepEqual([denied.status, denied.body.code], [402, 'AGENCY_NOT_ACTIVE']);
+  await store.change('agency-u1', state => { state.billing.status = 'Blocked'; });
+  const blocked = await get('/api/workspaces', 'convidado');
+  assert.deepEqual([blocked.status, blocked.body.code, blocked.body.error], [402, 'AGENCY_BLOCKED', 'A agência está bloqueada. Fale com o responsável.']);
+});
+
+test('Agência esperando o plano recebe PLAN_REQUIRED', async t => {
+  const { store, get } = await boot(t);
+  await get('/api/agency', 'nova');
+  await store.change('agency-u1', state => { state.billing.status = 'PlanRequired'; });
+  const denied = await get('/api/workspaces', 'nova');
+  assert.deepEqual([denied.status, denied.body.code, denied.body.error], [402, 'PLAN_REQUIRED', 'Escolha o plano e cadastre o cartão para começar o teste grátis.']);
+});
+
+test('Chave de API de agência bloqueada ou sem plano recebe 402; a da raiz segue', async t => {
+  const { store, get } = await boot(t);
+  const headers = await withKey(store, get, 'Blocked');
+  const blocked = await get('/api/v1/subaccounts', null, headers);
+  assert.deepEqual([blocked.status, blocked.body.code], [402, 'AGENCY_BLOCKED']);
+  await store.change('agency-u1', state => { state.billing.status = 'PlanRequired'; });
+  assert.equal((await get('/api/v1/subaccounts', null, headers)).body.code, 'PLAN_REQUIRED');
+  await store.change('agency-u1', state => { state.billing.status = 'Active'; });
+  assert.equal((await get('/api/v1/subaccounts', null, headers)).status, 200);
+});
+
+test('Formulário público da subconta de agência bloqueada continua respondendo', async t => {
+  const { store, get } = await boot(t);
+  await get('/api/agency', 'nova');
+  const page = { id: PAGE, name: 'Oferta', active: true, slug: 'oferta', blocks: [] };
+  await store.insert(WS, { ...blank(), agencyId: 'agency-u1', pages: [page] });
+  await store.change('agency-u1', state => { state.billing.status = 'Blocked'; state.accounts[WS] = { name: 'Cliente', status: 'Active' }; });
+  assert.equal((await get(`/api/view/p/${WS}/${PAGE}`)).status, 200);
+});
+
+test('O comando billing-plan não existe mais', async t => {
+  const { get, post } = await boot(t, { phoneVerify: { number: '', instance: '', secret: '' } });
+  await get('/api/agency', 'nova');
+  const refused = await post('/api/agency/action', { type: 'billing-plan', data: { plan: 'Starter' } }, 'nova');
+  assert.notEqual(refused.status, 200);
+});
+
+test('Na Vercel, sem AbacatePay na raiz, o primeiro login responde SIGNUP_CLOSED', async t => {
+  const { get } = await boot(t, { platformEnv: { VERCEL: '1' } });
+  const closed = await get('/api/agency', 'nova');
+  assert.deepEqual([closed.status, closed.body.code], [503, 'SIGNUP_CLOSED']);
+  assert.equal((await get('/api/agency', 'root')).status, 200);
 });
 
 test('Sem a linha de confirmação, a agência que já existe segue aberta', async t => {

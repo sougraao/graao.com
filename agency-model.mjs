@@ -17,7 +17,7 @@ import { labCatalog, labModes } from './ui/labs-data.js';
 import { whiteLabelHost } from './white-label.mjs';
 import { applyDomainStatus, normalizeLocalPart } from './email-domain.mjs';
 import { apiScopes,
-  accountStatuses, affiliateRate, agencyLevel, agencyPlans, addOns, collections, integrationCatalog,
+  accountStatuses, affiliateRate, agencyLevel, addOns, collections, integrationCatalog,
   resellProducts, snapshotAssets, subAccountModules, systemEmailKeys,
   appScopes, maxMarkup, rebillProducts, subFeatures, workflowBuilders
 } from './ui/agency-data.js';
@@ -766,11 +766,6 @@ export function executeAgency(state, command, { accountIds = [], actor, sharedSn
       state.apps.resell[id] = { cost, price };
       log('App reselling price changed', app[1], `$${price}`);
       return id;
-    }
-    case 'billing-plan': {
-      const plan = one(d.plan, agencyPlans.map(p => p[0]), 'plan');
-      state.billing.plan = plan; log('Agency plan changed', plan);
-      return plan;
     }
     case 'wallet': {
       const amount = num(d.amount, 'Amount', 100000);

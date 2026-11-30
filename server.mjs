@@ -652,8 +652,13 @@ export function makeServer({
     if (!verifyOn) return null;
     const access = agencyAccess(agency.billing, new Date());
     if (access.canUse) return null;
-    if (invited && access.gate === 'PHONE_REQUIRED') return { code: 'AGENCY_NOT_ACTIVE', error: 'A agência ainda não foi ativada pelo responsável.' };
-    return { code: access.gate, error: access.gate === 'PHONE_REQUIRED' ? 'Confirme seu celular pelo WhatsApp para começar a usar o graao.' : 'A agência está bloqueada por falta de pagamento.' };
+    if (invited && access.gate !== 'AGENCY_BLOCKED') return { code: 'AGENCY_NOT_ACTIVE', error: 'A agência ainda não foi ativada pelo responsável.' };
+    const messages = {
+      PHONE_REQUIRED: 'Confirme seu celular pelo WhatsApp para começar a usar o graao.',
+      PLAN_REQUIRED: 'Escolha o plano e cadastre o cartão para começar o teste grátis.',
+      AGENCY_BLOCKED: invited ? 'A agência está bloqueada. Fale com o responsável.' : 'A agência está bloqueada por falta de pagamento.'
+    };
+    return { code: access.gate, error: messages[access.gate] };
   }
   function requireAgencyOpen(agency, invited) {
     const closed = agencyGate(agency, invited);
@@ -713,7 +718,9 @@ export function makeServer({
       initial.profile.first = first || 'Responsável';
       initial.profile.last = last.join(' ');
       initial.company.name = 'Minha agência';
-      if (!openSignup) throw Object.assign(error('O cadastro de agências novas está temporariamente fechado. Tente de novo mais tarde.', 503), { code: 'SIGNUP_CLOSED' });
+      // Na Vercel, sem o AbacatePay do graao não há como cobrar o plano: o cadastro novo espera.
+      const cannotCharge = Boolean(platformEnv.VERCEL) && !(await abacate.connected(AGENCY_ID, abacate.AGENCY_SCOPE));
+      if (!openSignup || cannotCharge) throw Object.assign(error('O cadastro de agências novas está temporariamente fechado. Tente de novo mais tarde.', 503), { code: 'SIGNUP_CLOSED' });
       await store.insert(agencyId,initial);
       agency = await loadAgency(agencyId);
     }
@@ -914,6 +921,9 @@ export function makeServer({
     if (!match) throw error('This key is invalid or lacks the required scope.',401);
     const keyOf = agency => [...(agency.apiKeys || []), ...(agency.privateIntegrations || [])].find(k => k.hash === digest);
     const found = keyOf(match.state);
+    // Agência bloqueada ou sem plano perde as chaves de API e as integrações privadas, como perde o painel.
+    const closed = agencyGate(hydrateAgency(match.state, match.id), false);
+    if (closed) throw Object.assign(error(closed.error, 402), { code: closed.code });
     // "Last used" only needs to be roughly right: an AI makes many calls in a row, and each write rewrites the agency.
     if (!(Date.now() - Date.parse(found.lastUsed) < KEY_USE_WRITE)) await changeAgency(match.id, agency => {
       const key = keyOf(agency);
@@ -2499,7 +2509,7 @@ if (window.opener) { window.opener.postMessage(m, ${JSON.stringify(base)}); wind
   const adsRoute = createAdsRoutes({ store, localAccess, error, spaceId, privateSpace, stamp, adsAccess, adsCallbackPath, adsPopup, adsView, payload, publicBase, recordAudit, runAds, socialActor, socialPopupOrigin, socialRow, workspaceAccess });
   const runCommand = createCommandRunner({ store, r2, messageMedia, clearVideoChunks, documentMail, error, privateSpace, mailSent, deliveryFailure, accountIsActive, change, deliverMetaMessage, emailLater, eventSendsLater, flushLater, listWorkspaces, publicBase, recordAudit, sendingAddress, whatsapp, workspaceAccess });
   const actionRoute = createActionRoutes({ error, spaceId, privateSpace, payload, workspaceAccess, runCommand });
-  const mcpRoute = createMcpRoutes({ store, ready, root, auth, localAccess, error, spaceId, privateSpace, payload, runCommand, publicBase, stamp, recordAudit, listWorkspaces, access, apiCredential, changeAgency, loadAgency, requireWorkspaceAccess, workspaceAccess });
+  const mcpRoute = createMcpRoutes({ store, ready, root, auth, localAccess, error, spaceId, privateSpace, payload, runCommand, publicBase, stamp, recordAudit, listWorkspaces, access, apiCredential, changeAgency, loadAgency, requireWorkspaceAccess, workspaceAccess, agencyGate });
   const emailRoute = createEmailRoutes({ store, ready, error, spaceId, privateSpace, stamp, campaignMail, emailDomainApi, flushLater, inboundFetch, payload, publicAccountPolicy, publicBase, recordAudit, sendingAddress, socialRow, testHits, workspaceAccess });
   const metaRoute = createMetaRoutes({ store, ready, error, change, flushLater, metaFetch, metaRoutesRow, metaSender, publicAccountPolicy });
   const googleRoute = createGoogleRoutes({ store, ready, localAccess, error, spaceId, privateSpace, stamp, workspaceSegment, flushLater, googleCache, googleCallbackPath, googleData, googlePopup, googleView, payload, publicAccountPolicy, publicBase, recordAudit, searchCache, socialActor, socialRow, workspaceAccess });
@@ -2766,7 +2776,7 @@ if (window.opener) { window.opener.postMessage(m, ${JSON.stringify(base)}); wind
       if (!res.headersSent) json({
         error: e.status ? e.message : 'The workspace could not complete this request.',
         ...(e.code === 'ACCOUNT_SUSPENDED' && { code: e.code, account: e.account }), ...(['FISCAL_REQUIRED', 'ACCOUNT_CHANGED', 'ACCOUNT_SIGNED_OUT'].includes(e.code) && { code: e.code }),
-        ...(['PHONE_REQUIRED', 'AGENCY_BLOCKED', 'AGENCY_NOT_ACTIVE'].includes(e.code) && { code: e.code, billing: e.billing }),
+        ...(['PHONE_REQUIRED', 'PLAN_REQUIRED', 'AGENCY_BLOCKED', 'AGENCY_NOT_ACTIVE'].includes(e.code) && { code: e.code, billing: e.billing }),
         ...(['PHONE_TAKEN', 'VERIFY_OFF', 'ALREADY_VERIFIED', 'SIGNUP_CLOSED', 'NOT_INVITED'].includes(e.code) && { code: e.code }),
         ...(e.code === 'INVITE_PENDING' && { code: e.code, agency: e.agency })
       }, e.status || 500);
