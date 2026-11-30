@@ -238,6 +238,37 @@ test('Server: the bot switched on answers through the published agent with the O
   assert.ok(s.agentRuns.some(run => run.agent === created.id && run.kind === 'workflow'), 'the answer is in the agent history');
 });
 
+test('Server: in a long conversation the agent still sees the newest message and searches the base for it', async t => {
+  const asked = [];
+  const { server, host } = makeServer({ dbPath: ':memory:', port: 0, auth: null, allowLocalAccess: true, socialScheduler: false, agentModel: 'gpt-4.1-mini',
+    workflowAI: async () => ({ vars: {} }),
+    generateAgentReply: async request => { asked.push(request); return 'O clareamento custa R$ 800.'; } });
+  await new Promise(resolve => server.listen(0, host, resolve));
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const base = `http://${host}:${server.address().port}`;
+  const call = async (path, body) => {
+    const r = await fetch(base + path, body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: base }, body: JSON.stringify(body) });
+    return { status: r.status, body: await r.json() };
+  };
+  const kb = (await call('/api/ai/kb-create?workspace=demo', { name: 'Clínica', sources: [
+    { kind: 'text', title: 'Horários', text: 'Atendemos de segunda a sexta, das 8h às 18h, e aos sábados das 8h às 12h.' },
+    { kind: 'text', title: 'Clareamento dental', text: 'O clareamento dental custa R$ 800 e é feito em duas sessões.' }
+  ] })).body.base;
+  let agent = (await call('/api/agents/create?workspace=demo', { template: 'support' })).body.agent;
+  agent = (await call('/api/agents/save?workspace=demo', { ...agent, bases: [kb.id] })).body.agent;
+  assert.equal((await call('/api/agents/publish?workspace=demo', { id: agent.id, revision: agent.revision })).status, 200);
+  const bia = (await call('/api/action?workspace=demo', { type: 'save', key: 'contacts', data: { name: 'Bia', phone: '+5511999990000', tags: [], custom: {} } })).body.id;
+  for (let i = 0; i < 10; i++) {
+    await call('/api/action?workspace=demo', { type: 'message', data: { contactId: bia, channel: 'Email', direction: 'Inbound', body: `Histórico ${i}: ${'atendimento anterior sobre horários de sábado '.repeat(12)}` } });
+  }
+  await call('/api/action?workspace=demo', { type: 'message', data: { contactId: bia, channel: 'WhatsApp', direction: 'Inbound', body: 'Quanto custa o clareamento?' } });
+  for (let i = 0; i < 150 && !asked.length; i++) await new Promise(resolve => setTimeout(resolve, 20));
+  const request = asked[0];
+  assert.ok(request, 'the agent was asked');
+  assert.match(request.messages.at(-1).content, /Cliente: Quanto custa o clareamento\?/, 'the newest message reaches the agent');
+  assert.equal(request.retrieved[0]?.title, 'Clareamento dental', 'the base is searched with what the client asked now');
+});
+
 test('Server: a published agent with "Cliente respondeu" answers WhatsApp with no workflow at all', async t => {
   const { server, host } = makeServer({ dbPath: ':memory:', port: 0, auth: null, allowLocalAccess: true, socialScheduler: false, agentModel: 'gpt-4.1-mini',
     workflowAI: async () => ({ vars: {} }),

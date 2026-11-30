@@ -47,6 +47,7 @@ export function callScript(s, callSid, create = true) {
 export const BOT_CHANNELS = { WhatsApp: 'send_whatsapp', Email: 'send_email', 'Live chat': 'send_live_chat', Instagram: 'send_instagram_dm', Facebook: 'send_messenger', SMS: 'send_sms' };
 const BOT_DAILY_REPLIES = 30;
 const AGENT_PAUSE_MS = 24 * 60 * 60 * 1000;
+const BOT_INPUT_CHARS = 12000;
 
 /** The agent's answer split into the text for the client and what the bot decided ([[TRANSFERIR]], [[ENCERRAR]], [[AGENDAR AAAA-MM-DD HH:MM]]). */
 export function botDecision(reply) {
@@ -1547,7 +1548,7 @@ export function createEngine({ add, now, preferencePath = null, makeAffiliate = 
         const agent = (s.agents || []).find(row => row.id === c.agentId);
         if (!contact) return { names: [variable], payload: {}, problem: 'sem contato' };
         const input = botInput(s, contact, { channel: botChannel(s, contact, c.channel), serviceId: c.serviceId });
-        return { names: [variable], payload: { variable, agentId: c.agentId || '', input },
+        return { names: [variable], payload: { variable, agentId: c.agentId || '', input, query: botQuery(s, contact) },
           problem: !agent ? 'agente não encontrado' : !agent.published ? 'o agente não está publicado' : '' };
       }
       default: return { names: [], payload: {}, problem: 'ação de IA desconhecida' };
@@ -1563,18 +1564,29 @@ export function createEngine({ add, now, preferencePath = null, makeAffiliate = 
   function botInput(s, contact, { channel, serviceId }) {
     const service = (s.services || []).find(row => row.id === serviceId && row.active);
     const slots = service && freeSlots ? freeSlots(s, service.id) : [];
-    const history = s.messages.filter(row => row.contactId === contact.id && row.channel !== 'Note').sort((a, b) => String(a.created).localeCompare(String(b.created))).slice(-20)
-      .map(row => `${row.direction === 'Inbound' ? 'Cliente' : 'Equipe'}: ${String(row.body || '').replace(/\s+/g, ' ').slice(0, 700)}`).join('\n');
-    return [
+    const lines = s.messages.filter(row => row.contactId === contact.id && row.channel !== 'Note').sort((a, b) => String(a.created).localeCompare(String(b.created))).slice(-20)
+      .map(row => `${row.direction === 'Inbound' ? 'Cliente' : 'Equipe'}: ${String(row.body || '').replace(/\s+/g, ' ').slice(0, 700)}`);
+    const head = [
       `Você atende ${contact.name || 'um cliente'} pelo canal ${channel} em nome de ${s.profile?.name || 'nossa empresa'}. Escreva só a próxima mensagem da equipe: curta, no idioma do cliente, sem inventar preços, prazos ou políticas que não estejam na sua base de conhecimento.`,
       'Regras:',
       '- Se o cliente pedir para falar com uma pessoa, reclamar com irritação ou perguntar algo que você não sabe, escreva [[TRANSFERIR]] e uma frase dizendo que alguém da equipe vai continuar.',
       '- Se o cliente agradecer e se despedir, encerrando o assunto, escreva [[ENCERRAR]] junto da despedida.',
       ...(slots.length ? [`- Horários livres para ${service.name} (fuso ${s.profile?.timezone || 'America/Sao_Paulo'}): ${slots.map(slot => `${slot.day} ${slot.time}`).join(', ')}. Ofereça alguns quando o cliente quiser marcar. Quando ele escolher um desses, escreva [[AGENDAR AAAA-MM-DD HH:MM]] com o horário escolhido e confirme. Nunca ofereça outros horários.`] : []),
       '',
-      'Conversa (a mais antiga primeiro):',
-      history || '(sem mensagens)'
-    ].join('\n').slice(0, 12000);
+      'Conversa (a mais antiga primeiro):'
+    ].join('\n');
+    // The newest messages always fit: the oldest ones leave first when the conversation is long.
+    while (lines.length > 1 && head.length + lines.join('\n').length + 1 > BOT_INPUT_CHARS) lines.shift();
+    return `${head}\n${lines.join('\n') || '(sem mensagens)'}`.slice(-BOT_INPUT_CHARS);
+  }
+  // What the knowledge base is searched with: the client's last message, not the whole prompt. A short one
+  // ("e quanto custa?") takes the message before it along, for the subject.
+  function botQuery(s, contact) {
+    const said = s.messages.filter(row => row.contactId === contact.id && row.direction === 'Inbound' && row.channel !== 'Note')
+      .sort((a, b) => String(a.created).localeCompare(String(b.created))).map(row => String(row.body || '').trim()).filter(Boolean);
+    const last = said.at(-1) || '';
+    const short = (last.match(/[\p{L}\p{N}]{4,}/gu) || []).length < 3;
+    return (short && said.length > 1 ? `${said.at(-2)}\n${last}` : last).slice(0, 2000);
   }
   // The bot's answer: book, hand off or end, then the reply goes out on the channel (or as a suggestion note).
   // `run` is the workflow run of a "Bot de IA na conversa" step, or a stand-in for the bot switched on in the conversation.
@@ -1646,7 +1658,7 @@ export function createEngine({ add, now, preferencePath = null, makeAffiliate = 
     if (!agent || bot.replies >= BOT_DAILY_REPLIES || (s.workflowOutbox || []).some(item => item.bot && item.contactId === contact.id)) return;
     bot.replies++;
     outbox(s, { kind: 'ai', bot: true, runId: '', stepId: '', contactId: contact.id, workflowId: bot.workflowId, action: 'conversation_ai', variable: 'resposta_bot', agentId: bot.agentId,
-      input: botInput(s, contact, { channel: botChannel(s, contact, bot.channel), serviceId: bot.serviceId }) });
+      input: botInput(s, contact, { channel: botChannel(s, contact, bot.channel), serviceId: bot.serviceId }), query: botQuery(s, contact) });
   }
   // The answer to botInbound: no workflow run, the bot's settings are on the contact.
   function botResult(s, item) {

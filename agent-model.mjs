@@ -178,14 +178,16 @@ export function agentPreview(state, input) {
 }
 
 // Workflows (T.1): one message to the published version of an agent, with its knowledge and memory.
-export function agentWorkflowRequest(state, agentId, message) {
+// The bot of Conversas sends the whole conversation (`limit`) and searches the base with the client's last
+// messages (`query`) instead of the start of the prompt.
+export function agentWorkflowRequest(state, agentId, message, { limit = agentLimits.message, query = '' } = {}) {
   const agent = findAgent(state, agentId);
   if (!agent.published) fail('o agente não está publicado', 409);
-  const content = text(message).slice(0, agentLimits.message);
+  const content = text(message).slice(0, limit);
   if (!content) fail('a mensagem para o agente ficou vazia');
   const draft = validDraft(agentDraft(agent.published));
   return {
-    draft, retrieved: agentKnowledge(state, draft.bases, content), model: agent.published.model,
+    draft, retrieved: agentKnowledge(state, draft.bases, text(query) || content), model: agent.published.model,
     memory: draft.resources.memory ? (agent.memory || []).map(({ kind, text: fact }) => ({ kind, text: fact })) : [],
     messages: [{ role: 'user', content }], name: agent.name, version: agent.published.version
   };
