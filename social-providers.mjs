@@ -42,13 +42,27 @@ export const useFetch = f => { fetcher = f; };
 const form = data => new URLSearchParams(Object.entries(data).filter(([, v]) => v !== undefined && v !== ''));
 export const createOAuthVerifier = () => randomBytes(48).toString('base64url');
 const pkceChallenge = verifier => createHash('sha256').update(verifier).digest('base64url');
+// O TikTok responde vários erros de publicação só com "Please review our integration guidelines"; o código diz o que houve.
+const tiktokErrors = {
+  unaudited_client_can_only_post_to_private_accounts: 'TikTok: enquanto o app não passa pela revisão do TikTok, ele só publica em contas privadas. Deixe a conta privada no TikTok (Configurações → Privacidade → Conta privada) e tente de novo.',
+  url_ownership_unverified: 'TikTok: o domínio da mídia não está verificado no app do TikTok. Verifique o domínio no TikTok for Developers e tente de novo.',
+  privacy_level_option_mismatch: 'TikTok: esta conta não permite a privacidade escolhida agora. Abra o post e escolha outra.',
+  spam_risk_too_many_posts: 'TikTok: esta conta chegou ao limite de posts do dia. Tente de novo amanhã.',
+  spam_risk_user_banned_from_posting: 'TikTok: esta conta está impedida de publicar pelo TikTok.',
+  reached_active_user_cap: 'TikTok: o app chegou ao limite diário de contas publicando. Tente de novo amanhã.'
+};
 async function call(url, { method = 'GET', token, headers = {}, json, body, raw = false, auth = 'Bearer' } = {}) {
-  const res = await fetcher(url, { method, headers: { ...(token ? { Authorization: `${auth} ${token}` } : {}), ...(json ? { 'Content-Type': 'application/json' } : {}), ...headers },
+  // Formulários vão com o tipo sem ";charset=UTF-8": o fetch do Node põe o charset sozinho e o TikTok recusa
+  // a troca do código com "The request parameters are malformed".
+  const kind = json ? { 'Content-Type': 'application/json' } : body instanceof URLSearchParams ? { 'Content-Type': 'application/x-www-form-urlencoded' } : {};
+  const res = await fetcher(url, { method, headers: { ...(token ? { Authorization: `${auth} ${token}` } : {}), ...kind, ...headers },
     body: json ? JSON.stringify(json) : body, signal: AbortSignal.timeout(60_000) });
   if (raw) { if (!res.ok) fail(`A rede recusou o envio (${res.status}).`, 502); return res; }
   const text = await res.text(); let data = {};
   try { data = text ? JSON.parse(text) : {}; } catch { data = { message: text.slice(0, 300) }; }
   if (!res.ok || data.error?.message || (data.error && typeof data.error === 'string' && data.error !== 'ok')) {
+    const known = tiktokErrors[data.error?.code];
+    if (known) fail(known, 502);
     const msg = data.error?.error_user_msg || data.error?.message || data.error_description || data.message || data.error?.code || (typeof data.error === 'string' ? data.error : '') || `HTTP ${res.status}`;
     fail(String(msg).slice(0, 400), 502);
   }

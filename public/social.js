@@ -822,7 +822,7 @@ export function socialEvents({ c, G, api, url, mutate, render, flash, dialog, cl
       if (ds.spEdit) { recordDialog(ds.spEdit, ds.id, ds.evergreen !== undefined); return; }
       if (ds.spRemove) { if (!await ask('Excluir este item?', { ok: 'Excluir' })) return; await mutate({ type: 'delete', key: ds.spRemove, id: ds.id }); close(); render(); flash('Excluído.'); return; }
       if (ds.spDelete) { if (!await ask('Excluir este post?', { text: 'Isso não remove o que já foi publicado nas redes.', ok: 'Excluir' })) return; await mutate({ type: 'social-delete', id: ds.spDelete }); close(); render(); flash('Post excluído.'); return; }
-      if (ds.spBulkDelete) {
+      if (t.hasAttribute('data-sp-bulk-delete')) {
         if (!await ask(ui.picked.size === 1 ? 'Excluir este post?' : `${tr('Excluir')} ${ui.picked.size} posts?`, { text: 'Isso não remove o que já foi publicado nas redes.', ok: 'Excluir' })) return;
         await mutate({ type: 'social-bulk-delete', data: { ids: [...ui.picked] } }); ui.picked.clear(); render(); flash('Posts excluídos.'); return;
       }

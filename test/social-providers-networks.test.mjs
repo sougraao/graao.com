@@ -114,6 +114,10 @@ test('Threads, LinkedIn e TikTok: troca de código e dados do perfil', async t =
 
   const [tt] = await exchange('tiktok', { code: 'c', redirectUri: 'https://x/cb' });
   assert.deepEqual([tt.externalId, tt.name, tt.secret.refresh], ['tt-open', 'Loja no TikTok', 'tt-refresh']);
+  // O TikTok recusa "application/x-www-form-urlencoded;charset=UTF-8" (o padrão do fetch do Node).
+  const ttGrant = find(calls, /open\.tiktokapis\.com\/v2\/oauth\/token/)[0];
+  assert.equal(ttGrant.headers['Content-Type'], 'application/x-www-form-urlencoded');
+  assert.deepEqual([ttGrant.body.client_secret, ttGrant.body.code, ttGrant.body.grant_type], ['tt-secret', 'c', 'authorization_code']);
 });
 
 test('Pinterest, YouTube e Perfil da Empresa: cada pasta, canal ou local vira uma conta', async t => {
@@ -378,6 +382,17 @@ test('TikTok publica vídeo ou fotos com a privacidade e as interações escolhi
   await assert.rejects(publish(acc, { token: 't' }, { summary: 'x', tiktok: chosen }, [video()]), /não permite publicar para “Seguidores”/,
     'a privacy the account no longer offers is never swapped for another one');
   assert.equal(find(calls, /video\/init/).length, 2);
+});
+
+test('TikTok: o código do erro vira uma mensagem que diz o que fazer', async t => {
+  withKeys(t);
+  network(t, [
+    [/creator_info/, { data: { privacy_level_options: ['SELF_ONLY'] } }],
+    [/content\/init/, () => reply({ error: { code: 'unaudited_client_can_only_post_to_private_accounts',
+      message: 'Please review our integration guidelines at https://developers.tiktok.com/doc/content-sharing-guidelines/' } }, 403)]
+  ]);
+  await assert.rejects(publish({ provider: 'tiktok', externalId: 'x' }, { token: 't' }, { summary: 'x', tiktok: { privacy: 'SELF_ONLY' } }, [image('https://cdn/1.jpg')]),
+    err => /só publica em contas privadas/.test(err.message) && err.status === 502);
 });
 
 test('TikTok: dados da conta para o compositor renovam o acesso quando preciso', async t => {

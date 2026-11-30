@@ -417,7 +417,8 @@ test('O compositor lê a conta do TikTok (nome, privacidade e interações) ante
 
   creator = null;
   const blocked = await local.call(local.q('/api/social/tiktok-creator'), { accountIds: [account.id] });
-  assert.deepEqual(blocked.body.accounts, [{ accountId: account.id, error: 'Muitos posts hoje.' }], 'the reason TikTok gives is shown in the composer');
+  assert.deepEqual(blocked.body.accounts, [{ accountId: account.id, error: 'TikTok: esta conta chegou ao limite de posts do dia. Tente de novo amanhã.' }],
+    'the reason TikTok gives is shown in the composer, in words that say what to do');
 });
 
 test('Clients approve or ask for changes from a revocable approval link without logging in', async t => {
