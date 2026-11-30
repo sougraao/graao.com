@@ -3,7 +3,7 @@
 // à API de embeddings, e os que sumiram são apagados. O servidor roda isto em segundo plano (server.mjs, indexLater)
 // e o ciclo periódico retoma o que ficou parado em `pending` há mais de 2 minutos.
 import { createHash } from 'node:crypto';
-import { agentKnowledgeBase, knowledgeChunks } from './ui/ai-data.js';
+import { agentKnowledgeBase, fuseKnowledge, kbLimits, knowledgeChunks, lexicalCandidates, retrieveKnowledge, smallKnowledge } from './ui/ai-data.js';
 import { embeddingModel } from './openai.mjs';
 
 const batchSize = 100;
@@ -84,6 +84,39 @@ export async function dropVectors(knowledge, workspace, baseId) {
 
 export const indexError = problem => problem?.code === 'knowledge_unavailable'
   ? indexMessages.table : String(problem?.message || problem || 'erro desconhecido').slice(0, 300);
+
+// The passages an agent gets for one question. Small knowledge goes whole ('all'). Otherwise the word search covers
+// every base and, when some of them are indexed in the current model, one embedding of the question searches those
+// ('hybrid'); a vector whose hash no longer matches the passage (edited, not reindexed yet) is ignored. Any failure
+// of the embedding or the vector table falls back to the words only ('lexical'), never an error for the client.
+export async function searchKnowledge({ knowledge, workspace, state, baseIds = [], agentBase = null, question = '', embed = null }) {
+  const bases = [...(state?.knowledgeBases || []).filter(base => baseIds.includes(base.id)), ...(agentBase ? [agentBase] : [])];
+  const chunks = knowledgeChunks(bases);
+  if (smallKnowledge(chunks)) return { retrieved: retrieveKnowledge(bases, question), mode: 'all' };
+  const lexical = lexicalCandidates(chunks, question);
+  const words = () => ({ retrieved: fuseKnowledge({ chunks, lexical }), mode: 'lexical' });
+  const indexed = bases.filter(base => base.index?.status === 'ready' && base.index.model === embeddingModel).map(base => base.id);
+  const text = String(question || '').trim();
+  if (!text || !indexed.length || !embed || !knowledge) return words();
+  try {
+    const { vectors } = await embed([text]);
+    const rows = await knowledge.search(workspace, { bases: indexed, embedding: vectors[0], model: embeddingModel, limit: kbLimits.candidates });
+    const byId = new Map(chunks.map(chunk => [chunk.id, chunk]));
+    const vector = rows.filter(row => byId.has(row.id) && row.hash === chunkHash(byId.get(row.id).embedText))
+      .map(({ id, similarity }) => ({ id, similarity }));
+    return { retrieved: fuseKnowledge({ chunks, lexical, vector }), mode: 'hybrid' };
+  } catch {
+    return words();
+  }
+}
+
+// What the agent history keeps about the passages of one reply (an agent with no knowledge at all records no mode).
+export const retrievalRun = found => ({
+  sources: [...new Set(found.retrieved.map(item => item.title))],
+  ...((found.retrieved.length || found.mode !== 'all') && {
+    retrieval: found.mode, retrievedChars: found.retrieved.reduce((sum, item) => sum + item.text.length, 0)
+  })
+});
 
 // The key owner is kept on the server only; the browser sees the index state.
 export const withoutIndexKey = base => {

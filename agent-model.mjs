@@ -3,7 +3,7 @@ import {
   agentDraft, agentIcons, agentLimits, agentResources, agentRevision, agentTemplate as templateById, changedAgentFields,
   memoryKinds, scheduleOptions, triggerType
 } from './ui/agents-data.js';
-import { agentKnowledge, keyOwner, validBases } from './ai-model.mjs';
+import { keyOwner, validBases } from './ai-model.mjs';
 import { agentKnowledgeBase, kbLimits } from './ui/ai-data.js';
 
 const fail = (message, status = 400) => { throw Object.assign(new Error(message), { status }); };
@@ -174,7 +174,7 @@ export function agentPreview(state, input) {
   }
   return {
     draft,
-    retrieved: agentKnowledge(state, draft.bases, typeof messages.at(-1) === 'string' ? messages.at(-1) : ''),
+    knowledge: agentSearch(agent, draft, typeof messages.at(-1) === 'string' ? messages.at(-1) : ''), retrieved: [],
     model: input.version === 'published' ? config.model : undefined,
     memory: draft.resources.memory ? (agent.memory || []).map(({ kind, text: fact }) => ({ kind, text: fact })) : [],
     messages: messages.map((message, index) => ({
@@ -182,6 +182,14 @@ export function agentPreview(state, input) {
       content: requiredText(message, index % 2 ? 12000 : agentLimits.message, 'a mensagem')
     }))
   };
+}
+
+// What the server searches before the reply (knowledge-index.mjs, searchKnowledge): the agent's bases and its pasted
+// sources as the base `agent:<id>`. The index of those sources is the published one; a draft that changed them
+// is checked passage by passage (hash) and falls back to words where it differs.
+function agentSearch(agent, draft, question) {
+  const base = agentKnowledgeBase(agent.id, draft);
+  return { baseIds: draft.bases, agentBase: base && { ...base, index: agent.published?.index }, question };
 }
 
 // Workflows (T.1): one message to the published version of an agent, with its knowledge and memory.
@@ -194,7 +202,7 @@ export function agentWorkflowRequest(state, agentId, message, { limit = agentLim
   if (!content) fail('a mensagem para o agente ficou vazia');
   const draft = validDraft(agentDraft(agent.published));
   return {
-    draft, retrieved: agentKnowledge(state, draft.bases, text(query) || content), model: agent.published.model,
+    draft, knowledge: agentSearch(agent, draft, text(query) || content), retrieved: [], model: agent.published.model,
     memory: draft.resources.memory ? (agent.memory || []).map(({ kind, text: fact }) => ({ kind, text: fact })) : [],
     messages: [{ role: 'user', content }], name: agent.name, version: agent.published.version
   };
@@ -214,14 +222,15 @@ export function applyAgentDesign(state, input, design) {
   return editAgent(state, 'save', { ...draft, id: input.id, revision: input.revision });
 }
 
-export function recordAgentRun(state, { agent, version, input, output, kind = 'test', model = '', usage, ms, error, sources }) {
+export function recordAgentRun(state, { agent, version, input, output, kind = 'test', model = '', usage, ms, error, sources, retrieval, retrievedChars }) {
   state.agentRuns ||= [];
   const run = {
     id: randomUUID(), agent, version, kind, at: new Date().toISOString(),
     input: String(input || '').slice(0, 280), output: String(output || '').slice(0, 600),
     ...(model && { model }), ...(usage && { inputTokens: usage.inputTokens, outputTokens: usage.outputTokens, cost: usage.cost }),
     ...(ms !== undefined && { ms }), ...(error && { error: String(error).slice(0, 200) }),
-    ...(sources?.length && { sources: sources.slice(0, 8) })
+    ...(sources?.length && { sources: sources.slice(0, 8) }),
+    ...(retrieval && { retrieval, retrievedChars: retrievedChars || 0 })
   };
   state.agentRuns.unshift(run);
   state.agentRuns.length = Math.min(state.agentRuns.length, 100);

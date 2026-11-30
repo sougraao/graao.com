@@ -71,7 +71,7 @@ import { generatePage, revisePage, suggestSeo } from './studio-ai.mjs';
 import { validDesign } from './ui/studio-design.js';
 import { designAgent, replyAsAgent } from './agent-ai.mjs';
 import { createOpenAI, openAIEmbeddings, openAIModel } from './openai.mjs';
-import { dropVectors, indexBase, indexError, indexMessages, indexTarget, pendingIndexes, settleIndex, staleIndexMs } from './knowledge-index.mjs';
+import { dropVectors, indexBase, indexError, indexMessages, indexTarget, pendingIndexes, retrievalRun, searchKnowledge, settleIndex, staleIndexMs } from './knowledge-index.mjs';
 import { agentWorkflowRequest, recordAgentRun } from './agent-model.mjs';
 import { agencyAiUsage, checkAiBudget, setAiAccess, setAiLimit, usageMeter } from './ai-model.mjs';
 import { setLabsOffer } from './labs-model.mjs';
@@ -352,11 +352,14 @@ export function makeServer({
       : await keyConnection(workspace, state, voiceKey, 'Voice AI: salve o número de novo, com a OpenAI conectada', 'quem ligou o Voice AI não tem mais acesso a esta subconta; salve o número de novo', 'conecte a OpenAI de quem ligou o Voice AI (Visão da agência → Configurações → OpenAI)');
     checkAiBudget(state);
     const meter = usageMeter();
-    const request = agentWorkflowRequest(state, agentId, input);
-    const reply = String(await generateAgentReply({ ...request, model: request.model || agentModel }, { ...connection, onUsage: meter.onUsage }) || '');
+    const { knowledge, ...request } = agentWorkflowRequest(state, agentId, input);
+    const metered = { ...connection, onUsage: meter.onUsage };
+    const found = await searchKnowledge({ knowledge: store.knowledge, workspace, state, ...knowledge, embed: questionEmbed(metered) });
+    request.retrieved = found.retrieved;
+    const reply = String(await generateAgentReply({ ...request, model: request.model || agentModel }, metered) || '');
     await store.change(workspace, current => {
       meter.charge(current, 'workflow', '');
-      recordAgentRun(current, { agent: agentId, version: 'published', input, output: reply, kind: 'voice', model: request.model || agentModel, sources: [...new Set(request.retrieved.map(row => row.title))] });
+      recordAgentRun(current, { agent: agentId, version: 'published', input, output: reply, kind: 'voice', model: request.model || agentModel, ...retrievalRun(found) });
     });
     return reply;
   }
@@ -1749,6 +1752,10 @@ export function makeServer({
   // Knowledge bases (banco vetorial): after a save, the background indexes the bases and published agents waiting
   // for it, with the OpenAI of whoever saved (or published). Tests inject `embedTexts` and run locally with no key.
   const embedWith = embedTexts || ((inputs, connection) => openAIEmbeddings(inputs, { ...connection, request: openAIRequest }));
+  // The question of an agent reply is embedded with the key and the meter of that reply; without a key, words only.
+  function questionEmbed(connection) {
+    return embedTexts || connection?.apiKey ? inputs => embedWith(inputs, connection) : null;
+  }
   function indexConnection(workspace, state, item) {
     if (localAccess && embedTexts) return {};
     if (item.kind === 'agent') return keyConnection(workspace, state, item.key, 'publique o agente de novo em Agentes de IA para indexar as fontes coladas', 'quem publicou o agente não tem mais acesso a esta subconta; publique o agente de novo', 'conecte a OpenAI de quem publicou o agente (Visão da agência → Configurações → OpenAI)');
@@ -1842,11 +1849,14 @@ export function makeServer({
         }
         if (item.action === 'ai_agent' || item.action === 'conversation_ai') {
           // "Rodar agente de IA" and the bot of Conversas: the published agent answers; the run shows in the agent's history.
-          const request = agentWorkflowRequest(state, item.agentId, item.input, item.action === 'conversation_ai' ? { limit: 12000, query: item.query } : {});
-          const reply = String(await generateAgentReply({ ...request, model: request.model || agentModel }, { ...connection, onUsage: meter.onUsage }) || '');
+          const { knowledge, ...request } = agentWorkflowRequest(state, item.agentId, item.input, item.action === 'conversation_ai' ? { limit: 12000, query: item.query } : {});
+          const metered = { ...connection, onUsage: meter.onUsage };
+          const found = await searchKnowledge({ knowledge: store.knowledge, workspace, state, ...knowledge, embed: questionEmbed(metered) });
+          request.retrieved = found.retrieved;
+          const reply = String(await generateAgentReply({ ...request, model: request.model || agentModel }, metered) || '');
           await store.change(workspace, current => {
             meter.charge(current, 'workflow', '');
-            recordAgentRun(current, { agent: item.agentId, version: 'published', input: item.input, output: reply, kind: 'workflow', model: request.model || agentModel, sources: [...new Set(request.retrieved.map(row => row.title))] });
+            recordAgentRun(current, { agent: item.agentId, version: 'published', input: item.input, output: reply, kind: 'workflow', model: request.model || agentModel, ...retrievalRun(found) });
           });
           return { ...base, vars: { [item.variable]: reply } };
         }
@@ -2481,7 +2491,7 @@ if (window.opener) { window.opener.postMessage(m, ${JSON.stringify(base)}); wind
   const metaRoute = createMetaRoutes({ store, ready, error, change, flushLater, metaFetch, metaRoutesRow, metaSender, publicAccountPolicy });
   const googleRoute = createGoogleRoutes({ store, ready, localAccess, error, spaceId, privateSpace, stamp, workspaceSegment, flushLater, googleCache, googleCallbackPath, googleData, googlePopup, googleView, payload, publicAccountPolicy, publicBase, recordAudit, searchCache, socialActor, socialRow, workspaceAccess });
   const gbpRoute = createGbpRoutes({ store, error, spaceId, change, flushLater, gbpAccess, gbpStatus, payload, recordAudit, workspaceAccess });
-  const agentRoute = createAgentRoutes({ store, localAccess, error, spaceId, privateSpace, agentModel, designAgentConfig, generateAgentReply, listWorkspaces, openAI, payload, recordAudit, workspaceAccess, indexLater });
+  const agentRoute = createAgentRoutes({ store, localAccess, error, spaceId, privateSpace, agentModel, designAgentConfig, generateAgentReply, listWorkspaces, openAI, payload, recordAudit, workspaceAccess, indexLater, questionEmbed });
   const studioRoute = createStudioRoutes({ store, error, change, openAI, payload, siteDoc, studioGuard, studioRequest, syncMeta });
   const billingRoute = createBillingRoutes({ abacate, accessContext, verifiedUser, canOpen, changeAgency, recordAudit, error, pausedError, publicBase, retryPolicyOf, spaceId,
     store, access, requireCapability, workspaceAccess, listWorkspaces });

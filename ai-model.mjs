@@ -1,7 +1,8 @@
 import { requireCredit, walletCharge } from './wallet-model.mjs';
 import { randomUUID } from 'node:crypto';
-import { kbLimits, monthOf, retrieveKnowledge, sourceKinds, usageCost, usageKinds, usageSummary } from './ui/ai-data.js';
+import { kbLimits, monthOf, sourceKinds, usageCost, usageKinds, usageSummary } from './ui/ai-data.js';
 import { agentDraft } from './ui/agents-data.js';
+import { embeddingModel } from './openai.mjs';
 
 const fail = (message, status = 400) => { throw Object.assign(new Error(message), { status }); };
 const text = value => (typeof value === 'string' ? value.trim() : '');
@@ -98,11 +99,6 @@ export function validBases(state, list) {
     if (!known.has(id)) fail('Uma das bases de conhecimento escolhidas não existe mais. Recarregue a página.', 409);
     return id;
   });
-}
-
-export function agentKnowledge(state, baseIds, question) {
-  const bases = (state.knowledgeBases || []).filter(base => baseIds.includes(base.id));
-  return bases.length ? retrieveKnowledge(bases, question) : [];
 }
 
 /* ───────────── Workspace templates ───────────── */
@@ -262,7 +258,8 @@ export function usageMeter() {
         total.inputTokens += entry.inputTokens;
         total.outputTokens += entry.outputTokens;
         total.cost = Math.round((total.cost + entry.cost) * 1e6) / 1e6;
-        model ||= entry.model;
+        // The run shows the model that answered, not the embedding of the question searched before it.
+        if (!model || model === embeddingModel) model = entry.model || model;
         ms += entry.ms;
       }
       return { model, usage: total, ms };

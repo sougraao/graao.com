@@ -7,7 +7,7 @@ import { agentBuildRequest, agentPreview, applyAgentDesign, editAgent, recordAge
 import { checkAiBudget, editAgentTemplate, editKnowledgeBase, setAiLimit, usageMeter } from '../ai-model.mjs';
 import { requireCapability } from '../authorization.mjs';
 import { usageSummary } from '../ui/ai-data.js';
-import { dropVectors as removeVectors, withoutIndexKey } from '../knowledge-index.mjs';
+import { dropVectors as removeVectors, retrievalRun, searchKnowledge, withoutIndexKey } from '../knowledge-index.mjs';
 import { NEXT_ROUTE } from './next-route.mjs';
 
 function meteredUsage() {
@@ -26,7 +26,7 @@ const sessionKey = who => who.session ? { session: who.session.id, user: who.use
 
 export function createAgentRoutes(deps) {
   const {
-    store, localAccess, error, spaceId, privateSpace, agentModel, designAgentConfig, generateAgentReply, listWorkspaces, openAI, payload, recordAudit, workspaceAccess, indexLater
+    store, localAccess, error, spaceId, privateSpace, agentModel, designAgentConfig, generateAgentReply, listWorkspaces, openAI, payload, recordAudit, workspaceAccess, indexLater, questionEmbed
   } = deps;
   const dropVectors = (workspace, baseId) => removeVectors(store.knowledge, workspace, baseId);
   return async function agentRoute({ req, res, p, method, url, id, json }) {
@@ -69,12 +69,15 @@ export function createAgentRoutes(deps) {
       const input = await payload(req);
       if (operation === 'test') {
         const current = await store.load(id);
-        const preview = agentPreview(current, input);
+        const { knowledge, ...preview } = agentPreview(current, input);
         checkAiBudget(current);
         const meter = meteredUsage();
         const connection = localAccess && generateAgentReply !== replyAsAgent ? { onUsage: meter.onUsage } : { ...await openAI.requireConnection(who.session), onUsage: meter.onUsage };
+        // The question is embedded with the tester's key, on the same meter as the reply.
+        const found = await searchKnowledge({ knowledge: store.knowledge, workspace: id, state: current, ...knowledge, embed: questionEmbed?.(connection) });
+        preview.retrieved = found.retrieved;
         const message = preview.messages.at(-1).content;
-        const runInput = { agent: input.id, version: input.version, input: message, kind: 'test', sources: [...new Set(preview.retrieved.map(item => item.title))] };
+        const runInput = { agent: input.id, version: input.version, input: message, kind: 'test', ...retrievalRun(found) };
         let reply;
         try {
           reply = await generateAgentReply({ ...preview, model: preview.model || agentModel }, connection);
