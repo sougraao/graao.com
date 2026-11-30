@@ -18,6 +18,7 @@ const PREVIEW = id => `https://sites.leadconnectorhq.com/preview/${encodeURIComp
 const EXT = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif' };
 
 const note = (job, text) => { if (!job.notes.includes(text)) job.notes.push(text); };
+const sitePage = (projectId, index) => `site-${projectId}-${index}`;
 const stamp = () => new Date().toISOString();
 
 async function download(io, url) {
@@ -114,8 +115,12 @@ async function stepConvert(job, io) {
     });
   }
   const images = [...new Set(Object.values(sites).flatMap(pages => pages.flatMap(page => imageUrls(page.html))))];
-  // O resultado (grande) é gravado uma vez; os passos das imagens só mexem na fila e nas cópias (pequenas).
-  await io.writeTemp('converted', { assets, sites });
+  // Cada página convertida vai numa linha própria e 'converted' guarda os assets e quantas páginas cada site tem: numa
+  // subconta grande o resultado inteiro passa de dezenas de MB, e o Supabase não grava uma linha dessas a tempo.
+  // Os passos das imagens só mexem na fila e nas cópias (pequenas).
+  const rows = Object.entries(sites).flatMap(([projectId, pages]) => pages.map((page, index) => [sitePage(projectId, index), page]));
+  for (let i = 0; i < rows.length; i += 20) await Promise.all(rows.slice(i, i + 20).map(([key, page]) => io.writeTemp(key, page)));
+  await io.writeTemp('converted', { assets, pages: Object.fromEntries(Object.entries(sites).map(([projectId, pages]) => [projectId, pages.length])) });
   await io.writeTemp('images', { images });
   await io.writeTemp('copied', {});
   job.imagesTotal = images.length;
@@ -143,9 +148,23 @@ async function stepImages(job, io) {
   if (job.imagesDone >= job.imagesTotal) job.status = 'saving';
 }
 
+/** As páginas convertidas de cada site, lidas 20 de cada vez ({ projectId: quantas } → { projectId: [páginas] }). */
+async function readSites(io, counts) {
+  const keys = Object.entries(counts).flatMap(([projectId, total]) => Array.from({ length: total }, (_, index) => [projectId, sitePage(projectId, index)]));
+  const sites = Object.fromEntries(Object.keys(counts).map(projectId => [projectId, []]));
+  for (let i = 0; i < keys.length; i += 20) {
+    const batch = keys.slice(i, i + 20);
+    const pages = await Promise.all(batch.map(([, key]) => io.readTemp(key)));
+    batch.forEach(([projectId], n) => sites[projectId].push(pages[n]));
+  }
+  return sites;
+}
+
 /** Troca os endereços das imagens, cria os sites e grava o setup em Importados. */
 async function stepSave(job, io) {
-  const [{ assets: rawAssets, sites: rawSites }, copied] = await Promise.all([io.readTemp('converted'), io.readTemp('copied')]);
+  const [converted, copied] = await Promise.all([io.readTemp('converted'), io.readTemp('copied')]);
+  // Uma importação convertida antes das páginas irem para linhas próprias ainda traz os sites inteiros.
+  const rawAssets = converted.assets, rawSites = converted.sites || await readSites(io, converted.pages);
   const map = new Map();
   for (const [from, to] of Object.entries(copied || {})) {
     map.set(from, to);
