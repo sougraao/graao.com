@@ -78,3 +78,12 @@ test('retrieveKnowledge sends everything for small bases and nothing without a m
   assert.deepEqual(retrieveKnowledge(big, 'zebra girafa'), []);
   assert.ok(retrieveKnowledge(big, 'entregamos').length > 0);
 });
+
+test('bases and sources without ids still get distinct chunk ids and survive the fuse path', () => {
+  const bases = [{ name: 'Loja', sources: ['Entrega', 'Trocas', 'Frete', 'Garantia'].map(title => ({ title, text: `${title} entregamos. `.repeat(40) })) }];
+  const chunks = knowledgeChunks(bases);
+  assert.equal(new Set(chunks.map(c => c.id)).size, chunks.length);
+  assert.equal(chunks.some(c => c.id.includes('undefined')), false);
+  const titles = new Set(retrieveKnowledge(bases, 'entregamos').map(item => item.title));
+  assert.ok(titles.size > 1, 'passages from different sources are kept apart');
+});

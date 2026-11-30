@@ -109,17 +109,19 @@ export function chunkText(text, size = kbLimits.chunkChars) {
 // give the vector context). The FAQ question is part of the passage text, as the lexical search sees it.
 export function knowledgeChunks(bases) {
   const chunks = [];
-  for (const base of bases) {
-    for (const source of base.sources || []) {
+  bases.forEach((base, bi) => {
+    const baseId = base.id ?? bi; // bases being probed in a form may not have ids yet
+    (base.sources || []).forEach((source, si) => {
+      const sourceId = source.id ?? si;
       const header = source.kind === 'faq' && source.question ? `${source.question}
 ` : '';
       chunkText(header + source.text).forEach((text, ord) => chunks.push({
-        id: `${base.id}:${source.id}:${ord}`, baseId: base.id, sourceId: source.id, ord, base: base.name, title: source.title, text,
+        id: `${baseId}:${sourceId}:${ord}`, baseId, sourceId, ord, base: base.name, title: source.title, text,
         embedText: `Base: ${base.name} · Fonte: ${source.title}
 ${text}`
       }));
-    }
-  }
+    });
+  });
   return chunks;
 }
 
