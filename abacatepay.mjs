@@ -6,7 +6,8 @@ import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, 
 import { execute } from './model.mjs';
 import { disputeCharge, paymentOf, refundCharge, settleCharge, settleOrphanInstalment } from './gateway-events.mjs';
 import { postFact } from './ledger-model.mjs';
-import { restoreFromBilling, suspendForBilling } from './agency-model.mjs';
+import { AGENCY_ID, restoreFromBilling, suspendForBilling } from './agency-model.mjs';
+import { agencyPlans, planSlugs } from './ui/agency-data.js';
 
 export const ABACATEPAY_API = 'https://api.abacatepay.com/v2';
 // Published by AbacatePay for every account: it signs the body, the secret proves the sender.
@@ -385,6 +386,76 @@ export function createAbacatePayHandler({ store, secret = process.env.GO_STORAGE
     return accountId;
   }
 
+  // ---- The graao charging its agencies: the plan is a subscription in the root's own AbacatePay account ------------
+  const platformKey = row => {
+    try { return keyOf(row, AGENCY_ID, AGENCY_SCOPE); }
+    catch (err) { throw err.status === 409 ? fail('O graao ainda não ligou a cobrança. Tente de novo mais tarde.', 409) : err; }
+  };
+  const platformProduct = (plan, trialDays = 0) => {
+    const found = agencyPlans.find(([name]) => name === plan);
+    if (!found || !planSlugs[plan]) throw fail('Plano desconhecido.');
+    const [name, price] = found;
+    return { slug: planSlugs[plan], price, product: { externalId: `graao-agency-${planSlugs[plan]}${trialDays > 0 ? `-t${trialDays}` : ''}`,
+      name: trialDays > 0 ? `graao ${name} (teste de ${trialDays} dias)` : `graao ${name}`, price: cents(price), cycle: 'MONTHLY', ...(trialDays > 0 && { trialDays }) } };
+  };
+  async function subscribeAgency(targetAgencyId, plan, { trialDays = 0, publicOrigin, attempt = 0 } = {}) {
+    if (!targetAgencyId || targetAgencyId === AGENCY_ID) throw fail('A raiz do graao não é cobrada.');
+    if (!Number.isInteger(trialDays) || trialDays < 0 || trialDays > 15) throw fail('Os dias de teste vão de 0 a 15.');
+    const { slug, price, product } = platformProduct(plan, trialDays);
+    const apiKey = platformKey(await loadRow(AGENCY_ID));
+    const productId = await ensureProduct(apiKey, product);
+    const kind = trialDays > 0 ? `t${trialDays}` : 'full';
+    const body = { items: [{ id: productId, quantity: 1 }], externalId: `graao-agency-${targetAgencyId}-${slug}-${kind}-${Math.max(0, Math.round(Number(attempt) || 0))}`,
+      methods: trialDays > 0 ? ['CARD'] : ['CARD', 'PIX'], completionUrl: `${publicOrigin}/app?assinatura=ok`, returnUrl: `${publicOrigin}/app`,
+      metadata: { agency: targetAgencyId, plan }, retryPolicy: { maxRetry: 8, retryEvery: 3 } };
+    let checkout;
+    try { checkout = await call(apiKey, '/subscriptions/create', { method: 'POST', body }); }
+    catch (err) {
+      if (!/PIX is not available/i.test(err.gateway || '')) throw err;
+      checkout = await call(apiKey, '/subscriptions/create', { method: 'POST', body: { ...body, methods: ['CARD'] } });
+    }
+    if (!checkout?.id || !checkout?.url) throw fail('O AbacatePay não devolveu o link da assinatura.', 502);
+    return { provider: 'abacatepay', checkoutId: String(checkout.id), url: String(checkout.url), plan, amount: price, trial: trialDays > 0, status: 'Pending', subscriptionId: '', createdAt: stamp() };
+  }
+  // The subscription exists in the gateway only after the first payment or the start of the trial: before that, it is PENDING.
+  async function readAgencySubscription({ subscriptionId = '', checkoutId = '' } = {}) {
+    const apiKey = platformKey(await loadRow(AGENCY_ID));
+    let found = null;
+    try {
+      if (subscriptionId) found = await call(apiKey, '/subscriptions/get', { query: { id: subscriptionId } });
+      else if (checkoutId) { const listed = await call(apiKey, '/subscriptions/list', { query: { checkoutId } }); found = (Array.isArray(listed) ? listed : listed?.items || [])[0] || null; }
+    } catch (err) { if (!/not found/i.test(err.gateway || '')) throw err; }
+    if (!found?.id) return { status: 'PENDING', nextChargeAt: null, trialEndsAt: null, subscriptionId: '' };
+    const trialEndsAt = found.trialEndsAt || null, trialing = trialEndsAt && Date.parse(trialEndsAt) > Date.now();
+    return { status: found.status === 'CANCELLED' ? 'CANCELLED' : trialing ? 'TRIAL' : 'ACTIVE', nextChargeAt: found.nextChargeAt || null, trialEndsAt, subscriptionId: String(found.id) };
+  }
+  async function cancelAgencySubscription(subscriptionId) {
+    if (!subscriptionId) return;
+    const apiKey = platformKey(await loadRow(AGENCY_ID));
+    await call(apiKey, '/subscriptions/cancel', { method: 'POST', body: { id: subscriptionId } })
+      .catch(err => { if (!/not found|not active/i.test(err.gateway || '')) throw err; });
+  }
+  // change-plan wants the gateway's own product id (prod_...), which is read back by our externalId.
+  async function changeAgencyPlan(subscriptionId, plan) {
+    const { product } = platformProduct(plan);
+    const apiKey = platformKey(await loadRow(AGENCY_ID));
+    await ensureProduct(apiKey, product);
+    const found = await call(apiKey, '/products/get', { query: { externalId: product.externalId } });
+    if (!found?.id) throw fail('O AbacatePay não devolveu o produto do plano.', 502);
+    await call(apiKey, '/subscriptions/change-plan', { method: 'POST', body: { id: subscriptionId, items: [{ productId: String(found.id), quantity: 1 }] } });
+  }
+  // The agency a subscription or its charge belongs to: the current one first, then the ones it replaced. Never the root.
+  async function findPlatformAgency({ checkoutId = '', subscriptionId = '' }) {
+    const filters = [];
+    if (checkoutId) filters.push({ billing: { subscription: { checkoutId } } }, { billing: { previous: [{ checkoutId }] } });
+    if (subscriptionId) filters.push({ billing: { subscription: { subscriptionId } } }, { billing: { previous: [{ subscriptionId }] } });
+    for (const filter of filters) {
+      const found = await store.findAgency(filter);
+      if (found?.id && found.id !== AGENCY_ID) return found.id;
+    }
+    return '';
+  }
+
   // ---- Webhook ------------------------------------------------------------------------------
   const whole = value => Number.isInteger(value) ? value : null;
   // The charge of a checkout.* or transparent.* event. The amount paid comes from the event or, missing there, from the gateway.
@@ -403,7 +474,7 @@ export function createAbacatePayHandler({ store, secret = process.env.GO_STORAGE
     try { return await receive(input); }
     catch (err) { if (err?.status === 409) throw fail('Conflito de gravação. Repita o envio.', 503); throw err; }
   }
-  async function receive({ req, url, json, listWorkspaces, changeAgency, onSubscription, onInvoicePaid, onWalletTopup, onWalletReversal }) {
+  async function receive({ req, url, json, listWorkspaces, changeAgency, onSubscription, onInvoicePaid, onWalletTopup, onWalletReversal, onPlatformEvent }) {
     const match = resolvePath(url).match(/^\/api\/abacatepay\/webhook\/([^/]+)\/([^/]+)$/);
     if (!match) throw fail('Webhook inválido.', 404);
     const agencyId = decodeURIComponent(match[1]), scope = decodeURIComponent(match[2]);
@@ -422,7 +493,19 @@ export function createAbacatePayHandler({ store, secret = process.env.GO_STORAGE
 
     let handled = false;
     if (scope === AGENCY_SCOPE) {
-      if (event.startsWith('subscription.')) {
+      // The root's own account also collects the agencies' plans: their notices belong to the agency that pays, not to the root's sub-accounts.
+      let platformId = '', platformCharge = null;
+      if (onPlatformEvent && agencyId === AGENCY_ID) {
+        const reversal = /^(checkout|transparent)\.(refunded|disputed|lost)$/.test(event);
+        if (event.startsWith('subscription.') || reversal) {
+          platformCharge = reversal ? await chargeOf(body, conn, agencyId, scope, row) : null;
+          platformId = await findPlatformAgency({ checkoutId: String(data?.checkout?.id || platformCharge?.checkoutId || ''), subscriptionId: String(data?.subscription?.id || '') });
+        }
+      }
+      if (platformId) {
+        await onPlatformEvent(platformId, event, data, { devMode: Boolean(body.devMode || conn.devMode), charge: platformCharge });
+        handled = true;
+      } else if (event.startsWith('subscription.')) {
         let result = { accountId: '', effect: '' };
         await changeAgency(agencyId, agency => { result = subscriptionEvent(agency, event, data, { devMode: Boolean(body.devMode || conn.devMode) }); });
         handled = Boolean(result.accountId);
@@ -469,6 +552,7 @@ export function createAbacatePayHandler({ store, secret = process.env.GO_STORAGE
     status: async (agencyId, scope, publicOrigin) => view(await loadRow(agencyId), agencyId, scope, publicOrigin),
     connected: async (agencyId, scope) => Boolean(connOf(await loadRow(agencyId), scope)),
     connect, disconnect, refreshWebhook, createCheckout, chargeInvoice, subscribe, subscribeWorkspace, cancelSubscription, handleWebhook,
+    subscribeAgency, readAgencySubscription, cancelAgencySubscription, changeAgencyPlan,
     AGENCY_SCOPE
   };
 }

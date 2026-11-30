@@ -8,7 +8,7 @@ export const KEY_AGENCY = 'abc_live_agencykey_0000aaaa';
 export const KEY_SHOP = 'abc_live_shopkey_0000bbbb';
 
 export function fakeAbacate({ devMode = false } = {}) {
-  const calls = [], products = new Map(), checkouts = new Map(), webhooks = [];
+  const calls = [], products = new Map(), productIds = new Map(), checkouts = new Map(), subscriptions = new Map(), webhooks = [];
   const state = { refuseEvents: [], failCreateWebhook: false };
   let seq = 0;
   const ok = data => new Response(JSON.stringify({ data, error: null, success: true }), { status: 200, headers: { 'Content-Type': 'application/json' } });
@@ -21,16 +21,38 @@ export function fakeAbacate({ devMode = false } = {}) {
     if (u.pathname === '/v2/products/create') {
       if (products.has(body.externalId)) return bad(400, 'Product with this externalId already exists');
       products.set(body.externalId, body);
-      return ok({ id: `prod_${++seq}`, ...body, status: 'ACTIVE' });
+      const id = `prod_${++seq}`;
+      productIds.set(id, body.externalId);
+      return ok({ id, ...body, status: 'ACTIVE' });
+    }
+    if (u.pathname === '/v2/products/get') {
+      const externalId = u.searchParams.get('externalId'), found = products.get(externalId);
+      if (!found) return bad(404, 'Product not found');
+      return ok({ id: [...productIds].find(([, value]) => value === externalId)[0], ...found, status: 'ACTIVE' });
     }
     if (u.pathname === '/v2/checkouts/create' || u.pathname === '/v2/subscriptions/create') {
       if (!products.has(body.items[0].id)) return bad(400, `Product ${body.items[0].id} not found`);
       await state.beforeCreate?.();
-      const id = `bill_${++seq}`, row = { id, url: `https://app.abacatepay.com/pay/${id}`, status: 'PENDING', devMode, amount: products.get(body.items[0].id).price, externalId: body.externalId };
+      // A repeated externalId gives back the checkout that already exists.
+      const same = u.pathname === '/v2/subscriptions/create' && [...checkouts.values()].find(row => row.externalId === body.externalId);
+      if (same) return ok(same);
+      const id = `bill_${++seq}`, row = { id, url: `https://app.abacatepay.com/pay/${id}`, status: 'PENDING', devMode, amount: products.get(body.items[0].id).price, externalId: body.externalId, productExternalId: body.items[0].id, metadata: body.metadata };
       checkouts.set(id, row);
       return ok(row);
     }
     if (u.pathname === '/v2/checkouts/get') return checkouts.has(u.searchParams.get('id')) ? ok(checkouts.get(u.searchParams.get('id'))) : bad(400, 'Billing not found');
+    if (u.pathname === '/v2/subscriptions/get') {
+      const found = subscriptions.get(u.searchParams.get('id'));
+      return found ? ok(found) : bad(404, 'Subscription not found');
+    }
+    if (u.pathname === '/v2/subscriptions/list') return ok([...subscriptions.values()].filter(row => row.checkoutId === u.searchParams.get('checkoutId')));
+    if (u.pathname === '/v2/subscriptions/change-plan') {
+      const found = subscriptions.get(body.id), item = body.items?.[0];
+      if (!found) return bad(404, 'Subscription not found');
+      if (!productIds.has(item?.productId)) return bad(400, `Product ${item?.productId} not found`);
+      found.pendingProductId = item.productId;
+      return ok({ id: found.id, status: 'ACTIVE' });
+    }
     if (u.pathname === '/v2/subscriptions/cancel') return ok({ id: body.id, status: 'CANCELLED' });
     if (u.pathname === '/v2/webhooks/create') {
       if (state.failCreateWebhook) return bad(500, 'Internal error');
@@ -44,7 +66,9 @@ export function fakeAbacate({ devMode = false } = {}) {
     if (u.pathname === '/v2/webhooks/delete') { const at = webhooks.findIndex(row => row.id === body.id); if (at >= 0) webhooks.splice(at, 1); return ok({ id: body.id }); }
     return bad(404, 'Not found');
   }
-  return { request, calls, products, checkouts, webhooks, state };
+  // Marks what the gateway knows of a subscription (it exists after the first payment or the start of the trial).
+  const setSubscription = (id, fields) => { subscriptions.set(id, { id, status: 'ACTIVE', ...subscriptions.get(id), ...fields }); };
+  return { request, calls, products, productIds, checkouts, subscriptions, setSubscription, webhooks, state };
 }
 
 /** A local server with the fake gateway. `rows(layer)` sends what is waiting and reads the ledger. */
