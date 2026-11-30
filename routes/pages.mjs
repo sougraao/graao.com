@@ -9,6 +9,10 @@ import { EXTENSION_FOLDER, EXTENSION_ZIP_PATH, extensionZip, requestOrigin } fro
 import { find } from '../model.mjs';
 import { NEXT_ROUTE } from './next-route.mjs';
 import { brandedPage, isPlatformHost, requestHost, whiteLabelBrand } from '../white-label.mjs';
+import { widenCsp } from '../tracking.mjs';
+
+// Páginas que levam a tag do Google do graao (GTM-MKF6SMWF) no <head>.
+const googleTagPages = new Set(['/index.html', '/privacidade.html']);
 
 export function createFaviconRoutes() {
   return async function faviconRoutes({ res, p }) {
@@ -90,6 +94,9 @@ export function createPageRoutes(deps) {
       // function. The browser keeps them a day; the Vercel CDN until the next deploy purges it.
       if (f.startsWith('/setup-art/')) res.setHeader('Cache-Control', 'public, max-age=86400, s-maxage=31536000, stale-while-revalidate=86400');
       if (f === '/prancheta-editor.html') res.setHeader('Content-Security-Policy', pranchetaEditorCsp());
+      // A tag do Google (GTM) das páginas públicas do graao: só a página inicial e a política de privacidade, e só nos
+      // endereços da plataforma. No domínio de uma agência a CSP continua fechada e a tag não carrega.
+      if (googleTagPages.has(f) && isPlatformHost(requestHost(req))) res.setHeader('Content-Security-Policy', widenCsp(res.getHeader('Content-Security-Policy')));
       // White Label: no domínio da agência, a entrada e o app já saem com o nome, o logotipo e a cor dela.
       if ((f === '/login.html' || f === '/app.html') && !isPlatformHost(requestHost(req))) {
         await ready;
