@@ -69,6 +69,9 @@ function validDraft(draft) {
   };
 }
 
+const validKey = key => key && typeof key === 'object' && typeof key.session === 'string'
+  ? { session: key.session.slice(0, 80), user: String(key.user || '').slice(0, 80), agency: String(key.agency || '').slice(0, 120) } : null;
+
 function findAgent(state, id) {
   const agent = state.agents.find(item => item.id === id);
   if (!agent) fail('Agente não encontrado nesta subconta.', 404);
@@ -110,9 +113,12 @@ export function editAgent(state, operation, input) {
       delete agent.role;
       break;
     case 'publish':
-      if (agent.published && !changedAgentFields(agent).length && agent.published.model === input.model) return agent;
+      // `keyed`: published after the agent started answering by itself, with the key of who published it. An older
+      // version can be published again with no changes to get one.
+      if (agent.published?.keyed && !changedAgentFields(agent).length && agent.published.model === input.model) return agent;
       agent.version = (agent.version || 0) + 1;
-      agent.published = { ...validDraft(agentDraft(agent)), version: agent.version, at, model: input.model };
+      // aiKey is set only by the server, from the publishing session: the OpenAI the agent uses when it answers alone.
+      agent.published = { ...validDraft(agentDraft(agent)), version: agent.version, at, model: input.model, keyed: true, aiKey: validKey(input.aiKey) };
       agent.active = true;
       break;
     case 'unpublish':
