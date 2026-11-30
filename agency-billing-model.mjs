@@ -123,17 +123,22 @@ function recordPayment(billing, payment, now) {
  */
 export function platformEvent(billing, event, data, now) {
   const name = String(event || '').replace(/^subscription\./, '');
-  const sub = billing.subscription;
+  let sub = billing.subscription;
   const ids = [data?.checkout?.id, data?.subscription?.id].filter(Boolean);
   const same = item => Boolean(item) && ids.some(id => id === item.checkoutId || id === item.subscriptionId);
   if (billing.status === 'Exempt') return { effect: 'ignored' };
   if (!same(sub)) {
     const old = (billing.previous || []).find(same);
+    const starts = ['trial_started', 'completed', 'renewed'].includes(name);
     const alive = sub && sub.status !== 'Cancelled' && ['Trial', 'Active', 'PastDue'].includes(billing.status);
-    if (old && alive && ['trial_started', 'completed', 'renewed'].includes(name)) {
+    if (old && starts && !alive && old.status !== 'Cancelled' && (!sub || sub.status === 'Pending') && billing.status !== 'Courtesy' && data?.subscription?.status !== 'CANCELLED') {
+      // O link antigo foi pago primeiro, com a assinatura nova ainda pendente: o antigo passa a ser o atual.
+      billing.previous = [...(billing.previous || []).filter(item => item !== old), ...(sub ? [sub] : [])].slice(-12);
+      billing.subscription = sub = old;
+      if (old.plan) billing.plan = old.plan;
+    } else if (old && starts && alive) {
       return { effect: 'duplicate', cancelSubscriptionId: old.subscriptionId || data?.subscription?.id || '' };
-    }
-    return { effect: 'ignored' };
+    } else return { effect: 'ignored' };
   }
   const gateway = data?.subscription || {};
   if (gateway.id) sub.subscriptionId = gateway.id;
@@ -145,9 +150,18 @@ export function platformEvent(billing, event, data, now) {
   const payment = { id: String(data?.payment?.id || ''), cents: paidCents, feeCents: whole(data?.checkout?.platformFee) ?? whole(data?.payment?.platformFee),
     method: METHODS[gateway.method] || '', receiptUrl: String(data?.payment?.receiptUrl || '') };
 
-  if (gateway.status === 'CANCELLED' || sub.status === 'Cancelled') {
-    // Cancelada antes do aviso chegar: não reativa, mas o dinheiro que entrou conta.
+  if (gateway.status === 'CANCELLED' && sub.status !== 'Cancelled') {
+    // O fim chegou antes do aviso `cancelled`: o dinheiro conta e a decisão é a mesma do aviso de cancelamento.
+    const fresh = paid && recordPayment(billing, payment, now);
+    if (fresh) billing.everPaid = true;
+    const before = billing.status;
+    const out = cancelled(billing, sub, gateway, now);
     sub.status = 'Cancelled';
+    if (before === 'PlanRequired' && billing.status === 'Blocked') Object.assign(billing, { status: before, blockedAt: '' });
+    return fresh ? { ...out, payment } : out;
+  }
+  if (sub.status === 'Cancelled') {
+    // Já cancelada: não reativa, mas o dinheiro que entrou conta.
     if (paid && recordPayment(billing, payment, now)) { billing.everPaid = true; return { effect: 'ignored', payment }; }
     return { effect: 'ignored' };
   }

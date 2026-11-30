@@ -199,9 +199,9 @@ test('Fora de ordem: depois de cancelled nada reativa, nem o status CANCELLED do
   assert.equal(platformEvent(b, 'trial_started', payload({ amount: 0 }), now).effect, 'ignored');
   assert.equal(platformEvent(b, 'cancelled', payload(), now).effect, 'ignored');
   assert.deepEqual([b.status, b.subscription.status], ['Active', 'Cancelled']);
-  const late = mk('Trial');
-  assert.equal(platformEvent(late, 'renewed', payload({ status: 'CANCELLED' }), now).effect, 'ignored');
-  assert.deepEqual([late.status, late.subscription.status], ['Trial', 'Cancelled']);
+  const late = mk('Trial', { trialEndsAt: '2026-12-20T00:00:00.000Z' });
+  assert.equal(platformEvent(late, 'renewed', payload({ status: 'CANCELLED' }), now).effect, 'scheduled_end');
+  assert.deepEqual([late.status, late.subscription.status, late.cancelAt], ['Trial', 'Cancelled', '2026-12-20T00:00:00.000Z']);
 });
 
 test('plan_changed só entra no histórico', () => {
@@ -232,4 +232,36 @@ test('platformRefund marca refunded uma vez e distingue disputa', () => {
   assert.equal(platformRefund(d, { checkoutId: 'bill_1', status: 'PAID', updatedAt: '2026-12-21T00:00:00Z' }, 'checkout.disputed').kind, 'dispute_won');
   assert.equal(platformRefund(d, { checkoutId: 'bill_1', lost: true, updatedAt: '2026-12-22T00:00:00Z' }, 'checkout.disputed').kind, 'dispute_lost');
   assert.equal(platformRefund(d, { checkoutId: 'bill_x', status: 'REFUNDED' }, 'checkout.refunded').kind, '');
+});
+
+test('renewed com a assinatura CANCELLED antes do aviso cancelled: agenda o fim, registra o pagamento e o aviso tardio é ignorado', () => {
+  const b = mk('Active', { everPaid: true });
+  const out = platformEvent(b, 'renewed', payload({ status: 'CANCELLED', subscription: { cancelPolicy: 'NEXT_CYCLE' } }), now);
+  assert.deepEqual([out.effect, out.payment.id, b.status, b.subscription.status], ['scheduled_end', 'pay_1', 'Active', 'Cancelled']);
+  assert.equal(b.cancelAt, new Date(now.getTime() + 30 * DAYMS).toISOString());
+  const kept = b.cancelAt;
+  assert.equal(platformEvent(b, 'cancelled', payload({ status: 'CANCELLED' }), now).effect, 'ignored');
+  assert.equal(b.cancelAt, kept);
+  assert.equal(b.payments.length, 1);
+});
+
+test('Aviso CANCELLED com reembolso bloqueia; agência esperando plano continua PlanRequired', () => {
+  const b = mk('Active');
+  const out = platformEvent(b, 'renewed', payload({ status: 'CANCELLED', subscription: { cancelledDueTo: 'Cancelada pelo reembolso pedido pelo cliente no portal' } }), now);
+  assert.deepEqual([out.effect, b.status, b.blockedReason], ['blocked', 'Blocked', 'cancelled']);
+  const wait = mk('PlanRequired');
+  const res = platformEvent(wait, 'renewed', payload({ status: 'CANCELLED', subscription: { cancelledDueTo: 'dispute_opened' } }), now);
+  assert.deepEqual([res.effect, res.payment.id, wait.status, wait.everPaid], ['blocked', 'pay_1', 'PlanRequired', true]);
+});
+
+test('Link antigo pago primeiro com o novo pendente: o antigo vira o atual e o novo vai para previous; o outro pago depois é duplicate', () => {
+  const b = hydrateBilling({ status: 'PlanRequired', plan: 'Starter', subscription: sub({ checkoutId: 'bill_starter', plan: 'Starter' }),
+    previous: [sub({ checkoutId: 'bill_unl', plan: 'Unlimited', amount: 29700 })] }, { root: false });
+  const out = platformEvent(b, 'renewed', { subscription: { id: 'subs_unl', method: 'CARD', status: 'ACTIVE' }, checkout: { id: 'bill_unl' }, payment: { id: 'pu', amount: 29700 } }, now);
+  assert.deepEqual([out.effect, out.payment.id, out.payment.cents, b.status, b.plan, b.subscription.checkoutId, b.subscription.subscriptionId], ['active', 'pu', 29700, 'Active', 'Unlimited', 'bill_unl', 'subs_unl']);
+  assert.deepEqual(b.previous.map(item => item.checkoutId), ['bill_starter']);
+  const dup = platformEvent(b, 'trial_started', { subscription: { id: 'subs_starter' }, checkout: { id: 'bill_starter' }, payment: { id: 'ps', amount: 0 } }, now);
+  assert.deepEqual(dup, { effect: 'duplicate', cancelSubscriptionId: 'subs_starter' });
+  assert.equal(platformEvent(b, 'renewed', { subscription: { id: 'subs_starter' }, checkout: { id: 'bill_starter' }, payment: { id: 'ps', amount: 9700 } }, now).effect, 'duplicate');
+  assert.equal(b.subscription.checkoutId, 'bill_unl');
 });
