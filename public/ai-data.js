@@ -11,6 +11,10 @@ export const sourceKinds = [
   ['url', 'Página da web (conteúdo colado)']
 ];
 
+// How one agent run found its passages (agentRuns[].retrieval): meaning plus words, words only, or the whole
+// knowledge when it fits the budget.
+export const retrievalLabels = { hybrid: 'Busca por significado', lexical: 'Busca por palavras', all: 'Base inteira' };
+
 export const usageKinds = [
   ['agent-test', 'Conversas com agentes'],
   ['agent-build', 'Construtor de agentes'],

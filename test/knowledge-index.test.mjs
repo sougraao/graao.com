@@ -304,3 +304,58 @@ test('Publishing an unchanged agent retries a failed index or indexes one publis
   assert.equal((await settled(s => s.agents[0].published.index)).status, 'ready');
   assert.equal((await store.knowledge.list('demo', `agent:${saved.id}`)).length, 1);
 });
+
+// Tarefa 6: what the screens say about the index.
+test('The base card says how the base is searched: indexed, indexing, or by words with "Indexar de novo"', async () => {
+  const { kbIndexBadge } = await import('../ui/agent-hub.js');
+  const { setLanguage } = await import('../ui/i18n.js');
+  const text = html => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+  const retry = /<button[^>]*data-kb-index="b1"[^>]*>Indexar de novo<\/button>/;
+  const at = '2026-11-30T12:00:00Z';
+
+  const ready = kbIndexBadge({ id: 'b1', index: { status: 'ready', chunks: 42, model, at } });
+  assert.equal(text(ready), 'Indexada · 42 trechos · busca por significado');
+  assert.doesNotMatch(ready, /data-kb-index=/);
+  assert.equal(text(kbIndexBadge({ id: 'b1', index: { status: 'ready', chunks: 1, model, at } })), 'Indexada · 1 trecho · busca por significado');
+
+  const pending = kbIndexBadge({ id: 'b1', index: { status: 'pending', at } });
+  assert.equal(text(pending), 'Indexando…');
+  assert.doesNotMatch(pending, /data-kb-index=/);
+
+  const failed = kbIndexBadge({ id: 'b1', index: { status: 'error', error: 'migração do banco vetorial não aplicada', at } });
+  assert.equal(text(failed), 'Busca por palavras · migração do banco vetorial não aplicada Indexar de novo');
+  assert.match(failed, retry);
+  assert.match(kbIndexBadge({ id: 'b1', index: { status: 'error', error: '<b>x</b>', at } }), /&lt;b&gt;x&lt;\/b&gt;/);
+
+  // A base saved before the vector index existed has no `index` at all.
+  const legacy = kbIndexBadge({ id: 'b1' });
+  assert.equal(text(legacy), 'Busca por palavras · ainda não indexada Indexar de novo');
+  assert.match(legacy, retry);
+
+  setLanguage('es');
+  try {
+    assert.equal(text(kbIndexBadge({ id: 'b1', index: { status: 'ready', chunks: 42, model, at } })), 'Indexada · 42 fragmentos · búsqueda por significado');
+    assert.equal(text(kbIndexBadge({ id: 'b1', index: { status: 'pending', at } })), 'Indexando…');
+    assert.equal(text(kbIndexBadge({ id: 'b1' })), 'Búsqueda por palabras · aún no indexada Indexar de nuevo');
+    assert.equal(text(kbIndexBadge({ id: 'b1', index: { status: 'error', error: 'conecte a OpenAI de quem salvou a base (Visão da agência → Configurações → OpenAI)' } })),
+      'Búsqueda por palabras · conecte OpenAI de quien guardó la base (Vista de la agencia → Configuración → OpenAI) Indexar de nuevo');
+  } finally { setLanguage('pt'); }
+});
+
+test('The Activity tab names the search of each run and the editor asks to publish again an unindexed agent', async () => {
+  const { retrievalLabels } = await import('../ui/ai-data.js');
+  const { needsReindex } = await import('../ui/agents-data.js');
+  const { default: es } = await import('../ui/locales/es.js');
+  assert.deepEqual(retrievalLabels, { hybrid: 'Busca por significado', lexical: 'Busca por palavras', all: 'Base inteira' });
+  for (const label of Object.values(retrievalLabels)) assert.ok(es[label], `${label} sem espanhol`);
+
+  const knowledge = [{ title: 'Garantia', text: 'Um ano de garantia.' }];
+  const agent = published => ({ id: 'a1', published });
+  assert.equal(needsReindex(agent(null)), false);
+  assert.equal(needsReindex(agent({ keyed: true, knowledge: [] })), false, 'no pasted sources, nothing to index');
+  assert.equal(needsReindex(agent({ keyed: true, knowledge })), true, 'published before the feature');
+  assert.equal(needsReindex(agent({ keyed: true, knowledge, index: { status: 'error', error: 'x' } })), true);
+  assert.equal(needsReindex(agent({ keyed: true, knowledge, index: { status: 'pending' } })), false);
+  assert.equal(needsReindex(agent({ keyed: true, knowledge, index: { status: 'ready', chunks: 1 } })), false);
+  assert.equal(needsReindex(agent({ knowledge })), true, 'published before the key and the index: publishing again makes a version with both');
+});

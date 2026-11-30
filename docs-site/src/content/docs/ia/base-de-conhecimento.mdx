@@ -1,6 +1,6 @@
 ---
 title: Ensinar o agente com uma base de conhecimento
-description: Reúna preços, horários, políticas e perguntas frequentes numa base que os agentes de IA consultam para responder os clientes.
+description: Reúna preços, horários, políticas e perguntas frequentes numa base que os agentes de IA consultam, por significado e por palavras, para responder os clientes.
 modulo: ia
 sidebar:
   order: 2
@@ -11,9 +11,9 @@ import { Steps, Aside, CardGrid, LinkCard } from '@astrojs/starlight/components'
 import Print from '../../../components/Print.astro';
 import Requisitos from '../../../components/Requisitos.astro';
 
-A base de conhecimento é o que a empresa sabe, escrito de um jeito que o agente de IA consegue consultar: preços, horários, formas de pagamento, políticas e perguntas frequentes. Uma mesma base pode servir a vários agentes da subconta.
+A base de conhecimento é o que a empresa sabe, escrito de um jeito que o agente de IA consegue consultar: preços, horários, formas de pagamento, políticas e perguntas frequentes. Uma mesma base pode servir a vários agentes da subconta. Com a OpenAI conectada, o agente acha a resposta pelo significado da pergunta, mesmo quando o cliente usa outras palavras.
 
-<Requisitos permissao="Acesso ao módulo Agentes de IA na subconta" />
+<Requisitos permissao="Acesso ao módulo Agentes de IA na subconta" integracoes={['Chave da OpenAI conectada nas configurações da agência, para a busca por significado']} />
 
 ## Passo a passo
 
@@ -21,19 +21,19 @@ A base de conhecimento é o que a empresa sabe, escrito de um jeito que o agente
 
 1. No menu da subconta, abra **Agentes de IA** e vá para **Bases de conhecimento**. Clique em **Nova base**.
 
-   <Print src="docs/ia/base-de-conhecimento/01-bases.ef510c01.webp" alt="Tela Bases de conhecimento vazia com o botão Nova base em destaque." />
+   <Print src="docs/ia/base-de-conhecimento/01-bases.0890c370.webp" alt="Tela Bases de conhecimento vazia com o botão Nova base em destaque." />
 
 2. Dê um **Nome** e uma **Descrição** à base, que ajudam a equipe a saber o que está nela.
 
-   <Print src="docs/ia/base-de-conhecimento/02-nome-da-base.1237caa2.webp" alt="Editor da base com o nome Atendimento da clínica e a descrição preenchidos." />
+   <Print src="docs/ia/base-de-conhecimento/02-nome-da-base.a731179e.webp" alt="Editor da base com o nome Atendimento da clínica e a descrição preenchidos." />
 
 3. Clique em **Adicionar fonte**. Escolha o **Tipo** (**Texto**, **Perguntas frequentes** ou **Página da web**, com o conteúdo colado), dê um **Título** e escreva ou cole o **Conteúdo**. Cada base aceita até 40 fontes. Clique em **Salvar base**.
 
-   <Print src="docs/ia/base-de-conhecimento/03-adicionar-fonte.87480b9f.webp" alt="Fonte do tipo Texto com o título Preços, horários e pagamento e o conteúdo com preços e horários da clínica." />
+   <Print src="docs/ia/base-de-conhecimento/03-adicionar-fonte.95902e82.webp" alt="Fonte do tipo Texto com o título Preços, horários e pagamento e o conteúdo com preços e horários da clínica." />
 
-4. Em **Testar a busca**, escreva uma pergunta como um cliente faria e clique em **Buscar**. Aparecem os trechos que o agente recebe para responder. A busca usa só o que está salvo e não gasta IA.
+4. Em **Testar a busca**, escreva uma pergunta como um cliente faria e clique em **Buscar**. Aparecem os trechos que batem com as palavras da pergunta. Esse teste roda só no navegador, busca por palavras e não gasta IA: o agente, além dele, busca pelo significado.
 
-   <Print src="docs/ia/base-de-conhecimento/04-testar-a-busca.41083436.webp" alt="Teste da busca com a pergunta Quanto custa a avaliação e o trecho da fonte de preços como resultado." />
+   <Print src="docs/ia/base-de-conhecimento/04-testar-a-busca.0c7d0119.webp" alt="Teste da busca com a pergunta Quanto custa a avaliação e o trecho da fonte de preços como resultado." />
 
 5. Para o agente usar a base, abra o agente no editor e conecte a base em **Bases da subconta**.
 
@@ -43,13 +43,70 @@ A base de conhecimento é o que a empresa sabe, escrito de um jeito que o agente
 Escreva fontes curtas e por assunto (uma para preços, outra para horários, outra para políticas). O agente recebe trechos mais certeiros do que quando tudo está num texto só.
 </Aside>
 
+## Busca por significado
+
+Quando você salva a base, o graao a prepara para a busca por significado: divide as fontes em trechos e guarda o significado de cada um, com a chave da OpenAI de quem salvou. Isso leva alguns segundos e roda sozinho, sem você esperar na tela. Ao editar a base e salvar de novo, só os trechos que mudaram são preparados outra vez.
+
+Na hora de responder, o agente junta duas buscas: a por palavras e a por significado. Assim, um cliente que pergunta "Qual o valor para branquear os dentes?" encontra o trecho "O clareamento a laser custa R$ 800", mesmo sem nenhuma palavra em comum. O agente recebe só os trechos mais ligados à pergunta, até 6 trechos e 3.000 caracteres por resposta. Quando tudo o que o agente sabe cabe nesse limite, ele recebe a base inteira e nenhuma busca é feita.
+
+### O que o cartão da base mostra
+
+Cada cartão em **Bases de conhecimento**, e o editor da base, dizem como os agentes buscam nela:
+
+| O cartão mostra | O que quer dizer |
+| --- | --- |
+| **Indexada · 42 trechos · busca por significado** | A base está pronta. Os agentes buscam por significado e por palavras. |
+| **Indexando…** | A base acabou de ser salva e está sendo preparada. O cartão muda sozinho em poucos segundos. |
+| **Busca por palavras** e o motivo, com o botão **Indexar de novo** | A preparação não aconteceu. Os agentes continuam respondendo, mas buscam só pelas palavras da pergunta. |
+
+<Print src="docs/ia/base-de-conhecimento/05-base-indexada.33522189.webp" alt="Bases de conhecimento com duas bases, cada uma com o aviso Indexada, o número de trechos e busca por significado." />
+
+### Quando aparece "Busca por palavras"
+
+<Steps>
+
+1. Leia o motivo ao lado de **Busca por palavras**:
+   - **conecte a OpenAI de quem salvou a base**: quem salvou a base não tem chave da OpenAI. Conecte a chave em **Visão da agência**, **Configurações**, aba **OpenAI**.
+   - **ainda não indexada**: a base foi criada antes da busca por significado existir.
+   - **migração do banco vetorial não aplicada**: o banco de dados da plataforma ainda não está pronto para a busca por significado. Avise o suporte do graao; até lá, os agentes buscam por palavras.
+   - Outra mensagem: é a resposta da OpenAI, por exemplo uma chave recusada ou sem créditos. Resolva na conta da OpenAI.
+
+   <Print src="docs/ia/base-de-conhecimento/06-busca-por-palavras.e0d9e983.webp" alt="Cartão da base Políticas de atendimento com Busca por palavras, o motivo conecte a OpenAI de quem salvou a base e o botão Indexar de novo." />
+
+2. Clique em **Indexar de novo**. A base é preparada com a sua chave da OpenAI e o cartão passa para **Indexando…** e depois para **Indexada**.
+
+</Steps>
+
+### As fontes coladas no agente
+
+As **Fontes do agente**, coladas direto no editor do agente, também são preparadas para a busca por significado, quando você clica em **Publicar**, com a chave de quem publica. Se o editor avisar que as fontes coladas da versão publicada ainda não estão indexadas, publique o agente de novo: sem mudanças no rascunho, o botão mostra **Publicar de novo**, o agente continua na mesma versão e só as fontes são preparadas.
+
+### Conferir na aba Atividade
+
+Depois de uma conversa de teste, abra a aba **Atividade** do agente e clique na conversa. A linha da busca diz como o agente achou os trechos e quantos caracteres recebeu:
+
+- **Busca por significado**: juntou a busca por significado e a por palavras.
+- **Busca por palavras**: buscou só pelas palavras (a base não está indexada ou a OpenAI não respondeu).
+- **Base inteira**: tudo o que o agente sabe coube no limite e foi inteiro.
+
+<Print src="docs/ia/base-de-conhecimento/07-atividade.588892d6.webp" alt="Aba Atividade do agente Recepção da clínica com uma conversa aberta mostrando Fontes consultadas, Busca por significado com 1.707 caracteres e a resposta sobre o clareamento." />
+
 ## Perguntas frequentes
 
 **Se eu mudar um preço, preciso mexer no agente?**
-Não. Atualize a fonte e clique em **Salvar base**: os agentes ligados a ela passam a usar o conteúdo novo.
+Não. Atualize a fonte e clique em **Salvar base**: os agentes ligados a ela passam a usar o conteúdo novo, e a base é preparada de novo sozinha.
 
 **Posso usar a mesma base em mais de um agente?**
 Sim. Cada base pode servir a vários agentes da mesma subconta.
+
+**Quanto custa a busca por significado?**
+Quase nada, e é cobrado pela OpenAI direto na conta da agência. Preparar uma base cheia (40 fontes de 20.000 caracteres) custa menos de um centavo de dólar, e cada pergunta do cliente usa uns 30 tokens. O gasto aparece em **Uso de IA**, como **Bases de conhecimento (indexação)** e junto das conversas.
+
+**O agente para de responder quando a base aparece como "Busca por palavras"?**
+Não. Ele continua respondendo com a busca por palavras. Só perde a ajuda do significado, então perguntas com outras palavras podem ficar sem o trecho certo.
+
+**Por que o Testar a busca não acha um trecho que o agente achou?**
+O **Testar a busca** procura só pelas palavras da pergunta, no navegador, sem gastar IA. O agente também busca pelo significado, então acha trechos com outras palavras. Para ver o que o agente recebeu de fato, use a aba **Atividade**.
 
 ## Veja também
 

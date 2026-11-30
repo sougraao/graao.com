@@ -16,6 +16,7 @@ const sourceBadges = {
   url: { badge: 'URL', tone: 'var(--bui-green)' }
 };
 let probeCards = null;
+let indexPoll = null;
 
 export const hubTabs = ['knowledge', 'base', 'templates', 'logs', 'usage'];
 
@@ -48,20 +49,40 @@ const empty = (ico, title, text, cta = '') => `<div class="surface empty">${icon
 
 /* ───────────── Knowledge bases ───────────── */
 
+// How the agents search this base: by meaning once its passages are indexed, by words while indexing failed or never
+// ran (a base saved before the vector index has no `index`). Built with tr() because the counts and the reason
+// come from the data; the app renders again when the language changes.
+export function kbIndexBadge(base) {
+  const index = base.index;
+  const tag = (dot, text, retry = '') => `<p class="kb-index" data-kb-index-state="${h(base.id)}" data-state="${dot}">
+      <span class="status-dot ${dot}"></span><span>${h(text)}</span>${retry}</p>`;
+  if (index?.status === 'ready') {
+    const n = index.chunks || 0;
+    return tag('live', `${tr('Indexada')} · ${n.toLocaleString('pt-BR')} ${tr(n === 1 ? 'trecho' : 'trechos')} · ${tr('busca por significado')}`);
+  }
+  if (index?.status === 'pending') return tag('changed', tr('Indexando…'));
+  const reason = index?.status === 'error' ? index.error || 'erro desconhecido' : 'ainda não indexada';
+  return tag('words', `${tr('Busca por palavras')} · ${tr(reason)}`,
+    `<button class="secondary ags-small" type="button" data-kb-index="${h(base.id)}">${h(tr('Indexar de novo'))}</button>`);
+}
+
 function knowledgeList(s) {
   const bases = s.knowledgeBases || [];
   const cta = `<button class="primary" type="button" data-kb-create ${bases.length >= kbLimits.bases ? 'disabled' : ''}>${icon('plus', 15)} Nova base</button>`;
   const cards = bases.map(base => {
     const users = s.agents.filter(agent => agent.bases?.includes(base.id));
     const chars = base.sources.reduce((sum, source) => sum + source.text.length, 0);
-    return `<a class="surface kb-card" href="#ai-agents/base/${encodeURIComponent(base.id)}">
-      <span class="kb-card-icon">${icon('book', 18)}</span>
-      <b>${h(base.name)}</b>
-      <span class="dim">${h(base.description || 'Sem descrição')}</span>
-      <span class="kb-card-meta"><span>${base.sources.length} ${base.sources.length === 1 ? 'fonte' : 'fontes'}</span><span>${chars.toLocaleString('pt-BR')} caracteres</span>
-        <span>${users.length ? `Usada por ${users.length} ${users.length === 1 ? 'agente' : 'agentes'}` : 'Nenhum agente usa'}</span></span>
-      <small class="dim">Atualizada em ${when(base.updated)}</small>
-    </a>`;
+    return `<article class="surface kb-card">
+      <a class="kb-card-link" href="#ai-agents/base/${encodeURIComponent(base.id)}">
+        <span class="kb-card-icon">${icon('book', 18)}</span>
+        <b>${h(base.name)}</b>
+        <span class="dim">${h(base.description || 'Sem descrição')}</span>
+        <span class="kb-card-meta"><span>${base.sources.length} ${base.sources.length === 1 ? 'fonte' : 'fontes'}</span><span>${chars.toLocaleString('pt-BR')} caracteres</span>
+          <span>${users.length ? `Usada por ${users.length} ${users.length === 1 ? 'agente' : 'agentes'}` : 'Nenhum agente usa'}</span></span>
+        <small class="dim">Atualizada em ${when(base.updated)}</small>
+      </a>
+      ${kbIndexBadge(base)}
+    </article>`;
   }).join('');
   return shell('knowledge', 'Bases de conhecimento',
     'O conteúdo da empresa que os agentes consultam para responder. Cada base pode servir a vários agentes desta subconta.',
@@ -96,6 +117,7 @@ function baseEditor(s, id) {
         <label>Nome<input name="name" required maxlength="${kbLimits.name}" value="${h(base.name)}"></label>
         <label>Descrição<textarea name="description" rows="2" maxlength="${kbLimits.description}" placeholder="O que esta base cobre">${h(base.description)}</textarea></label>
         <p class="dim">${users.length ? `Conectada a: ${users.map(agent => h(agent.name)).join(', ')}.` : 'Nenhum agente usa esta base. Conecte-a no editor do agente, em “Bases da subconta”.'}</p>
+        ${kbIndexBadge(base)}
       </section>
       <div class="kb-sources" data-kb-sources>${base.sources.map(sourceRow).join('')}</div>
       <div class="kb-actions">
@@ -244,9 +266,48 @@ export function agentHubScreen(c) {
 
 /* ───────────── Behaviour ───────────── */
 
-export function mountAgentHub({ root, state, request, rerender, createAgent, flash }) {
+export function mountAgentHub({ root, state, request, rerender, createAgent, flash, loadBases }) {
   const screen = root.dataset.aiHub;
   const fail = (target, error) => { if (target) { target.textContent = error.message; target.dataset.error = ''; } else flash(error.message, true); };
+
+  // Index state: repainted in place (the base page may hold unsaved edits), checked again every few seconds while a
+  // base on screen is still "Indexando…".
+  clearTimeout(indexPoll);
+  const paint = base => {
+    for (const item of root.querySelectorAll('[data-kb-index-state]')) if (item.dataset.kbIndexState === base.id) item.outerHTML = kbIndexBadge(base);
+  };
+  const watchIndex = (tries = 0) => {
+    clearTimeout(indexPoll);
+    const shown = new Set([...root.querySelectorAll('[data-kb-index-state]')].map(item => item.dataset.kbIndexState));
+    const waiting = (state().knowledgeBases || []).some(base => shown.has(base.id) && base.index?.status === 'pending');
+    if (!waiting || !loadBases || tries >= 60) return;
+    indexPoll = setTimeout(async () => {
+      if (!root.isConnected) return;
+      try {
+        const fresh = await loadBases();
+        if (!root.isConnected) return;
+        for (const base of fresh || []) {
+          const current = shown.has(base.id) && (state().knowledgeBases || []).find(item => item.id === base.id);
+          if (current) { current.index = base.index; paint(current); }
+        }
+      } catch {}
+      watchIndex(tries + 1);
+    }, 3000);
+  };
+  root.addEventListener('click', async event => {
+    const button = event.target.closest('[data-kb-index]');
+    if (!button) return;
+    event.preventDefault();
+    button.disabled = true;
+    try {
+      const { base } = await request('kb-index', { id: button.dataset.kbIndex });
+      const s = state();
+      s.knowledgeBases = (s.knowledgeBases || []).map(item => (item.id === base.id ? { ...item, index: base.index } : item));
+      paint(base);
+      watchIndex();
+    } catch (error) { button.disabled = false; fail(null, error); }
+  });
+  watchIndex();
 
   for (const button of root.querySelectorAll('[data-kb-create]')) {
     button.addEventListener('click', async () => {
