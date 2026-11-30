@@ -150,6 +150,7 @@ async function startWithEverything(t) {
     store.change(id, state => { state.studioProjects = [{ id: `site-${id}` }]; });
     store.insert(`studio-site-${id}`, { workspace: id, pages: [] });
     store.tracking.append(id, [{ id: `ev-${id}`, created: new Date().toISOString(), type: 'pageview', vid: 'v1' }]);
+    await store.knowledge.upsert(id, [{ id: 'b1:s1:0', baseId: 'b1', sourceId: 's1', ord: 0, hash: 'h', model: 'm', embedding: [1, 0] }]);
     for (const key of [`ws/${id}/files/a`, `ws/${id}/files/b`, `ws/${id}/messages/m1`]) bucket.objects.add(key);
   }
   store.insert('whatsapp-agency', { subaccounts: {
@@ -180,6 +181,8 @@ test('Exclusão definitiva leva junto tudo o que era da subconta e não toca na 
   assert.equal(exists(store, `studio-site-${outra}`), true);
   assert.deepEqual(store.tracking.page(workspace, {}).events, []);
   assert.equal(store.tracking.page(outra, {}).events.length, 1);
+  assert.deepEqual(await store.knowledge.list(workspace, 'b1'), []);
+  assert.equal((await store.knowledge.list(outra, 'b1')).length, 1);
   assert.deepEqual([...bucket.objects].sort(), [`ws/${outra}/files/a`, `ws/${outra}/files/b`, `ws/${outra}/messages/m1`]);
   assert.deepEqual(evo.calls.filter(c => c.startsWith('DELETE')), ['DELETE /admin/users/1/full']);
   const wa = store.load('whatsapp-agency');

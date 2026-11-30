@@ -46,6 +46,7 @@ export function createAccountPurge({ store, r2, whatsapp }) {
       await store.remove(row);
     }
     await store.tracking?.removeWorkspace?.(id);
+    await store.knowledge?.removeWorkspace?.(id);
   }
 
   return { external, local };
