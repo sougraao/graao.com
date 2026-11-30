@@ -98,5 +98,6 @@ test('Sem a linha de confirmação no ar, o cadastro de agência nova fica fecha
 test('A cobrança pública não mostra o celular inteiro', () => {
   const view = publicBilling({ status: 'Trial', trialEndsAt: '2026-12-16T12:00:00.000Z', extended: false, plan: 'Starter', phone: '5531981234567', subscription: { id: 'sub_x', status: 'ACTIVE', planId: 'starter', nextChargeAt: '2027-01-01', cancelAt: '', secret: 'x' }, verify: { hash: 'h' } }, new Date('2026-12-13T12:00:00Z'));
   assert.deepEqual(view, { status: 'Trial', trialEndsAt: '2026-12-16T12:00:00.000Z', extended: false, daysLeft: 3, plan: 'Starter', phone: '•••• 4567',
-    subscription: { status: 'ACTIVE', planId: 'starter', nextChargeAt: '2027-01-01', cancelAt: '' } });
+    subscription: { status: 'ACTIVE', planId: 'starter', nextChargeAt: '2027-01-01', cancelAt: '' },
+    effectivePlan: 'Starter', cancelAt: '', nextChargeAt: '2027-01-01', blockedReason: '', everPaid: false, courtesy: null });
 });

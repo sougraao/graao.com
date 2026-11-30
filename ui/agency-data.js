@@ -126,6 +126,13 @@ export const addOns = [
 ];
 
 export const agencyPlans = [['Starter', 97], ['Unlimited', 297], ['Agency Pro', 497]];
+export const planSlugs = { Starter: 'starter', Unlimited: 'unlimited', 'Agency Pro': 'agency-pro' };
+// O que cada plano libera. Infinity = sem limite de subcontas.
+export const planLimits = {
+  Starter: { subaccounts: 3, desktop: false, rebilling: false, saas: false, apiCreate: false },
+  Unlimited: { subaccounts: Infinity, desktop: true, rebilling: true, saas: false, apiCreate: false },
+  'Agency Pro': { subaccounts: Infinity, desktop: true, rebilling: true, saas: true, apiCreate: true }
+};
 
 export const integrationCatalog = [
   ['abacatepay', 'AbacatePay', 'pay', 'Payments', 'Collect invoices, store orders and SaaS subscriptions by Pix or card.'],
