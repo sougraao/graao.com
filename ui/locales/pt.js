@@ -2889,7 +2889,6 @@ export default {
   "Teste o disparo real pelo WhatsApp conectado nesta subconta.": "Teste o disparo real pelo WhatsApp conectado nesta subconta.",
   "Text": "Texto",
   "Texto": "Texto",
-  "Texto curto": "Texto curto",
   "Texto de um lado, formulário do outro": "Texto de um lado, formulário do outro",
   "Texto do botão": "Texto do botão",
   "Texto longo": "Texto longo",
@@ -3221,7 +3220,8 @@ export default {
   "Atualizar a partir da subconta": "Atualizar a partir da subconta",
   "Publicar no marketplace": "Publicar no marketplace",
   "Copiar ID": "Copiar ID",
-  "Renomear": "Renomear",
+  "Renomear": "Renomear"
+,
   "Painel da agência com todas as subcontas": "Painel da agência com todas as subcontas",
   "Você está no painel da agência": "Você está no painel da agência",
   "Atual": "Atual",
