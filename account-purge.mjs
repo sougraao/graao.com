@@ -46,7 +46,9 @@ export function createAccountPurge({ store, r2, whatsapp }) {
       await store.remove(row);
     }
     await store.tracking?.removeWorkspace?.(id);
-    await store.knowledge?.removeWorkspace?.(id);
+    // Sem a tabela de vetores (migração não aplicada) não há o que apagar.
+    try { await store.knowledge?.removeWorkspace?.(id); }
+    catch (error) { if (error?.code !== 'knowledge_unavailable') throw error; }
   }
 
   return { external, local };

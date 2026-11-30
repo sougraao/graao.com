@@ -320,8 +320,10 @@ export function createSupabaseStore({ projectUrl, publishableKey, storageKey, re
       }
     },
     async removeBase(workspace, baseId, keepIds = []) {
-      await vectors('go_kb_chunks', { workspace: `eq.${workspace}`, base_id: `eq.${baseId}`, ...(keepIds.length && { id: `not.in.(${keepIds.map(id => `"${id.replace(/["\\]/g, '\\$&')}"`).join(',')})` }) },
-        { method: 'DELETE', headers: { Prefer: 'return=minimal' } });
+      const drop = query => vectors('go_kb_chunks', { workspace: `eq.${workspace}`, base_id: `eq.${baseId}`, ...query }, { method: 'DELETE', headers: { Prefer: 'return=minimal' } });
+      if (!keepIds.length) return void await drop({});
+      const keep = new Set(keepIds), stale = (await knowledge.list(workspace, baseId)).map(row => row.id).filter(id => !keep.has(id));
+      for (let start = 0; start < stale.length; start += 100) await drop({ id: `in.(${stale.slice(start, start + 100).map(quoted).join(',')})` });
     },
     async search(workspace, { bases, embedding, model, limit }) {
       const response = await vectors('rpc/go_kb_search', {}, { method: 'POST', body: { p_workspace: workspace, p_bases: bases, p_embedding: vectorText(embedding), p_model: model, p_limit: limit } });

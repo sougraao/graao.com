@@ -225,3 +225,10 @@ test('Exclusão definitiva: depois de 7 dias de falha apaga o que é do graao e 
   const note = store.load('agency').audit.find(row => row.action === 'Sub-account permanently deleted' && row.target === 'Padaria Sol');
   assert.match(note.details || '', /servidor de WhatsApp/);
 });
+
+test('Exclusão definitiva segue sem a tabela de vetores (Supabase sem a migração)', async t => {
+  const { store, purgeTrash, workspace } = await startWithEverything(t);
+  store.knowledge.removeWorkspace = async () => { throw Object.assign(new Error('sem tabela'), { code: 'knowledge_unavailable' }); };
+  assert.deepEqual(await purgeTrash('agency', Date.now() + (TRASH_DAYS + 1) * DAY), [workspace]);
+  assert.equal(exists(store, workspace), false);
+});

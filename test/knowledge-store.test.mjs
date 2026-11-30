@@ -41,10 +41,11 @@ test('Supabase: a project without the table answers knowledge_unavailable', asyn
 
 test('Supabase: search, upsert, list and removals use the Data API', async () => {
   const calls = [];
+  let stale = [];
   const knowledge = supabase(async (url, options) => {
     calls.push({ path: url.pathname, query: Object.fromEntries(url.searchParams), method: options.method, body: options.body && JSON.parse(options.body), headers: options.headers });
     if (url.pathname.endsWith('/rpc/go_kb_search')) return Response.json([{ id: 'b1:s1:0', base_id: 'b1', hash: 'h', similarity: 0.8 }]);
-    if (options.method === 'GET') return Response.json([{ id: 'b1:s1:0', hash: 'h', model: 'm' }]);
+    if (options.method === 'GET') return Response.json([{ id: 'b1:s1:0', hash: 'h', model: 'm' }, ...stale]);
     return new Response(null, { status: options.method === 'POST' ? 201 : 204 });
   });
   assert.deepEqual(await knowledge.search('ws', { bases: ['b1', 'b2'], embedding: [0.1, 0.2], model: 'm', limit: 20 }), [{ id: 'b1:s1:0', baseId: 'b1', hash: 'h', similarity: 0.8 }]);
@@ -59,10 +60,16 @@ test('Supabase: search, upsert, list and removals use the Data API', async () =>
   assert.deepEqual(calls[1].body[0], { workspace: 'ws', id: 'b1:s1:0', base_id: 'b1', source_id: 's1', ord: 0, hash: 'h-b1:s1:0', model: 'm1', embedding: '[0.5,0.25]' });
   assert.deepEqual(await knowledge.list('ws', 'b1'), [{ id: 'b1:s1:0', hash: 'h', model: 'm' }]);
   assert.deepEqual(calls[3].query, { select: 'id,hash,model', workspace: 'eq.ws', base_id: 'eq.b1', order: 'id.asc', limit: '10000' });
-  await knowledge.removeBase('ws', 'b1', ['b1:s1:0', 'b1:"x"']);
-  assert.deepEqual([calls[4].method, calls[4].query], ['DELETE', { workspace: 'eq.ws', base_id: 'eq.b1', id: 'not.in.("b1:s1:0","b1:\\"x\\"")' }]);
+  await knowledge.removeBase('ws', 'b1', ['b1:s1:0']);
+  assert.equal(calls.length, 5, 'nothing stale: only the list call, no delete');
+  stale = Array.from({ length: 101 }, (_, n) => ({ id: n === 0 ? 'b1:"x"' : `b1:old:${n}`, hash: 'h', model: 'm' }));
+  await knowledge.removeBase('ws', 'b1', ['b1:s1:0']);
+  assert.equal(calls.length, 8);
+  assert.deepEqual([calls[5].method, calls[6].method, calls[7].method], ['GET', 'DELETE', 'DELETE']);
+  assert.deepEqual(calls[6].query, { workspace: 'eq.ws', base_id: 'eq.b1', id: `in.("b1:\\"x\\"",${stale.slice(1, 100).map(r => `"${r.id}"`).join(',')})` });
+  assert.deepEqual(calls[7].query, { workspace: 'eq.ws', base_id: 'eq.b1', id: 'in.("b1:old:100")' });
   await knowledge.removeBase('ws', 'b1');
-  assert.deepEqual(calls[5].query, { workspace: 'eq.ws', base_id: 'eq.b1' });
+  assert.deepEqual(calls[8].query, { workspace: 'eq.ws', base_id: 'eq.b1' });
   await knowledge.removeWorkspace('ws');
-  assert.deepEqual([calls[6].method, calls[6].query], ['DELETE', { workspace: 'eq.ws' }]);
+  assert.deepEqual([calls[9].method, calls[9].query], ['DELETE', { workspace: 'eq.ws' }]);
 });
