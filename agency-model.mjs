@@ -263,7 +263,8 @@ export function executeAgency(state, command, { accountIds = [], actor, sharedSn
       if (!Object.hasOwn(collections, key)) fail('Unknown record type.');
       const clean = sanitize(key, d, accountIds);
       if (key === 'users' && state.users.some(u => u.email === clean.email && u.id !== id)) fail('A user with this email already exists.');
-      if (key === 'users' && agencyLevel(clean.role)) clean.accounts = [];
+      // "Acessa a Produção" só vale para funções de conta; as de agência seguem as permissões de módulos (spec 11.1).
+      if (key === 'users' && agencyLevel(clean.role)) Object.assign(clean, { accounts: [], production: false });
       if (key === 'users' && d.permissionMode !== undefined) {
         clean.permissionMode = one(d.permissionMode, ['', 'inherit', 'restricted', 'none'], 'permission mode');
       }
@@ -1115,8 +1116,10 @@ export function agencyForWorkspace(agency, workspace, includePermissions = false
 }
 
 // Access rules for an acting user (local operator chooses who they act as; this is not authentication).
+// `production` (spec 11.1): funções de agência seguem as permissões de módulos; funções de conta (o cliente ou um
+// freelancer) só com a caixa "Acessa a Produção", nunca por herança, qualquer que seja o modo de acesso.
 export function userAccess(agency, userId) {
-  if (!userId) return { role: 'Agency Owner', agency: true, settings: true, accounts: null, modules: null, permissionMode: 'unspecified', name: agency.profile.name || 'Agency Owner' };
+  if (!userId) return { role: 'Agency Owner', agency: true, settings: true, accounts: null, modules: null, permissionMode: 'unspecified', name: agency.profile.name || 'Agency Owner', production: true };
   const user = agency.users.find(u => u.id === userId);
   if (!user) return null;
   const name = `${user.first} ${user.last}`;
@@ -1126,6 +1129,7 @@ export function userAccess(agency, userId) {
     : permissionMode === 'restricted' ? saved : [];
   const role = user.role;
   const agencyMember = ['Agency Owner', 'Agency Admin', 'Agency User'].includes(role);
+  const production = agencyMember ? modules === null || modules.includes('production') : user.production === true;
   return { role, agency: agencyMember, settings: role === 'Agency Owner' || role === 'Agency Admin',
-    accounts: agencyMember ? null : Array.isArray(user.accounts) ? user.accounts : [], modules, permissionMode, name };
+    accounts: agencyMember ? null : Array.isArray(user.accounts) ? user.accounts : [], modules, permissionMode, name, production };
 }
