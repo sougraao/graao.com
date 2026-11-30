@@ -1,3 +1,5 @@
+import { agentKnowledgeBase } from './ai-data.js';
+
 export const agentLimits = {
   name: 50, description: 400, instructions: 15000,
   sources: 5, sourceName: 80, sourceText: 6000, message: 2000,
@@ -75,6 +77,11 @@ export const agentRevision = agent => agent.revision || agent.updated || agent.c
 // Published before agents answered by themselves: with "Cliente respondeu", it needs one more publish (the key of
 // who publishes it is what it answers with).
 export const needsRepublish = agent => Boolean(agent.published && !agent.published.keyed && agent.published.triggers?.some(trigger => trigger.type === 'customer-replied'));
+
+// The pasted sources of the published version have no vector index (it failed, or the agent was published before it
+// existed): the agent searches them by words until "Publicar de novo", which indexes them.
+export const needsReindex = agent => Boolean(agent.published && agentKnowledgeBase(agent.id, agent.published)
+  && (!agent.published.index || agent.published.index.status === 'error'));
 
 export function changedAgentFields(agent) {
   if (!agent.published) return [];

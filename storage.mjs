@@ -43,6 +43,39 @@ function containsJson(value, expected) {
   return value === expected;
 }
 
+/** The knowledge-base vectors of the local database: same answers as go_kb_chunks (the cosine is computed here). */
+function sqliteKnowledge(db) {
+  db.exec('CREATE TABLE IF NOT EXISTS kb_chunks (workspace TEXT NOT NULL, id TEXT NOT NULL, base_id TEXT NOT NULL, source_id TEXT NOT NULL, ord INTEGER NOT NULL, hash TEXT NOT NULL, model TEXT NOT NULL, embedding BLOB NOT NULL, PRIMARY KEY (workspace, id)) STRICT;'
+    + ' CREATE INDEX IF NOT EXISTS kb_chunks_base ON kb_chunks (workspace, base_id);');
+  const upsert = db.prepare(`INSERT INTO kb_chunks (workspace, id, base_id, source_id, ord, hash, model, embedding) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT (workspace, id) DO UPDATE SET base_id = excluded.base_id, source_id = excluded.source_id, ord = excluded.ord, hash = excluded.hash, model = excluded.model, embedding = excluded.embedding`);
+  const list = db.prepare('SELECT id, hash, model FROM kb_chunks WHERE workspace = ? AND base_id = ? ORDER BY id');
+  const ofBase = db.prepare('DELETE FROM kb_chunks WHERE workspace = ? AND base_id = ?');
+  const one = db.prepare('DELETE FROM kb_chunks WHERE workspace = ? AND base_id = ? AND id = ?');
+  const dropWorkspace = db.prepare('DELETE FROM kb_chunks WHERE workspace = ?');
+  const candidates = db.prepare('SELECT id, base_id, hash, embedding FROM kb_chunks WHERE workspace = ? AND model = ?');
+  const unit = vector => { const norm = Math.hypot(...vector) || 1; return vector.map(n => n / norm); };
+  return {
+    async list(workspace, baseId) { return list.all(workspace, baseId).map(({ id, hash, model }) => ({ id, hash, model })); },
+    async upsert(workspace, rows) {
+      for (const row of rows) upsert.run(workspace, row.id, row.baseId, row.sourceId, row.ord, row.hash, row.model, new Uint8Array(new Float32Array(row.embedding).buffer));
+    },
+    async removeBase(workspace, baseId, keepIds = []) {
+      if (!keepIds.length) return void ofBase.run(workspace, baseId);
+      const keep = new Set(keepIds);
+      for (const { id } of list.all(workspace, baseId)) if (!keep.has(id)) one.run(workspace, baseId, id);
+    },
+    async search(workspace, { bases, embedding, model, limit }) {
+      const wanted = new Set(bases), query = unit(embedding);
+      return candidates.all(workspace, model).filter(row => wanted.has(row.base_id)).map(row => {
+        const raw = row.embedding, vector = unit(Array.from(new Float32Array(raw.buffer, raw.byteOffset, raw.byteLength / 4)));
+        return { id: row.id, baseId: row.base_id, hash: row.hash, similarity: vector.reduce((sum, n, i) => sum + n * (query[i] ?? 0), 0) };
+      }).sort((a, b) => b.similarity - a.similarity).slice(0, limit);
+    },
+    async removeWorkspace(workspace) { dropWorkspace.run(workspace); }
+  };
+}
+
 /** The tracking events of the local database: same answers as the Supabase table (P2.5). */
 function sqliteTracking(db) {
   db.exec(`CREATE TABLE IF NOT EXISTS tracking_events (workspace TEXT NOT NULL, id TEXT NOT NULL, created TEXT NOT NULL, data TEXT NOT NULL, PRIMARY KEY (workspace, id)) STRICT;
@@ -127,6 +160,7 @@ export function createSqliteStore(path) {
   return {
     kind: 'SQLite',
     tracking: sqliteTracking(db),
+    knowledge: sqliteKnowledge(db),
     audit: sqliteAudit(db),
     load,
     list: agencyId => agencyId === undefined ? list.all() : listByAgency.all(agencyId),
@@ -273,6 +307,39 @@ export function createSupabaseStore({ projectUrl, publishableKey, storageKey, re
     }
   };
 
+  const vectors = optionalTable('knowledge vectors', 'knowledge_unavailable');
+  const vectorText = embedding => `[${embedding.join(',')}]`;
+  const knowledge = {
+    // PostgREST answers at most `max-rows` (1000) rows per request and a base can hold more: read page by page.
+    async list(workspace, baseId) {
+      const rows = [], page = 1000;
+      for (let offset = 0; ; offset += page) {
+        const found = await (await vectors('go_kb_chunks', { select: 'id,hash,model', workspace: `eq.${workspace}`, base_id: `eq.${baseId}`, order: 'id.asc', limit: String(page), offset: String(offset) })).json();
+        rows.push(...found);
+        if (found.length < page) return rows;
+      }
+    },
+    async upsert(workspace, rows) {
+      const body = rows.map(row => ({ workspace, id: row.id, base_id: row.baseId, source_id: row.sourceId, ord: row.ord, hash: row.hash, model: row.model, embedding: vectorText(row.embedding) }));
+      for (let start = 0; start < body.length; start += 500) {
+        await vectors('go_kb_chunks', { on_conflict: 'workspace,id' }, { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: body.slice(start, start + 500) });
+      }
+    },
+    async removeBase(workspace, baseId, keepIds = []) {
+      const drop = query => vectors('go_kb_chunks', { workspace: `eq.${workspace}`, base_id: `eq.${baseId}`, ...query }, { method: 'DELETE', headers: { Prefer: 'return=minimal' } });
+      if (!keepIds.length) return void await drop({});
+      const keep = new Set(keepIds), stale = (await knowledge.list(workspace, baseId)).map(row => row.id).filter(id => !keep.has(id));
+      for (let start = 0; start < stale.length; start += 100) await drop({ id: `in.(${stale.slice(start, start + 100).map(quoted).join(',')})` });
+    },
+    async search(workspace, { bases, embedding, model, limit }) {
+      const response = await vectors('rpc/go_kb_search', {}, { method: 'POST', body: { p_workspace: workspace, p_bases: bases, p_embedding: vectorText(embedding), p_model: model, p_limit: limit } });
+      return (await response.json()).map(row => ({ id: row.id, baseId: row.base_id, hash: row.hash, similarity: row.similarity }));
+    },
+    async removeWorkspace(workspace) {
+      await vectors('go_kb_chunks', { workspace: `eq.${workspace}` }, { method: 'DELETE', headers: { Prefer: 'return=minimal' } });
+    }
+  };
+
   const entries = optionalTable('agency audit', 'audit_unavailable');
   // In LIKE, the search is literal text; PostgREST reads * as %, with no escape, so it becomes "any one character".
   const likeText = value => value.replace(/[\\%_]/g, '\\$&').replace(/\*/g, '_');
@@ -350,6 +417,7 @@ export function createSupabaseStore({ projectUrl, publishableKey, storageKey, re
   return {
     kind: 'Supabase',
     tracking,
+    knowledge,
     audit,
     load: async id => (await read(id)).state,
     unchanged,

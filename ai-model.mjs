@@ -1,7 +1,8 @@
 import { requireCredit, walletCharge } from './wallet-model.mjs';
 import { randomUUID } from 'node:crypto';
-import { kbLimits, monthOf, retrieveKnowledge, sourceKinds, usageCost, usageKinds, usageSummary } from './ui/ai-data.js';
+import { kbLimits, monthOf, sourceKinds, usageCost, usageKinds, usageSummary } from './ui/ai-data.js';
 import { agentDraft } from './ui/agents-data.js';
+import { embeddingModel } from './openai.mjs';
 
 const fail = (message, status = 400) => { throw Object.assign(new Error(message), { status }); };
 const text = value => (typeof value === 'string' ? value.trim() : '');
@@ -48,16 +49,23 @@ function findBase(state, id) {
   return base;
 }
 
+// Who owns an OpenAI key: set only by the server, from the session (never from the request body).
+export const keyOwner = key => key && typeof key === 'object' && typeof key.session === 'string'
+  ? { session: key.session.slice(0, 80), user: String(key.user || '').slice(0, 80), agency: String(key.agency || '').slice(0, 120) } : null;
+
+// `create`, `save` and `index` ("Indexar de novo") leave the base waiting for the background indexing, paid by the
+// OpenAI of whoever did it (`indexKey`). `delete` returns the removed base so the server drops its vectors.
 export function editKnowledgeBase(state, operation, input) {
   state.knowledgeBases ||= [];
   const at = new Date().toISOString();
+  const pending = { index: { status: 'pending', at }, indexKey: keyOwner(input.indexKey) };
   if (operation === 'create') {
     if (state.knowledgeBases.length >= kbLimits.bases) fail(`A subconta guarda até ${kbLimits.bases} bases de conhecimento.`);
     const base = {
       id: randomUUID(), created: at, updated: at,
       name: required(input.name || 'Nova base de conhecimento', kbLimits.name, 'o nome da base'),
       description: optional(input.description, kbLimits.description, 'a descrição'),
-      sources: validSources(input.sources || [])
+      sources: validSources(input.sources || []), ...pending
     };
     state.knowledgeBases.push(base);
     return base;
@@ -69,14 +77,15 @@ export function editKnowledgeBase(state, operation, input) {
       if (agent.bases?.includes(base.id)) agent.bases = agent.bases.filter(id => id !== base.id);
       if (agent.published?.bases?.includes(base.id)) agent.published.bases = agent.published.bases.filter(id => id !== base.id);
     }
-    return null;
+    return base;
   }
+  if (operation === 'index') return Object.assign(base, pending);
   if (operation !== 'save') fail('Operação desconhecida.', 404);
   Object.assign(base, {
     name: required(input.name, kbLimits.name, 'o nome da base'),
     description: optional(input.description, kbLimits.description, 'a descrição'),
     sources: validSources(input.sources || [], base.sources),
-    updated: at
+    updated: at, ...pending
   });
   return base;
 }
@@ -90,11 +99,6 @@ export function validBases(state, list) {
     if (!known.has(id)) fail('Uma das bases de conhecimento escolhidas não existe mais. Recarregue a página.', 409);
     return id;
   });
-}
-
-export function agentKnowledge(state, baseIds, question) {
-  const bases = (state.knowledgeBases || []).filter(base => baseIds.includes(base.id));
-  return bases.length ? retrieveKnowledge(bases, question) : [];
 }
 
 /* ───────────── Workspace templates ───────────── */
@@ -254,7 +258,8 @@ export function usageMeter() {
         total.inputTokens += entry.inputTokens;
         total.outputTokens += entry.outputTokens;
         total.cost = Math.round((total.cost + entry.cost) * 1e6) / 1e6;
-        model ||= entry.model;
+        // The run shows the model that answered, not the embedding of the question searched before it.
+        if (!model || model === embeddingModel) model = entry.model || model;
         ms += entry.ms;
       }
       return { model, usage: total, ms };

@@ -2,7 +2,7 @@
 
 export const kbLimits = {
   bases: 20, name: 60, description: 300, sources: 40, sourceTitle: 120, sourceText: 20000,
-  agentBases: 5, retrievalChars: 6000, chunkChars: 900
+  agentBases: 5, retrievalChars: 3000, retrievalPassages: 6, candidates: 20, minSimilarity: 0.3, chunkChars: 900
 };
 
 export const sourceKinds = [
@@ -10,6 +10,10 @@ export const sourceKinds = [
   ['faq', 'Perguntas frequentes'],
   ['url', 'Página da web (conteúdo colado)']
 ];
+
+// How one agent run found its passages (agentRuns[].retrieval): meaning plus words, words only, or the whole
+// knowledge when it fits the budget.
+export const retrievalLabels = { hybrid: 'Busca por significado', lexical: 'Busca por palavras', all: 'Base inteira' };
 
 export const usageKinds = [
   ['agent-test', 'Conversas com agentes'],
@@ -23,6 +27,7 @@ export const usageKinds = [
   ['meetings', 'Reuniões (transcrição e resumo)'],
   ['visibility', 'Visibilidade na IA (perguntas com busca na web)'],
   ['conversations', 'Conversas (sugestões e resumos)'],
+  ['kb-index', 'Bases de conhecimento (indexação)'],
   ['other', 'Outros usos de IA']
 ];
 
@@ -31,7 +36,8 @@ export const usageKinds = [
 export const modelPrices = [
   ['gpt-5-nano', 0.05, 0.40], ['gpt-5-mini', 0.25, 2.00], ['gpt-5', 1.25, 10.00],
   ['gpt-4.1-nano', 0.10, 0.40], ['gpt-4.1-mini', 0.40, 1.60], ['gpt-4.1', 2.00, 8.00],
-  ['gpt-4o-mini-transcribe', 1.25, 5.00], ['gpt-4o-transcribe', 2.50, 10.00], ['gpt-4o-mini', 0.15, 0.60], ['gpt-4o', 2.50, 10.00], ['o4-mini', 1.10, 4.40], ['o3', 2.00, 8.00]
+  ['gpt-4o-mini-transcribe', 1.25, 5.00], ['gpt-4o-transcribe', 2.50, 10.00], ['gpt-4o-mini', 0.15, 0.60], ['gpt-4o', 2.50, 10.00], ['o4-mini', 1.10, 4.40], ['o3', 2.00, 8.00],
+  ['text-embedding-3-small', 0.02, 0]
 ];
 
 // Longest matching prefix, so dated snapshots ("gpt-4.1-mini-2025-04-14") use their family price.
@@ -105,35 +111,78 @@ export function chunkText(text, size = kbLimits.chunkChars) {
   return chunks;
 }
 
-// Lexical retrieval over the knowledge bases an agent uses: the passages that share the most
-// distinct words with the question, within a character budget. No embeddings, no external calls.
-export function retrieveKnowledge(bases, question, budget = kbLimits.retrievalChars) {
+// Every passage of the bases, with a stable id and the text that gets embedded (base and source names
+// give the vector context). The FAQ question is part of the passage text, as the lexical search sees it.
+export function knowledgeChunks(bases) {
+  const chunks = [];
+  bases.forEach((base, bi) => {
+    const baseId = base.id ?? bi; // bases being probed in a form may not have ids yet
+    (base.sources || []).forEach((source, si) => {
+      const sourceId = source.id ?? si;
+      const header = source.kind === 'faq' && source.question ? `${source.question}
+` : '';
+      chunkText(header + source.text).forEach((text, ord) => chunks.push({
+        id: `${baseId}:${sourceId}:${ord}`, baseId, sourceId, ord, base: base.name, title: source.title, text,
+        embedText: `Base: ${base.name} · Fonte: ${source.title}
+${text}`
+      }));
+    });
+  });
+  return chunks;
+}
+
+// The sources pasted in an agent, shaped as one more knowledge base.
+export function agentKnowledgeBase(agentId, draft) {
+  const sources = (draft.knowledge || []).map((source, i) => ({ id: `k${i}`, kind: 'text', title: source.title, text: source.text }))
+    .filter(source => source.text);
+  return sources.length ? { id: `agent:${agentId}`, name: draft.name, sources } : null;
+}
+
+// Passages that share the most distinct words with the question (no embeddings, no external calls).
+export function lexicalCandidates(chunks, question, limit = kbLimits.candidates) {
   const query = new Set(words(question));
-  const passages = [];
-  for (const base of bases) {
-    for (const source of base.sources || []) {
-      const header = source.kind === 'faq' && source.question ? `${source.question}\n` : '';
-      chunkText(header + source.text).forEach((text, index) => {
-        const terms = new Set(words(`${source.title} ${text}`));
-        let score = 0;
-        for (const term of query) if (terms.has(term)) score += 1;
-        passages.push({ base: base.name, title: source.title, text, score, order: index });
-      });
-    }
-  }
-  const ranked = query.size
-    ? passages.filter(item => item.score > 0).sort((a, b) => b.score - a.score || a.order - b.order)
-    : [];
-  // Small bases fit whole: with nothing matched, the first passages still give the agent context.
-  const pool = ranked.length ? ranked : passages;
+  return chunks.map(chunk => {
+    const terms = new Set(words(`${chunk.title} ${chunk.text}`));
+    let score = 0;
+    for (const term of query) if (terms.has(term)) score += 1;
+    return { chunk, score };
+  }).filter(item => item.score > 0).sort((a, b) => b.score - a.score || a.chunk.ord - b.chunk.ord)
+    .slice(0, limit).map(item => item.chunk);
+}
+
+// Whole knowledge fits the budget: send everything, no search needed.
+export const smallKnowledge = (chunks, budget = kbLimits.retrievalChars) => chunks.reduce((sum, chunk) => sum + chunk.text.length, 0) <= budget;
+
+// Reciprocal rank fusion (k = 60) of the word search and the vector search, cut to the budget.
+// `vector` is [{ id, similarity }], already filtered by the caller to the passages still up to date.
+export function fuseKnowledge({ chunks, lexical = [], vector = [], budget = kbLimits.retrievalChars, max = kbLimits.retrievalPassages, minSimilarity = kbLimits.minSimilarity }) {
+  const byId = new Map(chunks.map(chunk => [chunk.id, chunk]));
+  const scores = new Map();
+  const add = (id, position) => scores.set(id, (scores.get(id) || 0) + 1 / (60 + position));
+  lexical.forEach((chunk, i) => add(chunk.id, i + 1));
+  vector.filter(item => item.similarity >= minSimilarity && byId.has(item.id)).forEach((item, i) => add(item.id, i + 1));
+  const ranked = [...scores].sort((a, b) => b[1] - a[1]); // stable: ties keep the lexical order
   const picked = [];
   let used = 0;
-  for (const item of pool) {
-    if (used + item.text.length > budget) continue;
-    picked.push({ base: item.base, title: item.title, text: item.text });
-    used += item.text.length;
+  for (const [id] of ranked) {
+    if (picked.length >= max) break;
+    const chunk = byId.get(id);
+    if (!chunk || used + chunk.text.length > budget) continue;
+    picked.push({ base: chunk.base, title: chunk.title, text: chunk.text });
+    used += chunk.text.length;
   }
   return picked;
+}
+
+// Word-only retrieval over the bases an agent uses: small bases go whole, big ones by the best matches.
+export function retrieveKnowledge(bases, question, budget = kbLimits.retrievalChars) {
+  const chunks = knowledgeChunks(bases);
+  if (smallKnowledge(chunks, budget)) { // everything goes, the best matches first
+    const hits = new Set(lexicalCandidates(chunks, question, chunks.length));
+    return [...chunks.filter(chunk => hits.has(chunk)), ...chunks.filter(chunk => !hits.has(chunk))]
+      .map(({ base, title, text }) => ({ base, title, text }));
+  }
+  return fuseKnowledge({ chunks, lexical: lexicalCandidates(chunks, question), budget });
 }
 
 export const formatUsd = value => `US$ ${Number(value || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: value && value < 0.01 ? 4 : 2 })}`;

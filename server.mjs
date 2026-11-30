@@ -70,7 +70,8 @@ import { accountProfile, authFromEnv } from './auth.mjs';
 import { generatePage, revisePage, suggestSeo } from './studio-ai.mjs';
 import { validDesign } from './ui/studio-design.js';
 import { designAgent, replyAsAgent } from './agent-ai.mjs';
-import { createOpenAI, openAIModel } from './openai.mjs';
+import { createOpenAI, openAIEmbeddings, openAIModel, questionEmbedMs } from './openai.mjs';
+import { dropVectors, indexBase, indexError, indexMessages, indexTarget, pendingIndexes, retrievalRun, searchKnowledge, settleIndex, staleIndexMs } from './knowledge-index.mjs';
 import { agentWorkflowRequest, recordAgentRun } from './agent-model.mjs';
 import { agencyAiUsage, checkAiBudget, setAiAccess, setAiLimit, usageMeter } from './ai-model.mjs';
 import { setLabsOffer } from './labs-model.mjs';
@@ -311,7 +312,7 @@ const defaultDbPath = process.env.GO_DB_PATH ? resolve(process.env.GO_DB_PATH) :
 export function makeServer({
   pushEnv=process.env, pushRequest=fetch, connectorRequest=fetch, dbPath=defaultDbPath, port=defaultPort, store=createSqliteStore(dbPath), socialScheduler=localScheduler(store.kind), cronConcurrency=4, cronBudgetMs=45_000,
   auth=authFromEnv(), agencyOwnerId=process.env.GO_AGENCY_OWNER_ID, agentModel=openAIModel, generateAgentReply=replyAsAgent, contentAI=null, workflowAI=null, mediaAI=null, brandFetch=fetch, ghlFetch=fetch, ghlResolve=null, metaFetch=fetch, inboundFetch=fetch, twilioRequest=fetch, phoneEnv=process.env, brandResolve=null, designAgentConfig=designAgent,
-  emailResolver=undefined, openAISecret=process.env.GO_STORAGE_KEY, openAIRequest=fetch, fetchMedia=fetchPage, wahaRequest=fetch, whatsappRequest=fetch, abacatePayRequest=fetch,
+  emailResolver=undefined, openAISecret=process.env.GO_STORAGE_KEY, openAIRequest=fetch, embedTexts=null, fetchMedia=fetchPage, wahaRequest=fetch, whatsappRequest=fetch, abacatePayRequest=fetch,
   wuzapiBaseUrl=process.env.WUZAPI_BASE_URL || '', wuzapiAdminToken=process.env.WUZAPI_ADMIN_TOKEN || '',
   phoneVerify={ number: process.env.GRAAO_VERIFY_WHATSAPP || '', instance: process.env.GRAAO_VERIFY_INSTANCE || '', secret: process.env.GRAAO_VERIFY_SECRET || '' },
   portalOptions={}, prospectAudit=collectProspectAudit, reportMail=reportMailer(), documentMail=documentMailer(), emailDomainApi=emailDomains(), campaignMail=campaignMailer(),
@@ -344,18 +345,22 @@ export function makeServer({
   }
   // Toda IA da plataforma é da OpenAI, com a chave que o dono da agência conectou (Visão da agência → Configurações → OpenAI).
   const openAI = createOpenAI({ store, model: agentModel, secret: openAISecret, request: openAIRequest });
-  async function voiceAgentReply(workspace, { agentId, input, workflowId = '', voiceKey = null }) {
+  // `query` is what the caller said (phone-server.mjs, agentTurn): the knowledge is searched with it, not the prompt.
+  async function voiceAgentReply(workspace, { agentId, input, query = '', workflowId = '', voiceKey = null }) {
     const state = await store.load(workspace);
     const connection = localAccess && generateAgentReply !== replyAsAgent ? { model: agentModel }
       : workflowId ? await workflowConnection(workspace, state, workflowId)
       : await keyConnection(workspace, state, voiceKey, 'Voice AI: salve o número de novo, com a OpenAI conectada', 'quem ligou o Voice AI não tem mais acesso a esta subconta; salve o número de novo', 'conecte a OpenAI de quem ligou o Voice AI (Visão da agência → Configurações → OpenAI)');
     checkAiBudget(state);
     const meter = usageMeter();
-    const request = agentWorkflowRequest(state, agentId, input);
-    const reply = String(await generateAgentReply({ ...request, model: request.model || agentModel }, { ...connection, onUsage: meter.onUsage }) || '');
+    const { knowledge, ...request } = agentWorkflowRequest(state, agentId, input, { query });
+    const metered = { ...connection, onUsage: meter.onUsage };
+    const found = await searchKnowledge({ knowledge: store.knowledge, workspace, state, ...knowledge, embed: questionEmbed(metered) });
+    request.retrieved = found.retrieved;
+    const reply = String(await generateAgentReply({ ...request, model: request.model || agentModel }, metered) || '');
     await store.change(workspace, current => {
       meter.charge(current, 'workflow', '');
-      recordAgentRun(current, { agent: agentId, version: 'published', input, output: reply, kind: 'voice', model: request.model || agentModel, sources: [...new Set(request.retrieved.map(row => row.title))] });
+      recordAgentRun(current, { agent: agentId, version: 'published', input, output: reply, kind: 'voice', model: request.model || agentModel, ...retrievalRun(found) });
     });
     return reply;
   }
@@ -1745,6 +1750,77 @@ export function makeServer({
     if (localAccess && workflowAI) return { model: agentModel };
     return keyConnection(workspace, state, (state.agents || []).find(row => row.id === agentId)?.published?.aiKey, 'publique o agente de novo em Agentes de IA para ele responder sozinho', 'quem publicou o agente não tem mais acesso a esta subconta; publique o agente de novo', 'conecte a OpenAI de quem publicou o agente (Visão da agência → Configurações → OpenAI)');
   }
+  // Knowledge bases (banco vetorial): after a save, the background indexes the bases and published agents waiting
+  // for it, with the OpenAI of whoever saved (or published). Tests inject `embedTexts` and run locally with no key.
+  const embedWith = embedTexts || ((inputs, connection) => openAIEmbeddings(inputs, { ...connection, request: openAIRequest }));
+  // The question of an agent reply is embedded with the key and the meter of that reply; without a key, words only.
+  // A live turn (a phone call inside Twilio's webhook window, the bot) waits at most 3 s for it, then goes on by words.
+  function questionEmbed(connection) {
+    return embedTexts || connection?.apiKey ? inputs => embedWith(inputs, { ...connection, timeout: questionEmbedMs }) : null;
+  }
+  function indexConnection(workspace, state, item) {
+    if (localAccess && embedTexts) return {};
+    if (item.kind === 'agent') return keyConnection(workspace, state, item.key, 'publique o agente de novo em Agentes de IA para indexar as fontes coladas', 'quem publicou o agente não tem mais acesso a esta subconta; publique o agente de novo', 'conecte a OpenAI de quem publicou o agente (Visão da agência → Configurações → OpenAI)');
+    return keyConnection(workspace, state, item.key, indexMessages.key, indexMessages.key, indexMessages.key);
+  }
+  async function indexPending(workspace, olderThan) {
+    const state = await store.load(workspace);
+    for (const item of pendingIndexes(state, { now: Date.now(), olderThan })) {
+      const target = indexTarget(state, item);
+      if (!target) continue;
+      // Picked up by the cycle (missing table retried, agent published before the index): show it as indexing.
+      if (target.holder.index?.status !== 'pending') {
+        const at = new Date().toISOString();
+        await store.change(workspace, current => {
+          const now = indexTarget(current, item)?.holder;
+          if (now && now.index?.status !== 'pending') now.index = { status: 'pending', at };
+        });
+      }
+      const meter = usageMeter();
+      let connection = null, called = false, embedProblem = '';
+      // The key and the AI limit are checked only when a passage really needs a new vector.
+      const embed = async inputs => {
+        if (!connection) {
+          connection = await indexConnection(workspace, state, item);
+          checkAiBudget(await store.load(workspace));
+        }
+        called = true;
+        try { return await embedWith(inputs, { ...connection, onUsage: meter.onUsage }); }
+        catch (problem) { embedProblem = problem.message; throw problem; }
+      };
+      let outcome;
+      try {
+        const result = await indexBase({ knowledge: store.knowledge, workspace, base: target.base, embed });
+        outcome = { status: 'ready', chunks: result.chunks, model: result.model, at: new Date().toISOString() };
+      } catch (problem) {
+        outcome = { status: 'error', error: indexError(problem), at: new Date().toISOString() };
+      }
+      const settled = await store.change(workspace, current => {
+        if (called) meter.charge(current, 'kb-index', '', embedProblem);
+        return settleIndex(current, item, target.signature, outcome);
+      });
+      // Deleted (or unpublished) while it was being indexed: drop what this run wrote.
+      if (settled === null) await dropVectors(store.knowledge, workspace, target.base.id);
+    }
+  }
+  // One indexing pass at a time per sub-account in this instance; a save during a pass queues another one.
+  const indexQueue = new Map();
+  function indexKnowledge(workspace, olderThan = 0) {
+    const run = (indexQueue.get(workspace) || Promise.resolve()).then(() => indexPending(workspace, olderThan));
+    const tail = run.catch(() => {});
+    indexQueue.set(workspace, tail);
+    tail.then(() => { if (indexQueue.get(workspace) === tail) indexQueue.delete(workspace); });
+    return run;
+  }
+  const indexLater = workspace => { inBackground(`Bases de conhecimento (${workspace})`, () => indexKnowledge(workspace)); };
+  // The periodic cycle resumes an index left `pending` for more than 2 minutes (a function frozen mid-way), retries
+  // the bases saved while the vector table was missing and indexes agents published before the index
+  // (pendingIndexes). Only for an active account: a paused one never spends embeddings in the background.
+  async function resumeKnowledgeIndex(workspace, state, at = Date.now()) {
+    if (!pendingIndexes(state, { now: at, olderThan: staleIndexMs }).length) return;
+    if (!privateSpace.test(workspace) && !(await accountIsActive(state.agencyId || AGENCY_ID, workspace).catch(() => false))) return;
+    await indexKnowledge(workspace, staleIndexMs).catch(problem => console.error(`Bases de conhecimento (${workspace}): ${problem.message}`));
+  }
   async function keyConnection(workspace, state, key, missing, revoked, disconnected) {
     if (!key?.session) throw error(missing, 409);
     const agencyId = state.agencyId || AGENCY_ID;
@@ -1786,11 +1862,14 @@ export function makeServer({
         }
         if (item.action === 'ai_agent' || item.action === 'conversation_ai') {
           // "Rodar agente de IA" and the bot of Conversas: the published agent answers; the run shows in the agent's history.
-          const request = agentWorkflowRequest(state, item.agentId, item.input, item.action === 'conversation_ai' ? { limit: 12000, query: item.query } : {});
-          const reply = String(await generateAgentReply({ ...request, model: request.model || agentModel }, { ...connection, onUsage: meter.onUsage }) || '');
+          const { knowledge, ...request } = agentWorkflowRequest(state, item.agentId, item.input, item.action === 'conversation_ai' ? { limit: 12000, query: item.query } : {});
+          const metered = { ...connection, onUsage: meter.onUsage };
+          const found = await searchKnowledge({ knowledge: store.knowledge, workspace, state, ...knowledge, embed: questionEmbed(metered) });
+          request.retrieved = found.retrieved;
+          const reply = String(await generateAgentReply({ ...request, model: request.model || agentModel }, metered) || '');
           await store.change(workspace, current => {
             meter.charge(current, 'workflow', '');
-            recordAgentRun(current, { agent: item.agentId, version: 'published', input: item.input, output: reply, kind: 'workflow', model: request.model || agentModel, sources: [...new Set(request.retrieved.map(row => row.title))] });
+            recordAgentRun(current, { agent: item.agentId, version: 'published', input: item.input, output: reply, kind: 'workflow', model: request.model || agentModel, ...retrievalRun(found) });
           });
           return { ...base, vars: { [item.variable]: reply } };
         }
@@ -1999,6 +2078,7 @@ export function makeServer({
   }
   async function runWorkflows(workspace, at = Date.now()) {
     const state = await store.load(workspace);
+    await resumeKnowledgeIndex(workspace, state, at);
     if (!state.workflows?.some(row => row.active) && !state.runs?.some(row => row.status === 'Waiting')) return null;
     if (!privateSpace.test(workspace) && !(await accountIsActive(state.agencyId || AGENCY_ID, workspace, 'automation').catch(() => false))) return null;
     if (state.aiVideoJobs?.length) await pollAiVideos(workspace, state).catch(e => console.error(`AI video (${workspace}): ${e.message}`));
@@ -2424,7 +2504,7 @@ if (window.opener) { window.opener.postMessage(m, ${JSON.stringify(base)}); wind
   const metaRoute = createMetaRoutes({ store, ready, error, change, flushLater, metaFetch, metaRoutesRow, metaSender, publicAccountPolicy });
   const googleRoute = createGoogleRoutes({ store, ready, localAccess, error, spaceId, privateSpace, stamp, workspaceSegment, flushLater, googleCache, googleCallbackPath, googleData, googlePopup, googleView, payload, publicAccountPolicy, publicBase, recordAudit, searchCache, socialActor, socialRow, workspaceAccess });
   const gbpRoute = createGbpRoutes({ store, error, spaceId, change, flushLater, gbpAccess, gbpStatus, payload, recordAudit, workspaceAccess });
-  const agentRoute = createAgentRoutes({ store, localAccess, error, spaceId, privateSpace, agentModel, designAgentConfig, generateAgentReply, listWorkspaces, openAI, payload, recordAudit, workspaceAccess });
+  const agentRoute = createAgentRoutes({ store, localAccess, error, spaceId, privateSpace, agentModel, designAgentConfig, generateAgentReply, listWorkspaces, openAI, payload, recordAudit, workspaceAccess, indexLater, questionEmbed });
   const studioRoute = createStudioRoutes({ store, error, change, openAI, payload, siteDoc, studioGuard, studioRequest, syncMeta });
   const billingRoute = createBillingRoutes({ abacate, accessContext, verifiedUser, canOpen, changeAgency, recordAudit, error, pausedError, publicBase, retryPolicyOf, spaceId,
     store, access, requireCapability, workspaceAccess, listWorkspaces });

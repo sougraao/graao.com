@@ -401,6 +401,7 @@ function render(){
       root: aiHub, flash, rerender: () => { if (c.workspace === workspace && c.view === 'ai-agents') render(); },
       state: () => c.s,
       request: (operation, data) => api(`/api/ai/${operation}?workspace=${encodeURIComponent(workspace)}`, data),
+      loadBases: async () => (await api(`/api/state?workspace=${encodeURIComponent(workspace)}`)).state?.knowledgeBases || [],
       async createAgent(template) {
         const { agent } = await api(`/api/agents/create?workspace=${encodeURIComponent(workspace)}`, { template });
         if (c.workspace === workspace) c.s.agents.push(agent);

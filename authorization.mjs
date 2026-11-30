@@ -174,12 +174,16 @@ export function requireRecordEffects(access, state, command) {
   }
 }
 
+// Who pays for a knowledge base's index (indexKey) stays on the server; the browser sees only the index state.
+const knowledgeView = bases => (bases || []).map(({ indexKey: _key, ...base }) => base);
+
 export function workspaceView(access, state) {
   // A fila de envios tem nome e telefone: só a parte que a tela usa, e só para quem planeja e conversa.
   const eventSends = hasModule(access, 'marketing') && hasModule(access, 'conversations') ? eventSendsView(state.eventSends) : [];
   // The ledger outbox is plumbing between the state and the ledger table; browsers never get it.
   if (access.modules === null) {
     const { ledgerOutbox: _outbox, ...visible } = state;
+    if (visible.knowledgeBases) visible.knowledgeBases = knowledgeView(visible.knowledgeBases);
     return { state: state.eventSends?.length ? { ...visible, eventSends } : visible, metrics: metrics(state) };
   }
   const { ledgerOutbox: _empty, ...view } = blank();
@@ -204,6 +208,7 @@ export function workspaceView(access, state) {
   for (const key of ['bulkActions', 'imports']) {
     view[key] = state[key].filter(row => hasModule(access, row.object === 'opportunities' ? 'opportunities' : 'contacts'));
   }
+  if (view.knowledgeBases) view.knowledgeBases = knowledgeView(view.knowledgeBases);
   const counts = metrics(view);
   if (!hasModule(access, 'contacts')) counts.contacts = 0;
   return { state: view, metrics: counts };

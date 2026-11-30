@@ -3,7 +3,7 @@
 import { e164, twilioClient, twilioConfigured, twilioSignatureValid, twiml } from './twilio.mjs';
 import { contactByPhone, dialerOf, numberByPhone, phoneOf } from './phone-model.mjs';
 import { voicePrompt, voiceSettings } from './voice-ai.mjs';
-import { botDecision } from './workflow-engine.mjs';
+import { botDecision, searchQuestion } from './workflow-engine.mjs';
 import { upcomingSlots } from './scheduling-model.mjs';
 import { requireCredit } from './wallet-model.mjs';
 
@@ -95,9 +95,12 @@ export function createPhoneHandler({ store, change, flushLater = () => {}, reque
     const contact = state.contacts.find(row => row.id === call.contactId) || null;
     const voice = call.voice, service = (state.services || []).find(row => row.id === voice.serviceId && row.active);
     const number = phoneOf(state).numbers.find(row => row.id === call.numberId);
+    const transcript = [...voice.transcript, ...(speech ? [{ role: 'caller', text: speech }] : [])];
     const input = voicePrompt({ business: state.profile?.name || '', contact, direction: call.direction, goal: voice.goal, zone: state.profile?.timezone || 'America/Sao_Paulo',
-      transcript: [...voice.transcript, ...(speech ? [{ role: 'caller', text: speech }] : [])], slots: service ? upcomingSlots(state, service.id, { count: 6 }) : [], serviceName: service?.name || '', canTransfer: Boolean(voice.transfer) });
-    return botDecision(await agentReply(workspace, { agentId: voice.agentId, input, workflowId: call.workflowId || '', voiceKey: call.direction === 'inbound' ? number?.voiceKey || null : null }));
+      transcript, slots: service ? upcomingSlots(state, service.id, { count: 6 }) : [], serviceName: service?.name || '', canTransfer: Boolean(voice.transfer) });
+    // The knowledge is searched with what the caller said (before anyone spoke, the goal of the call), not the prompt.
+    const query = searchQuestion(transcript.filter(turn => turn.role === 'caller').map(turn => turn.text)) || voice.goal || '';
+    return botDecision(await agentReply(workspace, { agentId: voice.agentId, input, query, workflowId: call.workflowId || '', voiceKey: call.direction === 'inbound' ? number?.voiceKey || null : null }));
   }
   // The agent's first words: the welcome message, or (outbound, without one) what the agent says first.
   async function agentStart(origin, workspace, call, form = {}) {

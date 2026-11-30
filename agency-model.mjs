@@ -915,6 +915,8 @@ export function extractSnapshot(workspace, include = snapshotAssets.map(a => a[0
   for (const page of assets.pages || []) page.active = false;
   for (const workflow of assets.workflows || []) workflow.active = false;
   for (const widget of assets.chatWidgets || []) widget.active = false;
+  // Bases travel without their index: the vectors and the key that paid for them stay in the source account.
+  if (assets.knowledgeBases) assets.knowledgeBases = assets.knowledgeBases.map(({ index: _index, indexKey: _key, ...base }) => base);
   // Agents travel without memory or publication, but remember which knowledge bases they used.
   if (assets.agents) assets.agents = assets.agents.map(agent => ({ ...agentTemplate(agent), baseRefs: assets.knowledgeBases ? [...(agent.bases || [])] : [] }));
   const counts = Object.fromEntries(Object.entries(assets).map(([key, list]) => [key, list.length]));

@@ -90,3 +90,32 @@ export async function openAIResponse(body, { apiKey, request, timeout, problem, 
     throw error;
   }
 }
+
+export const embeddingModel = 'text-embedding-3-small';
+export const embeddingDimensions = 512;
+// The question of a live reply waits this long for its embedding before the search goes on by words.
+export const questionEmbedMs = 3000;
+const embeddingBatch = 100;
+const embeddingProblem = 'Não foi possível indexar a base agora. Tente novamente.';
+
+// Embeds up to 100 texts in one call; vectors come back in the order of `inputs`.
+// `onUsage` follows the same contract as openAIResponse (also called on failure). `timeout` is 30 s for indexing
+// in the background; the question of a live reply (phone, bot) passes a short one and falls back to words.
+export async function openAIEmbeddings(inputs, { apiKey, request, onUsage, timeout = 30000 }) {
+  if (!Array.isArray(inputs) || !inputs.length || inputs.length > embeddingBatch) {
+    throw fail(embeddingProblem, 400);
+  }
+  const started = Date.now();
+  try {
+    const result = await openAIRequest('/embeddings', { apiKey, request, timeout, problem: embeddingProblem,
+      body: { model: embeddingModel, input: inputs, dimensions: embeddingDimensions } });
+    const data = Array.isArray(result.data) ? [...result.data].sort((a, b) => a.index - b.index) : [];
+    if (data.length !== inputs.length || data.some(item => !Array.isArray(item.embedding))) throw fail(embeddingProblem, 502);
+    const tokens = Number(result.usage?.prompt_tokens) || 0;
+    await onUsage?.({ model: embeddingModel, usage: { input_tokens: tokens, output_tokens: 0 }, ms: Date.now() - started });
+    return { vectors: data.map(item => item.embedding), model: embeddingModel };
+  } catch (error) {
+    await onUsage?.({ model: embeddingModel, usage: {}, ms: Date.now() - started, error: error.message });
+    throw error;
+  }
+}

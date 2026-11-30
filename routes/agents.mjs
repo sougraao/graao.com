@@ -7,6 +7,7 @@ import { agentBuildRequest, agentPreview, applyAgentDesign, editAgent, recordAge
 import { checkAiBudget, editAgentTemplate, editKnowledgeBase, setAiLimit, usageMeter } from '../ai-model.mjs';
 import { requireCapability } from '../authorization.mjs';
 import { usageSummary } from '../ui/ai-data.js';
+import { dropVectors as removeVectors, retrievalRun, searchKnowledge, withoutIndexKey } from '../knowledge-index.mjs';
 import { NEXT_ROUTE } from './next-route.mjs';
 
 function meteredUsage() {
@@ -20,12 +21,16 @@ function meteredUsage() {
   };
 }
 
+// The key owner comes from the session, never from the request (same rule as the workflows' aiKey).
+const sessionKey = who => who.session ? { session: who.session.id, user: who.userId || '', agency: who.agencyId || '' } : null;
+
 export function createAgentRoutes(deps) {
   const {
-    store, localAccess, error, spaceId, privateSpace, agentModel, designAgentConfig, generateAgentReply, listWorkspaces, openAI, payload, recordAudit, workspaceAccess
+    store, localAccess, error, spaceId, privateSpace, agentModel, designAgentConfig, generateAgentReply, listWorkspaces, openAI, payload, recordAudit, workspaceAccess, indexLater, questionEmbed
   } = deps;
+  const dropVectors = (workspace, baseId) => removeVectors(store.knowledge, workspace, baseId);
   return async function agentRoute({ req, res, p, method, url, id, json }) {
-    const aiAction = p.match(/^\/api\/ai\/(kb-create|kb-save|kb-delete|template-save|template-delete|limit|usage)$/);
+    const aiAction = p.match(/^\/api\/ai\/(kb-create|kb-save|kb-delete|kb-index|template-save|template-delete|limit|usage)$/);
     if (aiAction && (method === 'POST' || aiAction[1] === 'usage')) {
       if (!spaceId.test(id) && !privateSpace.test(id)) throw error('Subconta não encontrada.',404);
       const who = await workspaceAccess(req, res, id, { modules: ['ai-agents'] });
@@ -46,12 +51,15 @@ export function createAgentRoutes(deps) {
         return json({ template }, template ? 201 : 200);
       }
       const kbOperation = operation.slice(3);
-      const base = await store.change(id, state => editKnowledgeBase(state, kbOperation, input));
-      if (!privateSpace.test(id) && kbOperation !== 'save') {
+      // "Indexar de novo" is paid by whoever clicks it, like a save.
+      const base = await store.change(id, state => editKnowledgeBase(state, kbOperation, { ...input, indexKey: sessionKey(who) }));
+      if (kbOperation === 'delete') await dropVectors(id, base.id);
+      else indexLater?.(id);
+      if (!privateSpace.test(id) && (kbOperation === 'create' || kbOperation === 'delete')) {
         const account = (await listWorkspaces(who.agencyId)).find(w => w.id === id)?.name || id;
         await recordAudit(who, kbOperation === 'create' ? 'Base de conhecimento criada' : 'Base de conhecimento excluída', account, base?.name || '');
       }
-      return json({ base }, kbOperation === 'create' ? 201 : 200);
+      return json({ base: kbOperation === 'delete' ? null : withoutIndexKey(base) }, kbOperation === 'create' ? 201 : 200);
     }
     const agentAction = p.match(/^\/api\/agents\/(create|save|publish|unpublish|move|delete|memory|test|build)$/);
     if (agentAction && method==='POST') {
@@ -61,12 +69,15 @@ export function createAgentRoutes(deps) {
       const input = await payload(req);
       if (operation === 'test') {
         const current = await store.load(id);
-        const preview = agentPreview(current, input);
+        const { knowledge, ...preview } = agentPreview(current, input);
         checkAiBudget(current);
         const meter = meteredUsage();
         const connection = localAccess && generateAgentReply !== replyAsAgent ? { onUsage: meter.onUsage } : { ...await openAI.requireConnection(who.session), onUsage: meter.onUsage };
+        // The question is embedded with the tester's key, on the same meter as the reply.
+        const found = await searchKnowledge({ knowledge: store.knowledge, workspace: id, state: current, ...knowledge, embed: questionEmbed?.(connection) });
+        preview.retrieved = found.retrieved;
         const message = preview.messages.at(-1).content;
-        const runInput = { agent: input.id, version: input.version, input: message, kind: 'test', sources: [...new Set(preview.retrieved.map(item => item.title))] };
+        const runInput = { agent: input.id, version: input.version, input: message, kind: 'test', ...retrievalRun(found) };
         let reply;
         try {
           reply = await generateAgentReply({ ...preview, model: preview.model || agentModel }, connection);
@@ -97,9 +108,10 @@ export function createAgentRoutes(deps) {
         });
         return json({ agent, summary: design.summary });
       }
-      // The key owner comes from the session, never from the request (same rule as the workflows' aiKey).
-      const aiKey = who.session ? { session: who.session.id, user: who.userId || '', agency: who.agencyId || '' } : null;
-      const agent = await store.change(id, state => editAgent(state, operation, { ...input, model: agentModel, aiKey }));
+      const agent = await store.change(id, state => editAgent(state, operation, { ...input, model: agentModel, aiKey: sessionKey(who) }));
+      // The pasted sources of the published version are the base `agent:<id>`.
+      if (operation === 'publish' && agent.published?.index?.status === 'pending') indexLater?.(id);
+      else if (operation === 'publish' ? !agent.published?.index : operation === 'unpublish' || operation === 'delete') await dropVectors(id, `agent:${input.id}`);
       if (!privateSpace.test(id) && operation !== 'save') {
         const labels = { create: 'Agente criado', publish: 'Agente publicado', unpublish: 'Agente despublicado', delete: 'Agente excluído' };
         const account = (await listWorkspaces(who.agencyId)).find(w => w.id === id)?.name || id;
