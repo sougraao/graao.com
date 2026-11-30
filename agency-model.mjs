@@ -14,6 +14,8 @@ import { isDeck, sanitizeDeck, applyOps as applyDeckOps, LIMITS as DECK_LIMITS }
 import { pranchetaFileRecord, createCanonicalTemplates, checkPranchetaSave, applyPranchetaSave, isThumbnailOnlySave } from './prancheta-model.mjs';
 import { walletKeys, walletProducts, walletSummary } from './wallet-model.mjs';
 import { labCatalog, labModes } from './ui/labs-data.js';
+import { presetFlows } from './ui/production-data.js';
+import { productionFlowCommand } from './production-flows.mjs';
 import { whiteLabelHost } from './white-label.mjs';
 import { applyDomainStatus, normalizeLocalPart } from './email-domain.mjs';
 import { apiScopes,
@@ -93,7 +95,8 @@ export function blankAgency() {
     workflowSettings: { builder: 'Standard', overrides: {} },
     subFeatures: Object.fromEntries(subFeatures.map(([key]) => [key, { on: {}, rebill: [] }])),
     emailServices: { domain: '', added: '', accounts: [] },
-    apps: { installs: [], resell: {} }
+    apps: { installs: [], resell: {} },
+    productionFlows: presetFlows(), productionFlowsVersion: 'preset-1', productionPush: []
   };
 }
 
@@ -254,6 +257,7 @@ export function executeAgency(state, command, { accountIds = [], actor, sharedSn
   const { type, key, id } = command;
   const d = command.data && typeof command.data === 'object' && !Array.isArray(command.data) ? command.data : {};
   const log = (action, target, details) => audit(state, actor, action, target, details);
+  if (typeof type === 'string' && type.startsWith('production-flow-')) return productionFlowCommand(state, type, id, d, { uid, now, log });
   switch (type) {
     case 'save': {
       if (!Object.hasOwn(collections, key)) fail('Unknown record type.');

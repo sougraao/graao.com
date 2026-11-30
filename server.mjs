@@ -265,7 +265,7 @@ function safeBilling({ verify: _verify, phone, ...billing } = {}) {
 }
 function publicAgency(agency, who) {
   // The audit log has its own endpoint (GET /api/agency/audit).
-  const { audit: _audit, ledgerOutbox: _outbox, mcpGrants: _grants, ...shared } = agency;
+  const { audit: _audit, ledgerOutbox: _outbox, mcpGrants: _grants, productionPush: _push, ...shared } = agency;
   const view = { ...shared,
     snapshots: agency.snapshots.map(({ studioSites: _studioSites, ...rest }) => rest),
     ghlImports: (agency.ghlImports || []).map(jobView),
