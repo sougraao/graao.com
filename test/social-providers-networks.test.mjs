@@ -384,6 +384,17 @@ test('TikTok publica vídeo ou fotos com a privacidade e as interações escolhi
   assert.equal(find(calls, /video\/init/).length, 2);
 });
 
+test('TikTok: o código do erro vira uma mensagem que diz o que fazer', async t => {
+  withKeys(t);
+  network(t, [
+    [/creator_info/, { data: { privacy_level_options: ['SELF_ONLY'] } }],
+    [/content\/init/, () => reply({ error: { code: 'unaudited_client_can_only_post_to_private_accounts',
+      message: 'Please review our integration guidelines at https://developers.tiktok.com/doc/content-sharing-guidelines/' } }, 403)]
+  ]);
+  await assert.rejects(publish({ provider: 'tiktok', externalId: 'x' }, { token: 't' }, { summary: 'x', tiktok: { privacy: 'SELF_ONLY' } }, [image('https://cdn/1.jpg')]),
+    err => /só publica em contas privadas/.test(err.message) && err.status === 502);
+});
+
 test('TikTok: dados da conta para o compositor renovam o acesso quando preciso', async t => {
   withKeys(t);
   network(t, [
