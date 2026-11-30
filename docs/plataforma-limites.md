@@ -69,7 +69,7 @@ Situação em 26/11/2026: em produção já estão `VERCEL_TEAM_ID`, `VERCEL_API
 | `HOSTINGER_API_TOKEN` | hPanel → Perfil → API → Novo token | Token da conta, com validade definida |
 | `TWILIO_ACCOUNT_SID` e `TWILIO_AUTH_TOKEN` | console.twilio.com → Account Info | Só se o graao usar a telefonia; as mesmas variáveis ligam a compra de números |
 | `OPENAI_ADMIN_KEY` (opcional) | platform.openai.com → Organization → Admin keys | Só leitura de uso. Mostra o gasto do mês da conta do graao. As agências usam chaves próprias da OpenAI, que não entram aqui |
-| `OPENAI_API_KEY` (opcional) | A chave do "Pergunte ao Graao", se for usada | O cartão confere se a chave é aceita. `STUDIO_OPENAI_API_KEY` não é lida pelo app e não entra |
+| `OPENAI_API_KEY` (opcional) | Uma chave da conta OpenAI do graao, só para este cartão (o "Pergunte ao Graao" usa a chave de cada usuário) | O cartão confere se a chave é aceita. `STUDIO_OPENAI_API_KEY` não é lida pelo app e não entra |
 | `RESEND_API_KEY` | Já usada pelo app | Só de envio basta (é a de produção). Para o cartão conferir o domínio, ela precisaria de **Full access** |
 | `META_APP_ID` e `META_APP_SECRET` | Já usadas pelo app | — |
 
