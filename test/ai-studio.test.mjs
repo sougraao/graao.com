@@ -65,7 +65,7 @@ test('Knowledge bases feed agents, every AI call is metered and the monthly limi
   assert.equal(run.model, 'gpt-4.1-mini');
   assert.equal(run.inputTokens, 1000);
   assert.equal(run.cost, 0.0012);
-  assert.deepEqual(run.sources, ['Trocas']);
+  assert.deepEqual(run.sources, ['Trocas', 'Frete'], 'small base: everything goes, the best match first');
 
   const { usage } = await request('/api/ai/usage');
   assert.equal(usage.calls, 1);
