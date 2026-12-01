@@ -137,6 +137,7 @@ import { folded, prospectSearchText } from './ui/prospecting-data.js';
 import { snapshotAssets } from './ui/agency-data.js';
 import { effectiveAccess, hasModule, requireAgencyCommand, requireCapability, requireModule, requireRecordEffects, requireSetupModules, workspaceView } from './authorization.mjs';
 import { attachAccounts, claimDue, evergreenDue, feedPosts, parseFeed, settle } from './social-model.mjs';
+import { demandMarks, reconcileDemands } from './production-model.mjs';
 import { authUrl, createOAuthVerifier, publish as socialPublish, seal, unseal } from './social-providers.mjs';
 import { quickReplies, sendMetaCommentReply, sendMetaMessage, subscribeMetaPage } from './meta-messaging.mjs';
 import { generateImage, startVideo, videoContent, videoStatus } from './openai-media.mjs';
@@ -1632,7 +1633,10 @@ export function makeServer({
       const publishedOk = results.filter(r => r.ok);
       const publishedFail = results.filter(r => !r.ok);
       const queued = await store.change(workspace, s => {
+        // Produção (spec 5.4): publicar fecha a demanda ligada; falhar marca postFailed. Na mesma mudança de estado.
+        const marks = demandMarks(s);
         const outcome = settle(s, post.id, results, { uid, now: stamp });
+        reconcileDemands(s, marks, { now: stamp, uid, actor: 'Publicação' });
         for (const [accountId, message] of Object.entries(broken)) { const a = s.socialAccounts.find(x => x.id === accountId); if (a) Object.assign(a, { status: 'expired', error: message }); }
         // "Post social publicado" workflows run here, outside a member's command.
         if (outcome && s.workflows?.some(w => w.active)) emitWorkflow(s, 'social_post_published', outcome);

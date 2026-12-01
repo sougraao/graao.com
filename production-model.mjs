@@ -1,7 +1,9 @@
-// Demandas de produção da subconta (spec 5.1, 5.1.1, 5.2 e 6.2). model.mjs manda para cá os comandos `demand-*` e
+// Demandas de produção da subconta (spec 5.1, 5.1.1, 5.2, 5.4 e 6.2). model.mjs manda para cá os comandos `demand-*` e
 // `production-team-save`. Quem age vem em `command.person` ({ id, name, admin }), que o servidor monta a partir da
 // sessão (routes/action.mjs): nada do navegador vale.
+import { randomUUID } from 'node:crypto';
 import { mediaMime } from './media-model.mjs';
+import { socialCommand } from './social-model.mjs';
 import { productionLimits, stepOf } from './ui/production-data.js';
 
 export const productionCollections = ['demands'];
@@ -38,11 +40,12 @@ export function enqueueDemand(s, demandId, at = new Date().toISOString()) {
   else queue.push({ demandId, at });
 }
 
-/** Tira demandas do estado. Cada uma entra na fila, para a linha dela sair do índice. */
+/** Tira demandas do estado. Cada uma entra na fila, para a linha dela sair do índice. O post ligado fica, sem a ligação (spec 5.2). */
 function dropDemands(s, ids, at) {
   const gone = new Set(ids);
   if (!gone.size) return;
   s.demands = s.demands.filter(row => !gone.has(row.id));
+  for (const post of s.socialPosts || []) if (gone.has(post.demandId)) delete post.demandId;
   for (const id of gone) enqueueDemand(s, id, at);
 }
 
@@ -140,15 +143,177 @@ export function productionBeforeDelete(s, key, id) {
 
 const record = (demand, person, at, from, to, note) => { demand.history.push({ at, by: person.id, from, to, note }); };
 const touch = (s, demand, at) => { demand.updated = at; enqueueDemand(s, demand.id, at); };
+const joinNotes = (...parts) => parts.filter(Boolean).join('; ').slice(0, max.note);
+
+// ---- Ligação com o post (spec 5.4) --------------------------------------------------------------
+// Só nos fluxos `kind: 'post'`. O conteúdo mora só no post; a demanda guarda `postId` e o post, `demandId`.
+// A demanda muda o post chamando `socialCommand` direto (nunca `executeCommand`), então a reconciliação não volta.
+
+const markerStep = (flow, marker) => (flow?.steps || []).find(step => step.marker === marker);
+const hasClientApproval = flow => Boolean(markerStep(flow, 'client_approval'));
+
+/** A marca em que a etapa está: a da última etapa com marca até ela. Vazio antes das marcas. */
+function stageOf(flow, stepId) {
+  let stage = '';
+  for (const step of flow?.steps || []) {
+    if (step.marker) stage = step.marker;
+    if (step.id === stepId) return stage;
+  }
+  return '';
+}
+
+/** Para onde a demanda volta quando sai das marcas: a última etapa `doing` antes delas (ou a última antes delas). */
+function backStep(flow) {
+  const steps = flow?.steps || [], first = steps.findIndex(step => step.marker);
+  const before = first < 0 ? steps : steps.slice(0, first);
+  return before.findLast(step => step.phase === 'doing') || before.at(-1) || steps[0];
+}
+
+const linkedPost = (s, demand) => demand.postId ? (s.socialPosts || []).find(post => post.id === demand.postId && post.demandId === demand.id) : undefined;
+
+/** Os campos atuais do post, no formato que `social-post` recebe. */
+const postData = post => ({ type: post.type, summary: post.summary, overrides: post.overrides, accountIds: post.accountIds, media: post.media, link: post.link,
+  firstComment: post.firstComment, location: post.location, userTags: post.userTags, tiktok: post.tiktok, categoryId: post.categoryId, tags: post.tags,
+  needsApproval: post.needsApproval, scheduleDate: post.scheduleDate });
+
+const postCommand = (s, command, { add, now, person }) => socialCommand(s, { actor: person.name, ...command }, { add, now });
+
+/** O rascunho que nasce com a demanda (ou com "Criar post de novo"): vazio, na data do `due`. Devolve o id do post. */
+const draftPost = (s, flow, due, accountIds, ctx) => postCommand(s, { type: 'social-post', data: {
+  mode: 'draft', scheduleDate: due, accountIds: accountIds || [], needsApproval: hasClientApproval(flow), source: 'demand' } }, ctx);
+
+function linkPost(s, demand, postId) {
+  demand.postId = postId;
+  s.socialPosts.find(post => post.id === postId).demandId = demand.id;
+}
+
+/** Mudar o `due` reagenda o post: o rascunho continua rascunho; o que já saiu da produção é validado de novo. */
+function reschedulePost(s, demand, due, ctx) {
+  const post = linkedPost(s, demand);
+  if (!post || post.status === 'published' || post.scheduleDate === due) return;
+  postCommand(s, { type: 'social-post', id: post.id, data: { ...postData(post), scheduleDate: due, mode: post.status === 'draft' ? 'draft' : 'schedule' } }, ctx);
+  demand.postFailed = post.status === 'failed';
+}
+
+/**
+ * A demanda move, o post acompanha (spec 5.4). Roda antes de a demanda mudar: um erro de validação do post recusa o
+ * movimento com a mesma mensagem. Devolve a nota automática do histórico.
+ */
+function movePost(s, demand, flow, to, ctx) {
+  if (flow?.kind !== 'post') return '';
+  const was = stageOf(flow, demand.stepId), will = stageOf(flow, to.id);
+  if (was === 'published') fail('Esta demanda já foi publicada e está fechada.', 409);
+  if (to.marker === 'published') fail('Só a publicação do post leva a demanda para Publicado.');
+  if (was === will) return '';
+  const post = linkedPost(s, demand);
+  if (!post) return will ? fail('Esta demanda está sem post. Use “Criar post de novo” antes de mover.') : '';
+  let note;
+  if (!will) {
+    if (post.status === 'in_progress') fail('Este post está sendo publicado agora.', 409);
+    if (post.status === 'published') fail('Este post já foi publicado.', 409);
+    Object.assign(post, { status: 'draft', approval: '', updated: ctx.now() });
+    note = 'Post voltou para rascunho';
+  } else if (will === 'client_approval') {
+    // Mesmo depois de aprovado, voltar para esta etapa pede a aprovação do cliente de novo.
+    const approval = post.approval;
+    post.approval = '';
+    try { postCommand(s, { type: 'social-post', id: post.id, data: { ...postData(post), mode: 'schedule', needsApproval: true } }, ctx); }
+    catch (error) { post.approval = approval; throw error; }
+    note = 'Post enviado para aprovação do cliente';
+  } else if (was === 'client_approval' && post.status === 'in_review') {
+    postCommand(s, { type: 'social-review', id: post.id, actor: `${ctx.person.name} (equipe)`, data: { decision: 'approved' } }, ctx);
+    note = 'Aprovado pela equipe em nome do cliente';
+  } else {
+    postCommand(s, { type: 'social-post', id: post.id, data: { ...postData(post), mode: 'schedule', needsApproval: false } }, ctx);
+    note = !was && hasClientApproval(flow) ? 'Post agendado; aprovação do cliente pulada' : 'Post agendado';
+  }
+  demand.postFailed = post.status === 'failed';
+  return note;
+}
+
+/** As ligações de verdade, "demanda:post": um post com `demandId` cuja demanda aponta para outro post é só uma cópia. */
+const links = s => new Set((s.demands || []).filter(demand => demand.postId).map(demand => `${demand.id}:${demand.postId}`));
+
+/** Antes de um comando `social-*` ou do `settle`: como estão os posts ligados a demandas, por id do post. */
+export function demandMarks(s) {
+  const linked = links(s), marks = new Map();
+  for (const post of s.socialPosts || []) {
+    if (post.demandId && linked.has(`${post.demandId}:${post.id}`)) marks.set(post.id, { status: post.status, scheduleDate: post.scheduleDate || '', demandId: post.demandId });
+  }
+  return marks;
+}
+
+/**
+ * O post muda, a demanda acompanha (spec 5.4). Compara cada post de `demandMarks` com o estado de agora, inclusive os
+ * que sumiram, na mesma mudança de estado do comando `social-*` ou do `settle`. `actor` vai para o histórico.
+ */
+export function reconcileDemands(s, marks, { now = () => new Date().toISOString(), actor = '', uid = randomUUID } = {}) {
+  const by = str(actor, max.name) || 'Planejador';
+  let changed = false;
+  for (const [postId, mark] of marks) {
+    const demand = (s.demands || []).find(row => row.id === mark.demandId && row.postId === postId);
+    if (demand && followPost(s, demand, mark, (s.socialPosts || []).find(post => post.id === postId), { at: now(), by, uid })) changed = true;
+  }
+  // Uma cópia do post (Duplicar, fila evergreen) não leva a ligação: só o post para onde a demanda aponta fica com `demandId`.
+  const linked = links(s);
+  for (const post of s.socialPosts || []) if (post.demandId && !linked.has(`${post.demandId}:${post.id}`)) delete post.demandId;
+  if (changed) retainDemands(s, Date.parse(now()));
+}
+
+/** Uma linha da tabela "O post muda, a demanda acompanha". Devolve se a demanda mudou. */
+function followPost(s, demand, mark, post, { at, by, uid }) {
+  const flow = flowOf(s, demand.flowId), from = demand.stepId, said = [];
+  const before = JSON.stringify([demand.stepId, demand.due, demand.postId, demand.postFailed, demand.closedAt, demand.comments.length]);
+  let to = from;
+  const goTo = marker => { const step = markerStep(flow, marker); if (step && stageOf(flow, to) !== marker) to = step.id; };
+  if (!post) {
+    demand.postId = '';
+    demand.postFailed = false;
+    if (stageOf(flow, from)) to = backStep(flow).id;
+    said.push('Post excluído no planejador');
+  } else {
+    const date = Date.parse(post.scheduleDate);
+    if (post.scheduleDate !== mark.scheduleDate && Number.isFinite(date)) { demand.due = new Date(date).toISOString(); said.push('Data de publicação mudou no planejador'); }
+    if (post.status !== mark.status) {
+      if (post.status !== 'failed') demand.postFailed = false;
+      if (post.status === 'in_review') { goTo('client_approval'); said.push('Post foi para a aprovação do cliente'); }
+      else if (post.status === 'scheduled') { goTo('scheduled'); said.push(mark.status === 'in_review' && post.approval === 'approved' ? 'Post aprovado' : 'Post agendado'); }
+      else if (post.status === 'published') { goTo('published'); said.push('Post publicado'); }
+      else if (post.status === 'failed') {
+        goTo('scheduled');
+        demand.postFailed = true;
+        said.push(post.error ? `A publicação falhou: ${post.error}` : 'A publicação falhou');
+        // Tarefa 7: avisar o dono da demanda (publicação falhou).
+      } else if (post.status === 'draft' && stageOf(flow, from)) {
+        to = backStep(flow).id;
+        if (mark.status === 'in_review' && post.approval === 'rejected') {
+          said.push('O cliente pediu ajuste');
+          const text = str(post.reviewNote, max.comment);
+          if (text) demand.comments.push({ id: uid(), by, at, text, source: 'client' });
+          // Tarefa 7: avisar a pessoa da etapa `to` e o dono (o cliente pediu ajuste).
+        } else said.push(post.error ? `Post voltou para rascunho: ${post.error}` : 'Post voltou para rascunho');
+      }
+    }
+  }
+  if (flow?.kind === 'post') demand.closedAt = stageOf(flow, to) === 'published' ? demand.closedAt || at : '';
+  demand.stepId = to;
+  if (JSON.stringify([demand.stepId, demand.due, demand.postId, demand.postFailed, demand.closedAt, demand.comments.length]) === before) return false;
+  record(demand, { id: by }, at, from, to, joinNotes(...said));
+  touch(s, demand, at);
+  return true;
+}
 
 // ---- Comandos -----------------------------------------------------------------------------------
 
-function createDemand(s, d, { add, now, person }) {
+function createDemand(s, d, ctx) {
+  const { add, now, person } = ctx;
   const flow = flowOf(s, str(d.flowId, max.id)) || fail('Escolha um fluxo válido.');
   if (flow.archived) fail('Este fluxo está arquivado. Escolha outro para a demanda nova.');
   const first = flow.steps?.[0] || fail('Este fluxo não tem etapas.');
   const fields = { title: titleOf(d.title), due: dueOf(d.due), briefing: str(d.briefing, max.briefing), files: filesOf(s, d.files) };
   requireRoom(s);
+  // O post nasce antes da demanda: se o planejador recusar (conta sumida, 3.000 posts), nada fica pela metade.
+  const postId = flow.kind === 'post' ? draftPost(s, flow, fields.due, d.accountIds, ctx) : '';
   s.demandSeq = (Number(s.demandSeq) || 0) + 1;
   const at = now();
   const demand = add(s, 'demands', {
@@ -157,8 +322,21 @@ function createDemand(s, d, { add, now, person }) {
     people: teamPeople(s, flow, d.people), postId: '', postFailed: false, comments: [], history: [], batchId: '',
     created: at, updated: at, createdBy: person.id, closedAt: ''
   });
+  if (postId) linkPost(s, demand, postId);
   record(demand, person, at, '', first.id, 'Demanda criada');
   enqueueDemand(s, demand.id, at);
+  return demand.id;
+}
+
+/** "Criar post de novo" (spec 5.4): numa demanda de post que perdeu o post, um rascunho novo, do mesmo jeito do nascimento. */
+function recreatePost(s, demand, d, ctx) {
+  const flow = flowOf(s, demand.flowId);
+  if (flow?.kind !== 'post') fail('Só demandas de post têm post no planejador.');
+  if (linkedPost(s, demand)) fail('Esta demanda já tem um post.', 409);
+  linkPost(s, demand, draftPost(s, flow, demand.due, d.accountIds, ctx));
+  const at = ctx.now();
+  record(demand, ctx.person, at, demand.stepId, demand.stepId, 'Post criado de novo');
+  touch(s, demand, at);
   return demand.id;
 }
 
@@ -166,8 +344,9 @@ function createDemand(s, d, { add, now, person }) {
  * Edita só o que veio. Trocar o fluxo vale só na primeira etapa e para um fluxo do mesmo tipo (spec 5.2).
  * Trocar o dono só pelo dono atual ou por um administrador: senão bastaria virar dono para poder excluir.
  */
-function editDemand(s, demand, d, { now, person }) {
-  const next = {}, notes = [];
+function editDemand(s, demand, d, ctx) {
+  if (d.recreatePost === true) return recreatePost(s, demand, d, ctx);
+  const { now, person } = ctx, next = {}, notes = [];
   const owner = d.owner === undefined ? demand.owner : str(d.owner, max.id) || demand.owner;
   if (owner !== demand.owner) {
     if (!person.admin && demand.owner !== person.id) fail('Só o dono da demanda ou um administrador troca o dono.', 403);
@@ -191,24 +370,33 @@ function editDemand(s, demand, d, { now, person }) {
   } else if (d.people !== undefined) next.people = peopleOf(flow, d.people);
   if (!Object.keys(next).some(key => JSON.stringify(next[key]) !== JSON.stringify(demand[key]))) return demand.id;
   const at = now(), from = demand.stepId;
+  // O post acompanha antes de a demanda mudar: se o planejador recusar a data, a edição toda é recusada.
+  if (next.due && next.due !== demand.due) reschedulePost(s, demand, next.due, ctx);
+  const post = next.flowId && linkedPost(s, demand);
+  if (post?.status === 'draft') Object.assign(post, { needsApproval: hasClientApproval(flow), updated: at });
   Object.assign(demand, next);
   record(demand, person, at, from, demand.stepId, notes.join('; ') || 'Demanda editada');
   touch(s, demand, at);
   return demand.id;
 }
 
-/** Move para qualquer etapa do fluxo. Quem viu outra etapa de origem recebe 409 em vez de passar por cima (spec 5.2). */
-function moveDemand(s, demand, d, { now, person }) {
+/**
+ * Move para qualquer etapa do fluxo. Quem viu outra etapa de origem recebe 409 em vez de passar por cima (spec 5.2).
+ * Num fluxo de post, o post acompanha antes (movePost): se ele não passa, a demanda fica onde está.
+ */
+function moveDemand(s, demand, d, ctx) {
+  const { now, person } = ctx;
   const from = str(d.from, max.id) || fail('Informe de qual etapa a demanda sai.');
   if (from !== demand.stepId) fail(CONFLICT, 409);
   const flow = flowOf(s, demand.flowId);
   const to = stepOf(flow, str(d.to, max.id)) || fail('Escolha uma etapa deste fluxo.');
   if (to.id === demand.stepId) return demand.id;
+  const auto = movePost(s, demand, flow, to, ctx);
   const at = now();
   demand.stepId = to.id;
-  // Numa demanda avulsa a fase Pronto fecha; num post quem fecha é a publicação.
+  // Numa demanda avulsa a fase Pronto fecha; num post quem fecha é a publicação (reconcileDemands).
   if (flow.kind === 'general') demand.closedAt = to.phase === 'done' ? demand.closedAt || at : '';
-  record(demand, person, at, from, to.id, str(d.note, max.note));
+  record(demand, person, at, from, to.id, joinNotes(str(d.note, max.note), auto));
   touch(s, demand, at);
   return demand.id;
 }

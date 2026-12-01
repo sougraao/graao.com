@@ -60,7 +60,8 @@ test('Cria com código sequencial e equipe padrão', () => {
   assert.equal(first.createdBy, 'u1');
   assert.equal(first.due, due);
   assert.equal(first.briefing, 'Foto da equipe');
-  assert.deepEqual([first.postId, first.postFailed, first.batchId, first.closedAt, first.comments, first.files], ['', false, '', '', [], []]);
+  assert.deepEqual([first.postFailed, first.batchId, first.closedAt, first.comments, first.files], [false, '', '', [], []]);
+  assert.ok(s.socialPosts.some(post => post.id === first.postId && post.demandId === a), 'fluxo de post: nasce com o rascunho ligado (Tarefa 5)');
   assert.ok(first.created && first.updated);
   assert.deepEqual(first.history.map(({ by, from, to, note }) => ({ by, from, to, note })), [{ by: 'u1', from: '', to: 'post-pauta', note: 'Demanda criada' }]);
   assert.deepEqual(queued(s), [a, b], 'um item por demanda');
@@ -203,8 +204,12 @@ test('Fluxo general: entrar em Entregue fecha; voltar reabre', () => {
   run(s, 'demand-move', { from: 'gen-entregue', to: 'gen-revisao' }, id);
   assert.equal(d.closedAt, '', 'reaberta');
   // Em fluxo de post quem fecha é a publicação (Tarefa 5), não a fase.
-  const post = create(s, { flowId: 'flow-post' });
+  s.socialAccounts = [{ id: 'a1', provider: 'facebook', name: 'Página', status: 'connected' }];
+  const soon = new Date(Math.floor((Date.now() + 10 * day) / 60_000) * 60_000).toISOString(); // agendar valida contra o relógio
+  const post = create(s, { flowId: 'flow-post', accountIds: ['a1'], due: soon });
+  execute(s, { type: 'social-post', id: demand(s, post).postId, data: { summary: 'Oi', accountIds: ['a1'], scheduleDate: soon, mode: 'draft' } });
   run(s, 'demand-move', { from: 'post-pauta', to: 'post-agendado' }, post);
+  assert.equal(demand(s, post).stepId, 'post-agendado');
   assert.equal(demand(s, post).closedAt, '');
 });
 

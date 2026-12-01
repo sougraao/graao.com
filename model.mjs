@@ -17,7 +17,7 @@ import { adFormLead, leadFormCollections, newGoogleLeadKey } from './lead-forms.
 import { applyScoring, changeScore, scoringCollections, scoringFields } from './scoring-model.mjs';
 import { adCollections, adDefaults, adSettingsOf, attributionSnapshot, recordAttribution, saveAdSettings } from './ads-model.mjs';
 import { socialBeforeDelete, socialCollections, socialCommand, socialFields, workflowPost } from './social-model.mjs';
-import { productionBeforeDelete, productionCollections, productionCommand, productionDefaults } from './production-model.mjs';
+import { demandMarks, productionBeforeDelete, productionCollections, productionCommand, productionDefaults, reconcileDemands } from './production-model.mjs';
 import { chatBeforeDelete, chatCollections, chatCommand, chatFields } from './chat-model.mjs';
 import { blogBeforeDelete, blogCollections, blogFields, blogView } from './blog-model.mjs';
 import { expiredOrders, orderPaidLate, storeAfterSave, storeBeforeDelete, storeCheckout, storeCollections, storeFields } from './store-model.mjs';
@@ -648,7 +648,11 @@ function executeCommand(s, command, { workspace = 'demo', trackClick = true } = 
       run(s, event, { ...d, contactId: contact?.id || d.contactId || '' });
       return { ok: true, contactId: contact?.id || '', msgId };
     }
-    return socialCommand(s, { ...command, data:d }, { add, now });
+    // Produção (spec 5.4): o post mudou, a demanda ligada acompanha, na mesma mudança de estado.
+    const marks = demandMarks(s);
+    const out = socialCommand(s, { ...command, data:d }, { add, now });
+    reconcileDemands(s, marks, { now, uid, actor: command.actor });
+    return out;
   }
   // Produção (production-model.mjs): demandas e equipe padrão. `command.person` vem do servidor (routes/action.mjs).
   if (type.startsWith('demand-') || type === 'production-team-save') { const out = productionCommand(s, { ...command, data:d }, { add, now, uid, workspace }); if (out !== undefined) return out; }
