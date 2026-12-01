@@ -57,7 +57,7 @@ const commandModules = {
   'community-event-ticket': 'memberships', 'community-event-joined': 'memberships', 'community-event-reminders': 'memberships',
   'community-plan-invoice': 'memberships', 'community-welcome': 'memberships', 'community-newsletter': 'memberships', 'community-activity': 'memberships', 'portal-login': 'memberships', 'course-activity': 'memberships', 'offer-access': 'memberships', 'credential-issue': 'memberships', 'credential-revoke': 'memberships',
   'ticket-create': 'conversations', 'ticket-update': 'conversations', 'ticket-note': 'conversations', 'ticket-reply': 'conversations', 'ticket-settings': 'conversations', 'sequence-enroll': 'marketing', 'sequence-remove': 'marketing', 'seo-settings': 'reputation', 'seo-audit': 'reputation', 'visibility-settings': 'reputation', 'visibility-run': 'reputation', 'meeting-transcript': 'calendars', 'meeting-summary': 'calendars', 'meeting-tasks': 'calendars', 'meeting-note': 'calendars', 'scheduling-settings': 'calendars', 'scheduling-book': 'calendars', 'field-status': 'calendars', 'loyalty-settings': 'marketing', 'loyalty-adjust': 'marketing', 'loyalty-redeem': 'marketing', 'preferences-settings': 'settings', 'preferences-link': 'contacts', 'preferences-save': 'contacts', 'contact-restore': 'contacts', 'contact-trash-purge': 'contacts', 'contact-trash-empty': 'contacts',
-  onboarding: 'dashboard', profile: 'settings', 'labs-toggle': 'settings',
+  onboarding: 'dashboard', profile: 'settings', 'labs-toggle': 'settings', launchpad: 'settings',
   'workflow-enroll': 'automation', 'workflow-restore': 'automation', 'workflow-move': 'automation',
   'document-send': 'payments', 'document-void': 'payments', 'document-link': 'payments',
   'estimate-send': 'payments', 'estimate-link': 'payments', 'estimate-revise': 'payments', 'estimate-status': 'payments', 'estimate-invoice': 'payments',
@@ -219,6 +219,8 @@ export function workspaceView(access, state) {
   if (!snapshotSources.every(module => hasModule(access, module))) view.dashboardReports = [];
   // Every screen needs to know which Labs features are on (Conversas shows the AI buttons, for one).
   view.labs = state.labs || view.labs;
+  // Todo usuário precisa saber se o Guia de configuração foi desativado, para tirá-lo do menu.
+  if (state.launchpad) view.launchpad = state.launchpad;
   for (const key of ['bulkActions', 'imports']) {
     view[key] = state[key].filter(row => hasModule(access, row.object === 'opportunities' ? 'opportunities' : 'contacts'));
   }

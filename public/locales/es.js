@@ -10214,7 +10214,18 @@ export default {
   "Cadastra o contato como afiliado na campanha (precisa de e-mail).": "Registra al contacto como afiliado en la campaña (necesita correo).",
   "Coloca o contato numa sequência ativa (uma vez enquanto estiver nela).": "Pone al contacto en una secuencia activa (una vez mientras esté en ella).",
   "Soma ou subtrai pontos da pontuação do contato (use negativo para tirar).": "Suma o resta puntos de la puntuación del contacto (use un número negativo para restar).",
-  "Descreve ou responde uma pergunta sobre uma imagem pública (https).": "Describe o responde una pregunta sobre una imagen pública (https)."
-,
-  "O servidor não respondeu a tempo ou ficou fora do ar. Tente de novo em instantes.": "El servidor no respondió a tiempo o quedó fuera de línea. Inténtelo de nuevo en unos instantes."
+  "Descreve ou responde uma pergunta sobre uma imagem pública (https).": "Describe o responde una pregunta sobre una imagen pública (https).",
+  "O servidor não respondeu a tempo ou ficou fora do ar. Tente de novo em instantes.": "El servidor no respondió a tiempo o quedó fuera de línea. Inténtelo de nuevo en unos instantes.",
+  "Desativar guia": "Desactivar guía",
+  "Desativar o guia de configuração?": "¿Desactivar la guía de configuración?",
+  "O Launchpad sai do menu de todos os usuários desta subconta, e ela passa a abrir no Painel de controle. O progresso das tarefas continua salvo.": "El Launchpad sale del menú de todos los usuarios de esta subcuenta, y ella pasa a abrir en el Panel de control. El progreso de las tareas sigue guardado.",
+  "Para reativar, vá em Configurações › Perfil da empresa.": "Para reactivarla, vaya a Configuraciones › Perfil de la empresa.",
+  "Guia de configuração desativado. Para reativar, vá em Configurações › Perfil da empresa.": "Guía de configuración desactivada. Para reactivarla, vaya a Configuraciones › Perfil de la empresa.",
+  "Guia de configuração desativado.": "Guía de configuración desactivada.",
+  "Guia de configuração reativado. Ele voltou ao menu como Launchpad.": "Guía de configuración reactivada. Volvió al menú como Launchpad.",
+  "O Launchpad lista as tarefas que deixam esta subconta pronta para usar.": "El Launchpad muestra las tareas que dejan esta subcuenta lista para usar.",
+  "Mostrar o guia no menu": "Mostrar la guía en el menú",
+  "Mostrar o guia de configuração no menu": "Mostrar la guía de configuración en el menú",
+  "Desligado, o Launchpad sai do menu de todos os usuários desta subconta e ela passa a abrir no Painel de controle. O progresso das tarefas continua salvo.": "Apagado, el Launchpad sale del menú de todos los usuarios de esta subcuenta y ella pasa a abrir en el Panel de control. El progreso de las tareas sigue guardado.",
+  "Informe se o guia de configuração fica oculto.": "Indique si la guía de configuración queda oculta."
 };

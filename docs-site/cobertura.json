@@ -313,5 +313,12 @@
     "titulo": "Ver o que é da sua vez em todos os clientes",
     "fase": "extra",
     "status": "escrito"
+  },
+  {
+    "grupo": "comece-aqui",
+    "artigo": "guia-de-configuracao",
+    "titulo": "Usar ou desativar o guia de configuração da subconta",
+    "fase": "extra",
+    "status": "escrito"
   }
 ]

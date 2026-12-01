@@ -4,7 +4,7 @@ import { desktopPage, desktopPreview, readDesktop } from './agency-desktop.js';
 import { createMobileCreator } from './agency-mobile.js';
 import { formatTokens, formatUsd, usageKinds } from './ai-data.js';
 import { labCatalog, labModes } from './labs-data.js';
-import { sidebar, sideBrand } from './sidebar.js';
+import { rememberNav, savedNav, sidebar, sideBrand } from './sidebar.js';
 import { aiCostChart, growthChart, heroMetric } from './agency-charts.js';
 import { topbar } from './topbar.js';
 import { applyBrandColor } from './graao.js';
@@ -59,7 +59,7 @@ const aiState = a => !a.aiEnabled ? 'off' : !a.aiLimit ? 'nolimit' : a.aiCost >=
 
 export function startAgency(env) {
   const { app, overlay, api, flash, openWorkspace } = env;
-  const A = { data: null, openAI: null, openAIOnly: false, wa: null, waFocus: null, waPairOpen: false, page: 'dashboard', sub: '', query: '', status: '', category: '', mktOrigin: '', selected: new Set(), chat: [], navOpen: innerWidth > 700, aiFilter: '', aiPeriod: '30', aiUsage: null, pf: null, pfError: '', pfLoading: false };
+  const A = { data: null, openAI: null, openAIOnly: false, wa: null, waFocus: null, waPairOpen: false, page: 'dashboard', sub: '', query: '', status: '', category: '', mktOrigin: '', selected: new Set(), chat: [], navOpen: savedNav('agencia', innerWidth > 700), aiFilter: '', aiPeriod: '30', aiUsage: null, pf: null, pfError: '', pfLoading: false };
   let waPollTimer = null, vlPollTimer = null;
   function stopWaPoll() { if (waPollTimer) { clearInterval(waPollTimer); waPollTimer = null; } }
   const G = s => document.querySelector(s);
@@ -1491,7 +1491,7 @@ Authorization: Bearer &lt;sua-chave&gt;</pre></div>`,
           break;
         }
         case 'go-profile': go('settings', 'company'); break;
-        case 'nav': A.navOpen = !A.navOpen; render(); G('[data-ag="nav"]')?.focus(); break;
+        case 'nav': A.navOpen = !A.navOpen; rememberNav('agencia', A.navOpen); render(); G('[data-ag="nav"]')?.focus(); break;
         case 'tab': go(A.page, d.sub); break;
         case 'switch-account': {
           const view = d.view === 'ai-agents' ? d.view : '';
