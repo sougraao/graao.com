@@ -26,7 +26,7 @@ import { apiScopes,
   appScopes, maxMarkup, rebillProducts, subFeatures, agencyNav, agencyNavGroups, helpCenterUrl, walletProducts
 } from './agency-data.js';
 import { setupArt } from './setup-art.js';
-import { GHL_RUNNING, ghlImportBody, ghlImportState } from './ghl-import-view.js';
+import { finishGhlImport, GHL_RUNNING, ghlImportBody, ghlImportState } from './ghl-import-view.js';
 import { platformPage, platformBanner } from './platform.js';
 
 export { agencyNav };
@@ -125,12 +125,15 @@ export function startAgency(env) {
     if (ghlJob !== jobId) return;
     if (job.status === 'waiting' && Date.now() > job.expiresAt) job = { ...job, status: 'failed', error: 'O código expirou. Gere outro para continuar.' };
     if (job.status === 'done') {
-      A.data = await api('/api/agency');
-      render();
-      const setup = D().snapshots.find(s => s.id === job.snapshotId);
-      paintGhl(job, setup ? assetSummary(setup.counts) : '');
-    } else paintGhl(job);
-    if (['done', 'failed'].includes(job.status)) ghlJob = '';
+      ghlJob = '';
+      return finishGhlImport(job, {
+        paint: paintGhl,
+        reload: async () => { A.data = await api('/api/agency'); render(); },
+        summary: () => { const setup = D().snapshots.find(s => s.id === job.snapshotId); return setup ? assetSummary(setup.counts) : ''; }
+      });
+    }
+    paintGhl(job);
+    if (job.status === 'failed') ghlJob = '';
     else ghlTimer = setTimeout(() => watchGhl(jobId), 2000);
   }
   async function openGhlImport() {
