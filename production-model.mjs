@@ -4,7 +4,9 @@
 import { randomUUID } from 'node:crypto';
 import { mediaMime } from './media-model.mjs';
 import { socialCommand } from './social-model.mjs';
-import { productionLimits, stepOf } from './ui/production-data.js';
+import { planPreview, productionLimits, stepOf } from './ui/production-data.js';
+
+export { planPreview };
 
 export const productionCollections = ['demands'];
 
@@ -305,7 +307,7 @@ function followPost(s, demand, mark, post, { at, by, uid }) {
 
 // ---- Comandos -----------------------------------------------------------------------------------
 
-function createDemand(s, d, ctx) {
+function createDemand(s, d, ctx, batchId = '') {
   const { add, now, person } = ctx;
   const flow = flowOf(s, str(d.flowId, max.id)) || fail('Escolha um fluxo válido.');
   if (flow.archived) fail('Este fluxo está arquivado. Escolha outro para a demanda nova.');
@@ -319,7 +321,7 @@ function createDemand(s, d, ctx) {
   const demand = add(s, 'demands', {
     code: `D-${String(s.demandSeq).padStart(4, '0')}`, ...fields, flowId: flow.id, stepId: first.id,
     owner: str(d.owner, max.id) || str(s.productionTeam?.owner, max.id) || person.id,
-    people: teamPeople(s, flow, d.people), postId: '', postFailed: false, comments: [], history: [], batchId: '',
+    people: teamPeople(s, flow, d.people), postId: '', postFailed: false, comments: [], history: [], batchId,
     created: at, updated: at, createdBy: person.id, closedAt: ''
   });
   if (postId) linkPost(s, demand, postId);
@@ -416,6 +418,23 @@ function deleteDemand(s, demand, { now, person }) {
   return demand.id;
 }
 
+/**
+ * Planejar o mês (spec 8): uma demanda por data, na primeira etapa e com a equipe padrão; nos fluxos de post, cada uma com o
+ * seu rascunho. O mesmo `batchId` (gerado pela tela) não cria nada de novo: devolve as demandas que ele já criou.
+ */
+function planMonth(s, d, ctx) {
+  const batchId = str(d.batchId, max.id) || fail('Não foi possível identificar este lote. Abra o Planejar o mês de novo.');
+  const done = s.demands.filter(row => row.batchId === batchId);
+  if (done.length) return done.sort((a, b) => a.due.localeCompare(b.due) || a.code.localeCompare(b.code)).map(row => row.id);
+  const preview = planPreview(s, d, Date.parse(ctx.now()));
+  if (preview.problem) fail(preview.problem);
+  const flow = flowOf(s, d.flowId), count = preview.items.length;
+  // Tudo ou nada: confere o espaço antes de criar a primeira.
+  requireRoom(s, count);
+  if (flow.kind === 'post' && (s.socialPosts?.length || 0) + count > 3000) fail('O planejador guarda até 3.000 posts. Exclua posts antigos.');
+  return preview.items.map(item => createDemand(s, { title: item.title, flowId: flow.id, due: item.due, accountIds: d.accountIds }, ctx, batchId));
+}
+
 /** Equipe padrão da subconta (spec 6.2). Fluxos e etapas desconhecidos são ignorados; não mexe nas demandas que já existem. */
 function saveTeam(s, d) {
   const given = plain(d.flows), flows = {};
@@ -432,6 +451,7 @@ const handlers = {
   'demand-move': (s, { id, data }, ctx) => moveDemand(s, demandOf(s, id), data, ctx),
   'demand-comment': (s, { id, data }, ctx) => commentDemand(s, demandOf(s, id), data, ctx),
   'demand-delete': (s, { id }, ctx) => deleteDemand(s, demandOf(s, id), ctx),
+  'demand-plan': (s, { data }, ctx) => planMonth(s, data, ctx),
   'production-team-save': (s, { data }) => saveTeam(s, data)
 };
 

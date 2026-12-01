@@ -87,3 +87,67 @@ export function dueBucket(iso, nowMs, zone = 'UTC') {
   const diff = num(t) - num(nowMs);
   return diff <= 0 ? 'today' : diff <= 7 ? 'week' : 'later';
 }
+
+// ---- Planejar o mês (spec 8) ---------------------------------------------------------------------
+
+const MONTH = /^(\d{4})-(0[1-9]|1[0-2])$/, DATE = /^(\d{4})-(\d{2})-(\d{2})$/, TIME = /^([01]\d|2[0-3]):([0-5]\d)$/;
+const pad = n => String(n).padStart(2, '0');
+
+/** A equipe padrão do fluxo (spec 6.2): pessoa por etapa, só etapas do fluxo e ids em texto. */
+export function teamOf(team, flow) {
+  const given = team?.flows?.[flow?.id], out = {};
+  if (!given || typeof given !== 'object') return out;
+  for (const s of flow?.steps || []) if (typeof given[s.id] === 'string' && given[s.id].trim()) out[s.id] = given[s.id].trim().slice(0, 80);
+  return out;
+}
+
+/** As datas pedidas: `dates` (podem repetir, para dois posts no mesmo dia) ou `weekdays` (0 = domingo). Ordenadas. */
+function planDates(d, y, m) {
+  if (Array.isArray(d.dates) && d.dates.length) {
+    const out = d.dates.map(value => {
+      const p = DATE.exec(String(value || ''));
+      const ok = p && +p[1] === y && +p[2] === m && +p[3] >= 1 && +p[3] <= new Date(Date.UTC(y, m, 0)).getUTCDate();
+      return ok ? `${p[1]}-${p[2]}-${p[3]}` : null;
+    });
+    return out.includes(null) ? null : out.sort();
+  }
+  const days = new Set((Array.isArray(d.weekdays) ? d.weekdays : []).map(Number).filter(n => Number.isInteger(n) && n >= 0 && n <= 6));
+  const out = [];
+  for (let day = 1; day <= new Date(Date.UTC(y, m, 0)).getUTCDate(); day++) if (days.has(new Date(Date.UTC(y, m - 1, day)).getUTCDay())) out.push(`${y}-${pad(m)}-${pad(day)}`);
+  return out;
+}
+
+/**
+ * Prévia do Planejar o mês, usada pela tela e pelo comando `demand-plan`: o que será criado (data, prazo, título e equipe),
+ * quantas datas já passaram e quantas demandas do cliente já caem no mês. `problem` vazio quer dizer que dá para criar.
+ */
+export function planPreview(s, data, nowMs = Date.now()) {
+  const d = data && typeof data === 'object' ? data : {}, zone = s?.profile?.timezone || 'America/Sao_Paulo';
+  const out = { items: [], skippedPast: 0, existingInMonth: 0, problem: '' };
+  const say = text => { out.problem ||= text; return out; };
+  const flow = (s?.productionFlows || []).find(f => f.id === d.flowId);
+  const month = MONTH.exec(String(d.month || ''));
+  if (!month) return say('Escolha o mês.');
+  const y = +month[1], m = +month[2];
+  out.existingInMonth = (s?.demands || []).filter(row => { const p = row.due && zonedParts(row.due, zone); return p && p.y === y && p.m === m; }).length;
+  if (!flow) return say('Escolha um fluxo válido.');
+  if (flow.archived) return say('Este fluxo está arquivado. Escolha outro para a demanda nova.');
+  const time = TIME.exec(String(d.time || '10:00'));
+  if (!time) return say('Informe o horário de publicação como HH:MM.');
+  const dates = planDates(d, y, m);
+  if (!dates) return say('Escolha datas do mês escolhido.');
+  if (!dates.length) return say('Escolha os dias do mês.');
+  const people = teamOf(s?.productionTeam, flow), titles = Array.isArray(d.titles) ? d.titles : [];
+  const base = typeof d.titleBase === 'string' && d.titleBase.trim() ? d.titleBase.trim() : 'Post {n} · {dd/mm}';
+  for (const date of dates) {
+    const [, yy, mm, dd] = DATE.exec(date);
+    const due = zonedIso({ y: +yy, m: +mm, d: +dd, h: +time[1], mi: +time[2] }, zone);
+    if (Date.parse(due) <= nowMs) { out.skippedPast++; continue; }
+    const n = out.items.length + 1, given = typeof titles[n - 1] === 'string' ? titles[n - 1].trim() : '';
+    const title = (given || base.replaceAll('{n}', String(n)).replaceAll('{dd/mm}', `${dd}/${mm}`)).slice(0, 200);
+    out.items.push({ date, due, title, people: { ...people } });
+  }
+  if (!out.items.length) return say('Todas as datas escolhidas já passaram.');
+  if (out.items.length > productionLimits.plan) return say(`Planeje no máximo ${productionLimits.plan} demandas por vez.`);
+  return out;
+}
