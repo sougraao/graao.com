@@ -19,7 +19,7 @@ const str = (value, limit = 240) => typeof value === 'string' ? value.trim().sli
 const plain = value => value && typeof value === 'object' && !Array.isArray(value) ? value : {};
 const thousands = n => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 const DAY = 864e5;
-const max = { id: 80, name: 120, title: 200, briefing: 5000, note: 1000, comment: 2000, files: 35 };
+const max = { id: 80, name: 120, title: 200, briefing: 5000, note: 1000, comment: 2000, files: 35, checkItem: 200, checklist: 50 };
 const CONFLICT = 'Esta demanda já mudou de etapa. Atualize a tela.';
 
 const flowOf = (s, id) => (s.productionFlows || []).find(flow => flow.id === id);
@@ -484,6 +484,29 @@ function commentDemand(s, demand, d, { now, uid, person }) {
   return demand.id;
 }
 
+/**
+ * Checklist livre da demanda: não trava o avanço e não entra no histórico (marcar item geraria ruído).
+ * Uma operação por item, nunca a lista inteira: duas pessoas marcando itens diferentes não apagam uma à outra.
+ */
+function checklistDemand(s, demand, d, { now, uid, person }) {
+  const list = demand.checklist ||= [];
+  const itemOf = () => list.find(item => item.id === str(d.itemId, max.id)) || fail('Este item do checklist não existe mais. Atualize a tela.', 404);
+  const at = now();
+  if (d.op === 'add') {
+    const text = str(d.text, max.checkItem) || fail('Escreva o item do checklist.');
+    if (list.length >= max.checklist) fail(`O checklist já tem ${max.checklist} itens, o máximo.`);
+    list.push({ id: uid(), text, done: false, by: '', at: '' });
+  } else if (d.op === 'toggle') {
+    const item = itemOf(), done = d.done === true;
+    Object.assign(item, { done, by: done ? person.id : '', at: done ? at : '' });
+  } else if (d.op === 'remove') {
+    const item = itemOf();
+    demand.checklist = list.filter(row => row !== item);
+  } else fail('Operação de checklist desconhecida.');
+  touch(s, demand, at);
+  return demand.id;
+}
+
 function deleteDemand(s, demand, { now, person }) {
   if (!person.admin && demand.owner !== person.id) fail('Só o responsável pela demanda ou um administrador pode excluí-la.', 403);
   dropDemands(s, [demand.id], now());
@@ -539,6 +562,7 @@ const handlers = {
   'demand-save': (s, { id, data }, ctx) => id ? editDemand(s, demandOf(s, id), data, ctx) : createDemand(s, data, ctx),
   'demand-move': (s, { id, data }, ctx) => moveDemand(s, demandOf(s, id), data, ctx),
   'demand-comment': (s, { id, data }, ctx) => commentDemand(s, demandOf(s, id), data, ctx),
+  'demand-checklist': (s, { id, data }, ctx) => checklistDemand(s, demandOf(s, id), data, ctx),
   'demand-delete': (s, { id }, ctx) => deleteDemand(s, demandOf(s, id), ctx),
   'demand-plan': (s, { data }, ctx) => planMonth(s, data, ctx),
   'production-team-save': (s, { data }) => saveTeam(s, data)

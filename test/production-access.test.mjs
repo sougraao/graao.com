@@ -112,7 +112,7 @@ test('workspaceView nunca mostra productionOutbox; sem Produção não mostra de
 });
 
 test('requireWorkspaceCommand recusa demand-move sem Produção', () => {
-  const commands = ['demand-save', 'demand-move', 'demand-comment', 'demand-delete', 'demand-plan', 'production-team-save'];
+  const commands = ['demand-save', 'demand-move', 'demand-comment', 'demand-checklist', 'demand-delete', 'demand-plan', 'production-team-save'];
   for (const type of commands) {
     denied(() => requireWorkspaceCommand({ modules: null, production: false }, { type }), 403);
     denied(() => requireWorkspaceCommand({ modules: null }, { type }), 403);

@@ -62,7 +62,7 @@ const commandModules = {
   'document-send': 'payments', 'document-void': 'payments', 'document-link': 'payments',
   'estimate-send': 'payments', 'estimate-link': 'payments', 'estimate-revise': 'payments', 'estimate-status': 'payments', 'estimate-invoice': 'payments',
   'payment-settings': 'payments', 'catalog-inventory': 'payments', 'catalog-giftcard-products': 'payments', 'catalog-giftcard-send': 'payments', 'catalog-giftcard-adjust': 'payments', 'catalog-reviews': 'payments', 'checkout-settings': 'payments', 'checkout-remind': 'payments', 'invoice-from-template': 'payments', 'invoice-send': 'payments', 'invoice-recurring-start': 'payments', 'invoice-recurring-pause': 'payments', 'invoice-recurring-cancel': 'payments',
-  'demand-save': 'production', 'demand-move': 'production', 'demand-comment': 'production', 'demand-delete': 'production', 'demand-plan': 'production',
+  'demand-save': 'production', 'demand-move': 'production', 'demand-comment': 'production', 'demand-checklist': 'production', 'demand-delete': 'production', 'demand-plan': 'production',
   'production-team-save': 'production'
 };
 
