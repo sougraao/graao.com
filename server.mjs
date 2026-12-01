@@ -865,6 +865,18 @@ export function makeServer({
     for (const w of workspaces) await store.change(w.id, s => { applyFlows(s, agency.productionFlows, agency.productionFlowsVersion, { now: stamp }); });
   }
   /**
+   * Antes de excluir um fluxo: as demandas que o usam em todas as subcontas, inclusive as da lixeira (restaurar uma
+   * subconta traz as demandas de volta). Uma subconta que não abre faz a exclusão falhar, em vez de passar sem conferir.
+   */
+  async function flowDemands(agencyId, flowId) {
+    const use = { demands: 0, accounts: [] };
+    for (const w of await ownedWorkspaces(agencyId)) {
+      const count = ((await store.load(w.id))?.demands || []).filter(demand => demand.flowId === flowId).length;
+      if (count) { use.demands += count; use.accounts.push(w.name || w.id); }
+    }
+    return use;
+  }
+  /**
    * Uma pessoa mudou de papel, de subcontas ou de acesso, ou saiu da agência (spec 6.3): as demandas abertas em que ela
    * é dona ou pessoa de etapa voltam para a fila do índice, para a vez ser resolvida de novo. Só grava as subcontas
    * que têm alguma demanda dela.
@@ -1194,6 +1206,15 @@ export function makeServer({
         requireAgencyCommand(actor, input, agency);
         priorMail = agency.emailServices || {};
       }
+      // Excluir um fluxo de produção: confere a permissão antes de abrir as subcontas para contar as demandas dele.
+      let flowUse;
+      if (input.type === 'production-flow-delete') {
+        const agency = await loadAgency(who.agencyId), actor = userAccess(agency, who.userId);
+        if (!actor) throw error('The selected user no longer exists.',403);
+        requireCapability(actor, 'agency', 'Your user cannot open the agency view.');
+        requireAgencyCommand(actor, input, agency);
+        flowUse = await flowDemands(who.agencyId, String(input.id || ''));
+      }
       if (input.type === 'email-domain') {
         normalizeLocalPart(input.data?.localPart || 'contato');
         emailDomain = await emailDomainApi.add(input.data?.domain);
@@ -1215,7 +1236,7 @@ export function makeServer({
         if (sharedSnapshot) requireSetupModules(currentActor, Object.keys(sharedSnapshot.assets || {}));
         ensureAccounts(agency, workspaces);
         const priorEmail = input.type === 'save' && input.key === 'users' && input.id ? agency.users.find(user => user.id === input.id)?.email : undefined;
-        const result = executeAgency(agency, input, { accountIds: workspaces.map(w => w.id), actor: who.name, sharedSnapshot, emailDomain });
+        const result = executeAgency(agency, input, { accountIds: workspaces.map(w => w.id), actor: who.name, sharedSnapshot, emailDomain, flowUse });
         if (who.session && input.type === 'save' && input.key === 'users') {
           const row = agency.users.find(user => user.id === result);
           row.loginEnabled = true;

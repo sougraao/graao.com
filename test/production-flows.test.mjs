@@ -96,7 +96,7 @@ test('Limites: 31º fluxo e 21ª etapa são recusados', () => {
 
 test('Só Owner e Admin', () => {
   const agency = blankAgency();
-  for (const type of ['production-flow-save', 'production-flow-duplicate', 'production-flow-archive']) {
+  for (const type of ['production-flow-save', 'production-flow-duplicate', 'production-flow-archive', 'production-flow-delete']) {
     assert.throws(() => requireAgencyCommand({ role: 'Agency User', settings: false }, { type }, agency), error => error.status === 403);
     assert.doesNotThrow(() => requireAgencyCommand({ role: 'Agency Admin', settings: true }, { type }, agency));
   }
@@ -115,4 +115,31 @@ test('Duplicar gera ids novos e mantém as marcas', () => {
   const sourceIds = new Set(source.steps.map(s => s.id));
   assert.ok(copy.steps.every(s => s.id && !sourceIds.has(s.id)));
   assert.equal(new Set(copy.steps.map(s => s.id)).size, copy.steps.length);
+});
+
+test('Excluir tira o fluxo sem demandas, troca a versão e fica no histórico', () => {
+  const agency = blankAgency();
+  const version = agency.productionFlowsVersion;
+  const id = executeAgency(agency, { type: 'production-flow-delete', id: 'flow-general' }, { actor: 'Ana', flowUse: { demands: 0, accounts: [] } });
+  assert.equal(id, 'flow-general');
+  assert.deepEqual(agency.productionFlows.map(f => f.id), ['flow-post']);
+  assert.notEqual(agency.productionFlowsVersion, version);
+  assert.ok(agency.audit.some(entry => entry.action === 'Production flow deleted' && entry.target === 'Demanda avulsa'));
+  // Arquivado também sai.
+  run(agency, 'production-flow-archive', 'flow-post', { archived: true });
+  executeAgency(agency, { type: 'production-flow-delete', id: 'flow-post' }, { actor: 'Ana', flowUse: { demands: 0, accounts: [] } });
+  assert.deepEqual(agency.productionFlows, []);
+});
+
+test('Excluir recusa fluxo com demandas, sem a contagem ou que não existe', () => {
+  const agency = blankAgency();
+  const del = (id, flowUse) => executeAgency(agency, { type: 'production-flow-delete', id }, { actor: 'Ana', flowUse });
+  const version = agency.productionFlowsVersion;
+  rejects(() => del('flow-post', { demands: 1, accounts: ['Padaria'] }), /1 demanda usa este fluxo \(Padaria\)\. Arquive o fluxo/);
+  rejects(() => del('flow-post', { demands: 7, accounts: ['A', 'B', 'C', 'D', 'E'] }), /7 demandas usam este fluxo \(A, B, C e mais 2\)/);
+  rejects(() => del('flow-post', undefined), /conferir as demandas/);
+  rejects(() => run(agency, 'production-flow-delete', 'flow-post', {}), /conferir as demandas/);
+  assert.throws(() => del('nao-existe', { demands: 0, accounts: [] }), /Fluxo não encontrado/);
+  assert.deepEqual(agency.productionFlows.map(f => f.id), ['flow-post', 'flow-general']);
+  assert.equal(agency.productionFlowsVersion, version);
 });

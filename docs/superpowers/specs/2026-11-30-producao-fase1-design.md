@@ -155,8 +155,10 @@ A agência duplica e adapta esses modelos para Vídeo, Site, Identidade visual e
 - São comandos da agência em `executeAgency` (`agency-model.mjs`):
   - `production-flow-save`, que cria ou edita;
   - `production-flow-duplicate`;
-  - `production-flow-archive`.
-- Nada é apagado de verdade. Um fluxo arquivado não aparece para demandas novas, e as demandas que já o usam seguem nele.
+  - `production-flow-archive`;
+  - `production-flow-delete`, que exclui de vez.
+- Um fluxo arquivado não aparece para demandas novas, e as demandas que já o usam seguem nele.
+- Só sai de vez um fluxo que nenhuma demanda usa, aberta ou fechada, em nenhuma subconta, inclusive as da lixeira. O servidor conta as demandas antes de excluir (`flowDemands` em `server.mjs`) e recusa, dizendo quantas e em quais subcontas, se houver alguma. Sem a contagem, a exclusão é recusada.
 
 ### 4.4 Cópia para as subcontas
 
@@ -466,7 +468,7 @@ Regras:
 
 ### 11.3 Tela da agência: Fluxos de produção
 
-- Uma lista de fluxos, com os botões Novo a partir de modelo, Duplicar e Arquivar.
+- Uma lista de fluxos, com os botões Novo a partir de modelo, Duplicar, Arquivar e Excluir.
 - O editor de etapas tem nome, fase, dias e marca, e permite reordenar arrastando.
 - O botão Refazer índice também fica nesta tela.
 

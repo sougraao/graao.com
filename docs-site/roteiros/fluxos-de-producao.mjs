@@ -1,5 +1,5 @@
 // Roteiro de prints do artigo agencia/fluxos-de-producao. Cria um fluxo "Vídeo curto" a partir do modelo
-// Demanda avulsa e mostra o que fica travado num fluxo em uso.
+// Demanda avulsa, mostra o que fica travado num fluxo em uso e a pergunta antes de excluir um fluxo sem demandas.
 export default {
   grupo: 'agencia',
   artigo: 'fluxos-de-producao',
@@ -29,6 +29,12 @@ export default {
     { nome: 'refazer-indice', acao: async page => {
       await page.locator('.fl-bar [data-fl-act="cancel"]').click();
       await page.locator('[data-fl-act="rebuild"]').click();
+      await page.locator('form.ask-form').waitFor();
+    }, destacar: 'form.ask-form' },
+    { nome: 'excluir-fluxo', acao: async page => {
+      await page.locator('form.ask-form .ask-cancel').click();
+      await page.locator('dialog.ask').waitFor({ state: 'detached' });
+      await page.locator('.fl-card', { hasText: 'Vídeo curto' }).locator('[data-fl-act="delete"]').click();
       await page.locator('form.ask-form').waitFor();
     }, destacar: 'form.ask-form' },
   ],
