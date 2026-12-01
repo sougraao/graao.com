@@ -85,7 +85,7 @@ import { addPage, chatEntry, designedPage, deletePage, duplicatePage, findPage, 
 import { AGENCY_ID, agencyOverview, applySnapshot, blankAgency, executeAgency, extractSnapshot, hash, hydrateAgency, previewSnapshot, userAccess, canReactivate, inTrash, trashList, trashExpired } from './agency-model.mjs';
 import { createAccountPurge, PURGE_GIVE_UP_MS, PURGE_RETRY_MS } from './account-purge.mjs';
 import { agencyAccess, publicBilling } from './agency-billing-model.mjs';
-import { MARKETPLACE_DOC_ID, emptyMarketplace, findMarketplaceSetup, hydrateMarketplace, publicMarketplaceList, publishToMarketplace, recordMarketplaceInstall, templateGallery, unpublishFromMarketplace } from './setup-marketplace.mjs';
+import { MARKETPLACE_DOC_ID, emptyMarketplace, findMarketplaceSetup, hydrateMarketplace, publicMarketplaceList, publishToMarketplace, recordMarketplaceInstall, unpublishFromMarketplace } from './setup-marketplace.mjs';
 import { runProspectingAction } from './prospecting-model.mjs';
 import { collectProspectAudit, fetchPage, marketingAuditVars } from './prospect-audit.mjs';
 import { r2FromEnv } from './r2-storage.mjs';
@@ -878,10 +878,9 @@ export function makeServer({
     const newId = uid();
     let loaded = null;
     const studioMap = new Map();
-    if (input.snapshotId || input.templateId) {
-      // A setup from the agency library, or a segment template straight from the gallery (like GHL snapshot templates).
-      const template = input.templateId ? findMarketplaceSetup(await loadMarketplace(), input.templateId) : null;
-      const found = template?.template ? { id: template.id, name: template.title, assets: template.assets, studioSites: template.studioSites || {} } : agency.snapshots.find(item => item.id === input.snapshotId);
+    if (input.snapshotId) {
+      // A setup from the agency library.
+      const found = agency.snapshots.find(item => item.id === input.snapshotId);
       if (!found) throw error('Choose a valid snapshot.',400);
       const snap = await withStoredSites(found);
       const planned = { ...agency, accounts: { [newId]: { plan: input.plan } } };
@@ -895,7 +894,6 @@ export function makeServer({
     setLabsOffer(state, agency.labs);
     await store.insert(newId, state);
     if (loaded) await applyStudioSites(loaded.snap, studioMap, newId);
-    if (loaded && input.templateId && loaded.snap.id === input.templateId) await changeMarketplace(doc => recordMarketplaceInstall(doc, input.templateId));
     await changeAgency(who.agencyId, a => {
       a.accounts[newId] = { name, status: 'Active', created: stamp(), lastLogin: '', plan: input.plan || '', address: String(input.address || '').slice(0,240), phone: state.profile.phone, website: '' };
       logTo(a, who, 'Sub-account created', name, loaded ? `Snapshot ${loaded.snap.name}` : '');
@@ -1368,7 +1366,6 @@ export function makeServer({
       });
       return removed.id;
     }
-    if (op === 'setup-templates') return templateGallery(await loadMarketplace());
     if (op === 'marketplace-install') {
       const listing = findMarketplaceSetup(await loadMarketplace(), input.id);
       if (!listing) throw error('Setup não encontrado no marketplace.',404);

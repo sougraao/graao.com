@@ -11,10 +11,10 @@
   },
   "functions": {
     "api/index.mjs": {
-      "includeFiles": "{ui/**,setup-templates/**,extensions/**}"
+      "includeFiles": "{ui/**,extensions/**}"
     },
     "server.mjs": {
-      "includeFiles": "{ui/**,setup-templates/**,extensions/**}"
+      "includeFiles": "{ui/**,extensions/**}"
     }
   },
   "rewrites": [

@@ -50,13 +50,6 @@
   },
   {
     "grupo": "agencia",
-    "artigo": "templates-de-setup",
-    "titulo": "Templates de setup",
-    "fase": "F2",
-    "status": "escrito"
-  },
-  {
-    "grupo": "agencia",
     "artigo": "importar-do-ghl",
     "titulo": "Importar do GHL",
     "fase": "F2",
