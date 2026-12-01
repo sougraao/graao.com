@@ -225,6 +225,48 @@ test('Comentar guarda quem, quando e de onde', () => {
   fails(() => run(s, 'demand-comment', { text: '   ' }, id), 400, /comentário/i);
 });
 
+test('Checklist: adiciona, marca, desmarca e tira itens', () => {
+  const s = workspace();
+  const id = create(s);
+  const history = demand(s, id).history.length;
+  s.productionOutbox = [];
+  assert.equal(run(s, 'demand-checklist', { op: 'add', text: '  Mapear WhatsApp  ' }, id), id);
+  run(s, 'demand-checklist', { op: 'add', text: 'Mapear Instagram' }, id);
+  const [first, second] = demand(s, id).checklist;
+  assert.deepEqual({ text: first.text, done: first.done, by: first.by, at: first.at }, { text: 'Mapear WhatsApp', done: false, by: '', at: '' });
+  assert.ok(first.id && second.id && first.id !== second.id);
+  assert.deepEqual(queued(s), [id]);
+  run(s, 'demand-checklist', { op: 'toggle', itemId: first.id, done: true }, id);
+  assert.equal(demand(s, id).checklist[0].done, true);
+  assert.equal(demand(s, id).checklist[0].by, 'u1', 'guarda quem marcou');
+  assert.ok(demand(s, id).checklist[0].at);
+  assert.equal(demand(s, id).checklist[1].done, false, 'só o item pedido muda');
+  run(s, 'demand-checklist', { op: 'toggle', itemId: first.id, done: false }, id);
+  assert.deepEqual({ done: demand(s, id).checklist[0].done, by: demand(s, id).checklist[0].by, at: demand(s, id).checklist[0].at }, { done: false, by: '', at: '' });
+  run(s, 'demand-checklist', { op: 'remove', itemId: first.id }, id);
+  assert.deepEqual(demand(s, id).checklist.map(item => item.text), ['Mapear Instagram']);
+  assert.equal(demand(s, id).history.length, history, 'marcar item não entra no histórico');
+});
+
+test('Checklist: recusa texto vazio, item sumido, operação desconhecida e lista cheia', () => {
+  const s = workspace();
+  const id = create(s);
+  fails(() => run(s, 'demand-checklist', { op: 'add', text: '   ' }, id), 400, /item/i);
+  fails(() => run(s, 'demand-checklist', { op: 'toggle', itemId: 'sumiu', done: true }, id), 404, /item/i);
+  fails(() => run(s, 'demand-checklist', { op: 'remove', itemId: 'sumiu' }, id), 404, /item/i);
+  fails(() => run(s, 'demand-checklist', { op: 'apagar-tudo' }, id), 400);
+  run(s, 'demand-checklist', { op: 'add', text: 'x'.repeat(300) }, id);
+  assert.equal(demand(s, id).checklist[0].text.length, 200, 'texto cortado em 200');
+  for (let i = 2; i <= 50; i++) run(s, 'demand-checklist', { op: 'add', text: `Item ${i}` }, id);
+  fails(() => run(s, 'demand-checklist', { op: 'add', text: 'Item 51' }, id), 400, /50/);
+  // Demanda gravada antes do checklist (sem o campo) aceita o primeiro item.
+  const old = stored();
+  delete old.checklist;
+  s.demands.push(old);
+  run(s, 'demand-checklist', { op: 'add', text: 'Primeiro' }, old.id);
+  assert.deepEqual(demand(s, old.id).checklist.map(item => item.text), ['Primeiro']);
+});
+
 test('Excluir: só o dono da demanda ou administrador', () => {
   const s = workspace();
   const id = create(s, { owner: 'u7' });

@@ -52,12 +52,19 @@ function isLate(demand, flow, nowMs, zone) {
   return Number.isFinite(at) && at < nowMs;
 }
 
+/** Itens feitos e total do checklist. Demanda gravada antes do checklist não tem o campo: conta como vazio. */
+function checkProgress(demand) {
+  const list = Array.isArray(demand.checklist) ? demand.checklist : [];
+  return { list, done: list.filter(item => item.done).length, total: list.length };
+}
+
 // ---- Quadro ---------------------------------------------------------------------------------------
 
 function card(demand, flow, people, nowMs, zone) {
-  const late = isLate(demand, flow, nowMs, zone), who = turnPerson(demand, flow, people);
+  const late = isLate(demand, flow, nowMs, zone), who = turnPerson(demand, flow, people), { done, total } = checkProgress(demand);
   return `<article class="deal pd-card${late ? ' is-late' : ''}" draggable="true" data-pd-drag="${h(demand.id)}" data-pd-from="${h(demand.stepId)}">
     <button type="button" class="pd-card-title" data-pd-open="${h(demand.id)}"><small>${h(demand.code)}</small><span>${h(demand.title)}</span></button>
+    ${total ? `<div class="pd-card-check${done === total ? ' is-done' : ''}" title="Checklist: ${done} de ${total} feitos">${icon('check', 13)}<span>${done}/${total}</span><i aria-hidden="true"><b style="width:${Math.round(done / total * 100)}%"></b></i></div>` : ''}
     <div class="pd-card-meta"><span class="pd-who">${who ? h(nameOf(people, who)) : 'Ninguém'}</span><span class="pd-due">${icon('clock', 13)} ${dayMonth(stepDue(demand, flow, zone), zone)}</span></div>
     ${late || demand.postFailed ? `<div class="pd-card-flags">${late ? badgeHtml('Atrasada', 'red') : ''}${demand.postFailed ? badgeHtml('Falhou ao publicar', 'red') : ''}</div>` : ''}
   </article>`;
@@ -71,7 +78,7 @@ export function boardHtml(flow, demands, people, nowMs = Date.now(), zone = 'Ame
     const cards = mine.filter(d => d.stepId === step.id).sort((a, b) => String(a.due).localeCompare(String(b.due)));
     const marker = step.marker ? `<span class="pd-marker" data-pd-marker="${h(step.marker)}" title="${h(markerName[step.marker])}">${icon(markerIcon[step.marker], 14)}</span>` : '';
     return `<section class="kanban-col pd-col phase-${h(step.phase)}" data-pd-col="${h(step.id)}" data-pd-drop="${step.marker === 'published' ? 'no' : h(step.id)}">
-      <div class="kanban-head"><h2>${marker}<strong class="pd-step-name">${h(step.name)}</strong><span>${cards.length}</span></h2><b>${h(phaseName[step.phase] || '')}</b></div>
+      <div class="kanban-head"><h2>${marker}<strong class="pd-step-name" title="${h(step.name)}">${h(step.name)}</strong><span>${cards.length}</span></h2><b>${h(phaseName[step.phase] || '')}</b></div>
       <div class="kanban-cards">${cards.map(d => card(d, flow, people, nowMs, zone)).join('') || `<p class="kanban-empty">${step.marker === 'published' ? 'Entra aqui quando o post sai.' : 'Nada nesta etapa.'}</p>`}</div>
     </section>`;
   }).join('')}</div>`;
@@ -144,6 +151,19 @@ function postSection(demand, post, opts) {
   </section>`;
 }
 
+/** Checklist livre da demanda: não trava o avanço; cada marcação vai sozinha para o servidor (demand-checklist). */
+function checklistSection(demand) {
+  const { list, done, total } = checkProgress(demand);
+  return `<section class="pd-section pd-checklist"><h3>Checklist${total ? ` <span class="pd-check-count">${done}/${total}</span>` : ''}</h3>
+    ${total ? `<div class="pd-check-bar" role="progressbar" aria-label="Progresso do checklist" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${done}"><span style="width:${Math.round(done / total * 100)}%"></span></div>` : ''}
+    <ul>${list.map(item => `<li class="pd-check-item${item.done ? ' is-done' : ''}"><label><input type="checkbox" data-pd-check="${h(item.id)}"${item.done ? ' checked' : ''}><span>${h(item.text)}</span></label>
+      <button type="button" class="icon-btn" data-pd-act="check-remove" data-item="${h(item.id)}" aria-label="Tirar o item ${h(item.text)}">${icon('close', 14)}</button></li>`).join('') || '<li class="dim">Nenhum item.</li>'}</ul>
+    <form class="pd-check-form" data-pd-checklist="${h(demand.id)}"><label class="sr-only" for="pd-check-text">Novo item do checklist</label>
+      <input id="pd-check-text" name="text" required maxlength="200" placeholder="Novo item do checklist" autocomplete="off"><button class="secondary">Adicionar</button>
+      <p class="form-status" role="alert"></p></form>
+  </section>`;
+}
+
 function movesHtml(demand, flow) {
   const steps = flow?.steps || [], at = steps.findIndex(s => s.id === demand.stepId), step = steps[at];
   if (!step) return '<p class="pd-alert">A etapa desta demanda não existe mais no fluxo.</p>';
@@ -180,6 +200,7 @@ export function demandPanelHtml(demand, flow, post, people, nowMs = Date.now(), 
         <div><dt>Prazo da etapa</dt><dd>${dateTime(deadlines[demand.stepId] || demand.due, zone)}</dd></div>
         <div><dt>${flow?.kind === 'post' ? 'Publicação' : 'Entrega'}</dt><dd>${dateTime(demand.due, zone)}</dd></div></dl>
       ${flow?.kind === 'post' ? postSection(demand, post, o) : ''}
+      ${checklistSection(demand)}
       <form class="pd-section pd-edit" data-pd-edit="${h(demand.id)}"><h3>Dados da demanda</h3>
         <label>Título<input name="title" required maxlength="200" value="${h(demand.title)}"></label>
         <label>${flow?.kind === 'post' ? 'Data e hora de publicação' : 'Data e hora de entrega'}<input type="datetime-local" name="due" required value="${wallValue(demand.due, zone)}"></label>
@@ -308,7 +329,8 @@ const connectedAccounts = c => (c.s.socialAccounts || []).filter(a => a.status !
 
 function shell(c, tab, content) {
   const cta = `<a class="secondary" href="#production/plan">${icon('cal', 15)} Planejar o mês</a><button type="button" class="primary" data-pd-act="new">${icon('plus', 15)} Nova demanda</button>`;
-  return pageShell({ title: 'Produção', desc: 'Demandas deste cliente, etapa por etapa, com quem é a vez e o prazo de cada uma.', className: 'pd-page', cta,
+  // Na aba Quadro a página ocupa a altura da tela e as colunas vão até embaixo (production.css).
+  return pageShell({ title: 'Produção', desc: 'Demandas deste cliente, etapa por etapa, com quem é a vez e o prazo de cada uma.', className: tab === 'board' ? 'pd-page pd-page-board' : 'pd-page', cta,
     tabs: { key: 'production', label: 'Seções da produção', current: tab, items: [
       { value: 'board', label: 'Quadro', href: '#production' }, { value: 'list', label: 'Lista', href: '#production/list' },
       { value: 'team', label: 'Equipe', href: '#production/team' }, { value: 'plan', label: 'Planejar o mês', href: '#production/plan' }] },
@@ -375,6 +397,16 @@ export function installProduction({ c, api, url, mutate, flash, dialog, close, r
   };
   const demandOf = id => (c.s.demands || []).find(d => d.id === id);
   const fileRefs = files => files.map(f => (f.fileId ? { fileId: f.fileId } : { url: f.url, name: f.name, type: f.type }));
+  // Uma operação por item do checklist. Item que outra pessoa tirou (404) traz o estado novo. Marcar recusado volta a
+  // caixa ao que vale; adicionar recusado (com `status`) deixa o texto no campo e a mensagem ao lado.
+  const checklist = async (data, status) => {
+    try { await mutate({ type: 'demand-checklist', id: c.demandId, data }); render(); return true; }
+    catch (error) {
+      await fail(error, status);
+      if (error.status === 404) { await reload().catch(() => {}); render(); } else if (!status) render();
+      return false;
+    }
+  };
 
   document.addEventListener('click', async event => {
     if (!here()) return;
@@ -404,6 +436,7 @@ export function installProduction({ c, api, url, mutate, flash, dialog, close, r
     try {
       if (act === 'retry') { setup.error = ''; setup.loaded = false; void loadSetup(c); render(); }
       if (act === 'new') dialog('Nova demanda', newDemandForm(c));
+      if (act === 'check-remove') { el.disabled = true; await checklist({ op: 'remove', itemId: el.dataset.item }); }
       if (act === 'recreate-post') { el.disabled = true; await mutate({ type: 'demand-save', id: el.dataset.id, data: { recreatePost: true } }); render(); flash('Post criado de novo, em rascunho.'); }
       if (act === 'file-remove') {
         const demand = demandOf(c.demandId), files = [...(demand?.files || [])];
@@ -442,6 +475,7 @@ export function installProduction({ c, api, url, mutate, flash, dialog, close, r
     if (el.matches('[data-pd-flow]')) { view.flow = el.value; render(); return; }
     if (el.matches('[data-pd-filter]')) { view.filters[el.dataset.pdFilter] = el.type === 'checkbox' ? el.checked : el.value; render(); return; }
     if (el.matches('[data-pd-move-to]') && el.value) { el.disabled = true; void move(c.demandId, el.dataset.from, el.value); return; }
+    if (el.matches('[data-pd-check]')) { el.disabled = true; void checklist({ op: 'toggle', itemId: el.dataset.pdCheck, done: el.checked }); return; }
     const form = el.closest('[data-pd-plan]');
     if (form) {
       const v = planValues(c), name = el.name;
@@ -461,18 +495,30 @@ export function installProduction({ c, api, url, mutate, flash, dialog, close, r
   });
 
   // Arrastar entre colunas: só o quadro da produção (o quadro de oportunidades usa data-drag/data-drop).
+  // A etapa de origem fica guardada aqui: no dragover o navegador não deixa ler os dados do arraste.
+  let dragFrom = '';
   document.addEventListener('dragstart', event => {
     const el = event.target.closest?.('[data-pd-drag]');
     if (!el || !here()) return;
     event.dataTransfer.effectAllowed = 'move';
     event.dataTransfer.setData('application/x-graao-demand', JSON.stringify({ id: el.dataset.pdDrag, from: el.dataset.pdFrom }));
-    el.classList.add('is-dragging');
+    dragFrom = el.dataset.pdFrom;
+    // O Chrome fotografa o card para o "fantasma" depois deste evento: esmaecer agora deixava o fantasma transparente,
+    // com o texto do card de baixo aparecendo através dele. O card de origem só esmaece no quadro seguinte.
+    requestAnimationFrame(() => { if (dragFrom) el.classList.add('is-dragging'); });
   });
-  document.addEventListener('dragend', event => event.target.closest?.('[data-pd-drag]')?.classList.remove('is-dragging'));
+  document.addEventListener('dragend', event => {
+    dragFrom = '';
+    event.target.closest?.('[data-pd-drag]')?.classList.remove('is-dragging');
+    for (const col of document.querySelectorAll('.pd-col.is-over')) col.classList.remove('is-over');
+  });
   document.addEventListener('dragover', event => {
     const col = event.target.closest?.('[data-pd-drop]');
     if (!col || !here() || !event.dataTransfer.types.includes('application/x-graao-demand')) return;
-    if (col.dataset.pdDrop !== 'no') { event.preventDefault(); col.classList.add('is-over'); }
+    if (col.dataset.pdDrop === 'no') return;
+    event.preventDefault();
+    // Soltar na própria coluna não muda nada: ela não acende como destino.
+    if (col.dataset.pdDrop !== dragFrom) col.classList.add('is-over');
   });
   document.addEventListener('dragleave', event => {
     const col = event.target.closest?.('[data-pd-drop]');
@@ -496,9 +542,17 @@ export function installProduction({ c, api, url, mutate, flash, dialog, close, r
 
   document.addEventListener('submit', async event => {
     const form = event.target;
-    if (!here() || !form.matches('[data-pd-new],[data-pd-edit],[data-pd-comment],[data-pd-file],[data-pd-team],[data-pd-plan]')) return;
+    if (!here() || !form.matches('[data-pd-new],[data-pd-edit],[data-pd-comment],[data-pd-checklist],[data-pd-file],[data-pd-team],[data-pd-plan]')) return;
     event.preventDefault();
     if (form.matches('[data-pd-plan]')) return;
+    if (form.matches('[data-pd-checklist]')) {
+      // Depois de adicionar, o campo volta vazio e focado: dá para digitar o próximo item em seguida.
+      const button = form.querySelector('button'), status = form.querySelector('.form-status');
+      if (button) button.disabled = true;
+      if (await checklist({ op: 'add', text: form.elements.text.value }, status)) document.getElementById('pd-check-text')?.focus();
+      else if (button) button.disabled = false;
+      return;
+    }
     const status = form.querySelector('.form-status'), button = form.querySelector('button.primary, button.secondary');
     if (status) status.textContent = '';
     if (button) button.disabled = true;
