@@ -196,3 +196,14 @@ test('Planejar o mês: lote repetido (outra aba) pergunta; confirmado, reenvia o
   assert.equal(location.hash, '#production');
   assert.deepEqual(messages, ['ok 2 demanda(s) criada(s).']);
 });
+
+test('Quadro: colunas com no mínimo 272px e rolagem para o lado em vez de espremer', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const css = await readFile(new URL('../ui/production.css', import.meta.url), 'utf8');
+  const rule = css.match(/\.pd-board \.pd-col \{([^}]*)\}/)?.[1] || '';
+  assert.match(rule, /flex: 1 0 272px/, 'cresce com espaço sobrando e nunca encolhe abaixo de 272px');
+  assert.match(rule, /min-width: 272px/);
+  assert.match(rule, /max-width: 360px/, 'sem esticar os cartões em tela larga');
+  const shared = await readFile(new URL('../ui/graao.css', import.meta.url), 'utf8');
+  assert.match(shared, /\.kanban\{[^}]*overflow-x:auto/, 'o quadro rola para o lado quando as colunas não cabem');
+});
