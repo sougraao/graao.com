@@ -56,6 +56,24 @@ test('Etapa removida move a demanda para a anterior, com histórico', () => {
   assert.equal(demand(t, c).stepId, 'gen-producao');
 });
 
+test('Renomear o fluxo e uma etapa mantém as demandas nela e atualiza o índice', () => {
+  // Spec 13.3: renomear não move nada; a demanda volta para a fila para Minhas demandas mostrar o nome novo.
+  const s = workspace();
+  const a = create(s);
+  execute(s, { type: 'demand-move', id: a, data: { from: 'gen-briefing', to: 'gen-producao' }, person: bia });
+  const steps = demand(s, a).history.length;
+  s.productionOutbox = [];
+  const flows = presetFlows();
+  flows[1].name = 'Peça avulsa';
+  flows[1].steps.find(step => step.id === 'gen-producao').name = 'Criação';
+  const out = applyFlows(s, flows, 'v2', { now: stamp });
+  assert.equal(demand(s, a).stepId, 'gen-producao');
+  assert.equal(demand(s, a).history.length, steps, 'renomear não grava "Etapa removida"');
+  assert.deepEqual(out, { moved: 0, requeued: 1 });
+  assert.deepEqual(queued(s), [a]);
+  assert.equal(s.productionFlows[1].steps.find(step => step.id === 'gen-producao').name, 'Criação');
+});
+
 test('Dias mudados reenfileiram só as demandas abertas daquele fluxo', () => {
   const s = workspace();
   const open = create(s), closed = create(s), other = create(s, 'flow-post');
