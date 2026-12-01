@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { blank, execute } from '../model.mjs';
 import { blankAgency, executeAgency } from '../agency-model.mjs';
 import { checkAiBudget, recordAiUsage } from '../ai-model.mjs';
-import { addTopup, paidTopup, pricingFor, setPricing, walletAdjust, walletSummary } from '../wallet-model.mjs';
+import { addTopup, paidTopup, pricingFor, setPricing, walletAdjust, walletCharge, walletSummary } from '../wallet-model.mjs';
 import { emailResults } from '../email-campaign-model.mjs';
 import { makeServer } from '../server.mjs';
 import { signBody } from '../abacatepay.mjs';
@@ -27,7 +27,11 @@ test('Agency prices: unit cost and markup per product, rebilled sub-accounts onl
   assert.deepEqual(pricingFor(agency, 'nobody').pricing, {});
 });
 
-test('Usage is charged with the markup; AI stops at zero, sends go negative; a paid recharge counts once', () => {
+// A fixed "now": the statement lines and the month of the summary come from the clock.
+const at = (t, iso) => t.mock.timers.enable({ apis: ['Date'], now: Date.parse(iso) });
+
+test('Usage is charged with the markup; AI stops at zero, sends go negative; a paid recharge counts once', t => {
+  at(t, '2026-11-21T15:00:00Z');
   const s = blank();
   const ana = execute(s, { type: 'save', key: 'contacts', data: { name: 'Ana', email: 'ana@x.test', phone: '+5511999990000', tags: [] } });
   // Without rebilling nothing is charged.
@@ -58,6 +62,26 @@ test('Usage is charged with the markup; AI stops at zero, sends go negative; a p
   assert.equal(paidTopup(s, { checkoutId: 'chk_1', method: 'Pix' }), false, 'never twice');
   assert.equal(Math.round((s.wallet.balance - before) * 100) / 100, 100);
   checkAiBudget(s);
+});
+
+test('The month of the summary is the sub-account\'s, not UTC\'s', t => {
+  const s = blank();
+  setPricing(s, pricingFor(agencyWith(), 'demo'));
+  // 30/11 at 22:00 in São Paulo is already 01/12 in UTC: the month still running for the client is November.
+  at(t, '2026-11-30T22:00:00-03:00');
+  assert.equal(new Date().toISOString().slice(0, 7), '2026-12');
+  walletCharge(s, 'whatsapp', 1);
+  assert.equal(s.wallet.entries[0].day, '2026-11-30');
+  assert.equal(walletSummary(s).month.amount, 0.15);
+  assert.equal(walletSummary(s, '2026-12').month.amount, 0, 'an explicit month still wins');
+  // Ahead of UTC it turns the other way: 30/11 at 16:00 UTC is already 01/12 in Tokyo.
+  const tokyo = blank();
+  tokyo.profile.timezone = 'Asia/Tokyo';
+  setPricing(tokyo, pricingFor(agencyWith(), 'demo'));
+  t.mock.timers.setTime(Date.parse('2026-11-30T16:00:00Z'));
+  walletCharge(tokyo, 'whatsapp', 2);
+  assert.equal(tokyo.wallet.entries[0].day, '2026-12-01');
+  assert.equal(walletSummary(tokyo).month.amount, 0.3);
 });
 
 test('Campaign e-mails delivered are charged to the wallet', () => {
