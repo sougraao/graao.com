@@ -9,16 +9,7 @@ const xml = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;
 
 export const twilioConfigured = (env = process.env) => Boolean(env.TWILIO_ACCOUNT_SID && env.TWILIO_AUTH_TOKEN);
 
-/** E.164 for Brazil by default: "(11) 99999-0000" → +5511999990000. '' when it does not look like a phone. */
-export function e164(value, country = '55') {
-  const raw = String(value ?? '').trim();
-  const digits = raw.replace(/\D/g, '');
-  if (raw.startsWith('+')) return digits.length >= 8 && digits.length <= 15 ? `+${digits}` : '';
-  if (digits.startsWith('00')) return digits.length >= 10 ? `+${digits.slice(2)}` : '';
-  if (digits.length === 10 || digits.length === 11) return `+${country}${digits}`;
-  if (digits.length >= 12 && digits.length <= 15) return `+${digits}`;
-  return '';
-}
+export { e164 } from './phone-number.mjs';
 
 /** X-Twilio-Signature: base64 HMAC-SHA1 of the full URL followed by the POST params sorted by name (name+value). */
 export function twilioSignature(url, params, token) {

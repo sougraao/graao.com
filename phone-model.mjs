@@ -1,6 +1,6 @@
 // Telefonia (2.4): the sub-account's Twilio numbers (Configurações → Telefonia) and its calls (s.calls, also used by
 // "Registrar ligação"). The server talks to Twilio; these commands keep the state and fire the workflow triggers.
-import { e164 } from './twilio.mjs';
+import { e164 } from './phone-number.mjs';
 import { walletCharge } from './wallet-model.mjs';
 import { transcriptText, voiceSettings, VOICE_LIMITS } from './voice-ai.mjs';
 
