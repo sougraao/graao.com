@@ -34,7 +34,7 @@ Para gravar, um comando próprio `demand-checklist` com operações pequenas (`a
 
 - Dado: `demand.checklist = [{ id, text, done, by, at }]`. Demandas antigas sem o campo contam como lista vazia. Até 50 itens, texto até 200 caracteres. `by`/`at` guardam quem marcou e quando (vazio quando desmarcado).
 - Comando `demand-checklist` (módulo Produção, como `demand-comment`): `{ op: 'add', text }`, `{ op: 'toggle', itemId, done }`, `{ op: 'remove', itemId }`. Item que não existe responde 404; texto vazio, 400; lista cheia, 400. Atualiza `updated` e entra na fila do índice, sem entrada no histórico.
-- Painel da demanda: seção "Checklist" entre "Dados da demanda" e "Arquivos", com contagem, barra de progresso, um checkbox por item, botão para tirar o item e um campo "Novo item" com "Adicionar".
+- Painel da demanda: seção "Checklist" logo abaixo dos prazos (e do post, nos fluxos de post), antes de "Dados da demanda", para aparecer sem rolar; com contagem, barra de progresso, um checkbox por item, botão para tirar o item e um campo "Novo item" com "Adicionar".
 - Card no quadro: linha com ícone e "2/5" quando há itens; fica em destaque quando tudo está feito.
 - Arraste: a classe `is-dragging` entra no quadro seguinte ao `dragstart` (o Chrome fotografa o card depois do evento; com a classe aplicada na hora, o fantasma saía a 50%). A coluna de origem não ganha o contorno de destino. O card de origem vira um espaço tracejado.
 - Quadro: na aba Quadro, em telas acima de 720px, a página ocupa a altura da área principal; abas, painel e quadro crescem até o fim da tela; as colunas encolhem até 168px antes de surgir rolagem lateral; o nome da etapa quebra em até 2 linhas em vez de cortar.

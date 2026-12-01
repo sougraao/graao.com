@@ -74,6 +74,35 @@ test('Painel: botões levam data-from da etapa atual; post mostra Editar post', 
   assert.match(general, /data-from="gen-entregue"[^>]*data-to="gen-aprovacao"/);
 });
 
+test('Painel: checklist com progresso, um checkbox por item e campo para novo item', () => {
+  const checklist = [{ id: 'k1', text: 'Mapear WhatsApp', done: true, by: 'u1', at: due }, { id: 'k2', text: '<script>x</script>', done: false, by: '', at: '' }];
+  const html = demandPanelHtml(demand({ checklist }), postFlow, post, people, now, zone);
+  assert.match(html, /<h3[^>]*>Checklist/);
+  assert.match(html, /1\/2/);
+  assert.equal(count(html, 'data-pd-check='), 2);
+  assert.match(html, /<input[^>]*data-pd-check="k1"[^>]*checked/);
+  assert.doesNotMatch(html, /<input[^>]*data-pd-check="k2"[^>]*checked/);
+  assert.equal(count(html, 'data-pd-act="check-remove"'), 2);
+  assert.match(html, /data-pd-act="check-remove"[^>]*data-item="k2"/);
+  assert.match(html, /<form[^>]*data-pd-checklist="d1"/);
+  assert.doesNotMatch(html, /<script>x/);
+  assert.match(html, /&lt;script&gt;x/);
+  // Demanda antiga, sem o campo: mostra a lista vazia e o campo para criar o primeiro item.
+  const old = demandPanelHtml(demand(), postFlow, post, people, now, zone);
+  assert.match(old, /Nenhum item\./);
+  assert.match(old, /data-pd-checklist="d1"/);
+  assert.equal(count(old, 'data-pd-check='), 0);
+});
+
+test('Quadro: card mostra o progresso do checklist só quando há itens', () => {
+  const some = [{ id: 'k1', text: 'A', done: true }, { id: 'k2', text: 'B', done: false }];
+  const board = (checklist) => boardHtml(postFlow, [demand({ checklist })], people, now, zone);
+  assert.match(board(some), /class="pd-card-check"[^>]*>[\s\S]*?1\/2/);
+  assert.doesNotMatch(board([]), /pd-card-check/);
+  assert.doesNotMatch(boardHtml(postFlow, [demand()], people, now, zone), /pd-card-check/);
+  assert.match(board(some.map(item => ({ ...item, done: true }))), /class="pd-card-check is-done"/);
+});
+
 test('Lista agrupa por fase e marca atrasadas', () => {
   const rows = [
     demand({ id: 'late', code: 'D-0003', title: 'Atrasada', due: '2027-12-02T13:00:00.000Z' }),

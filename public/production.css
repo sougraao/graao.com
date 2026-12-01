@@ -10,7 +10,9 @@
 /* Quadro */
 .pd-board { min-height: 420px; }
 .pd-col .kanban-head h2 { gap: 6px; justify-content: flex-start; }
-.pd-col .kanban-head h2 .pd-step-name { font-size: 14px; font-weight: 650; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* O nome da etapa quebra em até 2 linhas em vez de cortar: as colunas ficam mais estreitas para caber na tela. */
+.pd-col .kanban-head h2 { align-items: flex-start; }
+.pd-col .kanban-head h2 .pd-step-name { font-size: 14px; font-weight: 650; flex: 1; min-width: 0; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; line-height: 1.3; }
 .pd-toolbar label, .pd-filters label { width: auto; }
 .pd-toolbar select, .pd-filters select { min-width: 200px; max-width: 320px; }
 .pd-col.phase-todo { --tone: var(--g-dim); }
@@ -22,7 +24,12 @@
 .pd-marker { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; background: var(--g-brand-surface); color: var(--g-brand-text); flex: none; }
 .pd-card { display: grid; gap: 6px; }
 .pd-card.is-late { border-color: color-mix(in srgb, var(--g-red, #e5484d) 55%, var(--g-line)); }
-.pd-card.is-dragging { opacity: .5; }
+/* O card que está sendo arrastado vira um espaço tracejado; o "fantasma" que segue o mouse sai inteiro (production.js). */
+.pd-card.is-dragging { opacity: .45; border-style: dashed; box-shadow: none; transform: none; }
+.pd-card-check { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: var(--g-dim); font-variant-numeric: tabular-nums; }
+.pd-card-check i { flex: 1; display: block; height: 4px; border-radius: 999px; background: var(--g-line); overflow: hidden; }
+.pd-card-check i b { display: block; height: 100%; border-radius: inherit; background: #FF6B1A; }
+.pd-card-check.is-done { color: var(--g-brand-text); }
 .pd-card-title { display: grid; gap: 2px; border: 0; background: transparent; padding: 0; text-align: left; cursor: pointer; color: var(--g-ink); font-weight: 650; overflow-wrap: anywhere; }
 .pd-card-title small, .pd-row-main small { font-weight: 600; color: var(--g-dim); font-size: 11.5px; font-variant-numeric: tabular-nums; }
 .pd-card-title:hover span { color: var(--g-brand-text); }
@@ -30,6 +37,18 @@
 .pd-card-meta span { display: inline-flex; align-items: center; gap: 4px; min-width: 0; }
 .pd-who { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pd-card-flags { display: flex; flex-wrap: wrap; gap: 4px; }
+
+/* Quadro na tela toda (acima de 720px): a página fica com a altura da área principal, as abas, o painel e o quadro crescem
+   até embaixo e cada coluna rola os próprios cards. Em tela baixa a página para em 560px e a área principal rola.
+   As colunas encolhem até 168px antes de aparecer a rolagem lateral (6 etapas cabem num notebook comum). */
+@media (min-width: 721px) {
+  .pd-page-board { flex: none; height: 100%; min-height: 560px; }
+  .pd-page-board > .g-utabs { flex: 1; min-height: 0; }
+  .pd-page-board .g-utabs-panel { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 14px; }
+  .pd-page-board .pd-board { flex: 1; min-height: 0; }
+  .pd-page-board .kanban-cards { min-height: 0; }
+  .pd-board .pd-col { min-width: 168px; }
+}
 
 /* Lista */
 .pd-groups { display: grid; gap: 12px; }
@@ -112,6 +131,22 @@
 .pd-files li { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .pd-file-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; align-items: end; }
 .pd-file-form .form-status { grid-column: 1 / -1; }
+.pd-checklist h3 { display: flex; align-items: center; gap: 8px; }
+.pd-check-count { font-size: 12px; font-weight: 600; color: var(--g-dim); font-variant-numeric: tabular-nums; }
+.pd-check-bar { height: 6px; border-radius: 999px; background: var(--g-surface-2); overflow: hidden; }
+.pd-check-bar span { display: block; height: 100%; border-radius: inherit; background: #FF6B1A; transition: width .3s ease; }
+.pd-checklist ul { gap: 2px; }
+.pd-check-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 6px; border-radius: var(--r-control, 8px); }
+.pd-check-item:hover { background: var(--g-surface-2); }
+.pd-check-item label { display: flex; align-items: flex-start; gap: 9px; flex: 1; min-width: 0; cursor: pointer; font-size: 13.5px; color: var(--g-ink); }
+.pd-check-item input { flex: none; width: 16px; height: 16px; margin: 2px 0 0; accent-color: #FF6B1A; cursor: pointer; }
+.pd-check-item.is-done label span { color: var(--g-dim); text-decoration: line-through; }
+.pd-check-item .icon-btn { opacity: .55; }
+.pd-check-item:hover .icon-btn, .pd-check-item .icon-btn:focus-visible { opacity: 1; }
+.pd-check-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; }
+.pd-check-form .form-status { grid-column: 1 / -1; margin: 0; }
+.pd-check-form .form-status:empty { display: none; }
+@media (prefers-reduced-motion: reduce) { .pd-check-bar span { transition: none; } }
 .pd-comments li { display: grid; gap: 2px; padding: 8px 10px; border-radius: var(--r-control, 8px); background: var(--g-surface-2); }
 .pd-comments form { display: grid; gap: 6px; }
 .pd-history li { color: var(--g-dim); }

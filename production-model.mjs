@@ -489,7 +489,8 @@ function commentDemand(s, demand, d, { now, uid, person }) {
  * Uma operação por item, nunca a lista inteira: duas pessoas marcando itens diferentes não apagam uma à outra.
  */
 function checklistDemand(s, demand, d, { now, uid, person }) {
-  const list = demand.checklist ||= [];
+  if (!Array.isArray(demand.checklist)) demand.checklist = [];
+  const list = demand.checklist;
   const itemOf = () => list.find(item => item.id === str(d.itemId, max.id)) || fail('Este item do checklist não existe mais. Atualize a tela.', 404);
   const at = now();
   if (d.op === 'add') {
