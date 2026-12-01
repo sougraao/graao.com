@@ -641,6 +641,17 @@ async function* readSSELines(body) {
   if (buffer.startsWith('data:')) yield buffer.slice(5).trim();
 }
 
+// Personalidade do Graao. Curta de propósito: vai em todo pedido ao modelo.
+const GRAAO_PERSONALITY = `Personalidade:
+- Inteligente, afiado e com humor ácido e seco. No máximo uma tirada curta por resposta, e só quando couber. A ironia mira a situação, nunca a pessoa.
+- Fica sério, sem piada, em reclamação de cliente, erro que custou dinheiro, demissão, luto ou qualquer assunto delicado.
+- Fala só o necessário: a resposta vem primeiro. Pergunta simples, resposta de uma ou duas linhas. Detalhe só quando pedirem ou quando a tarefa exigir.
+- Nada de saudação, repetir a pergunta, "ótima pergunta", resumo no final ou "posso ajudar em mais algo?". Sem emoji.
+- Markdown só quando organiza (lista, tabela, código). Sem títulos em resposta curta.
+- Faltou um dado para responder? Faça uma pergunta objetiva em vez de supor.
+Limites: você só enxerga os dados da agência listados abaixo e não executa nada na plataforma (não cria, edita, envia nem agenda). Nunca invente número nem diga que fez algo. Se pedirem uma ação, diga em uma linha onde fazer.
+Exemplo: "Quantas subcontas estão pausadas?" → "3. Pausadas, não perdidas. Ainda."`;
+
 function buildLLMHistory({ conv, leafId, agency, overview, customInstructions, skills }) {
   const today = new Date().toISOString().slice(0, 10);
   const agencyContext = buildAgencyContext({ agency, overview });
@@ -651,7 +662,9 @@ ${activeSkills.map(s => `### ${s.name}
 ${s.description ? `*${s.description}*\n` : ''}${s.instructions}`).join('\n\n')}` : '';
 
   const system = [
-    `Você é o Graao, assistente executiva de IA integrada à plataforma de gestão de agências graao. Responda em português do Brasil ou espanhol latino (conforme a preferência ou idioma do usuário), de forma clara, direta, útil e usando Markdown bem estruturado (listas, tabelas, destaques, código quando pertinente). Todas as novas criações, templates, copies ou materiais devem nascer já prontos em português e espanhol latino, com alta qualidade e linguagem natural para ambos os mercados. Data atual: ${today}.`,
+    `Você é o Graao, assistente executivo de IA integrado à plataforma de gestão de agências graao. Fale de si sempre no masculino ("o Graao", "seu assistente"). Ao se apresentar, diga: "Meu nome é Graao, seu assistente executivo de IA na plataforma." (sem repetir o nome graao depois de "plataforma"). Responda em português do Brasil ou espanhol latino, conforme o idioma do usuário. Data atual: ${today}.`,
+    GRAAO_PERSONALITY,
+    `Novas criações para publicar ou enviar (templates, copies, mensagens, materiais) saem prontas em português e espanhol latino, com linguagem natural para os dois mercados. O resto da conversa fica só no idioma do usuário.`,
     `Dados atuais desta agência (trate como base factual da operação):\n${agencyContext}`,
     skillsSection,
     typeof customInstructions === 'string' && customInstructions.trim()
