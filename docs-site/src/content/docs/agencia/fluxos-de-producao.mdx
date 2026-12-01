@@ -63,9 +63,9 @@ Um fluxo do tipo **Post para redes** cria um post em rascunho no planejador para
 
    <Print src="docs/agencia/fluxos-de-producao/04-fluxo-em-uso.c5613ab5.webp" alt="Editor do fluxo Post para redes com a etapa Aprovação do cliente travada e o aviso de que a marca e a fase ficam como estão." />
 
-5. Para tirar de vez um fluxo que ninguém usa, clique em **Excluir** no card dele e confirme. Ele sai da agência e de todas as subcontas, e não dá para desfazer. Se alguma demanda usa o fluxo, mesmo uma já fechada ou de uma subconta na lixeira, o graao recusa e diz quantas demandas e em quais subcontas; nesse caso, arquive.
+5. Para tirar um fluxo de vez, clique em **Excluir** no card dele e confirme. Ele sai da agência e de todas as subcontas, e não dá para desfazer. Se alguma demanda usa o fluxo, mesmo uma já fechada ou de uma subconta na lixeira, o graao pergunta de novo, dizendo quantas demandas são e em quais subcontas: clique em **Excluir tudo** para excluir o fluxo junto com elas, com comentários e histórico. Os posts ligados a essas demandas continuam no planejador, só sem a ligação.
 
-   <Print src="docs/agencia/fluxos-de-producao/06-excluir-fluxo.30fe726f.webp" alt="Pergunta Excluir “Vídeo curto”? explicando que o fluxo sai da agência e de todas as subcontas, com os botões Cancelar e Excluir." />
+   <Print src="docs/agencia/fluxos-de-producao/06-excluir-fluxo.1c572f2c.webp" alt="Segunda pergunta ao excluir o fluxo Vídeo curto: Excluir também 1 demanda?, dizendo que a demanda da Clínica Sorriso Leve sai junto com o fluxo, com os botões Cancelar e Excluir tudo." />
 
 6. Se Minhas demandas parecer desatualizada, clique em **Refazer índice** e confirme. O graao monta a lista de novo a partir de todas as subcontas, em segundo plano.
 
@@ -80,18 +80,18 @@ Um fluxo do tipo **Post para redes** cria um post em rascunho no planejador para
 - **Não pode:** mudar o tipo do fluxo, pôr, tirar ou trocar marcas, ou mudar a fase de uma etapa com marca. Para isso, duplique o fluxo, ajuste a cópia e arquive o antigo. As demandas que já estão no antigo terminam nele.
 - **A ordem das marcas** sempre vale: **Aprovação do cliente** antes de **Agendado**, e **Publicado** por último.
 
-<Aside type="tip">Arquivar não apaga nada. O fluxo arquivado sai das opções de demanda nova, as demandas que já estão nele seguem até fechar, e o botão **Restaurar** traz o fluxo de volta. **Excluir** é para o fluxo que nenhuma demanda usa, como um fluxo criado por engano ou só para teste.</Aside>
+<Aside type="tip">Arquivar não apaga nada. O fluxo arquivado sai das opções de demanda nova, as demandas que já estão nele seguem até fechar, e o botão **Restaurar** traz o fluxo de volta. **Excluir** apaga o fluxo e todas as demandas dele, em todas as subcontas: use para um fluxo criado por engano ou só para teste.</Aside>
 
 ## Perguntas frequentes
 
 **Por que não consigo tirar a etapa de aprovação?**
 Ela tem marca, e uma etapa com marca não sai de um fluxo salvo. Clique em **Duplicar**, tire a etapa na cópia, salve e arquive o fluxo antigo.
 
-**Por que o graao não deixa excluir um fluxo?**
-Porque alguma demanda usa o fluxo, aberta ou fechada, em alguma subconta (inclusive as que estão na lixeira). Sem o fluxo, a demanda perderia as etapas e os prazos. A mensagem diz quantas demandas são e em quais subcontas: arquive o fluxo, ou exclua essas demandas na Produção de cada subconta e tente de novo.
+**O que acontece com as demandas quando excluo um fluxo?**
+Saem junto com ele, abertas ou fechadas, em todas as subcontas (inclusive as que estão na lixeira), com comentários, checklist e histórico. Sem o fluxo, a demanda perderia as etapas e os prazos. Antes de excluir, o graao diz quantas demandas são e em quais subcontas, e só segue depois de você clicar em **Excluir tudo**. Os posts do planejador ligados a elas ficam, só sem a ligação.
 
 **Arquivar ou excluir?**
-Arquive o fluxo que já foi usado e não deve mais aparecer para demandas novas. Exclua o fluxo que nunca foi usado. Excluir não dá para desfazer; arquivar, sim.
+Arquive o fluxo que já foi usado e não deve mais aparecer para demandas novas: as demandas dele seguem até fechar. Exclua o fluxo que foi criado por engano ou só para teste, sabendo que as demandas dele saem junto. Excluir não dá para desfazer; arquivar, sim.
 
 **Posso ter um fluxo diferente para cada cliente?**
 Os fluxos valem para todas as subcontas. Crie um fluxo por tipo de trabalho (por exemplo, "Post com aprovação" e "Post sem aprovação") e escolha o fluxo em cada demanda.

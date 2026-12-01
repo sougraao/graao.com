@@ -28,10 +28,23 @@ function checkInUse(before, next) {
   }
 }
 
-/** Quem usa o fluxo, para a mensagem de recusa: até 3 subcontas pelo nome e "e mais N". */
+/** Quem usa o fluxo, para a confirmação: até 3 subcontas pelo nome e "e mais N". */
 function usedBy({ demands, accounts }) {
   const names = accounts.slice(0, 3).join(', ') + (accounts.length > 3 ? ` e mais ${accounts.length - 3}` : '');
   return `${demands} demanda${demands === 1 ? ' usa' : 's usam'} este fluxo (${names})`;
+}
+
+/**
+ * Excluir um fluxo leva junto as demandas dele, em todas as subcontas. Sem a contagem, recusa. Com demandas, só passa
+ * quando `confirmed` é exatamente o número delas: se apareceu outra desde a confirmação, a pessoa confirma de novo.
+ */
+export function confirmFlowDelete(flowUse, confirmed) {
+  if (!flowUse || !Number.isInteger(flowUse.demands)) fail('Não foi possível conferir as demandas deste fluxo. Tente de novo.');
+  const n = flowUse.demands;
+  if (n > 0 && confirmed !== n) {
+    throw Object.assign(new Error(`${usedBy(flowUse)}. ${n === 1 ? 'Ela sai' : `As ${n} saem`} junto com o fluxo, com comentários e histórico, e não dá para desfazer. Os posts ligados continuam no planejador.`),
+      { status: 409, code: 'FLOW_HAS_DEMANDS', demands: n });
+  }
 }
 
 /**
@@ -75,13 +88,14 @@ export function productionFlowCommand(agency, type, id, d, { uid, now, log, flow
       changed();
       return flow.id;
     }
-    // Só um fluxo sem demandas, em nenhuma subconta, sai de vez: uma demanda sem o fluxo dela perde as etapas e o prazo.
+    // O fluxo sai com as demandas dele: uma demanda sem o fluxo perde as etapas e o prazo. O servidor tira as demandas
+    // das subcontas (server.mjs, `production-flow-delete`); aqui só confere a confirmação e tira o fluxo da agência.
     case 'production-flow-delete': {
       const flow = find();
-      if (!flowUse || !Number.isInteger(flowUse.demands)) fail('Não foi possível conferir as demandas deste fluxo. Tente de novo.');
-      if (flowUse.demands > 0) fail(`Não dá para excluir: ${usedBy(flowUse)}. Arquive o fluxo para tirá-lo das demandas novas, ou exclua essas demandas antes.`);
+      confirmFlowDelete(flowUse, d.demands);
       flows.splice(flows.indexOf(flow), 1);
-      log('Production flow deleted', flow.name);
+      const n = flowUse.demands;
+      log('Production flow deleted', flow.name, n ? `${n} demanda${n === 1 ? ' excluída' : 's excluídas'} junto` : '');
       changed();
       return flow.id;
     }

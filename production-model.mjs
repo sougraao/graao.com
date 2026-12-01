@@ -53,6 +53,13 @@ function dropDemands(s, ids, at) {
   for (const id of gone) enqueueDemand(s, id, at);
 }
 
+/** A agência excluiu o fluxo: as demandas dele saem da subconta como numa exclusão de demanda. Devolve quantas saíram. */
+export function dropFlowDemands(s, flowId, at = new Date().toISOString()) {
+  const ids = (s.demands || []).filter(row => row.flowId === flowId).map(row => row.id);
+  dropDemands(s, ids, at);
+  return ids.length;
+}
+
 const trim = (demand, key, keep) => { if (Array.isArray(demand[key]) && demand[key].length > keep) demand[key] = demand[key].slice(-keep); };
 
 /**

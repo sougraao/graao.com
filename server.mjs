@@ -139,7 +139,8 @@ import { folded, prospectSearchText } from './ui/prospecting-data.js';
 import { snapshotAssets } from './ui/agency-data.js';
 import { effectiveAccess, hasModule, requireAgencyCommand, requireCapability, requireModule, requireRecordEffects, requireSetupModules, workspaceView } from './authorization.mjs';
 import { attachAccounts, claimDue, evergreenDue, feedPosts, parseFeed, settle } from './social-model.mjs';
-import { applyFlows, demandMarks, enqueueDemand, reconcileDemands } from './production-model.mjs';
+import { applyFlows, demandMarks, dropFlowDemands, enqueueDemand, reconcileDemands } from './production-model.mjs';
+import { confirmFlowDelete } from './production-flows.mjs';
 import { canProduce } from './production-access.mjs';
 import { authUrl, createOAuthVerifier, publish as socialPublish, seal, unseal } from './social-providers.mjs';
 import { quickReplies, sendMetaCommentReply, sendMetaMessage, subscribeMetaPage } from './meta-messaging.mjs';
@@ -859,20 +860,26 @@ export function makeServer({
     const agency = await loadAgency(agencyId);
     for (const w of workspaces) await store.change(w.id, s => { setLabsOffer(s, agency.labs); });
   }
-  /** Fluxos de produção (spec 4.4): a agência grava primeiro; depois cada subconta recebe a cópia, dentro da requisição. */
-  async function syncFlows(agencyId, workspaces) {
+  /**
+   * Fluxos de produção (spec 4.4): a agência grava primeiro; depois cada subconta recebe a cópia, dentro da requisição.
+   * `gone` = fluxo excluído: a demanda criada nele depois da limpeza (em outra aba) sai junto com a cópia do fluxo.
+   */
+  async function syncFlows(agencyId, workspaces, gone = '') {
     const agency = await loadAgency(agencyId);
-    for (const w of workspaces) await store.change(w.id, s => { applyFlows(s, agency.productionFlows, agency.productionFlowsVersion, { now: stamp }); });
+    for (const w of workspaces) await store.change(w.id, s => {
+      applyFlows(s, agency.productionFlows, agency.productionFlowsVersion, { now: stamp });
+      if (gone) dropFlowDemands(s, gone, stamp());
+    });
   }
   /**
    * Antes de excluir um fluxo: as demandas que o usam em todas as subcontas, inclusive as da lixeira (restaurar uma
    * subconta traz as demandas de volta). Uma subconta que não abre faz a exclusão falhar, em vez de passar sem conferir.
    */
   async function flowDemands(agencyId, flowId) {
-    const use = { demands: 0, accounts: [] };
+    const use = { demands: 0, accounts: [], ids: [] };
     for (const w of await ownedWorkspaces(agencyId)) {
       const count = ((await store.load(w.id))?.demands || []).filter(demand => demand.flowId === flowId).length;
-      if (count) { use.demands += count; use.accounts.push(w.name || w.id); }
+      if (count) { use.demands += count; use.accounts.push(w.name || w.id); use.ids.push(w.id); }
     }
     return use;
   }
@@ -1206,14 +1213,21 @@ export function makeServer({
         requireAgencyCommand(actor, input, agency);
         priorMail = agency.emailServices || {};
       }
-      // Excluir um fluxo de produção: confere a permissão antes de abrir as subcontas para contar as demandas dele.
+      // Excluir um fluxo de produção: confere a permissão antes de abrir as subcontas para contar as demandas dele. Com a
+      // contagem confirmada, as demandas saem das subcontas antes do fluxo sair da agência: se uma subconta falhar, o
+      // fluxo fica e a pessoa tenta de novo, sem deixar demanda sem fluxo para trás.
       let flowUse;
       if (input.type === 'production-flow-delete') {
-        const agency = await loadAgency(who.agencyId), actor = userAccess(agency, who.userId);
+        const agency = await loadAgency(who.agencyId), actor = userAccess(agency, who.userId), flowId = String(input.id || '');
         if (!actor) throw error('The selected user no longer exists.',403);
         requireCapability(actor, 'agency', 'Your user cannot open the agency view.');
         requireAgencyCommand(actor, input, agency);
-        flowUse = await flowDemands(who.agencyId, String(input.id || ''));
+        // O cache de 30 s pode ser de antes de outra instância criar o fluxo: confere na leitura nova antes de recusar.
+        const known = a => a.productionFlows?.some(flow => flow.id === flowId);
+        if (!known(agency) && !known(await loadFresh(who.agencyId))) throw error('Fluxo não encontrado.', 400);
+        flowUse = await flowDemands(who.agencyId, flowId);
+        confirmFlowDelete(flowUse, input.data?.demands);
+        for (const id of flowUse.ids) await store.change(id, s => { dropFlowDemands(s, flowId, stamp()); });
       }
       if (input.type === 'email-domain') {
         normalizeLocalPart(input.data?.localPart || 'contato');
@@ -1255,7 +1269,7 @@ export function makeServer({
       // Reselling prices are copied into each sub-account's wallet.
       if (['saas-rebilling', 'rebill-account'].includes(input.type)) await syncWallets(who.agencyId, workspaces);
       if (input.type === 'labs') await syncLabs(who.agencyId, workspaces);
-      if (String(input.type || '').startsWith('production-flow-')) await syncFlows(who.agencyId, workspaces);
+      if (String(input.type || '').startsWith('production-flow-')) await syncFlows(who.agencyId, workspaces, input.type === 'production-flow-delete' ? String(input.id || '') : '');
       if (priorAccess !== null && priorAccess !== accessOf((await loadAgency(who.agencyId)).users?.find(user => user.id === input.id))) {
         inBackground(`Índice de produção (pessoa ${input.id})`, () => requeuePerson(who.agencyId, String(input.id)));
       }
@@ -2854,6 +2868,7 @@ if (window.opener) { window.opener.postMessage(m, ${JSON.stringify(base)}); wind
         ...(e.code === 'ACCOUNT_SUSPENDED' && { code: e.code, account: e.account }), ...(['FISCAL_REQUIRED', 'ACCOUNT_CHANGED', 'ACCOUNT_SIGNED_OUT'].includes(e.code) && { code: e.code }),
         ...(['PHONE_REQUIRED', 'AGENCY_BLOCKED', 'AGENCY_NOT_ACTIVE'].includes(e.code) && { code: e.code, billing: e.billing }),
         ...(['PHONE_TAKEN', 'VERIFY_OFF', 'ALREADY_VERIFIED', 'SIGNUP_CLOSED', 'NOT_INVITED', 'PLAN_REPEATED'].includes(e.code) && { code: e.code }),
+        ...(e.code === 'FLOW_HAS_DEMANDS' && { code: e.code, demands: e.demands }),
         ...(e.code === 'INVITE_PENDING' && { code: e.code, agency: e.agency })
       }, e.status || 500);
     }

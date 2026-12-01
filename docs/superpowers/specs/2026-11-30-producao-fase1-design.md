@@ -158,7 +158,7 @@ A agência duplica e adapta esses modelos para Vídeo, Site, Identidade visual e
   - `production-flow-archive`;
   - `production-flow-delete`, que exclui de vez.
 - Um fluxo arquivado não aparece para demandas novas, e as demandas que já o usam seguem nele.
-- Só sai de vez um fluxo que nenhuma demanda usa, aberta ou fechada, em nenhuma subconta, inclusive as da lixeira. O servidor conta as demandas antes de excluir (`flowDemands` em `server.mjs`) e recusa, dizendo quantas e em quais subcontas, se houver alguma. Sem a contagem, a exclusão é recusada.
+- Excluir um fluxo apaga junto as demandas dele, abertas ou fechadas, em todas as subcontas, inclusive as da lixeira (mudança de 2026-12-01; antes a exclusão era recusada). O servidor conta as demandas antes de excluir (`flowDemands` em `server.mjs`); se houver alguma, responde 409 `FLOW_HAS_DEMANDS` dizendo quantas e em quais subcontas, e só exclui quando o comando traz `data.demands` igual à contagem atual. Aí tira as demandas das subcontas (`dropFlowDemands`, o mesmo caminho da exclusão de uma demanda: sai do índice e o post ligado fica sem a ligação) e só depois o fluxo da agência; a cópia de cada subconta sai junto com qualquer demanda criada no meio do caminho. Sem a contagem, a exclusão é recusada.
 
 ### 4.4 Cópia para as subcontas
 
