@@ -49,12 +49,18 @@
 .pd-none { padding: 12px 14px; margin: 0; }
 
 /* Equipe */
-.pd-team { display: grid; gap: 12px; }
+.pd-team { display: grid; gap: 16px; }
 .pd-team > p { margin: 0; }
-.pd-team-flow { display: grid; gap: 10px; }
-.pd-team-flow h2 { font-size: 15px; margin: 0; }
-.pd-team-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; }
-.pd-team-grid label { display: grid; gap: 4px; font-size: 12.5px; font-weight: 600; color: var(--g-dim); }
+.pd-team .pd-team-card { display: grid; gap: 16px; padding: 18px 20px; }
+.pd-team .pd-team-card header { display: grid; gap: 4px; }
+.pd-team .pd-team-card h2 { font-size: 15px; margin: 0; }
+.pd-team .pd-team-card header p { margin: 0; font-size: 13px; }
+.pd-team-owner { max-width: 360px; }
+.pd-team-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 14px 16px; }
+.pd-team-grid label { display: grid; gap: 6px; font-size: 12.5px; font-weight: 600; color: var(--g-dim); }
+.pd-team-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding-top: 2px; }
+.pd-team-actions .form-status { margin: 0; }
+.pd-team-actions .form-status:empty { display: none; }
 
 /* Planejar o mês */
 .pd-plan { display: grid; gap: 12px; }
