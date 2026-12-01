@@ -302,6 +302,19 @@ test('social-account-remove e salvar como rascunho devolvem para a produção', 
   assert.equal(demand(s, saved).stepId, 'post-revisao');
 });
 
+test('Salvar rascunho no editor do planejador mantém a data da demanda', () => {
+  // O editor do planejador manda scheduleDate vazio no modo Rascunho (ui/social.js). O post da demanda fica na data
+  // dela (spec 5.4: "aparece no calendário do planejador como rascunho, na data certa").
+  const s = workspace();
+  const id = create(s);
+  write(s, id, { scheduleDate: '' });
+  assert.equal(postOf(s, id).scheduleDate, due);
+  assert.equal(demand(s, id).due, due);
+  move(s, id, 'post-revisao');
+  move(s, id, 'post-aprovacao');
+  assert.equal(postOf(s, id).status, 'in_review');
+});
+
 test('social-delete e social-bulk-delete desfazem a ligação; excluir a demanda mantém o post', () => {
   const s = workspace();
   const a = ready(s);

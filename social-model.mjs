@@ -213,7 +213,9 @@ export function socialCommand(s, command, { add, now }) {
       if (prior) { editable(prior); if (prior.status === 'published') fail('Posts publicados não podem ser editados. Duplique para reutilizar.', 409); }
       // Spec 5.4 da Produção: o post de uma demanda é um só, com a data da demanda.
       if (prior?.demandId && d.recurrence?.freq) fail('Posts de uma demanda não se repetem.');
-      const fields = postFields(s, d, prior);
+      // O editor do planejador manda o rascunho sem data; o rascunho de uma demanda fica na data dela.
+      const keepDate = prior?.demandId && !d.scheduleDate && (d.mode || 'draft') === 'draft';
+      const fields = postFields(s, keepDate ? { ...d, scheduleDate: prior.scheduleDate } : d, prior);
       if (prior) { Object.assign(prior, fields, { updated: now(), results: prior.results || [], error: '' }); return prior.id; }
       if (s.socialPosts.length >= 3000) fail('O planejador guarda até 3.000 posts. Exclua posts antigos.');
       return add(s, 'socialPosts', { ...fields, results: [], createdBy: str(command.actor, 120), error: '' }).id;
