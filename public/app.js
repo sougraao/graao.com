@@ -1,7 +1,7 @@
 import {tabAccountId} from './account-guard.js';
 import {rodapeHtml} from './rodape.js';
 import {icon as i, logo, brandName, bootScreen, domainBrand} from './icons.js';
-import {nav,h,avatar,screens,publicView,money} from './screens.js';
+import {nav,h,avatar,screens,publicView,money,fitLogo} from './screens.js';
 import { conversationSections, manualQueue, manualType, slaRecords, SLA_CHANNELS } from './conversations.js';
 import { createInboxFollower, patchInbox } from './inbox-live.js';
 import { deliveryFailures, inboxChange, inboxClick, inboxPage, inboxSubmit, mediaFailed, mediaLoaded, threadMoved } from './inbox.js';
@@ -555,6 +555,7 @@ function workspaces(){
   const choices = c.workspaces.map(w => { const here = w.id === c.workspace; return `<button class="choice ws-choice${here ? ' ws-here' : ''}" data-workspace="${w.id}"${here ? ' aria-current="true"' : ''}><span class="ws-tile" aria-hidden="true">${h(ini(w.name))}</span><span class="ws-text"><strong>${h(w.name)}</strong><span>${tr('Subconta')}</span></span>${here ? `<span class="ws-current">${i('check',13)} ${tr('Atual')}</span>` : ''}</button>`; }).join('');
   const create = c.access?.agency ? `<button class="secondary" data-act="new-workspace">${i('plus',16)} Novo workspace</button>` : '';
   dialog('Trocar de workspace', `<div class="ws-switch">${agency}${choices ? `<p class="ws-label">${tr('Subcontas')}</p>${choices}` : ''}${create}</div>`);
+  for (const img of document.querySelectorAll('#dialog .ws-agency .ws-tile-logo img')) fitLogo(img);
   // As iniciais aparecem na hora; os logos entram quando chegam. Se uma imagem falhar, as iniciais voltam.
   if (c.workspaces.length) api('/api/agency/account-logos').then(({ logos = {} }) => {
     for (const button of document.querySelectorAll('#dialog .ws-choice[data-workspace]')) {
@@ -564,7 +565,7 @@ function workspaces(){
       img.alt = ''; img.decoding = 'async';
       img.addEventListener('error', () => { box.classList.remove('ws-tile-logo'); box.textContent = initials; }, { once: true });
       img.src = `/api/agency/account-logo?id=${encodeURIComponent(button.dataset.workspace)}&v=${encodeURIComponent(version)}`;
-      box.classList.add('ws-tile-logo'); box.replaceChildren(img);
+      box.classList.add('ws-tile-logo'); box.replaceChildren(img); fitLogo(img);
     }
   }).catch(() => {});
 }
