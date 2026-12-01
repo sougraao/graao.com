@@ -1,6 +1,6 @@
 # Produção, Fase 1: demandas, fluxos por tipo e Minhas demandas
 
-Data: 30/11/2026. É a Fase 1 do roteiro do relatório `reports/2026-11-30-modo-criador-analise-e-melhorias.md` (itens F1 a F4 e V1). O relatório descreve o Modo Criador e por que o graao precisa disto. Este documento diz o que construir.
+Data: 30/11/2026. É a Fase 1 do roteiro de produção (itens F1 a F4 e V1). Este documento diz o que construir.
 
 ## 1. Para que serve
 
@@ -19,7 +19,7 @@ Com isso a equipe interna da agência passa a trabalhar dentro do graao. A Fase 
 
 1. **A demanda é uma coisa nova**, ligada a um post quando o trabalho é um post. Ela não é o próprio post, porque a agência produz mais do que posts: logo, site, relatório, vídeo de anúncio.
 2. **Um fluxo por tipo de trabalho** (Post, Vídeo, Site, Identidade visual…). Ficou de fora o fluxo único com etapas puladas.
-3. **Uma pessoa por etapa.** A demanda passa de mão em mão sozinha. Ficou de fora a dupla fixa "responsáveis e editor" do Modo Criador.
+3. **Uma pessoa por etapa.** A demanda passa de mão em mão sozinha. Ficou de fora a dupla fixa "responsáveis e editor".
 4. **Planejar o mês já na Fase 1.** Sem isso, "Minhas demandas" começa vazia.
 5. **A agência lê uma tabela de índice alimentada por fila** (abordagem A da seção 15).
 6. **A Produção é uma ferramenta interna da agência.** Não depende do plano SaaS, e usuário de conta (cliente ou freelancer) só a vê com liberação explícita (seção 11.1).
@@ -88,7 +88,7 @@ SUBCONTA (estado da subconta)
 MINHAS DEMANDAS (qualquer pessoa logada) ◀─────────────┘ filtro: agência + subcontas que a pessoa acessa
 ```
 
-O princípio vem do relatório:
+O princípio:
 
 - o dado do cliente mora na subconta;
 - as regras (os fluxos) descem da agência;
@@ -108,7 +108,7 @@ Os fluxos ficam no documento da agência, em `agency.productionFlows`:
 - **Fases fixas**: A fazer (`todo`), Produzindo (`doing`), Aprovação (`approval`) e Pronto (`done`).
   - Quadros, contadores, o índice e as fases futuras do roteiro olham para a fase, nunca para o nome da etapa.
   - A agência pode renomear e reordenar etapas à vontade.
-  - As fases cumprem o papel das "etapas protegidas" do Modo Criador.
+  - As fases cumprem o papel de "etapas protegidas": as que nada pode quebrar.
 - **`days`**: quanto tempo a etapa leva, em dias corridos, de 0 a 60. O prazo de cada etapa sai dele (seção 5.3).
 - **Marcas**, que só existem em fluxos `kind: 'post'`:
   - `client_approval`: ao entrar nesta etapa, o post vai para aprovação do cliente;
@@ -566,7 +566,7 @@ O trabalho da própria agência vai numa subconta comum, criada por ela, sugerid
 **Pessoas:**
 
 - **Uma por etapa, com equipe padrão por cliente. Escolhida.**
-- **Dupla responsável e editor, como no Modo Criador.** O campo "editor" só cabe uma pessoa, e não comporta redação, design e revisão.
+- **Dupla responsável e editor.** O campo "editor" só cabe uma pessoa, e não comporta redação, design e revisão.
 
 **Criação:**
 
