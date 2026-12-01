@@ -21,7 +21,7 @@ function dataApi() {
     const filter = (value, test) => value == null || test(value);
     let found = [...rows.values()].filter(row => filter(q.get('id'), v => v.startsWith('in.(') ? JSON.parse(`[${v.slice(4, -1)}]`).includes(row.id) : row.id === v.slice(3))
       && filter(q.get('revision'), v => v.startsWith('neq.') ? row.revision !== v.slice(4) : row.revision === v.slice(3))
-      && filter(q.get('state->>agencyId'), v => v === 'is.null' ? row.state.agencyId == null : row.state.agencyId === v.slice(3)));
+      && filter(q.get('agency_id') ?? q.get('state->>agencyId'), v => v === 'is.null' ? row.state.agencyId == null : row.state.agencyId === v.slice(3)));
     if (options.method === 'POST') {
       const { id, state } = JSON.parse(options.body);
       const fresh = !rows.has(id);
