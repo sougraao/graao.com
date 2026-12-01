@@ -76,5 +76,15 @@ export default {
       await page.locator('[data-pd-col="post-redacao"] [data-pd-open]').first().click();
       await page.locator('.pd-panel').waitFor();
     }, destacar: '.pd-panel .pd-moves', espera: 800 },
+    { nome: 'checklist', acao: async page => {
+      for (const item of ['Separar as 5 fotos do consultório', 'Revisar os mitos com a dentista', 'Conferir as cores da marca']) {
+        await page.locator('#pd-check-text').fill(item);
+        await page.keyboard.press('Enter');
+        await page.locator('.pd-check-item', { hasText: item }).waitFor();
+      }
+      await page.locator('.pd-check-item input').first().check();
+      await page.locator('.pd-check-count', { hasText: '1/3' }).waitFor();
+      await page.locator('.pd-panel .pd-checklist').scrollIntoViewIfNeeded();
+    }, destacar: '.pd-panel .pd-checklist', espera: 800 },
   ],
 };
