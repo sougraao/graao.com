@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { collectAll, collectSupabase, collectVercel, collectCloudflare, collectHostinger, collectWuzapi, collectTwilio, collectOpenAI, collectResend, collectMeta } from '../platform-collectors.mjs';
+import { collectAll, collectSupabase, collectVercel, collectCloudflare, collectHostinger, collectWuzapi, collectTwilio, collectResend, collectMeta } from '../platform-collectors.mjs';
 
 const NOW = Date.UTC(2026, 10, 25, 12);
 const MiB = 1024 * 1024;
@@ -24,7 +24,7 @@ const never = () => new Promise(() => {});
 
 test('cada coletor sem as variáveis devolve "não configurado" sem chamar a rede', async () => {
   const request = fakeRequest([]);
-  for (const collect of [collectVercel, collectCloudflare, collectHostinger, collectWuzapi, collectTwilio, collectOpenAI, collectResend, collectMeta]) {
+  for (const collect of [collectVercel, collectCloudflare, collectHostinger, collectWuzapi, collectTwilio, collectResend, collectMeta]) {
     const reading = await collect({ env: {}, request, store: {}, settings, now: NOW });
     assert.equal(reading.status, 'not-configured', reading.service);
   }
@@ -164,7 +164,7 @@ test('collectAll: um serviço travado não segura os outros', async () => {
   const started = Date.now();
   const readings = await collectAll({ env, request, store, settings, now: NOW, timeoutMs: 50 });
   assert.ok(Date.now() - started < 9000);
-  assert.deepEqual(readings.map(r => r.service), ['supabase', 'vercel', 'cloudflare', 'hostinger', 'wuzapi', 'twilio', 'openai', 'resend', 'meta']);
+  assert.deepEqual(readings.map(r => r.service), ['supabase', 'vercel', 'cloudflare', 'hostinger', 'wuzapi', 'twilio', 'resend', 'meta']);
   const by = Object.fromEntries(readings.map(r => [r.service, r]));
   assert.deepEqual([by.twilio.status, by.twilio.error], ['error', 'tempo esgotado']);
   assert.equal(by.wuzapi.status, 'ok');
@@ -247,24 +247,11 @@ test('Cloudflare: CLOUDFLARE_ACCOUNT_ID dispensa a descoberta; token com várias
   assert.match(reading.error, /CLOUDFLARE_ACCOUNT_ID/);
 });
 
-test('OpenAI: confere a chave e, com a chave de administrador, soma o gasto do mês', async () => {
-  const request = fakeRequest([
-    ['/models', { data: [{ id: 'gpt' }] }],
-    ['/organization/costs', { data: [{ results: [{ amount: { value: 1.255, currency: 'usd' } }] }, { results: [{ amount: { value: 2 } }] }] }]
-  ]);
-  const reading = await collectOpenAI({ env: { OPENAI_API_KEY: 'sk', OPENAI_ADMIN_KEY: 'sk-admin' }, request, store: {}, settings, now: NOW });
-  assert.equal(reading.status, 'ok');
-  assert.equal(metric(reading, 'key').used, 1);
-  assert.equal(metric(reading, 'spend').used, 3.26);
-  const costs = new URL(request.calls.find(c => c.url.includes('/costs')).url);
-  assert.equal(costs.searchParams.get('start_time'), String(Date.UTC(2026, 10, 1) / 1000));
-  assert.equal(request.calls.find(c => c.url.includes('/costs')).options.headers.Authorization, 'Bearer sk-admin');
-});
-
-test('OpenAI: chave recusada vira erro curto', async () => {
-  const request = fakeRequest([['/models', new Response('{"error":"bad key sk-123"}', { status: 401 })]]);
-  const reading = await collectOpenAI({ env: { OPENAI_API_KEY: 'sk-123' }, request, store: {}, settings, now: NOW });
-  assert.equal(reading.error, 'HTTP 401 em chave');
+test('a OpenAI não é conferida: cada agência usa a própria chave', async () => {
+  const request = fakeRequest([['/models', { data: [] }]]);
+  const readings = await collectAll({ env: { OPENAI_API_KEY: 'sk', OPENAI_ADMIN_KEY: 'sk-admin' }, request, store: {}, settings, now: NOW, timeoutMs: 50 });
+  assert.equal(readings.some(r => r.service === 'openai'), false);
+  assert.equal(request.calls.some(c => c.url.includes('openai.com')), false);
 });
 
 test('Resend: o domínio do remetente verificado fica OK; pendente pede atenção', async () => {

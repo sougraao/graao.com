@@ -59,6 +59,13 @@ test('se não conseguir gravar o estado, nenhum alerta sai', async () => {
   assert.equal(mails.length, 0);
 });
 
+test('uma leitura guardada de um serviço retirado (OpenAI) não aparece na página', async () => {
+  const { monitor, store } = setup();
+  await monitor.check();
+  await store.change('platform-usage', state => { state.readings.push({ service: 'openai', name: 'OpenAI', status: 'not-configured', plan: '', link: '', metrics: [] }); return state; });
+  assert.deepEqual((await monitor.view()).services.map(s => s.service), ['supabase']);
+});
+
 test('sem e-mail e sem push a conferência grava e avisa que não há canal', async () => {
   const { monitor } = setup({ used: 99 });
   const view = await monitor.check();
