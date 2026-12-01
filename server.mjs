@@ -137,7 +137,7 @@ import { folded, prospectSearchText } from './ui/prospecting-data.js';
 import { snapshotAssets } from './ui/agency-data.js';
 import { effectiveAccess, hasModule, requireAgencyCommand, requireCapability, requireModule, requireRecordEffects, requireSetupModules, workspaceView } from './authorization.mjs';
 import { attachAccounts, claimDue, evergreenDue, feedPosts, parseFeed, settle } from './social-model.mjs';
-import { demandMarks, reconcileDemands } from './production-model.mjs';
+import { applyFlows, demandMarks, reconcileDemands } from './production-model.mjs';
 import { authUrl, createOAuthVerifier, publish as socialPublish, seal, unseal } from './social-providers.mjs';
 import { quickReplies, sendMetaCommentReply, sendMetaMessage, subscribeMetaPage } from './meta-messaging.mjs';
 import { generateImage, startVideo, videoContent, videoStatus } from './openai-media.mjs';
@@ -853,6 +853,17 @@ export function makeServer({
     const agency = await loadAgency(agencyId);
     for (const w of workspaces) await store.change(w.id, s => { setLabsOffer(s, agency.labs); });
   }
+  /** Fluxos de produção (spec 4.4): a agência grava primeiro; depois cada subconta recebe a cópia, dentro da requisição. */
+  async function syncFlows(agencyId, workspaces) {
+    const agency = await loadAgency(agencyId);
+    for (const w of workspaces) await store.change(w.id, s => { applyFlows(s, agency.productionFlows, agency.productionFlowsVersion, { now: stamp }); });
+  }
+  /** Subcontas que ainda não têm a versão atual dos fluxos (criadas antes da Produção, ou que perderam uma cópia) recebem agora. */
+  async function ensureFlows(agencyId, workspaceId) {
+    const agency = await loadAgency(agencyId), version = agency.productionFlowsVersion;
+    if ((await store.load(workspaceId))?.productionFlowsVersion === version) return;
+    await store.change(workspaceId, s => { if (s.productionFlowsVersion !== version) applyFlows(s, agency.productionFlows, version, { now: stamp }); });
+  }
   /** A loose entry goes straight to the table; only without it is the agency document written again. */
   async function writeAudit(who, action, target, details) {
     const entry = auditEntry(who, action, target, details);
@@ -894,6 +905,7 @@ export function makeServer({
     state.ai = { ...state.ai, limit: Number(aiDefaults.limit) || 0, alertAt: Number(aiDefaults.alertAt) || 0.8 };
     setAiAccess(state, aiDefaults.enabled !== false);
     setLabsOffer(state, agency.labs);
+    applyFlows(state, agency.productionFlows, agency.productionFlowsVersion, { now: stamp });
     await store.insert(newId, state);
     if (loaded) await applyStudioSites(loaded.snap, studioMap, newId);
     if (loaded && input.templateId && loaded.snap.id === input.templateId) await changeMarketplace(doc => recordMarketplaceInstall(doc, input.templateId));
@@ -1196,6 +1208,7 @@ export function makeServer({
       // Reselling prices are copied into each sub-account's wallet.
       if (['saas-rebilling', 'rebill-account'].includes(input.type)) await syncWallets(who.agencyId, workspaces);
       if (input.type === 'labs') await syncLabs(who.agencyId, workspaces);
+      if (String(input.type || '').startsWith('production-flow-')) await syncFlows(who.agencyId, workspaces);
       // O domínio de envio trocado ou removido sai da Resend.
       if (['email-domain', 'email-domain-remove'].includes(input.type) && priorMail.resendId && priorMail.resendId !== emailDomain?.id) {
         await emailDomainApi.remove(priorMail.resendId).catch(problem => console.error('agency email domain:', priorMail.domain, problem.message));

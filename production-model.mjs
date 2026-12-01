@@ -338,6 +338,39 @@ function followPost(s, demand, mark, post, { at, by, uid, workspace }) {
   return true;
 }
 
+// ---- Cópia dos fluxos da agência (spec 4.4) -----------------------------------------------------
+
+const FLOWS_ACTOR = 'Fluxos da agência';
+
+/**
+ * Copia os fluxos da agência para a subconta e grava a versão. Uma demanda cuja etapa sumiu vai para a etapa anterior
+ * mais próxima que ainda existe (ou para a primeira), com histórico. As demandas abertas de fluxos que mudaram voltam
+ * para a fila do índice, porque nome, etapa ou prazo de cada etapa podem ter mudado.
+ */
+export function applyFlows(s, flows, version, { now = () => new Date().toISOString() } = {}) {
+  const before = new Map((s.productionFlows || []).map(flow => [flow.id, flow]));
+  s.productionFlows = structuredClone(Array.isArray(flows) ? flows : []);
+  s.productionFlowsVersion = String(version || '');
+  const at = now(), out = { moved: 0, requeued: 0 };
+  for (const demand of s.demands || []) {
+    const flow = flowOf(s, demand.flowId), old = before.get(demand.flowId);
+    if (!flow?.steps?.length) continue;
+    if (!stepOf(flow, demand.stepId)) {
+      const steps = old?.steps || [], i = steps.findIndex(step => step.id === demand.stepId);
+      const back = steps.slice(0, Math.max(i, 0)).reverse().find(step => stepOf(flow, step.id));
+      const from = demand.stepId;
+      demand.stepId = back?.id || flow.steps[0].id;
+      record(demand, { id: FLOWS_ACTOR }, at, from, demand.stepId, 'Etapa removida do fluxo');
+      touch(s, demand, at);
+      out.moved++;
+    } else if (isOpen(demand) && JSON.stringify(old) !== JSON.stringify(flow)) {
+      touch(s, demand, at);
+      out.requeued++;
+    }
+  }
+  return out;
+}
+
 // ---- Comandos -----------------------------------------------------------------------------------
 
 function createDemand(s, d, ctx, batchId = '', quiet = false) {
