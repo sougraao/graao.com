@@ -131,15 +131,23 @@ test('Excluir tira o fluxo sem demandas, troca a versão e fica no histórico', 
   assert.deepEqual(agency.productionFlows, []);
 });
 
-test('Excluir recusa fluxo com demandas, sem a contagem ou que não existe', () => {
+test('Excluir fluxo com demandas pede a contagem confirmada; sem a contagem ou que não existe, recusa', () => {
   const agency = blankAgency();
-  const del = (id, flowUse) => executeAgency(agency, { type: 'production-flow-delete', id }, { actor: 'Ana', flowUse });
+  const del = (id, flowUse, data) => executeAgency(agency, { type: 'production-flow-delete', id, data }, { actor: 'Ana', flowUse });
   const version = agency.productionFlowsVersion;
-  rejects(() => del('flow-post', { demands: 1, accounts: ['Padaria'] }), /1 demanda usa este fluxo \(Padaria\)\. Arquive o fluxo/);
-  rejects(() => del('flow-post', { demands: 7, accounts: ['A', 'B', 'C', 'D', 'E'] }), /7 demandas usam este fluxo \(A, B, C e mais 2\)/);
+  const asks = (fn, pattern, demands) => assert.throws(fn, error => error.status === 409 && error.code === 'FLOW_HAS_DEMANDS' && error.demands === demands && pattern.test(error.message));
+  asks(() => del('flow-post', { demands: 1, accounts: ['Padaria'] }), /^1 demanda usa este fluxo \(Padaria\)\. Ela sai junto com o fluxo/, 1);
+  asks(() => del('flow-post', { demands: 7, accounts: ['A', 'B', 'C', 'D', 'E'] }), /7 demandas usam este fluxo \(A, B, C e mais 2\)\. As 7 saem/, 7);
+  // Confirmou 1, mas agora são 2: confirma de novo.
+  asks(() => del('flow-post', { demands: 2, accounts: ['Padaria'] }, { demands: 1 }), /2 demandas/, 2);
+  asks(() => del('flow-post', { demands: 2, accounts: ['Padaria'] }, { demands: '2' }), /2 demandas/, 2);
   rejects(() => del('flow-post', undefined), /conferir as demandas/);
   rejects(() => run(agency, 'production-flow-delete', 'flow-post', {}), /conferir as demandas/);
   assert.throws(() => del('nao-existe', { demands: 0, accounts: [] }), /Fluxo não encontrado/);
   assert.deepEqual(agency.productionFlows.map(f => f.id), ['flow-post', 'flow-general']);
   assert.equal(agency.productionFlowsVersion, version);
+  // Com a contagem certa, o fluxo sai e o histórico diz quantas demandas foram junto.
+  assert.equal(del('flow-post', { demands: 2, accounts: ['Padaria'] }, { demands: 2 }), 'flow-post');
+  assert.deepEqual(agency.productionFlows.map(f => f.id), ['flow-general']);
+  assert.ok(agency.audit.some(entry => entry.action === 'Production flow deleted' && entry.target === 'Post para redes' && entry.details === '2 demandas excluídas junto'));
 });

@@ -255,9 +255,20 @@ async function flowAction(button) {
       if (!await ask(`Arquivar “${flow?.name || 'este fluxo'}”?`, { text: 'Ele sai das opções de demanda nova. As demandas que já estão nele seguem até fechar. Dá para restaurar depois.', ok: 'Arquivar' })) return;
       await act('production-flow-archive', { id, data: { archived: true } }); flash('Fluxo arquivado.'); return rerender();
     case 'restore': await act('production-flow-archive', { id, data: { archived: false } }); flash('Fluxo restaurado.'); return rerender();
-    case 'delete':
-      if (!await ask(`Excluir “${flow?.name || 'este fluxo'}”?`, { text: 'O fluxo sai da agência e de todas as subcontas, e não dá para desfazer. Só sai um fluxo que nenhuma demanda usa; se ele tiver demandas, arquive.', ok: 'Excluir' })) return;
-      await act('production-flow-delete', { id }); flash('Fluxo excluído.'); return rerender();
+    case 'delete': {
+      const name = flow?.name || 'este fluxo';
+      if (!await ask(`Excluir “${name}”?`, { text: 'O fluxo sai da agência e de todas as subcontas, junto com as demandas dele, e não dá para desfazer. Para só tirá-lo das demandas novas, arquive.', ok: 'Excluir' })) return;
+      let demands = 0;
+      try { await act('production-flow-delete', { id }); } catch (problem) {
+        // O fluxo tem demandas (FLOW_HAS_DEMANDS): o servidor diz quantas e onde, e só exclui com a contagem confirmada.
+        if (problem.code !== 'FLOW_HAS_DEMANDS') throw problem;
+        demands = problem.demands;
+        if (!await ask(`Excluir também ${demands === 1 ? '1 demanda' : `${demands} demandas`}?`, { text: problem.message, ok: 'Excluir tudo' })) return;
+        await act('production-flow-delete', { id, data: { demands } });
+      }
+      flash(demands ? `Fluxo excluído, com ${demands === 1 ? '1 demanda' : `${demands} demandas`}.` : 'Fluxo excluído.');
+      return rerender();
+    }
     case 'rebuild': {
       if (!await ask('Refazer o índice de produção?', { text: 'Minhas demandas é montada de novo a partir de todas as subcontas. Use quando a lista parecer desatualizada. Pode levar alguns minutos.', ok: 'Refazer', danger: false })) return;
       const { started } = await api('/api/production/rebuild', {});

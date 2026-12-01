@@ -201,7 +201,7 @@ async function api(path,body){
       await load();
       if (c.account) { close(); render(); }
     }
-    throw Object.assign(Error(data.error||'The request failed.'),{status:response.status,code:data.code,account:data.account});
+    throw Object.assign(Error(data.error||'The request failed.'),{status:response.status,code:data.code,account:data.account,demands:data.demands});
   }
   if (isAppPath && data.access) { setThemeAccount(data.access.session?.id); accounts.seen(data.access.session); }
   // A tela da agência abre mesmo fechada (marca e nome atrás); `gate` diz o que cobre o app.

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { blank, execute } from '../model.mjs';
 import { presetFlows } from '../ui/production-data.js';
-import { applyFlows } from '../production-model.mjs';
+import { applyFlows, dropFlowDemands } from '../production-model.mjs';
 import { startBilling } from './helpers/abacate.mjs';
 import { createSqliteStore } from '../storage.mjs';
 
@@ -92,6 +92,23 @@ test('Dias mudados reenfileiram só as demandas abertas daquele fluxo', () => {
   assert.deepEqual(queued(s), []);
 });
 
+test('dropFlowDemands tira só as demandas do fluxo, põe cada uma na fila do índice e deixa o post sem a ligação', () => {
+  const s = workspace();
+  const a = create(s), b = create(s), other = create(s, 'flow-general');
+  const post = create(s, 'flow-post'), postId = demand(s, post).postId;
+  assert.ok(s.socialPosts.find(row => row.id === postId)?.demandId === post, 'a demanda de post tem o rascunho dela');
+  s.productionOutbox = [];
+  assert.equal(dropFlowDemands(s, 'flow-post', stamp()), 1);
+  assert.deepEqual(s.demands.map(row => row.id), [a, b, other]);
+  assert.deepEqual(queued(s), [post]);
+  const kept = s.socialPosts.find(row => row.id === postId);
+  assert.ok(kept, 'o post fica no planejador');
+  assert.equal(kept.demandId, undefined);
+  assert.equal(dropFlowDemands(s, 'flow-general', stamp()), 3);
+  assert.deepEqual(s.demands, []);
+  assert.equal(dropFlowDemands(s, 'flow-general', stamp()), 0, 'de novo não faz nada');
+});
+
 test('Subconta criada depois já nasce com os fluxos', async t => {
   const b = await startBilling(t);
   const created = await b.send('/api/agency/accounts', { name: 'Cliente Novo' });
@@ -138,19 +155,9 @@ test('Outra instância com a agência em cache não desfaz a versão nova dos fl
   assert.ok(state.productionFlows.find(flow => flow.id === post.id).steps.some(step => step.id === 'post-interna'));
 });
 
-test('Excluir um fluxo: recusa com demandas em qualquer subconta e, sem elas, tira da agência e das subcontas', async t => {
+test('Excluir um fluxo sem demandas tira da agência e das subcontas', async t => {
   const b = await startBilling(t);
-  const other = (await b.send('/api/agency/accounts', { name: 'Cliente Dois' })).body.result;
   assert.equal((await b.send('/api/production/setup?workspace=demo')).status, 200);
-  const created = await b.send(`/api/action?workspace=${other}`, { type: 'demand-save', data: { title: 'Logo', flowId: 'flow-general', due } });
-  assert.equal(created.status, 200, JSON.stringify(created.body));
-  // A subconta na lixeira também conta: restaurá-la traz a demanda de volta.
-  assert.equal((await b.send('/api/agency/action', { type: 'account-trash', id: other, data: { confirm: 'Cliente Dois' } })).status, 200);
-  const refused = await b.send('/api/agency/action', { type: 'production-flow-delete', id: 'flow-general' });
-  assert.equal(refused.status, 400);
-  assert.match(refused.body.error, /1 demanda usa este fluxo \(Cliente Dois\)\. Arquive o fluxo/);
-  assert.ok((await b.store.load('agency')).productionFlows.some(flow => flow.id === 'flow-general'));
-  // O fluxo de post não tem demandas: sai da agência e da subconta.
   const deleted = await b.send('/api/agency/action', { type: 'production-flow-delete', id: 'flow-post' });
   assert.equal(deleted.status, 200, JSON.stringify(deleted.body));
   const agency = await b.store.load('agency');
@@ -158,4 +165,41 @@ test('Excluir um fluxo: recusa com demandas em qualquer subconta e, sem elas, ti
   const demo = await b.store.load('demo');
   assert.deepEqual(demo.productionFlows.map(flow => flow.id), ['flow-general']);
   assert.equal(demo.productionFlowsVersion, agency.productionFlowsVersion);
+  assert.equal((await b.send('/api/agency/action', { type: 'production-flow-delete', id: 'flow-post' })).body.error, 'Fluxo não encontrado.');
+});
+
+test('Excluir um fluxo com demandas: pede a contagem e, confirmada, apaga as demandas em todas as subcontas, inclusive na lixeira', async t => {
+  const b = await startBilling(t);
+  const other = (await b.send('/api/agency/accounts', { name: 'Cliente Dois' })).body.result;
+  assert.equal((await b.send('/api/production/setup?workspace=demo')).status, 200);
+  const make = async (workspace, flowId) => {
+    const created = await b.send(`/api/action?workspace=${workspace}`, { type: 'demand-save', data: { title: 'Logo', flowId, due } });
+    assert.equal(created.status, 200, JSON.stringify(created.body));
+    return created.body.id;
+  };
+  const inDemo = await make('demo', 'flow-general'), kept = await make('demo', 'flow-post');
+  const inOther = await make(other, 'flow-general');
+  // A subconta na lixeira também conta: restaurá-la traria a demanda de volta, sem fluxo.
+  assert.equal((await b.send('/api/agency/action', { type: 'account-trash', id: other, data: { confirm: 'Cliente Dois' } })).status, 200);
+
+  const asked = await b.send('/api/agency/action', { type: 'production-flow-delete', id: 'flow-general' });
+  assert.equal(asked.status, 409);
+  assert.equal(asked.body.code, 'FLOW_HAS_DEMANDS');
+  assert.equal(asked.body.demands, 2);
+  assert.match(asked.body.error, /^2 demandas usam este fluxo \(.*Cliente Dois.*\)\. As 2 saem junto com o fluxo/);
+  // Sem confirmar, nada sai.
+  assert.ok((await b.store.load('agency')).productionFlows.some(flow => flow.id === 'flow-general'));
+  assert.ok((await b.store.load('demo')).demands.some(row => row.id === inDemo));
+  assert.ok((await b.store.load(other)).demands.some(row => row.id === inOther));
+  // Confirmou um número velho: pede de novo.
+  assert.equal((await b.send('/api/agency/action', { type: 'production-flow-delete', id: 'flow-general', data: { demands: 1 } })).status, 409);
+
+  const deleted = await b.send('/api/agency/action', { type: 'production-flow-delete', id: 'flow-general', data: { demands: 2 } });
+  assert.equal(deleted.status, 200, JSON.stringify(deleted.body));
+  const agency = await b.store.load('agency'), demo = await b.store.load('demo'), trashed = await b.store.load(other);
+  assert.deepEqual(agency.productionFlows.map(flow => flow.id), ['flow-post']);
+  assert.deepEqual(demo.productionFlows.map(flow => flow.id), ['flow-post']);
+  assert.deepEqual(demo.demands.map(row => row.id), [kept], 'a demanda do outro fluxo fica');
+  assert.deepEqual(trashed.demands, []);
+  assert.ok(agency.audit.some(entry => entry.action === 'Production flow deleted' && entry.details === '2 demandas excluídas junto'));
 });
