@@ -83,7 +83,7 @@ import { runWorkflowAI } from './workflow-ai.mjs';
 import { mediaRowId } from './reputation-media.mjs';
 import { loadSetupSites, removeSetupSites, saveSetupSites } from './setup-sites-store.mjs';
 import { addPage, chatEntry, designedPage, deletePage, duplicatePage, findPage, movePage, resetStats, setSeo, setSlug, newSiteDoc, pageFromStructure, publish, renamePage, restoreVersion, savePage, siteRowId } from './studio-site.mjs';
-import { AGENCY_ID, agencyOverview, applySnapshot, blankAgency, executeAgency, extractSnapshot, hash, hydrateAgency, previewSnapshot, userAccess, canReactivate, inTrash, trashList, trashExpired } from './agency-model.mjs';
+import { AGENCY_ID, agencyOverview, applySnapshot, blankAgency, executeAgency, extractSnapshot, hash, hydrateAgency, previewSnapshot, userAccess, canReactivate, inTrash, trashList, trashExpired, productionPushGone } from './agency-model.mjs';
 import { createAccountPurge, PURGE_GIVE_UP_MS, PURGE_RETRY_MS } from './account-purge.mjs';
 import { agencyAccess, publicBilling } from './agency-billing-model.mjs';
 import { MARKETPLACE_DOC_ID, emptyMarketplace, findMarketplaceSetup, hydrateMarketplace, publicMarketplaceList, publishToMarketplace, recordMarketplaceInstall, templateGallery, unpublishFromMarketplace } from './setup-marketplace.mjs';
@@ -140,6 +140,7 @@ import { snapshotAssets } from './ui/agency-data.js';
 import { effectiveAccess, hasModule, requireAgencyCommand, requireCapability, requireModule, requireRecordEffects, requireSetupModules, workspaceView } from './authorization.mjs';
 import { attachAccounts, claimDue, evergreenDue, feedPosts, parseFeed, settle } from './social-model.mjs';
 import { applyFlows, demandMarks, enqueueDemand, reconcileDemands } from './production-model.mjs';
+import { canProduce } from './production-access.mjs';
 import { authUrl, createOAuthVerifier, publish as socialPublish, seal, unseal } from './social-providers.mjs';
 import { quickReplies, sendMetaCommentReply, sendMetaMessage, subscribeMetaPage } from './meta-messaging.mjs';
 import { generateImage, startVideo, videoContent, videoStatus } from './openai-media.mjs';
@@ -1956,6 +1957,17 @@ export function makeServer({
         if (gone.length) await change(workspace, { type: 'push-gone', data: { endpoints: gone } });
         if (item.runId) results.push({ runId: item.runId, kind: 'push', text: devices.length ? `enviada para ${sent.filter(row => row.ok).length} de ${devices.length} aparelho(s)` : 'nenhum aparelho com notificações ativadas' });
       }
+      // Avisos de produção (spec 9): os aparelhos da pessoa ficam no documento da agência, não na subconta. Só sai para
+      // quem ainda tem a Produção nesta subconta; as inscrições de mensagens da subconta nunca recebem.
+      if (item.kind === 'production-push') {
+        const agencyId = state.agencyId || AGENCY_ID, agency = await loadAgency(agencyId);
+        if (canProduce(agency, item.personId, workspace)) {
+          const devices = (agency.productionPush || []).filter(device => device.personId === item.personId);
+          const sent = await Promise.all(devices.map(device => sendPush(device, { title: item.title, body: item.body, url: item.url, tag: item.tag }, { env: pushEnv, request: pushRequest }).catch(() => ({ ok: false }))));
+          const gone = devices.filter((device, index) => sent[index].gone).map(device => device.endpoint);
+          if (gone.length) await changeAgency(agencyId, current => productionPushGone(current, gone));
+        }
+      }
       if (item.kind === 'phone-call' || item.kind === 'voicemail-drop' || item.kind === 'voice-ai-call') {
         const text = !phoneOrigin() ? 'erro: defina PHONE_PUBLIC_ORIGIN para a Twilio chamar o Graao'
           : await phone.workflowItem(workspace, item, phoneOrigin()).catch(problem => `erro: ${problem.message}`);
@@ -2586,7 +2598,7 @@ if (window.opener) { window.opener.postMessage(m, ${JSON.stringify(base)}); wind
   // O repasse do login para os domínios das agências só liga com GO_AUTH_RELAY=1 e só para domínios que a hospedagem serve.
   const authRoute = createAuthRoutes({ auth, ready, error, payload, accessContext, store, platformOrigin, hosting, relay: platformEnv.GO_AUTH_RELAY === '1' });
   const pushRoute = createPushRoutes({ error, spaceId, privateSpace, change, payload, pushEnv, access, loadAgency, workspaceAccess });
-  const productionRoute = createProductionRoutes({ error, spaceId, privateSpace, access, payload, loadAgency, workspaceAccess, listWorkspaces, store, ensureFlows, productionFlush, recordAudit, inBackground });
+  const productionRoute = createProductionRoutes({ error, spaceId, privateSpace, access, payload, loadAgency, changeAgency, workspaceAccess, listWorkspaces, store, ensureFlows, productionFlush, recordAudit, inBackground, uid });
   const phoneRoute = createPhoneRoutes({ error, spaceId, privateSpace, phone, payload, workspaceAccess });
   const inboxRoute = createInboxRoutes({ store, error, spaceId, privateSpace, workspaceAccess });
   const whatsappRoute = createWhatsappRoutes({ messageMedia, error, spaceId, whatsapp, waha, payload, publicBase, listWorkspaces, requireActiveAccount, webhookBlockReason, access, workspaceAccess });

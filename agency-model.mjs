@@ -14,7 +14,7 @@ import { isDeck, sanitizeDeck, applyOps as applyDeckOps, LIMITS as DECK_LIMITS }
 import { pranchetaFileRecord, createCanonicalTemplates, checkPranchetaSave, applyPranchetaSave, isThumbnailOnlySave } from './prancheta-model.mjs';
 import { walletKeys, walletProducts, walletSummary } from './wallet-model.mjs';
 import { labCatalog, labModes } from './ui/labs-data.js';
-import { presetFlows } from './ui/production-data.js';
+import { presetFlows, productionLimits } from './ui/production-data.js';
 import { productionFlowCommand } from './production-flows.mjs';
 import { whiteLabelHost } from './white-label.mjs';
 import { applyDomainStatus, normalizeLocalPart } from './email-domain.mjs';
@@ -1118,6 +1118,25 @@ export function agencyForWorkspace(agency, workspace, includePermissions = false
 // Access rules for an acting user (local operator chooses who they act as; this is not authentication).
 // `production` (spec 11.1): funções de agência seguem as permissões de módulos; funções de conta (o cliente ou um
 // freelancer) só com a caixa "Acessa a Produção", nunca por herança, qualquer que seja o modo de acesso.
+/**
+ * Um aparelho com os avisos de produção ligados (spec 9). Cada `endpoint` aparece uma vez (o mesmo aparelho de novo
+ * troca a linha, mesmo de outra pessoa); cada pessoa fica com os 5 mais novos; a agência, com os 1.000 mais novos.
+ */
+export function productionPushAdd(agency, row) {
+  const list = (Array.isArray(agency.productionPush) ? agency.productionPush : []).filter(item => item.endpoint !== row.endpoint);
+  list.push(row);
+  const mine = list.filter(item => item.personId === row.personId);
+  const extra = new Set(mine.slice(0, Math.max(0, mine.length - productionLimits.devicesPerPerson)));
+  agency.productionPush = list.filter(item => !extra.has(item)).slice(-productionLimits.devices);
+  return row.id;
+}
+
+/** Aparelhos que o serviço de push deu como sumidos (404 ou 410) saem da lista. */
+export function productionPushGone(agency, endpoints) {
+  const gone = new Set(endpoints);
+  agency.productionPush = (agency.productionPush || []).filter(item => !gone.has(item.endpoint));
+}
+
 export function userAccess(agency, userId) {
   if (!userId) return { role: 'Agency Owner', agency: true, settings: true, accounts: null, modules: null, permissionMode: 'unspecified', name: agency.profile.name || 'Agency Owner', production: true };
   const user = agency.users.find(u => u.id === userId);

@@ -1,10 +1,11 @@
 // Rotas da Produção (spec 6.1, 7.3, 7.4 e 10): a lista de pessoas da subconta, Minhas demandas e Refazer índice.
 // Minhas demandas lê só o índice (go_production_index), com o filtro de acesso montado a partir do documento da
 // agência, sem abrir os estados das subcontas. Recebe do servidor o que vive no fechamento de makeServer (deps).
-import { accountLifecycle } from '../agency-model.mjs';
+import { accountLifecycle, productionPushAdd } from '../agency-model.mjs';
 import { requireCapability } from '../authorization.mjs';
 import { canProduce, isProductionAdmin, personOf, productionPeople } from '../production-access.mjs';
 import { dueBucket } from '../ui/production-data.js';
+import { pushSubscription } from '../web-push.mjs';
 import { NEXT_ROUTE } from './next-route.mjs';
 
 const PAGE = 200, MOST = 3000;
@@ -12,7 +13,7 @@ const buckets = ['late', 'today', 'week', 'later'];
 const zoneOf = value => { try { new Intl.DateTimeFormat('en', { timeZone: value }); return value; } catch { return 'America/Sao_Paulo'; } };
 
 export function createProductionRoutes(deps) {
-  const { error, spaceId, privateSpace, access, payload, loadAgency, workspaceAccess, listWorkspaces, store, ensureFlows, productionFlush, recordAudit, inBackground } = deps;
+  const { error, spaceId, privateSpace, access, payload, loadAgency, changeAgency, workspaceAccess, listWorkspaces, store, ensureFlows, productionFlush, recordAudit, inBackground, uid } = deps;
 
   /** As subcontas em que a pessoa tem a Produção (spec 7.4): ativas, e para funções de conta só as de `accounts`. */
   async function allowedWorkspaces(who) {
@@ -63,6 +64,27 @@ export function createProductionRoutes(deps) {
       const after = url.searchParams.get('after') || '', start = after ? shown.findIndex(row => `${row.step_due}|${row.key}` === after) + 1 : 0;
       const pageRows = shown.slice(start, start + PAGE), last = pageRows.at(-1);
       return json({ rows: pageRows, next: start + PAGE < shown.length && last ? `${last.step_due}|${last.key}` : '', counts });
+    }
+    // Avisos de produção neste aparelho (spec 9): uma inscrição por pessoa, para a agência inteira. Basta estar logado.
+    if (p === '/api/production/push' && method === 'POST') {
+      const who = await access(req, res), body = await payload(req), me = personOf(who);
+      const endpoint = String(body.endpoint || '');
+      if (body.action === 'status') return json({ on: (await loadAgency(who.agencyId)).productionPush?.some(item => item.endpoint === endpoint && item.personId === me) || false });
+      if (body.action === 'unsubscribe') {
+        let removed = false;
+        await changeAgency(who.agencyId, agency => {
+          const before = agency.productionPush?.length || 0;
+          agency.productionPush = (agency.productionPush || []).filter(item => !(item.endpoint === endpoint && item.personId === me));
+          removed = agency.productionPush.length < before;
+        });
+        return json({ removed });
+      }
+      if (body.action !== 'subscribe') throw error('Ação de aviso desconhecida.', 400);
+      const sub = pushSubscription(body.subscription);
+      if (!sub) throw error('Inscrição de notificação inválida.', 400);
+      const row = { id: uid(), personId: me, ...sub, app: String(body.app || '').slice(0, 80), created: new Date().toISOString() };
+      await changeAgency(who.agencyId, agency => productionPushAdd(agency, row));
+      return json({ id: row.id });
     }
     if (p === '/api/production/rebuild' && method === 'POST') {
       const who = await access(req, res);
