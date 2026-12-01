@@ -1107,6 +1107,11 @@ function other(s, command, type, key, id, d, workspace) {
     if (d.done && !goal) fail('Choose a goal.');
     s.onboarding={kind,goal,done:Boolean(d.done)}; return kind;
   }
+  // Guia de configuração (Launchpad): desativado, sai do menu de todos os usuários da subconta. O progresso não muda.
+  if (type === 'launchpad') {
+    if (typeof d.hidden !== 'boolean') fail('Informe se o guia de configuração fica oculto.');
+    s.launchpad={hidden:d.hidden}; return d.hidden ? 'hidden' : 'visible';
+  }
   if (type === 'profile') {
     const timezone=req(d.timezone,'Time zone');
     try { new Intl.DateTimeFormat('en',{timeZone:timezone}); } catch { fail('Use an IANA time zone, for example America/Sao_Paulo.'); }

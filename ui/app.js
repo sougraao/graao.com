@@ -20,7 +20,7 @@ import { installLedger } from './ledger.js';
 import { formatTaxId } from './tax-id.js';
 import { afterStudioRender, exportStudioProject, installStudio, studioBlock } from './studio.js';
 import { studioTemplates } from './studio-data.js';
-import { sidebar, sideBrand } from './sidebar.js';
+import { rememberNav, savedNav, sidebar, sideBrand } from './sidebar.js';
 import { topbar } from './topbar.js';
 import { crmEntityNames, crmEvents, crmForm, crmTabs, customInputs } from './crm.js';
 import { socialEvents } from './social.js';
@@ -85,7 +85,7 @@ import { installAccounts } from './accounts.js';
 const app=document.querySelector('#app'), overlay=document.querySelector('#overlay');
 const isAppPath=['/','/index.html','/app','/app/','/painel','/painel/'].includes(location.pathname);
 const viewPath=!isAppPath ? location.pathname : '';
-const c={workspace:new URLSearchParams(location.search).get('workspace')||localStorage.getItem('go.workspace')||'demo',view:'dashboard',tab:'',query:'',tag:'',thread:'',chat:[],month:new Date(),choice:'',askOpen:false,navOpen:false,workspaces:[],conversationFilters:{},wa:null,waPairOpen:false};
+const c={workspace:new URLSearchParams(location.search).get('workspace')||localStorage.getItem('go.workspace')||'demo',view:'dashboard',tab:'',query:'',tag:'',thread:'',chat:[],month:new Date(),choice:'',askOpen:false,navOpen:savedNav('subconta',false),workspaces:[],conversationFilters:{},wa:null,waPairOpen:false};
 let waSubPoll=null;
 function stopSubWaPoll(){ if(waSubPoll){ clearInterval(waSubPoll); waSubPoll=null; } }
 function startSubWaPoll(){
@@ -218,8 +218,11 @@ async function load(){
     if (workspace === c.workspace) Object.assign(c,{s:null,m:null,account:e.account});
   }
 }
+// Guia de configuração desativado na subconta (Configurações › Perfil da empresa): some do menu e a entrada vai para o painel.
+const launchpadOff = () => c.s?.launchpad?.hidden === true;
+const homeHash = () => allowedView('launchpad') ? '#launchpad' : '#dashboard';
 // A Produção não segue a lista de módulos (spec 11.1): vale o `production` que o servidor calculou.
-const allowedView = id => id === 'production' ? c.access?.production === true : id === 'my-demands' ? c.access?.agency !== true : id === 'launchpad' || id === 'home' ? !c.access?.modules || c.access.modules.length > 0 : !c.access?.modules || c.access.modules.includes(id) || (id === 'prancheta' && (!c.access?.modules || c.access.modules.includes('marketing') || c.access.modules.includes('prancheta')));
+const allowedView = id => id === 'production' ? c.access?.production === true : id === 'my-demands' ? c.access?.agency !== true : id === 'launchpad' && launchpadOff() ? false : id === 'launchpad' || id === 'home' ? !c.access?.modules || c.access.modules.length > 0 : !c.access?.modules || c.access.modules.includes(id) || (id === 'prancheta' && (!c.access?.modules || c.access.modules.includes('marketing') || c.access.modules.includes('prancheta')));
 // The agency's installed app (mobile-shell.js); outside it nothing changes.
 let mobileShell = { active: () => false, start: () => '', header: () => '', paint() {} };
 let agencyUI, agencyEnv, agencyLoading, openingWorkspace;
@@ -295,6 +298,7 @@ function route(){ const [key,tab,project]=location.hash.slice(1).split('/');
   if (key === 'ask-ai' || key === 'marketplace') { location.hash = '#dashboard'; return; }
   // Minhas demandas de quem abre a agência fica no painel da agência (spec 11.3).
   if (key === 'my-demands' && c.access?.agency) { location.replace('#agency/my-demands'); return; }
+  if (key === 'launchpad' && launchpadOff()) { location.replace('#dashboard'); return; }
   // The AI Studio now lives inside Sites: old links keep working.
   if (key === 'studio') { location.replace(tab === 'project' && project ? `#sites/editor/${project}` : tab === 'build' ? '#sites/build' : '#sites/funnels'); return; }
   const requested = key || mobileShell.start() || 'launchpad';
@@ -333,7 +337,7 @@ const navItem=([id,pt,ico])=>({href:`#${id}`,label:tr(pt),icon:ico,current:c.vie
 function appSidebar(brand){
   const items=nav.slice(0,-1).map((n,k)=>[n,k]).filter(([n])=>allowedView(n[0]));
   const links=(c.agency?.menuLinks||[]).map(l=>l.openIn==='Inside the app'?{href:`#link/${l.id}`,label:tr(l.title),icon:l.icon,current:c.view==='link'&&c.tab===l.id}:{href:l.url,label:tr(l.title),icon:l.icon,external:true});
-  return sidebar({label:tr('Navegação'),home:c.access?.agency?'#agency/dashboard':'#launchpad',brand,mark:c.agency?.logo?`<img class="ag-logo" src="${h(c.agency.logo)}" alt="">`:logo,show:sideBrand(brand!==brandName(c.agency?.brand)||c.agency?.logo?c.agency:null),
+  return sidebar({label:tr('Navegação'),home:c.access?.agency?'#agency/dashboard':homeHash(),brand,mark:c.agency?.logo?`<img class="ag-logo" src="${h(c.agency.logo)}" alt="">`:logo,show:sideBrand(brand!==brandName(c.agency?.brand)||c.agency?.logo?c.agency:null),
     account:{name:c.s.profile.name,caption:tr('Subconta · trocar'),attr:'data-act="workspaces"',tip:tr('Trocar de workspace')},
     toggle:'data-act="nav"',open:c.navOpen,
     groups:[{title:tr('Principal'),items:items.filter(([,k])=>k<7).map(([n])=>navItem(n))},{title:tr('Crescimento'),items:items.filter(([,k])=>k>=7).map(([n])=>navItem(n))},{title:tr('Atalhos'),items:links}],
@@ -344,7 +348,7 @@ function appTopbar(){
   const active=nav.find(x=>x[0]===c.view), page=c.view==='link'?c.agency?.menuLinks.find(l=>l.id===c.tab)?.title||'Link':c.view==='my-demands'?tr('Minhas demandas'):tr(active?.[1]);
   const profileLabel = session?.name || tr('Perfil do workspace');
   const profileText = session?.name?.slice(0, 2).toUpperCase() || 'gr';
-  return topbar({crumbs:[{label:c.s.profile.name,href:'#launchpad'},{label:page}],search:'data-act="search"',
+  return topbar({crumbs:[{label:c.s.profile.name,href:homeHash()},{label:page}],search:'data-act="search"',
     // Quem não abre a agência (cliente, freelancer) chega a Minhas demandas pelo topo (spec 14).
     tools:[...(!c.access?.agency&&c.access?.production?[{icon:'check',label:tr('Minhas demandas'),attr:'data-go="my-demands"'}]:[]),{icon:'bell',label:tr('Notificações'),attr:'data-act="notifications"'}],
     profile:{text:profileText,picture:session?.picture||'',label:profileLabel,attr:session?'data-act="account" aria-haspopup="dialog"':'data-go="settings"'}});
@@ -385,7 +389,7 @@ function render(){
   else applyBrandColor(c.agency?.primary, c.agency?.secondary, c.agency?.accent);
   const notices=(c.agency?.announcements||[]).filter(a=>!sessionDismissed.has(a.id)).map(a=>`<div class="ag-banner ${a.tone==='Warning'?'warn':a.tone==='Success'?'ok':''}" role="status"><b>${h(a.title)}</b><span>${h(a.body)}</span><button class="icon-btn" data-dismiss-notice="${h(a.id)}" aria-label="Dispensar aviso">${i('close',15)}</button></div>`).join('');
   const screenHtml=c.view==='link'?(customLink?`<div class="ag-frame"><iframe src="${h(customLink.url)}" title="${h(customLink.title)}" referrerpolicy="no-referrer" sandbox="allow-scripts allow-forms allow-same-origin allow-popups"></iframe><p class="dim">Se a página ficar em branco, o site não permite incorporação. <a class="text-link" href="${h(customLink.url)}" target="_blank" rel="noopener">Abrir em nova aba</a></p></div>`:'<div class="page"><p>Este link não está mais disponível.</p></div>'):screens[c.view](c);
-  app.innerHTML=`<div class="shell ${c.navOpen?'wide':''}">${mobileShell.active()?'':appSidebar(brand)}<div class="workspace">${mobileShell.active()?mobileShell.header():appTopbar()}${c.access?.name&&!c.access.session&&actingUser()?`<div class="ag-banner acting" role="status"><b>Agindo como ${h(c.access.name)}</b><span>Módulos e subcontas seguem as permissões deste usuário.</span><button class="secondary" data-act="stop-acting">Parar</button></div>`:''}${notices}${c.launchpadReturn && c.view!=='launchpad' ? `<div class="lp-return"><a href="#launchpad/${h(c.launchpadReturn)}">${i('left',14)} Voltar ao guia</a><span>Continue a configuração. Seu progresso será reconhecido ao voltar.</span><button class="icon-btn" aria-label="Fechar lembrete do guia" data-act="launchpad-dismiss">${i('close',14)}</button></div>` : ''}<main id="screen" class="screen">${c.billingNotice==='past_due'?`<div class="page-notice"><p class="surface padded ag-warn" role="status">${h(tr('O pagamento do plano desta subconta foi recusado. Confira o cartão ou fale com a sua agência para não perder o acesso.'))}</p></div>`:''}${screenHtml}${rodapeHtml(brand)}</main></div></div>`;
+  app.innerHTML=`<div class="shell ${c.navOpen?'wide':''}">${mobileShell.active()?'':appSidebar(brand)}<div class="workspace">${mobileShell.active()?mobileShell.header():appTopbar()}${c.access?.name&&!c.access.session&&actingUser()?`<div class="ag-banner acting" role="status"><b>Agindo como ${h(c.access.name)}</b><span>Módulos e subcontas seguem as permissões deste usuário.</span><button class="secondary" data-act="stop-acting">Parar</button></div>`:''}${notices}${c.launchpadReturn && c.view!=='launchpad' && allowedView('launchpad') ?`<div class="lp-return"><a href="#launchpad/${h(c.launchpadReturn)}">${i('left',14)} Voltar ao guia</a><span>Continue a configuração. Seu progresso será reconhecido ao voltar.</span><button class="icon-btn" aria-label="Fechar lembrete do guia" data-act="launchpad-dismiss">${i('close',14)}</button></div>` : ''}<main id="screen" class="screen">${c.billingNotice==='past_due'?`<div class="page-notice"><p class="surface padded ag-warn" role="status">${h(tr('O pagamento do plano desta subconta foi recusado. Confira o cartão ou fale com a sua agência para não perder o acesso.'))}</p></div>`:''}${screenHtml}${rodapeHtml(brand)}</main></div></div>`;
   mobileShell.paint();
   if (getLanguage() === 'es') translateDom(app);
   mountBeautifulUI(G('#screen'), c, { render });
@@ -838,6 +842,11 @@ document.addEventListener('click',async ev=>{
     if ('studioRemoveBlock' in d) { b.closest('.studio-block').remove(); return; }
     if(d.launchpadHelp){const guide=launchpadGuide(c,d.launchpadHelp);if(guide)dialog(guide.title,guide.body);return;}
     if(d.act==='launchpad-dismiss'){c.launchpadReturn='';render();return;}
+    if(d.act==='launchpad-hide'){
+      dialog('Desativar o guia de configuração?','<p>O Launchpad sai do menu de todos os usuários desta subconta, e ela passa a abrir no Painel de controle. O progresso das tarefas continua salvo.</p><p class="dim">Para reativar, vá em Configurações › Perfil da empresa.</p>',
+        {form:'launchpad-hide',buttons:'<button class="secondary" type="button" data-act="close">Cancelar</button><button class="primary">Desativar guia</button>'});
+      return;
+    }
     if (d.dashboardReport) { viewReport(d.dashboardReport); return; }
     if (d.reportDownload) { downloadReport(d.reportDownload); return; }
     if (d.stageNew || d.stageEdit) { editStage(d.stageEdit,d.stageNew); return; }
@@ -875,7 +884,7 @@ document.addEventListener('click',async ev=>{
       case 'insert-snippet': pickComposerItem('snippet'); break;
       case 'insert-link': pickComposerItem('link'); break;
       case 'close':close();break;
-      case 'nav':c.navOpen=!c.navOpen;render();G('[data-act="nav"]')?.focus();break;
+      case 'nav':c.navOpen=!c.navOpen;rememberNav('subconta',c.navOpen);render();G('[data-act="nav"]')?.focus();break;
       case 'ask-rail':c.askOpen=!c.askOpen;render();G('[data-act="ask-rail"]').focus();break;
       case 'continue-onboarding': {
         if(busy||!c.choice)break;busy=true;b.disabled=true;
@@ -1118,6 +1127,17 @@ document.addEventListener('input', e => {
 });
 document.addEventListener('change', async e => {
   const el = e.target;
+  if (el.matches?.('[data-launchpad-toggle]')) {
+    el.disabled = true;
+    try {
+      await mutate({ type:'launchpad', data:{ hidden:!el.checked } });
+      if (!el.checked) c.launchpadReturn = '';
+      flash(el.checked ? 'Guia de configuração reativado. Ele voltou ao menu como Launchpad.' : 'Guia de configuração desativado.');
+    } catch (error) { flash(error.message,true); }
+    render();
+    G('[data-launchpad-toggle]')?.focus();
+    return;
+  }
   conversationFormControls(el);
   try { if (await inboxChange(el,inboxContext())) return; } catch (error) { render(); flash(error.message,true); return; }
   if (el.name === 'template' && el.form?.dataset.form === 'studio-create') {
@@ -1182,6 +1202,12 @@ document.addEventListener('submit',async ev=>{
     } else if(name==='delete'){await mutate({type:'delete',key:f.dataset.key,id:f.dataset.id});msg='Registro excluído.';}
     else if(name==='fiscal'){await mutate({type:'fiscal',data:readFiscal(data)});msg='Cadastro fiscal salvo.';}
     else if(name==='profile'){await mutate({type:'profile',data});await load();msg='Perfil da empresa salvo.';}
+    else if(name==='launchpad-hide'){
+      await mutate({type:'launchpad',data:{hidden:true}});c.launchpadReturn='';
+      close();flash('Guia de configuração desativado. Para reativar, vá em Configurações › Perfil da empresa.');
+      go('dashboard');
+      return;
+    }
     else if(name==='wa-pair'){
       stopSubWaPoll();
       const live=await api(url('/api/whatsapp/workspace/connect'),{phone:data.phone});
