@@ -25,13 +25,17 @@ export function createActionRoutes({ error, spaceId, privateSpace, payload, work
 // cleanup, audit and queues. The screens (/api/action) and the MCP server both write through here.
 export function createCommandRunner(deps) {
   const {
-    store, r2, messageMedia, clearVideoChunks, documentMail, error, privateSpace, mailSent, deliveryFailure, accountIsActive, change, deliverMetaMessage, emailLater, eventSendsLater, flushLater, listWorkspaces, publicBase, recordAudit, sendingAddress, whatsapp, workspaceAccess
+    store, r2, messageMedia, clearVideoChunks, documentMail, error, privateSpace, mailSent, deliveryFailure, accountIsActive, change, deliverMetaMessage, emailLater, eventSendsLater, flushLater, listWorkspaces, publicBase, recordAudit, sendingAddress, whatsapp, workspaceAccess, ensureFlows
   } = deps;
   return async function runCommand({ req, res, who, id, command }) {
     requireWorkspaceCommand(who, command);
     command.actor = who.name;
     // Produção: quem age e se é administrador saem da sessão; um `person` mandado pelo navegador é descartado.
-    if (/^demand-/.test(command.type) || command.type === 'production-team-save') command.person = { id: personOf(who), name: who.name, admin: isProductionAdmin(who) };
+    if (/^demand-/.test(command.type) || command.type === 'production-team-save') {
+      command.person = { id: personOf(who), name: who.name, admin: isProductionAdmin(who) };
+      // Subconta criada antes da Produção (ou que perdeu uma cópia) recebe os fluxos da agência antes do comando.
+      await ensureFlows?.(who.agencyId || 'agency', id);
+    }
     // Whose OpenAI key the workflow's AI steps use: always the saving user, never a value from the client.
     if (command.type === 'save' && command.key === 'workflows' && command.data && typeof command.data === 'object') {
       // "Copiar contato": whoever saves the workflow must be able to open the target sub-account's contacts.
