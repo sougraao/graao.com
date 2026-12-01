@@ -30,6 +30,7 @@ import { mountAgentHub } from './agent-hub.js';
 import { installContentAI } from './content-ai.js';
 import { installReputation, reputationTabs } from './reputation.js';
 import { installProduction, myDemandsHref, myTurnCount, productionTabs } from './production.js';
+import { bindMyDemands } from './production-agency.js';
 import { afterSitesRender, installSites } from './sites.js';
 import { afterFormsRender, installForms } from './forms.js';
 import { installChat } from './chat-widgets.js';
@@ -218,7 +219,7 @@ async function load(){
   }
 }
 // A Produção não segue a lista de módulos (spec 11.1): vale o `production` que o servidor calculou.
-const allowedView = id => id === 'production' ? c.access?.production === true : id === 'launchpad' || id === 'home' ? !c.access?.modules || c.access.modules.length > 0 : !c.access?.modules || c.access.modules.includes(id) || (id === 'prancheta' && (!c.access?.modules || c.access.modules.includes('marketing') || c.access.modules.includes('prancheta')));
+const allowedView = id => id === 'production' ? c.access?.production === true : id === 'my-demands' ? c.access?.agency !== true : id === 'launchpad' || id === 'home' ? !c.access?.modules || c.access.modules.length > 0 : !c.access?.modules || c.access.modules.includes(id) || (id === 'prancheta' && (!c.access?.modules || c.access.modules.includes('marketing') || c.access.modules.includes('prancheta')));
 // The agency's installed app (mobile-shell.js); outside it nothing changes.
 let mobileShell = { active: () => false, start: () => '', header: () => '', paint() {} };
 let agencyUI, agencyEnv, agencyLoading, openingWorkspace;
@@ -292,6 +293,8 @@ function route(){ const [key,tab,project]=location.hash.slice(1).split('/');
     return;
   }
   if (key === 'ask-ai' || key === 'marketplace') { location.hash = '#dashboard'; return; }
+  // Minhas demandas de quem abre a agência fica no painel da agência (spec 11.3).
+  if (key === 'my-demands' && c.access?.agency) { location.replace('#agency/my-demands'); return; }
   // The AI Studio now lives inside Sites: old links keep working.
   if (key === 'studio') { location.replace(tab === 'project' && project ? `#sites/editor/${project}` : tab === 'build' ? '#sites/build' : '#sites/funnels'); return; }
   const requested = key || mobileShell.start() || 'launchpad';
@@ -338,11 +341,12 @@ function appSidebar(brand){
 }
 function appTopbar(){
   const session = c.access?.session;
-  const active=nav.find(x=>x[0]===c.view), page=c.view==='link'?c.agency?.menuLinks.find(l=>l.id===c.tab)?.title||'Link':tr(active?.[1]);
+  const active=nav.find(x=>x[0]===c.view), page=c.view==='link'?c.agency?.menuLinks.find(l=>l.id===c.tab)?.title||'Link':c.view==='my-demands'?tr('Minhas demandas'):tr(active?.[1]);
   const profileLabel = session?.name || tr('Perfil do workspace');
   const profileText = session?.name?.slice(0, 2).toUpperCase() || 'gr';
   return topbar({crumbs:[{label:c.s.profile.name,href:'#launchpad'},{label:page}],search:'data-act="search"',
-    tools:[{icon:'bell',label:tr('Notificações'),attr:'data-act="notifications"'}],
+    // Quem não abre a agência (cliente, freelancer) chega a Minhas demandas pelo topo (spec 14).
+    tools:[...(!c.access?.agency&&c.access?.production?[{icon:'check',label:tr('Minhas demandas'),attr:'data-go="my-demands"'}]:[]),{icon:'bell',label:tr('Notificações'),attr:'data-act="notifications"'}],
     profile:{text:profileText,picture:session?.picture||'',label:profileLabel,attr:session?'data-act="account" aria-haspopup="dialog"':'data-go="settings"'}});
 }
 function renderAccountLifecycle() {
@@ -1360,6 +1364,7 @@ if(viewPath){
   installEmailMarketing({ c, mutate, flash, dialog, close, render, api, url, load });
   installReputation({ c, api, url, mutate, flash, dialog, close, render });
   installProduction({ c, api, url, mutate, flash, dialog, close, render });
+  bindMyDemands({ api, flash, rerender: () => { if (c.mode !== 'agency' && c.view === 'my-demands') render(); } });
   installSeo({ c, api, url, mutate, flash, dialog, close, render });
   installLedger('account', { api, render });
   installWallet({ c, api, url, flash, render });

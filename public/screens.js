@@ -1,5 +1,6 @@
 import { reputationScreen } from './reputation.js';
 import { productionScreen } from './production.js';
+import { myDemandsScreen } from './production-agency.js';
 import {brandHighlight, brandIcon, icon as i, shcLayers} from './icons.js';
 import {tr, getLanguage} from './i18n.js';
 import {phoneField} from './phone-input.js';
@@ -419,7 +420,7 @@ function settings(c){
     content: body
   });
 }
-export const screens={launchpad,'ask-ai':dashboard,dashboard,conversations,calendars,contacts,opportunities,automation:automationScreen,payments,marketing,sites,memberships,media,reputation:reputationScreen,production:productionScreen,reporting,settings,studio,'ai-agents':agentsScreen,prancheta:()=>pageShell({title:'Prancheta',desc:'A ferramenta de prancheta foi movida para a visão da agência.',cta:'<a class="primary" href="#agency/prancheta">Ir para Prancheta da Agência</a>',content:empty('Ferramenta da Agência','A Prancheta Criativa agora está centralizada no menu da sua agência.','palette')})};
+export const screens={launchpad,'ask-ai':dashboard,dashboard,conversations,calendars,contacts,opportunities,automation:automationScreen,payments,marketing,sites,memberships,media,reputation:reputationScreen,production:productionScreen,'my-demands':()=>pageShell({title:'Minhas demandas',desc:'As demandas de todos os seus clientes em que é a sua vez ou que são suas.',className:'md-page',content:myDemandsScreen()}),reporting,settings,studio,'ai-agents':agentsScreen,prancheta:()=>pageShell({title:'Prancheta',desc:'A ferramenta de prancheta foi movida para a visão da agência.',cta:'<a class="primary" href="#agency/prancheta">Ir para Prancheta da Agência</a>',content:empty('Ferramenta da Agência','A Prancheta Criativa agora está centralizada no menu da sua agência.','palette')})};
 export { date, empty, name, primary, row, search, table };
 
 export function publicView(data,workspace){
