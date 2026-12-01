@@ -98,6 +98,7 @@ import { hasPixels, injectPixels, widenCsp } from './tracking.mjs';
 import { createTrackingLog } from './tracking-events.mjs';
 import { scopedReads } from './read-scope.mjs';
 import { createLedgerFlush, isAgencyRow, watchLedger } from './ledger-flush.mjs';
+import { createProductionFlush, watchProduction } from './production-flush.mjs';
 import { localScheduler, startupLines } from './local-scheduler.mjs';
 import { AUDIT_IN_DOCUMENT, createAuditLog } from './agency-audit.mjs';
 import { adSettingsOf, storeAdSync } from './ads-model.mjs';
@@ -137,7 +138,7 @@ import { folded, prospectSearchText } from './ui/prospecting-data.js';
 import { snapshotAssets } from './ui/agency-data.js';
 import { effectiveAccess, hasModule, requireAgencyCommand, requireCapability, requireModule, requireRecordEffects, requireSetupModules, workspaceView } from './authorization.mjs';
 import { attachAccounts, claimDue, evergreenDue, feedPosts, parseFeed, settle } from './social-model.mjs';
-import { applyFlows, demandMarks, reconcileDemands } from './production-model.mjs';
+import { applyFlows, demandMarks, enqueueDemand, reconcileDemands } from './production-model.mjs';
 import { authUrl, createOAuthVerifier, publish as socialPublish, seal, unseal } from './social-providers.mjs';
 import { quickReplies, sendMetaCommentReply, sendMetaMessage, subscribeMetaPage } from './meta-messaging.mjs';
 import { generateImage, startVideo, videoContent, videoStatus } from './openai-media.mjs';
@@ -324,6 +325,9 @@ export function makeServer({
   // Any write that leaves billing facts in a document's outbox sends them to the ledger right after.
   const ledgerFlush = createLedgerFlush({ store });
   store = watchLedger(store, id => inBackground(`Livro (${id})`, () => ledgerFlush.any(id)));
+  // Toda gravação que deixa demandas na fila do índice de produção as envia logo depois (spec 7.2).
+  const productionFlush = createProductionFlush({ store });
+  store = watchProduction(store, id => inBackground(`Índice de produção (${id})`, () => productionFlush.workspace(id)));
   const localAccess = !auth && !process.env.VERCEL && allowLocalAccess;
   const content = { transformText, writeEmail, writeReviewReply, writeBrandVoice, writeCaption, writePost, postSeo, transcribeAudio, summarizeMeeting, askAssistant, writeConversationReply, writeConversationSummary, ...contentAI };
   // The default brand board's voice, added by the server to every AI writer (never taken from the browser).
@@ -858,6 +862,20 @@ export function makeServer({
     const agency = await loadAgency(agencyId);
     for (const w of workspaces) await store.change(w.id, s => { applyFlows(s, agency.productionFlows, agency.productionFlowsVersion, { now: stamp }); });
   }
+  /**
+   * Uma pessoa mudou de papel, de subcontas ou de acesso, ou saiu da agência (spec 6.3): as demandas abertas em que ela
+   * é dona ou pessoa de etapa voltam para a fila do índice, para a vez ser resolvida de novo. Só grava as subcontas
+   * que têm alguma demanda dela.
+   */
+  async function requeuePerson(agencyId, personId) {
+    const mine = demand => !demand.closedAt && (demand.owner === personId || Object.values(demand.people || {}).includes(personId));
+    for (const w of await listWorkspaces(agencyId)) {
+      let state = null;
+      try { state = await store.load(w.id); } catch { continue; }
+      if (!state?.demands?.some(mine)) continue;
+      await store.change(w.id, s => { const at = stamp(); for (const demand of s.demands.filter(mine)) enqueueDemand(s, demand.id, at); });
+    }
+  }
   /** Subcontas que ainda não têm a versão atual dos fluxos (criadas antes da Produção, ou que perderam uma cópia) recebem agora. */
   async function ensureFlows(agencyId, workspaceId) {
     const agency = await loadAgency(agencyId), version = agency.productionFlowsVersion;
@@ -1181,6 +1199,10 @@ export function makeServer({
         await emailDomainApi.verify(priorMail.resendId).catch(() => {});
         emailDomain = await emailDomainApi.get(priorMail.resendId);
       }
+      // Produção: quem muda de papel, de subcontas ou de acesso (ou sai) tem as demandas resolvidas de novo no índice.
+      const accessOf = user => JSON.stringify(user ? [user.role, user.accounts, user.permissions, user.permissionMode, user.production, user.status, user.loginEnabled] : null);
+      const priorAccess = input.key === 'users' && ['save', 'delete'].includes(input.type) && input.id
+        ? accessOf((await loadAgency(who.agencyId)).users?.find(user => user.id === input.id)) : null;
       const outcome = await changeAgency(who.agencyId, agency => {
         const currentActor = userAccess(agency, who.userId);
         if (!currentActor) throw error('The selected user no longer exists.',403);
@@ -1209,6 +1231,9 @@ export function makeServer({
       if (['saas-rebilling', 'rebill-account'].includes(input.type)) await syncWallets(who.agencyId, workspaces);
       if (input.type === 'labs') await syncLabs(who.agencyId, workspaces);
       if (String(input.type || '').startsWith('production-flow-')) await syncFlows(who.agencyId, workspaces);
+      if (priorAccess !== null && priorAccess !== accessOf((await loadAgency(who.agencyId)).users?.find(user => user.id === input.id))) {
+        inBackground(`Índice de produção (pessoa ${input.id})`, () => requeuePerson(who.agencyId, String(input.id)));
+      }
       // O domínio de envio trocado ou removido sai da Resend.
       if (['email-domain', 'email-domain-remove'].includes(input.type) && priorMail.resendId && priorMail.resendId !== emailDomain?.id) {
         await emailDomainApi.remove(priorMail.resendId).catch(problem => console.error('agency email domain:', priorMail.domain, problem.message));
@@ -2246,6 +2271,8 @@ export function makeServer({
         leftOut = failures;
         await accountPurge.local(id);
         await store.remove(id);
+        // As linhas da subconta saem do índice de produção (spec 7.3). Sem a tabela, ficam até o próximo Refazer índice.
+        await store.productionReplace?.(id, []).catch(e => console.error(`Índice de produção (${id}): ${e.message}`));
       }
       await changeAgency(agencyId, current => {
         const name = current.accounts[id]?.name || id;
@@ -2276,11 +2303,14 @@ export function makeServer({
       try { await runNewsletters(w.id, base); } catch (e) { console.error(`Community newsletters (${w.id}): ${e.message}`); }
       try { await runWorkflows(w.id); } catch (e) { console.error(`Workflows (${w.id}): ${e.message}`); }
       try { await runReportMail(w.id); } catch (e) { console.error(`Report e-mail (${w.id}): ${e.message}`); }
+      let loaded = null;
       try {
-        const state = await store.load(w.id), today = usageToClose(state, at);
+        const state = loaded = await store.load(w.id), today = usageToClose(state, at);
         if (today) await store.change(w.id, s => closeUsage(s, today));
         else if (state.ledgerOutbox?.length) await ledgerFlush.workspace(w.id);
       } catch (e) { console.error(`Livro (${w.id}): ${e.message}`); }
+      // A fila do índice de produção que sobrou (tabela fora do ar, por exemplo) sai aqui, com o estado já lido.
+      try { if (loaded?.productionOutbox?.length) await productionFlush.workspace(w.id); } catch (e) { console.error(`Índice de produção (${w.id}): ${e.message}`); }
       try { await runRecurringInvoices(w.id); } catch (e) { console.error(`Recurring invoices (${w.id}): ${e.message}`); }
       try { await runAbandonedCheckouts(w.id); } catch (e) { console.error(`Abandoned checkouts (${w.id}): ${e.message}`); }
       try { await runExpiredOrders(w.id); } catch (e) { console.error(`Expired orders (${w.id}): ${e.message}`); }

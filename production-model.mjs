@@ -39,7 +39,8 @@ function actorOf(command) {
 export function enqueueDemand(s, demandId, at = new Date().toISOString()) {
   const queue = s.productionOutbox ||= [];
   const item = queue.find(row => row.demandId === demandId);
-  if (item) item.at = at;
+  // O envio do índice só tira da fila o item cujo `at` não mudou: dois enfileiramentos no mesmo milissegundo ainda trocam o `at`.
+  if (item) item.at = at > item.at ? at : new Date(Date.parse(item.at) + 1).toISOString();
   else queue.push({ demandId, at });
 }
 
