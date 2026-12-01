@@ -15,7 +15,9 @@ const readModules = {
   dashboardReports: 'reporting', customReports: 'reporting', integrations: 'settings',
   seo: 'reputation', seoAudits: 'reputation', visibility: 'reputation', visibilityRuns: 'reputation', wallet: 'settings',
   // Só leitura: demanda e equipe mudam só pelos comandos abaixo, nunca pelo `save` genérico (fora de writeModules).
-  demands: 'production', productionFlows: 'production', productionTeam: 'production'
+  demands: 'production', productionFlows: 'production', productionTeam: 'production',
+  // A contagem de demandas e a versão dos fluxos também são da Produção: quem não a tem não as recebe.
+  demandSeq: 'production', productionFlowsVersion: 'production'
 };
 const productionRecords = Object.keys(readModules).filter(key => readModules[key] === 'production');
 

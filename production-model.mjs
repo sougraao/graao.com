@@ -417,6 +417,8 @@ function recreatePost(s, demand, d, ctx) {
 function editDemand(s, demand, d, ctx) {
   if (d.recreatePost === true) return recreatePost(s, demand, d, ctx);
   const { now, person } = ctx, next = {}, notes = [];
+  // Trocar a pessoa da etapa atual (ou o dono, numa etapa sem pessoa) passa a vez: quem a recebe é avisado (spec 2, objetivo 5).
+  const before = turnOf(demand, flowOf(s, demand.flowId));
   const owner = d.owner === undefined ? demand.owner : str(d.owner, max.id) || demand.owner;
   if (owner !== demand.owner) {
     if (!person.admin && demand.owner !== person.id) fail('Só o dono da demanda ou um administrador troca o dono.', 403);
@@ -447,6 +449,7 @@ function editDemand(s, demand, d, ctx) {
   Object.assign(demand, next);
   record(demand, person, at, from, demand.stepId, notes.join('; ') || 'Demanda editada');
   touch(s, demand, at);
+  turnNotice(s, demand, flow, before, ctx);
   return demand.id;
 }
 
@@ -498,6 +501,12 @@ function planMonth(s, d, ctx) {
   const preview = planPreview(s, d, Date.parse(ctx.now()));
   if (preview.problem) fail(preview.problem);
   const flow = flowOf(s, d.flowId), count = preview.items.length;
+  // Cada aba gera o seu batchId: um lote novo nas mesmas datas e horário de outro lote só passa confirmado (spec 8, duas abas).
+  const planned = new Set(s.demands.filter(row => row.batchId && row.batchId !== batchId && row.flowId === flow.id).map(row => row.due));
+  const repeated = preview.items.filter(item => planned.has(item.due)).length;
+  if (repeated && d.confirm !== true) {
+    throw Object.assign(new Error(`${repeated === 1 ? '1 destas datas já tem' : `${repeated} destas datas já têm`} uma demanda deste fluxo criada pelo Planejar o mês, no mesmo horário (talvez em outra aba). Criar mesmo assim?`), { status: 409, code: 'PLAN_REPEATED' });
+  }
   // Tudo ou nada: confere o espaço antes de criar a primeira.
   requireRoom(s, count);
   if (flow.kind === 'post' && (s.socialPosts?.length || 0) + count > 3000) fail('O planejador guarda até 3.000 posts. Exclua posts antigos.');

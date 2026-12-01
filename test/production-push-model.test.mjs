@@ -118,3 +118,23 @@ test('Planejar o mês: um aviso por pessoa, não um por demanda', () => {
   run(t, 'demand-plan', { month: `${Y}-12`, flowId: 'flow-post', batchId: 'b2', time: '10:00', dates: [`${Y}-12-02`], accountIds: ['a1'] }, undefined, { id: 'u9', name: 'Dona', admin: false });
   assert.deepEqual(pushes(t), []);
 });
+
+test('Trocar a pessoa da etapa atual (ou o dono, quando a etapa não tem pessoa) avisa quem recebeu a vez', () => {
+  const s = workspace();
+  const dona = { id: 'u9', name: 'Dona', admin: true };
+  const id = create(s, {}, dona);
+  move(s, id, 'post-redacao', dona);
+  s.workflowOutbox = [];
+  // A Bia (u1) adoeceu: a dona passa a Redação para o Caio (u5).
+  run(s, 'demand-save', { people: { ...demand(s, id).people, 'post-redacao': 'u5' } }, id, dona);
+  assert.deepEqual(pushes(s).map(p => [p.personId, p.title]), [['u5', 'Sua vez: Post de Natal']]);
+  // Mudar só o título não avisa ninguém.
+  s.workflowOutbox = [];
+  run(s, 'demand-save', { title: 'Post de Natal 2' }, id, dona);
+  assert.deepEqual(pushes(s), []);
+  // Na Pauta (sem pessoa na etapa) a vez é do dono: trocar o dono avisa o novo dono.
+  const other = create(s, {}, dona);
+  s.workflowOutbox = [];
+  run(s, 'demand-save', { owner: 'u7' }, other, dona);
+  assert.deepEqual(pushes(s).map(p => p.personId), ['u7']);
+});

@@ -4,6 +4,7 @@ import { blank, execute } from '../model.mjs';
 import { presetFlows } from '../ui/production-data.js';
 import { applyFlows } from '../production-model.mjs';
 import { startBilling } from './helpers/abacate.mjs';
+import { createSqliteStore } from '../storage.mjs';
 
 // Spec 4.4: os fluxos da agência são copiados para cada subconta, sem perder nem travar demandas.
 const bia = { id: 'u1', name: 'Bia', admin: false };
@@ -113,4 +114,26 @@ test('Gravar um fluxo na agência atualiza as subcontas', async t => {
     assert.equal(state.productionFlows.find(row => row.id === flow.id).name, 'Avulsa', id);
     assert.equal(state.productionFlowsVersion, version, id);
   }
+});
+
+test('Outra instância com a agência em cache não desfaz a versão nova dos fluxos', async t => {
+  // Vercel: várias instâncias, cada uma com o seu cache de 30 s da agência, sobre o mesmo banco.
+  const store = createSqliteStore(':memory:');
+  // Cada servidor fecha o store ao parar: os dois recebem uma visão que não fecha, e o banco fecha uma vez no fim.
+  const shared = () => Object.create(store, { close: { value: () => {} } });
+  t.after(() => store.close());
+  const x = await startBilling(t, { store: shared() }), y = await startBilling(t, { store: shared() });
+  assert.equal((await x.send('/api/production/setup?workspace=demo')).status, 200);
+  const post = presetFlows()[0], steps = [...post.steps];
+  steps.splice(4, 0, { id: 'post-interna', name: 'Revisão interna', phase: 'doing', days: 1, marker: '' });
+  const saved = await y.send('/api/agency/action', { type: 'production-flow-save', id: post.id, data: { ...post, steps } });
+  assert.equal(saved.status, 200, JSON.stringify(saved.body));
+  const version = (await store.load('agency')).productionFlowsVersion;
+  assert.equal((await store.load('demo')).productionFlowsVersion, version);
+  // A instância X ainda tem a versão antiga no cache quando recebe um comando de produção.
+  const created = await x.send('/api/action?workspace=demo', { type: 'demand-save', data: { title: 'Post', flowId: 'flow-post', due } });
+  assert.equal(created.status, 200, JSON.stringify(created.body));
+  const state = await store.load('demo');
+  assert.equal(state.productionFlowsVersion, version);
+  assert.ok(state.productionFlows.find(flow => flow.id === post.id).steps.some(step => step.id === 'post-interna'));
 });

@@ -3,7 +3,7 @@
 // Toda regra de permissão é conferida no servidor: a tela só esconde o que a pessoa não pode usar.
 import { icon } from './icons.js';
 import { h, pageShell } from './screens.js';
-import { ask } from './ask.js';
+import { ask as askUser } from './ask.js';
 import { network, statusLabel, statusTone, zonedIso, zonedParts } from './social-data.js';
 import { planPreview, productionMarkers, productionPhases, stepDeadlines, stepOf, turnOf } from './production-data.js';
 
@@ -124,6 +124,9 @@ export function teamHtml(flows, team, people) {
 // ---- Painel da demanda ----------------------------------------------------------------------------
 
 function postSection(demand, post, opts) {
+  // Sem o Marketing a tela não recebe os posts (authorization.mjs): o post existe, só não é desta pessoa ver.
+  if (demand.postId && !post && opts.canEditPost === false) return `<section class="pd-section pd-post"><h3>Post</h3>
+    <p class="dim">Peça acesso ao Marketing para ver o post desta demanda.</p></section>`;
   if (!demand.postId || !post) return `<section class="pd-section pd-post is-missing"><h3>Post</h3>
     <p class="dim">O post desta demanda foi excluído do planejador.</p>
     <button type="button" class="secondary" data-pd-act="recreate-post" data-id="${h(demand.id)}">Criar post de novo</button></section>`;
@@ -353,7 +356,7 @@ function newDemandForm(c) {
   </form>`;
 }
 
-export function installProduction({ c, api, url, mutate, flash, dialog, close, render }) {
+export function installProduction({ c, api, url, mutate, flash, dialog, close, render, ask = askUser }) {
   env = { api, url, render };
   const here = () => c.view === 'production';
   const closePanel = () => { location.hash = view.last && view.last !== 'board' ? `#production/${view.last}` : '#production'; };
@@ -415,7 +418,14 @@ export function installProduction({ c, api, url, mutate, flash, dialog, close, r
         const v = planValues(c), form = el.closest('form'), status = form?.querySelector('.form-status');
         el.disabled = true;
         try {
-          const ids = await mutate({ type: 'demand-plan', data: { ...planData(v), batchId: v.batchId } });
+          const plan = confirm => mutate({ type: 'demand-plan', data: { ...planData(v), batchId: v.batchId, ...(confirm && { confirm: true }) } });
+          let ids;
+          try { ids = await plan(false); } catch (error) {
+            // Outra aba já planejou estas datas (spec 8): só cria de novo se a pessoa confirmar, com o mesmo lote.
+            if (error.code !== 'PLAN_REPEATED') throw error;
+            if (!await ask('Criar mesmo assim?', { text: error.message, ok: 'Criar mesmo assim' })) { el.disabled = false; return; }
+            ids = await plan(true);
+          }
           view.flow = v.flowId; view.plan = null;
           location.hash = '#production';
           flash(`${Array.isArray(ids) ? ids.length : 'As'} demanda(s) criada(s).`);

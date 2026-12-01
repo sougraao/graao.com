@@ -88,16 +88,18 @@ test('Agency User restrito sem production não vê', () => {
 });
 
 test('workspaceView nunca mostra productionOutbox; sem Produção não mostra demands', () => {
-  const state = { ...blank(), demands: [{ id: 'd1', title: 'Post' }], productionFlows: [{ id: 'f1' }], productionTeam: { owner: 'owner', flows: {} },
+  const state = { ...blank(), demands: [{ id: 'd1', title: 'Post' }], productionFlows: [{ id: 'f1' }], productionTeam: { owner: 'owner', flows: {} }, demandSeq: 7, productionFlowsVersion: 'v9',
     productionOutbox: [{ demandId: 'd1', at: '2026-11-30T00:00:00.000Z' }] };
   const open = workspaceView({ modules: null, production: true }, state).state;
   assert.equal('productionOutbox' in open, false);
   assert.deepEqual(open.demands, state.demands);
   assert.deepEqual(open.productionFlows, state.productionFlows);
   assert.deepEqual(open.productionTeam, state.productionTeam);
+  assert.equal(open.demandSeq, 7);
   assert.equal('ledgerOutbox' in open, false);
   const closed = workspaceView({ modules: null, production: false }, state).state;
-  for (const key of ['productionOutbox', 'demands', 'productionFlows', 'productionTeam']) assert.equal(key in closed, false, key);
+  // Nem a contagem de demandas nem a versão dos fluxos saem para quem não tem a Produção.
+  for (const key of ['productionOutbox', 'demands', 'productionFlows', 'productionTeam', 'demandSeq', 'productionFlowsVersion']) assert.equal(key in closed, false, key);
   assert.ok(closed.contacts, 'o resto continua visível');
   const restricted = workspaceView({ modules: ['contacts'], production: true }, state).state;
   assert.equal('productionOutbox' in restricted, false);

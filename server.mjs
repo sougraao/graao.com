@@ -880,8 +880,12 @@ export function makeServer({
   }
   /** Subcontas que ainda não têm a versão atual dos fluxos (criadas antes da Produção, ou que perderam uma cópia) recebem agora. */
   async function ensureFlows(agencyId, workspaceId) {
-    const agency = await loadAgency(agencyId), version = agency.productionFlowsVersion;
-    if ((await store.load(workspaceId))?.productionFlowsVersion === version) return;
+    let agency = await loadAgency(agencyId);
+    if ((await store.load(workspaceId))?.productionFlowsVersion === agency.productionFlowsVersion) return;
+    // O cache de 30 s pode ser de antes de outra instância gravar os fluxos: a subconta só chega a uma versão depois de a
+    // agência estar nela, então a leitura nova nunca é mais velha que a subconta e nunca desfaz uma versão nova.
+    agency = await loadFresh(agencyId);
+    const version = agency.productionFlowsVersion;
     await store.change(workspaceId, s => { if (s.productionFlowsVersion !== version) applyFlows(s, agency.productionFlows, version, { now: stamp }); });
   }
   /** A loose entry goes straight to the table; only without it is the agency document written again. */
@@ -1959,7 +1963,8 @@ export function makeServer({
       }
       // Avisos de produção (spec 9): os aparelhos da pessoa ficam no documento da agência, não na subconta. Só sai para
       // quem ainda tem a Produção nesta subconta; as inscrições de mensagens da subconta nunca recebem.
-      if (item.kind === 'production-push') {
+      // Os itens já saíram da fila: uma falha aqui (agência fora do ar) perde só este aviso, nunca os itens seguintes do lote.
+      if (item.kind === 'production-push') try {
         const agencyId = state.agencyId || AGENCY_ID, agency = await loadAgency(agencyId);
         if (canProduce(agency, item.personId, workspace)) {
           const devices = (agency.productionPush || []).filter(device => device.personId === item.personId);
@@ -1967,7 +1972,7 @@ export function makeServer({
           const gone = devices.filter((device, index) => sent[index].gone).map(device => device.endpoint);
           if (gone.length) await changeAgency(agencyId, current => productionPushGone(current, gone));
         }
-      }
+      } catch (problem) { console.error(`Aviso de produção (${workspace}): ${problem?.message || problem}`); }
       if (item.kind === 'phone-call' || item.kind === 'voicemail-drop' || item.kind === 'voice-ai-call') {
         const text = !phoneOrigin() ? 'erro: defina PHONE_PUBLIC_ORIGIN para a Twilio chamar o Graao'
           : await phone.workflowItem(workspace, item, phoneOrigin()).catch(problem => `erro: ${problem.message}`);
@@ -2830,7 +2835,7 @@ if (window.opener) { window.opener.postMessage(m, ${JSON.stringify(base)}); wind
         error: e.status ? e.message : 'The workspace could not complete this request.',
         ...(e.code === 'ACCOUNT_SUSPENDED' && { code: e.code, account: e.account }), ...(['FISCAL_REQUIRED', 'ACCOUNT_CHANGED', 'ACCOUNT_SIGNED_OUT'].includes(e.code) && { code: e.code }),
         ...(['PHONE_REQUIRED', 'AGENCY_BLOCKED', 'AGENCY_NOT_ACTIVE'].includes(e.code) && { code: e.code, billing: e.billing }),
-        ...(['PHONE_TAKEN', 'VERIFY_OFF', 'ALREADY_VERIFIED', 'SIGNUP_CLOSED', 'NOT_INVITED'].includes(e.code) && { code: e.code }),
+        ...(['PHONE_TAKEN', 'VERIFY_OFF', 'ALREADY_VERIFIED', 'SIGNUP_CLOSED', 'NOT_INVITED', 'PLAN_REPEATED'].includes(e.code) && { code: e.code }),
         ...(e.code === 'INVITE_PENDING' && { code: e.code, agency: e.agency })
       }, e.status || 500);
     }

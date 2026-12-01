@@ -183,7 +183,7 @@ test('A snapshot copies assets into a new sub-account as drafts and keeps existi
   assert.equal(denied.body.code, 'ACCOUNT_SUSPENDED');
   assert.equal((await local.call('/api/state?workspace=demo')).body.state.forms[0].active, true, 'the entire batch is checked before the first change');
   // A paused sub-account hides Produção (spec 11.1); everything else is unchanged.
-  const { demands: _demands, productionFlows: _flows, productionTeam: _team, ...unchanged } = state;
+  const { demands: _demands, productionFlows: _flows, productionTeam: _team, demandSeq: _seq, productionFlowsVersion: _version, ...unchanged } = state;
   assert.deepEqual((await local.call(`/api/state?workspace=${id}`)).body.state, unchanged);
 });
 

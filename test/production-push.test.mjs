@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { createDecipheriv, createECDH, hkdfSync, randomBytes } from 'node:crypto';
 import { makeServer } from '../server.mjs';
 import { vapidKeys } from '../web-push.mjs';
-import { blankAgency, productionPushAdd, productionPushGone } from '../agency-model.mjs';
+import { AGENCY_ID, blankAgency, productionPushAdd, productionPushGone } from '../agency-model.mjs';
+import { createSqliteStore } from '../storage.mjs';
 
 // Spec 9 e critério 13.12: uma inscrição por pessoa vale para a agência inteira.
 const b64u = buffer => Buffer.from(buffer).toString('base64url');
@@ -26,10 +27,10 @@ function decrypt(body, { ecdh, auth }) {
 const due = '2027-12-15T13:00:00.000Z';
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 
-async function setup(t) {
+async function setup(t, options = {}) {
   const pushed = [], keys = vapidKeys();
   const pushRequest = async (endpoint, options) => { pushed.push({ endpoint, body: options.body }); return { ok: !endpoint.endsWith('/gone'), status: endpoint.endsWith('/gone') ? 410 : 201 }; };
-  const { server, host } = makeServer({ dbPath: ':memory:', port: 0, auth: null, allowLocalAccess: true, socialScheduler: false, pushRequest, pushEnv: { WEB_PUSH_PUBLIC_KEY: keys.publicKey, WEB_PUSH_PRIVATE_KEY: keys.privateKey } });
+  const { server, host } = makeServer({ dbPath: ':memory:', port: 0, auth: null, allowLocalAccess: true, socialScheduler: false, pushRequest, pushEnv: { WEB_PUSH_PUBLIC_KEY: keys.publicKey, WEB_PUSH_PRIVATE_KEY: keys.privateKey }, ...options });
   await new Promise(resolve => server.listen(0, host, resolve));
   t.after(() => new Promise(resolve => { server.close(resolve); server.closeAllConnections?.(); }));
   const base = `http://${host}:${server.address().port}`;
@@ -100,6 +101,30 @@ test('410 tira o aparelho da lista', async t => {
     await pause(20);
   }
   assert.deepEqual(left, [false, true]);
+});
+
+test('Falha ao gravar a agência num aviso não perde os outros itens do lote', async t => {
+  // Os itens saem da fila antes do envio (workflow-outbox-take): um erro no meio do lote não pode levar os seguintes junto.
+  const raw = createSqliteStore(':memory:');
+  let failAgency = false;
+  const store = new Proxy(raw, { get(target, key) {
+    if (key === 'change') return (id, ...rest) => {
+      if (failAgency && id === AGENCY_ID) { failAgency = false; return Promise.reject(new Error('Supabase fora do ar')); }
+      return target.change(id, ...rest);
+    };
+    const value = target[key];
+    return typeof value === 'function' ? value.bind(target) : value;
+  } });
+  const { user, subscribe, demand, got } = await setup(t, { store });
+  const bia = await user('Agency User'), caio = await user('Agency User');
+  await subscribe(device('gone'), bia);
+  const phone = device();
+  await subscribe(phone, caio);
+  // Um aviso da Bia já na fila: o aparelho dela responde 410 e tirar o aparelho grava a agência, que falha.
+  await raw.change('demo', s => { s.workflowOutbox = [...(s.workflowOutbox || []), { kind: 'production-push', personId: bia, title: 'Sua vez: Antiga', body: 'x', url: '/app', tag: 'x' }]; });
+  failAgency = true;
+  assert.equal((await demand('demo', { people: { 'gen-briefing': caio } })).status, 200);
+  assert.deepEqual((await got(phone)).map(row => row.title), ['Sua vez: Post de Natal']);
 });
 
 test('Inscrição de mensagens da subconta não recebe production-push', async t => {

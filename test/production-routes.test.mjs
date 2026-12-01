@@ -123,3 +123,18 @@ test('Comando de produção numa subconta com versão antiga dos fluxos roda ens
   assert.equal(saved.status, 200, JSON.stringify(saved.body));
   assert.equal(b.store.load('demo').productionFlowsVersion, 'preset-1');
 });
+
+test('Planejar o mês em outra aba: 409 com code PLAN_REPEATED, e passa com confirm', async t => {
+  const { b } = await setup(t);
+  const Y = new Date().getUTCFullYear() + 1;
+  const data = { month: `${Y}-12`, flowId: 'flow-general', time: '10:00', dates: [`${Y}-12-02`, `${Y}-12-09`] };
+  const plan = extra => b.send('/api/action?workspace=demo', { type: 'demand-plan', data: { ...data, ...extra } });
+  assert.equal((await plan({ batchId: 'aba-1' })).status, 200);
+  const twice = await plan({ batchId: 'aba-2' });
+  assert.equal(twice.status, 409, JSON.stringify(twice.body));
+  assert.equal(twice.body.code, 'PLAN_REPEATED');
+  assert.match(twice.body.error, /2 destas datas/);
+  assert.equal(b.store.load('demo').demands.length, 2);
+  assert.equal((await plan({ batchId: 'aba-2', confirm: true })).status, 200);
+  assert.equal(b.store.load('demo').demands.length, 4);
+});

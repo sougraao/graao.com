@@ -58,6 +58,25 @@ test('Mesmo batchId duas vezes cria uma vez só e devolve os mesmos ids', () => 
   assert.equal(s.socialPosts.length, 2);
 });
 
+test('Outra aba (outro batchId) com as mesmas datas pede confirmação antes de criar em dobro', () => {
+  const s = workspace();
+  plan(s);
+  // Cada aba gera o seu batchId: o segundo lote cai nas mesmas datas e no mesmo horário.
+  assert.throws(() => plan(s, { batchId: 'lote-2' }), error => error.status === 409 && error.code === 'PLAN_REPEATED' && /2 destas datas/.test(error.message));
+  assert.equal(s.demands.length, 2, 'nada criado pela metade');
+  assert.equal(s.socialPosts.length, 2);
+  // Datas que não batem com nenhum lote anterior passam direto.
+  assert.equal(plan(s, { batchId: 'lote-3', dates: [day(16)] }).length, 1);
+  // Outro horário no mesmo dia também não é repetição.
+  assert.equal(plan(s, { batchId: 'lote-4', time: '15:00' }).length, 2);
+  // Confirmado na tela, cria.
+  assert.equal(plan(s, { batchId: 'lote-2', confirm: true }).length, 2);
+  assert.equal(s.demands.length, 7);
+  // O mesmo lote repetido continua sem criar nada, com ou sem confirmação.
+  assert.equal(plan(s, { batchId: 'lote-2' }).length, 2);
+  assert.equal(s.demands.length, 7);
+});
+
 test('Datas no passado ficam de fora; mais de 62 é recusado', () => {
   const s = workspace();
   // Na prévia, com o "agora" fixado em 10/12, a data 05/12 fica de fora e é contada.

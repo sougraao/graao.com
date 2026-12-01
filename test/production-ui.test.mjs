@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { presetFlows } from '../ui/production-data.js';
-import { boardHtml, demandPanelHtml, listHtml, planFormHtml, teamHtml } from '../ui/production.js';
+import { boardHtml, demandPanelHtml, installProduction, listHtml, planFormHtml, teamHtml } from '../ui/production.js';
 
 // Spec 11.2: quadro, lista, equipe, painel da demanda e Planejar o mês. Só as funções puras, sem DOM.
 const [postFlow, generalFlow] = presetFlows();
@@ -61,6 +61,10 @@ test('Painel: botões levam data-from da etapa atual; post mostra Editar post', 
   const lost = demandPanelHtml(demand({ postId: '' }), postFlow, null, people, now, zone);
   assert.match(lost, /data-pd-act="recreate-post"[^>]*>[^<]*Criar post de novo/);
   assert.doesNotMatch(lost, /Editar post/);
+  // Quem tem a Produção mas não o Marketing não recebe os posts: o post existe, só não está na tela dele.
+  const hidden = demandPanelHtml(demand(), postFlow, null, people, now, zone, { canEditPost: false });
+  assert.doesNotMatch(hidden, /excluído|Criar post de novo/);
+  assert.match(hidden, /Peça acesso ao Marketing para ver o post/);
   // Antes de Publicado não se avança à mão: só a publicação real fecha a demanda.
   const scheduled = demandPanelHtml(demand({ stepId: 'post-agendado' }), postFlow, { ...post, status: 'scheduled' }, people, now, zone);
   assert.doesNotMatch(scheduled, /data-to="post-publicado"/);
@@ -123,4 +127,43 @@ test('Planejar o mês: prévia com títulos editáveis, aviso do que já existe 
   assert.match(blocked, /data-pd-act="plan-create"[^>]*disabled/);
   // Redes só nos fluxos de post.
   assert.doesNotMatch(blocked, /name="account"/);
+});
+
+test('Planejar o mês: lote repetido (outra aba) pergunta; confirmado, reenvia o mesmo lote com confirm', async t => {
+  // Liga o handler real a um documento mínimo: o resto da suíte roda no mesmo processo, então os globais voltam no fim.
+  const saved = Object.fromEntries(['document', 'location'].map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)]));
+  t.after(() => { for (const [key, d] of Object.entries(saved)) if (d) Object.defineProperty(globalThis, key, d); else delete globalThis[key]; });
+  const handlers = {}, sent = [], asked = [], messages = [];
+  const fake = (key, value) => Object.defineProperty(globalThis, key, { value, configurable: true, writable: true });
+  fake('document', { addEventListener: (type, fn) => { handlers[type] = fn; } });
+  fake('location', { hash: '#production/plan' });
+  let answer = false, reloaded = 0;
+  const c = { view: 'production', workspace: 'demo', s: { productionFlows: flows, socialAccounts: [] } };
+  installProduction({ c, url: path => path, dialog() {}, close() {}, render() {},
+    api: async () => { reloaded++; return { state: c.s, metrics: {} }; },
+    flash: (message, error) => messages.push((error ? 'ERRO ' : 'ok ') + message),
+    ask: async (title, options) => { asked.push(`${title} | ${options.text}`); return answer; },
+    mutate: async command => {
+      sent.push(structuredClone(command));
+      if (command.data.confirm !== true) throw Object.assign(new Error('2 destas datas já têm uma demanda deste fluxo.'), { status: 409, code: 'PLAN_REPEATED' });
+      return ['d1', 'd2'];
+    } });
+  const status = { textContent: '' };
+  const button = { dataset: { pdAct: 'plan-create' }, disabled: false, hasAttribute: () => false, closest: selector => (selector === 'form' ? { querySelector: () => status } : button) };
+  // Recusado na pergunta: nada é reenviado, o botão volta e a tela não recarrega como num 409 comum.
+  await handlers.click({ target: button });
+  assert.equal(sent.length, 1);
+  assert.equal(asked.length, 1);
+  assert.match(asked[0], /2 destas datas/);
+  assert.equal(button.disabled, false);
+  assert.equal(reloaded, 0);
+  assert.equal(location.hash, '#production/plan');
+  // Confirmado: o mesmo batchId vai de novo, agora com confirm.
+  answer = true;
+  await handlers.click({ target: button });
+  assert.equal(sent.length, 3);
+  assert.equal(sent[2].data.confirm, true);
+  assert.equal(sent[2].data.batchId, sent[0].data.batchId);
+  assert.equal(location.hash, '#production');
+  assert.deepEqual(messages, ['ok 2 demanda(s) criada(s).']);
 });
