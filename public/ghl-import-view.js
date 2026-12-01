@@ -47,6 +47,18 @@ export function ghlImportState(job, { summary = '' } = {}) {
   return `<div class="ag-progress"><p><b>${h(phase.text)}</b></p>${bar(phase.fraction)}</div>`;
 }
 
+/**
+ * O fim da importação. O setup já está salvo, então o relatório aparece na hora; depois a agência é recarregada para a
+ * lista de setups e a contagem do setup novo. A recarga pode falhar por tempo no banco: são até 3 tentativas, e sem
+ * ela o relatório fica sem a contagem (antes, a janela ficava em "Salvando o setup").
+ */
+export async function finishGhlImport(job, { paint, reload, summary, wait = ms => new Promise(resolve => setTimeout(resolve, ms)) }) {
+  paint(job);
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try { await reload(); return paint(job, summary()); } catch { if (attempt < 3) await wait(attempt * 2000); }
+  }
+}
+
 /** O corpo da janela: os 3 passos, o link da extensão, o código e o lugar do andamento. */
 export function ghlImportBody({ code, expiresAt, now = Date.now(), job = { status: 'waiting' } }) {
   const minutes = Math.max(1, Math.round((expiresAt - now) / 60000));

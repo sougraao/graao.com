@@ -472,7 +472,23 @@ export function createSupabaseStore({ projectUrl, publishableKey, storageKey, re
     return found;
   }
 
-  const agencyFilter = agencyId => agencyId === null ? 'is.null' : `eq.${agencyId}`;
+  // Subcontas de uma agência pela coluna gerada agency_id (migração 20261202120000_go_workspaces_agency_id.sql), que não
+  // abre o state. Com state->>agencyId o Postgres lia o documento de toda linha da tabela (subcontas, setups, linhas do
+  // GHL) e, com o cache frio, passava dos 3 s da chave anon (500 em GET /api/agency). Até a migração ser aplicada, o
+  // PostgREST responde 42703 (ou PGRST204) e o filtro volta a ser o antigo; a falta da coluna fica lembrada por cinco minutos.
+  const noColumnCodes = new Set(['42703', 'PGRST204']);
+  let noAgencyColumnUntil = 0;
+  async function byAgency(query, agencyId) {
+    const filter = agencyId === null ? 'is.null' : `eq.${agencyId}`;
+    if (clock() >= noAgencyColumnUntil) {
+      try { return await table({ ...query, agency_id: filter }); }
+      catch (error) {
+        if (!noColumnCodes.has(error.dataApiCode)) throw error;
+        noAgencyColumnUntil = clock() + 5 * 60_000;
+      }
+    }
+    return table({ ...query, 'state->>agencyId': filter });
+  }
   return {
     kind: 'Supabase',
     tracking,
@@ -480,19 +496,29 @@ export function createSupabaseStore({ projectUrl, publishableKey, storageKey, re
     audit,
     load: async id => (await read(id)).state,
     unchanged,
-    list: agencyId => table({ select: 'id,name', order: 'created_at.asc,id.asc',
-      ...(agencyId !== undefined && { 'state->>agencyId': agencyFilter(agencyId) }) }),
+    list: agencyId => {
+      const query = { select: 'id,name', order: 'created_at.asc,id.asc' };
+      return agencyId === undefined ? table(query) : byAgency(query, agencyId);
+    },
     // Página Plataforma: tamanho do banco, do Storage e usuários ativos no mês (função go_platform_usage).
     async platformUsage() {
       return (await api('rpc/go_platform_usage', {}, { method: 'POST', body: {} })).json();
     },
     async belongsToAgency(id, agencyId) {
-      const rows = await table({ select: 'id', id: `eq.${id}`, 'state->>agencyId': agencyFilter(agencyId) });
+      const rows = await byAgency({ select: 'id', id: `eq.${id}` }, agencyId);
       return rows.length !== 0;
     },
+    // Só as linhas de agência podem abrir o state. O Postgres testa os filtros do mais barato para o mais caro: com
+    // state=cs.{…} (um operador) na frente do OR do id (dois), ele lia o documento de toda linha da tabela (subcontas,
+    // setups, pedaços do GHL) e, com o cache frio, passava dos 3 s que o Supabase dá à chave anon (500). id LIKE
+    // 'agency%' custa um operador e state->chave @> valor custa dois, então o id vem antes. Valor simples no topo fica
+    // em state=cs.{…}: com ->, um array conteria o valor e a resposta mudaria.
     async findAgency(filter) {
-      const [row] = await table({ select: 'id,state', or: '(id.eq.agency,id.like.agency-*)',
-        state: 'cs.' + JSON.stringify(filter), order: 'created_at.asc,id.asc', limit: 1 });
+      const keys = Object.keys(filter);
+      const byKey = keys.length > 0 && keys.every(key => /^[A-Za-z_]\w*$/.test(key) && filter[key] && typeof filter[key] === 'object');
+      const contains = byKey ? Object.fromEntries(keys.map(key => [`state->${key}`, 'cs.' + JSON.stringify(filter[key])])) : { state: 'cs.' + JSON.stringify(filter) };
+      const [row] = await table({ select: 'id,state', id: 'like.agency*', or: '(id.eq.agency,id.like.agency-*)',
+        ...contains, order: 'created_at.asc,id.asc', limit: 1 });
       return row || null;
     },
     async insert(id, state) {
