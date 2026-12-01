@@ -12,6 +12,7 @@ import { tr, translateDom, getLanguage } from './i18n.js';
 import { fitLogo, money, utabs } from './screens.js';
 import { colorPicker, mountColorPicker } from './color-picker.js';
 import { phoneField } from './phone-input.js';
+import { handleFieldHtml, installHandlePrefill } from './handle-field.js';
 import { fiscalForm, fiscalMissing, readFiscal } from './fiscal.js';
 import { installLedger, ledgerPanel } from './ledger.js';
 import { createProspecting, prospectRoutes } from './prospecting.js';
@@ -89,7 +90,7 @@ export function startAgency(env) {
     overlay.innerHTML = `<dialog id="dialog" class="${wide ? 'ag-wide' : ''}" aria-labelledby="modal-title"><header><div><h2 id="modal-title">${h(tr(title))}</h2>${description ? `<p>${h(tr(description))}</p>` : ''}</div><button class="icon-btn" aria-label="${h(tr('Fechar diálogo'))}" data-close-dialog>${i('close', 17)}</button></header>${form
       ? `<form data-ag-form="${form}" data-id="${h(id)}"><div class="modal-body">${body}<p class="form-status" role="alert"></p></div><footer><button type="button" class="secondary" data-close-dialog>Cancelar</button><button class="primary">${h(submit)}</button></footer></form>`
       : `<div class="modal-body">${body}</div>`}</dialog>`;
-    const d = G('#dialog'); d.showModal(); d.addEventListener('cancel', ev => { ev.preventDefault(); close(); });
+    const d = G('#dialog'); d.showModal(); installHandlePrefill(d); d.addEventListener('cancel', ev => { ev.preventDefault(); close(); });
     let downTarget = null; d.addEventListener('mousedown', ev => { downTarget = ev.target; });
     d.addEventListener('click', ev => {
       if (ev.target === d && downTarget === d) {
@@ -153,6 +154,7 @@ export function startAgency(env) {
     const v = value ?? '';
     if (type === 'textarea') return `<label class="ag-full">${h(label)}<textarea name="${key}"${req}>${h(v)}</textarea></label>`;
     if (type === 'check') return `<label class="check"><input type="checkbox" name="${key}" ${v ? 'checked' : ''}> ${h(label)}</label>`;
+    if (type === 'handle') return handleFieldHtml({ value: v, from: 'first last', person: true, id: `ag-${key}-handle` });
     if (type === 'select') return `<label>${h(label)}<select name="${key}"${req}>${options(opts).map(([id, text]) => `<option value="${h(id)}" ${String(id) === String(v) ? 'selected' : ''}>${h(text)}</option>`).join('')}</select></label>`;
     if (type === 'multi') {
       const list = options(opts), chosen = Array.isArray(v) ? v : [];
@@ -466,7 +468,7 @@ export function startAgency(env) {
         const active = a.status === 'Active';
         const reason = D().accounts[a.id]?.suspendedReason;
         return `<article class="surface padded ag-account"><label class="check ag-pick"><input type="checkbox" data-ag-pick="${a.id}" ${A.selected.has(a.id) ? 'checked' : ''} aria-label="Selecionar ${h(a.name)}"></label>
-        <div class="ag-account-main"><h2>${h(a.name)}</h2><div class="inline-gap">${badge(a.status, tone(a.status))}${a.plan ? badge(a.plan, 'blue') : ''}</div><p class="dim">${h(a.address || 'Sem endereço')} · ${h(a.phone || 'Sem telefone')}</p></div>
+        <div class="ag-account-main"><h2>${h(a.name)}</h2>${D().accounts[a.id]?.handle ? `<small class="dim ag-handle">@${h(D().accounts[a.id].handle)}</small>` : ''}<div class="inline-gap">${badge(a.status, tone(a.status))}${a.plan ? badge(a.plan, 'blue') : ''}</div><p class="dim">${h(a.address || 'Sem endereço')} · ${h(a.phone || 'Sem telefone')}</p></div>
         <dl class="ag-facts"><div><dt>Criada em</dt><dd>${day(a.created)}</dd></div><div><dt>Último acesso</dt><dd>${a.lastLogin ? day(a.lastLogin, true) : 'N/A'}</dd></div><div><dt>Contatos</dt><dd>${a.contacts}</dd></div><div><dt>Negócios abertos</dt><dd>${a.open}</dd></div></dl>
         ${!active && reason ? `<p class="dim">${h(reason)}</p>` : ''}
         <div class="inline-gap">${active || canManage ? btn(active ? 'Acessar subconta' : 'Abrir suporte', 'open-account', `data-id="${a.id}"`, 'primary') : ''}
@@ -495,7 +497,7 @@ export function startAgency(env) {
 
   function accountForm(preset = {}) {
     const snaps = D().snapshots;
-    return `<div class="field-grid"><label>Nome da empresa<input name="name" required maxlength="70" value="${h(preset.name || '')}"></label><label>E-mail<input name="email" type="email" value="${h(preset.email || '')}"></label>
+    return `<div class="field-grid"><label>Nome da empresa<input name="name" required maxlength="70" value="${h(preset.name || '')}"></label>${handleFieldHtml({ value: preset.handle || '', from: 'name', id: 'ag-account-handle' })}<label>E-mail<input name="email" type="email" value="${h(preset.email || '')}"></label>
       ${phoneField({ name: 'phone', label: 'Telefone', value: preset.phone || '', id: 'ag-preset-phone' })}<label>Endereço<input name="address" value="${h(preset.address || '')}"></label>
       <label>Fuso horário<select name="timezone">${['America/Sao_Paulo', 'America/New_York', 'Europe/London', 'UTC'].map(z => `<option>${z}</option>`).join('')}</select></label>
       <label>Moeda<input readonly value="Real brasileiro (BRL)"></label>
@@ -1058,7 +1060,7 @@ export function startAgency(env) {
   }
   const settingsPages = {
     openai: openAISettings,
-    profile: () => { const p = D().profile; return `<form class="surface settings-form set-form" data-ag-form="profile"><section class="set-section"><header class="set-head"><h2>Dados pessoais</h2></header><div class="set-body"><div class="field-grid"><label>Nome<input name="first" required value="${h(p.first)}"></label><label>Sobrenome<input name="last" required value="${h(p.last)}"></label><label>E-mail<input name="email" type="email" value="${h(p.email)}"></label>${phoneField({ name: 'phone', label: 'Telefone', value: p.phone, id: 'ag-profile-phone' })}</div></div></section><footer class="set-foot"><p class="form-status" role="alert"></p><button class="primary">Salvar perfil</button></footer></form>`; },
+    profile: () => { const p = D().profile; return `<form class="surface settings-form set-form" data-ag-form="profile"><section class="set-section"><header class="set-head"><h2>Dados pessoais</h2></header><div class="set-body"><div class="field-grid"><label>Nome<input name="first" required value="${h(p.first)}"></label><label>Sobrenome<input name="last" required value="${h(p.last)}"></label>${handleFieldHtml({ value: p.handle || '', from: 'first last', person: true, id: 'ag-profile-handle' })}<label>E-mail<input name="email" type="email" value="${h(p.email)}"></label>${phoneField({ name: 'phone', label: 'Telefone', value: p.phone, id: 'ag-profile-phone' })}</div></div></section><footer class="set-foot"><p class="form-status" role="alert"></p><button class="primary">Salvar perfil</button></footer></form>`; },
     company: () => {
       const c = D().company;
       const section = (id, title, text, body, extra = '') => `<section class="set-section" aria-labelledby="ag-company-${id}">
@@ -1153,7 +1155,7 @@ export function startAgency(env) {
         <footer class="set-foot"><p class="form-status" role="alert"></p><button class="primary">Salvar dados da empresa</button></footer>
       </form>`;
     },
-    users: () => `<div class="page-head"><div><h2>Membros da equipe</h2><p class="dim">${A.data.access?.session ? 'Use o e-mail confirmado no Supabase para conceder acesso à equipe.' : 'Use “Agir como” para testar as permissões de um usuário.'}</p></div>${primary('Adicionar usuário', 'new-record', 'data-key="users"')}</div>${table(['Nome', 'Função', 'Acesso', 'Permissões de módulos', ''], D().users.map(u => `<tr><td><b>${h(`${u.first} ${u.last}`)}</b><br><small class="dim">${h(u.email)}</small></td><td>${badge(u.role, u.role.startsWith('Agency') ? 'pink' : 'blue')}</td><td><small>${u.role.startsWith('Agency') ? 'Todas as subcontas' : h(u.accounts.map(accountName).join(', ') || 'Nenhuma subconta')}</small></td><td><small>${u.permissionMode === 'none' ? 'Nenhum módulo' : u.permissionMode === 'inherit' ? 'Todos os módulos' : u.permissionMode === 'restricted' || u.permissions?.length ? `${u.permissions?.length || 0} módulos permitidos` : 'Todos os módulos'}</small></td><td class="right inline-gap">${A.data.access?.session ? '' : btn('Agir como', 'act-as', `data-id="${u.id}"`)}${btn('Editar', 'edit-record', `data-key="users" data-id="${u.id}"`)}</td></tr>`), empty('Nenhum membro cadastrado', 'Adicione usuários e defina permissões específicas por subconta e módulo.'))}`,
+    users: () => `<div class="page-head"><div><h2>Membros da equipe</h2><p class="dim">${A.data.access?.session ? 'Use o e-mail confirmado no Supabase para conceder acesso à equipe.' : 'Use “Agir como” para testar as permissões de um usuário.'}</p></div>${primary('Adicionar usuário', 'new-record', 'data-key="users"')}</div>${table(['Nome', 'Função', 'Acesso', 'Permissões de módulos', ''], D().users.map(u => `<tr><td><b>${h(`${u.first} ${u.last}`)}</b>${u.handle ? ` <small class="dim ag-handle">@${h(u.handle)}</small>` : ''}<br><small class="dim">${h(u.email)}</small></td><td>${badge(u.role, u.role.startsWith('Agency') ? 'pink' : 'blue')}</td><td><small>${u.role.startsWith('Agency') ? 'Todas as subcontas' : h(u.accounts.map(accountName).join(', ') || 'Nenhuma subconta')}</small></td><td><small>${u.permissionMode === 'none' ? 'Nenhum módulo' : u.permissionMode === 'inherit' ? 'Todos os módulos' : u.permissionMode === 'restricted' || u.permissions?.length ? `${u.permissions?.length || 0} módulos permitidos` : 'Todos os módulos'}</small></td><td class="right inline-gap">${A.data.access?.session ? '' : btn('Agir como', 'act-as', `data-id="${u.id}"`)}${btn('Editar', 'edit-record', `data-key="users" data-id="${u.id}"`)}</td></tr>`), empty('Nenhum membro cadastrado', 'Adicione usuários e defina permissões específicas por subconta e módulo.'))}`,
     billing: () => { const b = D().billing; const wallet = O().totals.wallet; return `<form class="surface settings-form set-form" data-ag-form="billing-plan"><section class="set-section"><header class="set-head"><h2>Plano da agência</h2><p class="dim">O plano é gravado localmente para cálculo de recursos; a alteração não gera cobrança automática no cartão.</p></header><div class="set-body"><div class="ag-plans">${agencyPlans.map(([name, price]) => `<label class="choice"><input type="radio" name="plan" value="${name}" ${b.plan === name ? 'checked' : ''}><strong>${name}</strong><span>${money(price)}/mês</span></label>`).join('')}</div></div></section><footer class="set-foot"><p class="form-status" role="alert"></p><button class="primary">Alterar plano</button></footer></form>
       <form class="surface settings-form set-form" data-ag-form="auto-recharge"><section class="set-section"><header class="set-head"><h2>Saldo da carteira</h2></header><div class="set-body"><p class="ag-big">${money(wallet)}</p><label class="check"><input type="checkbox" name="enabled" ${b.autoRecharge.enabled ? 'checked' : ''}> Notificar quando o saldo estiver baixo</label><div class="field-grid"><label>Saldo mínimo de alerta<input name="threshold" type="number" min="0" step="0.01" value="${b.autoRecharge.threshold}"></label><label>Valor sugerido de recarga<input name="amount" type="number" min="0" step="0.01" value="${b.autoRecharge.amount}"></label></div></div></section><footer class="set-foot"><p class="form-status" role="alert"></p>${btn('Registrar lançamento', 'wallet')}<button class="primary">Salvar regras</button></footer></form>
       ${b.autoRecharge.enabled && wallet < b.autoRecharge.threshold ? `<p class="surface padded ag-warn">O saldo da carteira está abaixo de ${money(b.autoRecharge.threshold)}. Registre uma recarga de ${money(b.autoRecharge.amount)}.</p>` : ''}
@@ -1246,6 +1248,7 @@ Authorization: Bearer &lt;sua-chave&gt;</pre></div>`,
     app.querySelector(':scope > .shell > .sidebar .side-nav')?.scrollTo({ top: sideTop, behavior: 'instant' });
     enhanceCode(app);
     for (const picker of app.querySelectorAll('[data-color-picker]')) mountColorPicker(picker);
+    installHandlePrefill(app);
     const creator = app.querySelector('[data-mobile-creator]');
     if (creator) mobileCreator.mount(creator);
     const chatHost = app.querySelector('[data-graao-chat-host]');
@@ -1535,7 +1538,7 @@ Authorization: Bearer &lt;sua-chave&gt;</pre></div>`,
         case 'new-account': dialog('Criar nova subconta', accountForm(), { form: 'account', submit: 'Criar subconta' }); break;
         case 'edit-account': {
           const a = accounts().find(x => x.id === id), meta = D().accounts[id] || {};
-          dialog(`Editar ${a.name}`, `<div class="field-grid"><label>Status<select name="status">${['Active', 'Paused', 'Closed'].map(s => `<option value="${s}" ${a.status === s ? 'selected' : ''}>${tr(s)}</option>`).join('')}</select></label><label>Plano SaaS<select name="plan"><option value="">Sem plano</option>${D().plans.map(p => `<option value="${p.id}" ${meta.plan === p.id ? 'selected' : ''}>${h(p.name)}</option>`).join('')}</select></label><label>Endereço<input name="address" value="${h(meta.address)}"></label>${phoneField({ name: 'phone', label: 'Telefone', value: meta.phone || '', id: 'ag-meta-phone' })}<label>Site<input name="website" type="url" value="${h(meta.website)}"></label></div>
+          dialog(`Editar ${a.name}`, `<div class="field-grid"><label>Status<select name="status">${['Active', 'Paused', 'Closed'].map(s => `<option value="${s}" ${a.status === s ? 'selected' : ''}>${tr(s)}</option>`).join('')}</select></label><label>Plano SaaS<select name="plan"><option value="">Sem plano</option>${D().plans.map(p => `<option value="${p.id}" ${meta.plan === p.id ? 'selected' : ''}>${h(p.name)}</option>`).join('')}</select></label>${handleFieldHtml({ value: meta.handle || '', id: 'ag-meta-handle' })}<label>Endereço<input name="address" value="${h(meta.address)}"></label>${phoneField({ name: 'phone', label: 'Telefone', value: meta.phone || '', id: 'ag-meta-phone' })}<label>Site<input name="website" type="url" value="${h(meta.website)}"></label></div>
             <label>Motivo da suspensão ou encerramento<textarea name="suspendedReason" maxlength="500">${h(meta.suspendedReason || '')}</textarea><small class="dim">Visível para usuários da subconta enquanto o acesso estiver bloqueado.</small></label>`, { form: 'account-meta', id, submit: 'Salvar alterações' });
           break;
         }

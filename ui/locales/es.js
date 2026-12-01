@@ -10227,5 +10227,6 @@ export default {
   "Mostrar o guia no menu": "Mostrar la guía en el menú",
   "Mostrar o guia de configuração no menu": "Mostrar la guía de configuración en el menú",
   "Desligado, o Launchpad sai do menu de todos os usuários desta subconta e ela passa a abrir no Painel de controle. O progresso das tarefas continua salvo.": "Apagado, el Launchpad sale del menú de todos los usuarios de esta subcuenta y ella pasa a abrir en el Panel de control. El progreso de las tareas sigue guardado.",
-  "Informe se o guia de configuração fica oculto.": "Indique si la guía de configuración queda oculta."
+  "Informe se o guia de configuração fica oculto.": "Indique si la guía de configuración queda oculta.",
+  "Usado para mencionar com @. Letras minúsculas, números e hífen.": "Se usa para mencionar con @. Letras minúsculas, números y guion."
 };
