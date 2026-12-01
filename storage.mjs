@@ -28,6 +28,23 @@ const ledgerSchema = `CREATE TABLE IF NOT EXISTS go_billing_ledger (key TEXT PRI
   CREATE INDEX IF NOT EXISTS go_billing_ledger_workspace ON go_billing_ledger (workspace_id, layer, occurred_at DESC, key DESC);
   CREATE TRIGGER IF NOT EXISTS go_billing_ledger_no_update BEFORE UPDATE ON go_billing_ledger BEGIN SELECT RAISE(ABORT, 'livro imutável'); END;
   CREATE TRIGGER IF NOT EXISTS go_billing_ledger_no_delete BEFORE DELETE ON go_billing_ledger BEGIN SELECT RAISE(ABORT, 'livro imutável'); END;`;
+// Índice de produção (spec 7.1): uma linha por demanda, trocada por key e apagada quando a demanda sai. Sem gatilho de imutável.
+const productionText = ['agency_id', 'workspace_id', 'demand_id', 'code', 'title', 'flow_id', 'flow_name', 'kind', 'step_id', 'step_name', 'phase', 'person_id', 'owner_id', 'post_status'];
+const productionTimes = ['step_due', 'due', 'closed_at', 'updated_at'];
+const productionColumns = ['key', ...productionText, ...productionTimes];
+const productionValue = (row, column) => productionTimes.includes(column) ? (row[column] ? new Date(row[column]).toISOString() : null) : String(row[column] ?? (column === 'phase' ? 'todo' : ''));
+const productionRow = row => Object.fromEntries(productionColumns.map(column => [column, productionValue(row, column)]));
+const productionSchema = `CREATE TABLE IF NOT EXISTS go_production_index (key TEXT PRIMARY KEY, ${productionText.map(column => `${column} TEXT NOT NULL DEFAULT ''`).join(', ')},
+  ${productionTimes.map(column => `${column} TEXT`).join(', ')}) STRICT;
+  CREATE INDEX IF NOT EXISTS go_production_index_person ON go_production_index (agency_id, person_id, phase, step_due);
+  CREATE INDEX IF NOT EXISTS go_production_index_owner ON go_production_index (agency_id, owner_id, phase, step_due);
+  CREATE INDEX IF NOT EXISTS go_production_index_workspace ON go_production_index (workspace_id);`;
+const productionPage = (rows, limit) => ({ rows: rows.slice(0, limit), next: rows.length > limit ? `${rows[limit - 1].step_due}|${rows[limit - 1].key}` : '' });
+/** personId e ownerId são as duas abas de Minhas demandas: uma ou outra. */
+function productionQuery({ personId, ownerId, limit = 200 }) {
+  if (personId !== undefined && ownerId !== undefined) throw Object.assign(new Error('Escolha a pessoa da vez ou o dono, não os dois.'), { status: 400 });
+  return Math.max(1, Math.min(Number(limit) || 200, 999));
+}
 const readCursor = after => {
   const cut = String(after).indexOf('|'), at = Date.parse(String(after).slice(0, Math.max(cut, 0)));
   if (Number.isNaN(at)) throw Object.assign(new Error('Página inválida.'), { status: 400 });
@@ -140,7 +157,17 @@ export function createSqliteStore(path) {
   const db = new DatabaseSync(path);
   db.exec('PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS workspaces (id TEXT PRIMARY KEY, state TEXT NOT NULL) STRICT;');
   db.exec(ledgerSchema);
+  db.exec(productionSchema);
   let ledgerInsert = null;
+  const productionUpsert = db.prepare(`INSERT INTO go_production_index (${productionColumns.join(', ')}) VALUES (${productionColumns.map(() => '?').join(', ')})
+    ON CONFLICT(key) DO UPDATE SET ${productionColumns.slice(1).map(column => `${column} = excluded.${column}`).join(', ')}`);
+  const productionDelete = db.prepare('DELETE FROM go_production_index WHERE key = ?');
+  const productionDeleteWorkspace = db.prepare('DELETE FROM go_production_index WHERE workspace_id = ?');
+  const inTransaction = work => {
+    db.exec('BEGIN IMMEDIATE');
+    try { work(); db.exec('COMMIT'); }
+    catch (error) { db.exec('ROLLBACK'); throw error; }
+  };
   const get = db.prepare('SELECT state FROM workspaces WHERE id = ?');
   const list = db.prepare("SELECT id, json_extract(state, '$.profile.name') AS name FROM workspaces ORDER BY rowid");
   const listByAgency = db.prepare("SELECT id, json_extract(state, '$.profile.name') AS name FROM workspaces WHERE json_extract(state, '$.agencyId') IS ? ORDER BY rowid");
@@ -214,6 +241,32 @@ export function createSqliteStore(path) {
       const rows = db.prepare(`SELECT * FROM go_billing_ledger WHERE ${where.join(' AND ')} ORDER BY occurred_at DESC, key DESC LIMIT ?`).all(...values, limit + 1);
       return page(rows.map(row => ({ ...row, ...Object.fromEntries(ledgerJson.map(column => [column, JSON.parse(row[column])])) })), limit);
     },
+    async productionUpsert(rows) {
+      if (!rows.length) return;
+      inTransaction(() => { for (const row of rows) productionUpsert.run(...productionColumns.map(column => productionValue(row, column))); });
+    },
+    async productionRemove(keys) {
+      if (!keys.length) return;
+      inTransaction(() => { for (const key of keys) productionDelete.run(String(key)); });
+    },
+    async productionReplace(workspaceId, rows) {
+      inTransaction(() => {
+        productionDeleteWorkspace.run(String(workspaceId));
+        for (const row of rows) productionUpsert.run(...productionColumns.map(column => productionValue(row, column)));
+      });
+    },
+    async productionList({ agencyId, workspaceIds = null, personId, ownerId, open = true, limit: wanted = 200, after = '' }) {
+      const limit = productionQuery({ personId, ownerId, limit: wanted });
+      if (Array.isArray(workspaceIds) && !workspaceIds.length) return { rows: [], next: '' };
+      const where = ['agency_id = ?'], values = [String(agencyId)];
+      if (Array.isArray(workspaceIds)) { where.push(`workspace_id IN (${workspaceIds.map(() => '?').join(', ')})`); values.push(...workspaceIds.map(String)); }
+      if (personId !== undefined) { where.push('person_id = ?'); values.push(String(personId)); }
+      if (ownerId !== undefined) { where.push('owner_id = ?'); values.push(String(ownerId)); }
+      if (open) where.push("phase <> 'done'");
+      if (after) { const c = readCursor(after); where.push('(step_due > ? OR (step_due = ? AND key > ?))'); values.push(c.at, c.at, c.key); }
+      const rows = db.prepare(`SELECT ${productionColumns.join(', ')} FROM go_production_index WHERE ${where.join(' AND ')} ORDER BY step_due ASC, key ASC LIMIT ?`).all(...values, limit + 1);
+      return productionPage(rows.map(row => ({ ...row })), limit);
+    },
     close: () => db.close()
   };
 }
@@ -282,6 +335,12 @@ export function createSupabaseStore({ projectUrl, publishableKey, storageKey, re
     };
   }
   const ledger = optionalTable('billing ledger', 'ledger_unavailable');
+  const production = optionalTable('production index', 'production_unavailable');
+  const upsertProduction = async rows => {
+    for (let start = 0; start < rows.length; start += 500) {
+      await production('go_production_index', { on_conflict: 'key' }, { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: rows.slice(start, start + 500).map(productionRow) });
+    }
+  };
   const events = optionalTable('tracking events', 'tracking_unavailable');
   const tracking = {
     async append(workspace, rows) {
@@ -514,6 +573,28 @@ export function createSupabaseStore({ projectUrl, publishableKey, storageKey, re
       const rows = await (await ledger('go_billing_ledger', { select: '*', layer: `eq.${layer}`, agency_id: `eq.${agencyId}`, ...(workspaceId !== undefined && { workspace_id: `eq.${workspaceId}` }),
         ...(kind && { kind: `eq.${kind}` }), and: `(${both.join(',')})`, order: 'occurred_at.desc,key.desc', limit: limit + 1 }, {})).json();
       return page(rows.map(row => ({ ...row, occurred_at: new Date(row.occurred_at).toISOString() })), limit);
+    },
+    productionUpsert: upsertProduction,
+    async productionRemove(keys) {
+      for (let start = 0; start < keys.length; start += 100) {
+        await production('go_production_index', { key: `in.(${keys.slice(start, start + 100).map(key => quoted(String(key))).join(',')})` }, { method: 'DELETE', headers: { Prefer: 'return=minimal' } });
+      }
+    },
+    async productionReplace(workspaceId, rows) {
+      await production('go_production_index', { workspace_id: `eq.${workspaceId}` }, { method: 'DELETE', headers: { Prefer: 'return=minimal' } });
+      await upsertProduction(rows);
+    },
+    async productionList({ agencyId, workspaceIds = null, personId, ownerId, open = true, limit: wanted = 200, after = '' }) {
+      const limit = productionQuery({ personId, ownerId, limit: wanted });
+      if (Array.isArray(workspaceIds) && !workspaceIds.length) return { rows: [], next: '' };
+      const query = { select: productionColumns.join(','), agency_id: `eq.${agencyId}`, order: 'step_due.asc,key.asc', limit: String(limit + 1) };
+      if (Array.isArray(workspaceIds)) query.workspace_id = `in.(${workspaceIds.map(id => quoted(String(id))).join(',')})`;
+      if (personId !== undefined) query.person_id = `eq.${personId}`;
+      if (ownerId !== undefined) query.owner_id = `eq.${ownerId}`;
+      if (open) query.phase = 'neq.done';
+      if (after) { const c = readCursor(after); query.or = `(step_due.gt.${c.at},and(step_due.eq.${c.at},key.gt.${quoted(String(c.key))}))`; }
+      const rows = await (await production('go_production_index', query, {})).json();
+      return productionPage(rows.map(row => Object.fromEntries(productionColumns.map(column => [column, productionTimes.includes(column) ? (row[column] ? new Date(row[column]).toISOString() : null) : row[column]]))), limit);
     },
     close() {}
   };

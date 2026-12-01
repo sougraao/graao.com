@@ -1,0 +1,100 @@
+---
+title: Montar os fluxos de produção da agência
+description: Defina as etapas que cada tipo de trabalho percorre, do pedido à entrega, e use os mesmos fluxos em todas as subcontas.
+modulo: agencia
+sidebar:
+  order: 6
+  badge: { text: Novo, variant: tip }
+---
+
+import { Steps, Aside, CardGrid, LinkCard } from '@astrojs/starlight/components';
+import Print from '../../../components/Print.astro';
+import Requisitos from '../../../components/Requisitos.astro';
+
+Um fluxo é a sequência de etapas que um tipo de trabalho percorre na [Produção](/marketing/producao/): post para redes, vídeo, site, identidade visual. A agência monta os fluxos uma vez, no painel da agência, e eles valem para todas as subcontas. Cada demanda nasce num fluxo e anda pelas etapas dele.
+
+<Requisitos permissao="Dono ou admin da agência (os outros usuários só veem os fluxos)" />
+
+## Os dois modelos
+
+Na primeira vez que você abre a tela, o graao cria dois fluxos prontos, que você pode renomear, ajustar ou duplicar:
+
+| Post para redes | Fase | Dias |
+|---|---|---|
+| Pauta | A fazer | 1 |
+| Redação | Produzindo | 2 |
+| Design | Produzindo | 2 |
+| Revisão | Produzindo | 1 |
+| Aprovação do cliente | Aprovação | 2 |
+| Agendado | Pronto | 1 |
+| Publicado | Pronto | 0 |
+
+| Demanda avulsa | Fase | Dias |
+|---|---|---|
+| Briefing | A fazer | 1 |
+| Produção | Produzindo | 3 |
+| Revisão | Produzindo | 1 |
+| Aprovação | Aprovação | 2 |
+| Entregue | Pronto | 0 |
+
+Um fluxo do tipo **Post para redes** cria um post em rascunho no planejador para cada demanda. Um fluxo do tipo **Demanda avulsa** serve para o que não é post: logo, site, relatório, vídeo de anúncio.
+
+- **Fase** diz em que ponto a demanda está: **A fazer**, **Produzindo**, **Aprovação** ou **Pronto**. Na fase Pronto a demanda não tem mais pessoa da vez.
+- **Dias** é quanto tempo a etapa leva. O prazo de cada etapa é a data final menos os dias das etapas seguintes.
+- **Marca** só existe nos fluxos de post e liga a etapa ao post: **Aprovação do cliente** manda o post para o link de aprovação, **Agendado** agenda o post e **Publicado** fecha a demanda quando o post sai.
+
+## Passo a passo
+
+<Steps>
+
+1. No painel da agência, abra **Fluxos de produção**, no grupo Clientes do menu. Cada fluxo mostra as etapas, os dias de cada uma e os botões **Editar**, **Duplicar** e **Arquivar**. Para criar um fluxo, escolha o modelo em **Novo a partir de modelo** e clique em **Criar fluxo**.
+
+   <Print src="docs/agencia/fluxos-de-producao/01-lista-de-fluxos.114a2a29.webp" alt="Tela Fluxos de produção com o seletor Novo a partir de modelo, o botão Criar fluxo e os fluxos Post para redes e Demanda avulsa com suas etapas." />
+
+2. Dê o **Nome do fluxo**. O **Tipo** vem do modelo escolhido.
+
+   <Print src="docs/agencia/fluxos-de-producao/02-novo-fluxo.8730e6f9.webp" alt="Editor de fluxo novo com o nome Vídeo curto e o tipo Demanda avulsa." />
+
+3. Ajuste as etapas: o nome, a **Fase** e os **Dias** de cada uma. Reordene arrastando pela alça ou com as setas, remova com a lixeira e acrescente com **Adicionar etapa**. Clique em **Salvar fluxo**. O fluxo novo já aparece para as demandas de todas as subcontas.
+
+   <Print src="docs/agencia/fluxos-de-producao/03-etapas.baa08740.webp" alt="Etapas do fluxo Vídeo curto: Roteiro, Gravação e Edição com dois dias cada, Aprovação e Entregue, com as setas e a lixeira de cada etapa." />
+
+4. Num fluxo salvo, as etapas com marca ficam travadas: a marca e a fase não mudam, e a etapa não sai. O nome e os dias continuam livres.
+
+   <Print src="docs/agencia/fluxos-de-producao/04-fluxo-em-uso.77609578.webp" alt="Editor do fluxo Post para redes com a etapa Aprovação do cliente travada e o aviso de que a marca e a fase ficam como estão." />
+
+5. Se Minhas demandas parecer desatualizada, clique em **Refazer índice** e confirme. O graao monta a lista de novo a partir de todas as subcontas, em segundo plano.
+
+   <Print src="docs/agencia/fluxos-de-producao/05-refazer-indice.6bcfda48.webp" alt="Pergunta Refazer o índice de produção? com os botões Cancelar e Refazer." />
+
+</Steps>
+
+## O que muda num fluxo que já tem demandas
+
+- **Pode à vontade:** renomear o fluxo e as etapas, mudar os dias, mudar a fase das etapas sem marca, reordenar, acrescentar e remover etapas sem marca. Tudo vale na hora para as demandas abertas, e os prazos das etapas são recalculados.
+- **Etapa removida com demandas dentro:** a demanda volta para a etapa anterior mais próxima que ainda existe, e o histórico registra.
+- **Não pode:** mudar o tipo do fluxo, pôr, tirar ou trocar marcas, ou mudar a fase de uma etapa com marca. Para isso, duplique o fluxo, ajuste a cópia e arquive o antigo. As demandas que já estão no antigo terminam nele.
+- **A ordem das marcas** sempre vale: **Aprovação do cliente** antes de **Agendado**, e **Publicado** por último.
+
+<Aside type="tip">Arquivar não apaga nada. O fluxo arquivado sai das opções de demanda nova, as demandas que já estão nele seguem até fechar, e o botão **Restaurar** traz o fluxo de volta.</Aside>
+
+## Perguntas frequentes
+
+**Por que não consigo tirar a etapa de aprovação?**
+Ela tem marca, e uma etapa com marca não sai de um fluxo salvo. Clique em **Duplicar**, tire a etapa na cópia, salve e arquive o fluxo antigo.
+
+**Posso ter um fluxo diferente para cada cliente?**
+Os fluxos valem para todas as subcontas. Crie um fluxo por tipo de trabalho (por exemplo, "Post com aprovação" e "Post sem aprovação") e escolha o fluxo em cada demanda.
+
+**Quem pode mexer nos fluxos?**
+O dono e os admins da agência. Os outros usuários veem a lista, sem os botões.
+
+**Quando usar Refazer índice?**
+Quando Minhas demandas mostrar algo que já mudou na subconta. Ele refaz a lista de todas as subcontas e pode levar alguns minutos.
+
+## Veja também
+
+<CardGrid>
+  <LinkCard title="Organizar a produção de cada cliente" href="/marketing/producao/" />
+  <LinkCard title="Minhas demandas" href="/agencia/minhas-demandas/" />
+</CardGrid>

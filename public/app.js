@@ -29,6 +29,8 @@ import { mountAgentScreen } from './agents.js';
 import { mountAgentHub } from './agent-hub.js';
 import { installContentAI } from './content-ai.js';
 import { installReputation, reputationTabs } from './reputation.js';
+import { installProduction, myDemandsHref, myTurnCount, productionTabs } from './production.js';
+import { bindMyDemands } from './production-agency.js';
 import { afterSitesRender, installSites } from './sites.js';
 import { afterFormsRender, installForms } from './forms.js';
 import { installChat } from './chat-widgets.js';
@@ -216,7 +218,8 @@ async function load(){
     if (workspace === c.workspace) Object.assign(c,{s:null,m:null,account:e.account});
   }
 }
-const allowedView = id => id === 'launchpad' || id === 'home' ? !c.access?.modules || c.access.modules.length > 0 : !c.access?.modules || c.access.modules.includes(id) || (id === 'prancheta' && (!c.access?.modules || c.access.modules.includes('marketing') || c.access.modules.includes('prancheta')));
+// A Produção não segue a lista de módulos (spec 11.1): vale o `production` que o servidor calculou.
+const allowedView = id => id === 'production' ? c.access?.production === true : id === 'my-demands' ? c.access?.agency !== true : id === 'launchpad' || id === 'home' ? !c.access?.modules || c.access.modules.length > 0 : !c.access?.modules || c.access.modules.includes(id) || (id === 'prancheta' && (!c.access?.modules || c.access.modules.includes('marketing') || c.access.modules.includes('prancheta')));
 // The agency's installed app (mobile-shell.js); outside it nothing changes.
 let mobileShell = { active: () => false, start: () => '', header: () => '', paint() {} };
 let agencyUI, agencyEnv, agencyLoading, openingWorkspace;
@@ -229,7 +232,7 @@ const sessionDismissed=new Set();
 const inboxContext=()=>({c,mutate,render,flash,dialog,close});
 async function mutate(command){ const workspace=c.workspace;const d=await api(url('/api/action'),command);if(workspace===c.workspace){c.s=d.state;c.m=d.metrics;}return d.id; }
 const go=(view,tab='')=>{const next=`#${view}${tab?`/${tab}`:''}`; if(location.hash===next) route(); else location.hash=next;};
-const validTabs={media:['trash','folder'],launchpad:['initial','marketing','sales','website','commerce'],contacts:crmTabs.contacts.map(t=>t[0]),conversations:['all','unread','recent','starred',...conversationSections],calendars:['calendar','appointments','services','resources','field','booking','meetings'],opportunities:crmTabs.opportunities.map(t=>t[0]),automation:['workflows','folder','smart','review','deleted','overview','builder','settings','enrollments','logs'],payments:[...crmTabs.payments.map(t=>t[0]),'document','estimate',...invoiceTabs],sites:['funnels','websites','forms','submissions','funnel','form','form-analytics','surveys','survey-analytics','survey-submissions','quizzes','quiz-analytics','quiz-submissions','chat-widget','chat-insights','chat','blogs','blog','post','blog-settings','stores','store','webinars','webinar','qr-codes','qr','analytics','editor','build'],marketing:['social','events',...emailTabs,'countdown','affiliates','ads','loyalty','brand','prancheta'],prancheta:['files','editor','templates'],memberships:['portal','portal-members','portal-settings','courses','course','communities','community','offers','certificates'],reporting:['reports','attribution','google-ads','meta-ads','overview','calls','snapshots','new','editor'],studio:['recent','projects','starred','templates','project','build'],reputation:reputationTabs,'ai-agents':['agent','edit','knowledge','base','templates','logs','usage'],settings:crmTabs.settings.map(t=>t[0])};
+const validTabs={media:['trash','folder'],launchpad:['initial','marketing','sales','website','commerce'],contacts:crmTabs.contacts.map(t=>t[0]),conversations:['all','unread','recent','starred',...conversationSections],calendars:['calendar','appointments','services','resources','field','booking','meetings'],opportunities:crmTabs.opportunities.map(t=>t[0]),automation:['workflows','folder','smart','review','deleted','overview','builder','settings','enrollments','logs'],payments:[...crmTabs.payments.map(t=>t[0]),'document','estimate',...invoiceTabs],sites:['funnels','websites','forms','submissions','funnel','form','form-analytics','surveys','survey-analytics','survey-submissions','quizzes','quiz-analytics','quiz-submissions','chat-widget','chat-insights','chat','blogs','blog','post','blog-settings','stores','store','webinars','webinar','qr-codes','qr','analytics','editor','build'],marketing:['social','events',...emailTabs,'countdown','affiliates','ads','loyalty','brand','prancheta'],prancheta:['files','editor','templates'],memberships:['portal','portal-members','portal-settings','courses','course','communities','community','offers','certificates'],reporting:['reports','attribution','google-ads','meta-ads','overview','calls','snapshots','new','editor'],studio:['recent','projects','starred','templates','project','build'],reputation:reputationTabs,production:productionTabs,'ai-agents':['agent','edit','knowledge','base','templates','logs','usage'],settings:crmTabs.settings.map(t=>t[0])};
 function leaveAgentEditor() {
   if (editor) void editor.flush();
   editor = null;
@@ -290,6 +293,8 @@ function route(){ const [key,tab,project]=location.hash.slice(1).split('/');
     return;
   }
   if (key === 'ask-ai' || key === 'marketplace') { location.hash = '#dashboard'; return; }
+  // Minhas demandas de quem abre a agência fica no painel da agência (spec 11.3).
+  if (key === 'my-demands' && c.access?.agency) { location.replace('#agency/my-demands'); return; }
   // The AI Studio now lives inside Sites: old links keep working.
   if (key === 'studio') { location.replace(tab === 'project' && project ? `#sites/editor/${project}` : tab === 'build' ? '#sites/build' : '#sites/funnels'); return; }
   const requested = key || mobileShell.start() || 'launchpad';
@@ -311,6 +316,8 @@ function route(){ const [key,tab,project]=location.hash.slice(1).split('/');
   c.reportId=view==='reporting'&&nextTab==='editor'?project||'':'';
   c.emailId=view==='marketing'&&['email-campaign','email-template','email-report'].includes(nextTab)?project||'':'';
   c.agentId=view==='ai-agents'&&['agent','edit','base'].includes(nextTab)?project:'';
+  // #production/<id> abre o painel da demanda por cima da última aba da Produção.
+  c.demandId=view==='production'&&tab&&!validTabs.production.includes(tab)?tab:'';
   if(view==='launchpad'){ render(); if(allowedView('settings')) void refreshSubWa(); return; }
   if(view==='settings'&&nextTab==='whatsapp'){ render(); void refreshSubWa(); return; }
   stopSubWaPoll();
@@ -334,11 +341,12 @@ function appSidebar(brand){
 }
 function appTopbar(){
   const session = c.access?.session;
-  const active=nav.find(x=>x[0]===c.view), page=c.view==='link'?c.agency?.menuLinks.find(l=>l.id===c.tab)?.title||'Link':tr(active?.[1]);
+  const active=nav.find(x=>x[0]===c.view), page=c.view==='link'?c.agency?.menuLinks.find(l=>l.id===c.tab)?.title||'Link':c.view==='my-demands'?tr('Minhas demandas'):tr(active?.[1]);
   const profileLabel = session?.name || tr('Perfil do workspace');
   const profileText = session?.name?.slice(0, 2).toUpperCase() || 'gr';
   return topbar({crumbs:[{label:c.s.profile.name,href:'#launchpad'},{label:page}],search:'data-act="search"',
-    tools:[{icon:'bell',label:tr('Notificações'),attr:'data-act="notifications"'}],
+    // Quem não abre a agência (cliente, freelancer) chega a Minhas demandas pelo topo (spec 14).
+    tools:[...(!c.access?.agency&&c.access?.production?[{icon:'check',label:tr('Minhas demandas'),attr:'data-go="my-demands"'}]:[]),{icon:'bell',label:tr('Notificações'),attr:'data-act="notifications"'}],
     profile:{text:profileText,picture:session?.picture||'',label:profileLabel,attr:session?'data-act="account" aria-haspopup="dialog"':'data-go="settings"'}});
 }
 function renderAccountLifecycle() {
@@ -887,7 +895,12 @@ document.addEventListener('click',async ev=>{
       case 'search':dialog('Buscar no workspace','<div id="search-results" class="bui-search-host"></div>');mountGlobalSearch();break;
       case 'dialer':dialog('Discador','<p>O discador não está conectado. Chamadas de voz exigem a configuração de um provedor de telefonia autorizado.</p>');break;
       case 'updates':dialog('Novidades','<p>O graao está rodando localmente com tudo atualizado.</p>');break;
-      case 'notifications':dialog('Notificações',`<p>${c.m.unread} mensage${c.m.unread===1?'m não lida':'ns não lidas'}.</p><button class="secondary" data-go="conversations">Abrir conversas</button>`);break;
+      case 'notifications':{
+        // O sino conta também as demandas na vez da pessoa neste cliente (spec 9), com o atalho para Minhas demandas.
+        const turns=c.access?.production?myTurnCount(c.s,c.access.person):0;
+        const production=c.access?.production?`<p>${turns} demanda${turns===1?'':'s'} na sua vez neste cliente.</p><div class="inline-gap"><button class="secondary" data-go="production">Abrir a Produção</button><a class="secondary" href="${myDemandsHref(c.access)}" data-act="close">Minhas demandas</a></div>`:'';
+        dialog('Notificações',`<p>${c.m.unread} mensage${c.m.unread===1?'m não lida':'ns não lidas'}.</p><button class="secondary" data-go="conversations">Abrir conversas</button>${production}`);break;
+      }
       case 'help':dialog('Ajuda','<p>Gerencie contatos, oportunidades, agendamentos, formulários e automações. Acesse Configurações para gerenciar workspaces.</p><button class="secondary" data-go="dashboard">Abrir painel</button>');break;
       case 'reload':await load();render();flash('Workspace atualizado.');break;
       case 'import':dialog('Importar contatos',`<p>Escolha um arquivo CSV com a coluna <b>name</b>. Opcional: email, phone, company, tags e notes. Até 500 contatos.</p><label>Arquivo CSV<input name="file" type="file" accept=".csv,text/csv" required></label><div class="bui-import-preview" data-import-preview></div><input type="hidden" name="previewRows">`,{form:'import',buttons:'<button class="secondary" type="button" data-act="close">Cancelar</button><button class="primary">Importar contatos</button>'});mountImportPreview();break;
@@ -1350,6 +1363,8 @@ if(viewPath){
   installPaymentSettings({ c, mutate, flash, render });
   installEmailMarketing({ c, mutate, flash, dialog, close, render, api, url, load });
   installReputation({ c, api, url, mutate, flash, dialog, close, render });
+  installProduction({ c, api, url, mutate, flash, dialog, close, render });
+  bindMyDemands({ api, flash, rerender: () => { if (c.mode !== 'agency' && c.view === 'my-demands') render(); } });
   installSeo({ c, api, url, mutate, flash, dialog, close, render });
   installLedger('account', { api, render });
   installWallet({ c, api, url, flash, render });

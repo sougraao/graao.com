@@ -1,0 +1,35 @@
+// Roteiro de prints do artigo agencia/fluxos-de-producao. Cria um fluxo "Vídeo curto" a partir do modelo
+// Demanda avulsa e mostra o que fica travado num fluxo em uso.
+export default {
+  grupo: 'agencia',
+  artigo: 'fluxos-de-producao',
+  subconta: 'Clínica Sorriso Leve',
+  rota: '#agency/production-flows',
+  passos: [
+    { nome: 'lista-de-fluxos', acao: async page => { await page.locator('[data-fl-flow]').first().waitFor(); }, destacar: '.fl-tools' },
+    { nome: 'novo-fluxo', acao: async page => {
+      await page.locator('[data-fl-model]').selectOption('general');
+      await page.locator('[data-fl-act="new"]').click();
+      await page.locator('[data-fl-editor] [name="name"]').fill('Vídeo curto');
+    }, destacar: '.fl-head' },
+    { nome: 'etapas', acao: async page => {
+      const form = page.locator('[data-fl-editor]');
+      await form.locator('[name="name-0"]').fill('Roteiro');
+      await form.locator('[name="name-1"]').fill('Gravação');
+      await form.locator('[name="days-1"]').fill('2');
+      await form.locator('[name="name-2"]').fill('Edição');
+      await form.locator('[name="days-2"]').fill('2');
+      await page.locator('.fl-steps').scrollIntoViewIfNeeded();
+    }, destacar: '.fl-steps' },
+    { nome: 'fluxo-em-uso', acao: async page => {
+      await page.locator('[data-fl-act="save"]').click();
+      await page.locator('[data-fl-act="edit"][data-id="flow-post"]').click();
+      await page.locator('.fl-step.is-locked').first().scrollIntoViewIfNeeded();
+    }, destacar: '.fl-step.is-locked' },
+    { nome: 'refazer-indice', acao: async page => {
+      await page.locator('.fl-bar [data-fl-act="cancel"]').click();
+      await page.locator('[data-fl-act="rebuild"]').click();
+      await page.locator('form.ask-form').waitFor();
+    }, destacar: 'form.ask-form' },
+  ],
+};

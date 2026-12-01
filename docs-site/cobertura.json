@@ -292,5 +292,26 @@
     "titulo": "Ler os painéis da agência e da subconta",
     "fase": "extra",
     "status": "escrito"
+  },
+  {
+    "grupo": "marketing",
+    "artigo": "producao",
+    "titulo": "Organizar a produção de cada cliente",
+    "fase": "extra",
+    "status": "escrito"
+  },
+  {
+    "grupo": "agencia",
+    "artigo": "fluxos-de-producao",
+    "titulo": "Montar os fluxos de produção da agência",
+    "fase": "extra",
+    "status": "escrito"
+  },
+  {
+    "grupo": "agencia",
+    "artigo": "minhas-demandas",
+    "titulo": "Ver o que é da sua vez em todos os clientes",
+    "fase": "extra",
+    "status": "escrito"
   }
 ]

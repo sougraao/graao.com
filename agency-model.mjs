@@ -14,6 +14,8 @@ import { isDeck, sanitizeDeck, applyOps as applyDeckOps, LIMITS as DECK_LIMITS }
 import { pranchetaFileRecord, createCanonicalTemplates, checkPranchetaSave, applyPranchetaSave, isThumbnailOnlySave } from './prancheta-model.mjs';
 import { walletKeys, walletProducts, walletSummary } from './wallet-model.mjs';
 import { labCatalog, labModes } from './ui/labs-data.js';
+import { presetFlows, productionLimits } from './ui/production-data.js';
+import { productionFlowCommand } from './production-flows.mjs';
 import { whiteLabelHost } from './white-label.mjs';
 import { applyDomainStatus, normalizeLocalPart } from './email-domain.mjs';
 import { apiScopes,
@@ -93,7 +95,8 @@ export function blankAgency() {
     workflowSettings: { builder: 'Standard', overrides: {} },
     subFeatures: Object.fromEntries(subFeatures.map(([key]) => [key, { on: {}, rebill: [] }])),
     emailServices: { domain: '', added: '', accounts: [] },
-    apps: { installs: [], resell: {} }
+    apps: { installs: [], resell: {} },
+    productionFlows: presetFlows(), productionFlowsVersion: 'preset-1', productionPush: []
   };
 }
 
@@ -254,12 +257,14 @@ export function executeAgency(state, command, { accountIds = [], actor, sharedSn
   const { type, key, id } = command;
   const d = command.data && typeof command.data === 'object' && !Array.isArray(command.data) ? command.data : {};
   const log = (action, target, details) => audit(state, actor, action, target, details);
+  if (typeof type === 'string' && type.startsWith('production-flow-')) return productionFlowCommand(state, type, id, d, { uid, now, log });
   switch (type) {
     case 'save': {
       if (!Object.hasOwn(collections, key)) fail('Unknown record type.');
       const clean = sanitize(key, d, accountIds);
       if (key === 'users' && state.users.some(u => u.email === clean.email && u.id !== id)) fail('A user with this email already exists.');
-      if (key === 'users' && agencyLevel(clean.role)) clean.accounts = [];
+      // "Acessa a Produção" só vale para funções de conta; as de agência seguem as permissões de módulos (spec 11.1).
+      if (key === 'users' && agencyLevel(clean.role)) Object.assign(clean, { accounts: [], production: false });
       if (key === 'users' && d.permissionMode !== undefined) {
         clean.permissionMode = one(d.permissionMode, ['', 'inherit', 'restricted', 'none'], 'permission mode');
       }
@@ -1111,8 +1116,29 @@ export function agencyForWorkspace(agency, workspace, includePermissions = false
 }
 
 // Access rules for an acting user (local operator chooses who they act as; this is not authentication).
+// `production` (spec 11.1): funções de agência seguem as permissões de módulos; funções de conta (o cliente ou um
+// freelancer) só com a caixa "Acessa a Produção", nunca por herança, qualquer que seja o modo de acesso.
+/**
+ * Um aparelho com os avisos de produção ligados (spec 9). Cada `endpoint` aparece uma vez (o mesmo aparelho de novo
+ * troca a linha, mesmo de outra pessoa); cada pessoa fica com os 5 mais novos; a agência, com os 1.000 mais novos.
+ */
+export function productionPushAdd(agency, row) {
+  const list = (Array.isArray(agency.productionPush) ? agency.productionPush : []).filter(item => item.endpoint !== row.endpoint);
+  list.push(row);
+  const mine = list.filter(item => item.personId === row.personId);
+  const extra = new Set(mine.slice(0, Math.max(0, mine.length - productionLimits.devicesPerPerson)));
+  agency.productionPush = list.filter(item => !extra.has(item)).slice(-productionLimits.devices);
+  return row.id;
+}
+
+/** Aparelhos que o serviço de push deu como sumidos (404 ou 410) saem da lista. */
+export function productionPushGone(agency, endpoints) {
+  const gone = new Set(endpoints);
+  agency.productionPush = (agency.productionPush || []).filter(item => !gone.has(item.endpoint));
+}
+
 export function userAccess(agency, userId) {
-  if (!userId) return { role: 'Agency Owner', agency: true, settings: true, accounts: null, modules: null, permissionMode: 'unspecified', name: agency.profile.name || 'Agency Owner' };
+  if (!userId) return { role: 'Agency Owner', agency: true, settings: true, accounts: null, modules: null, permissionMode: 'unspecified', name: agency.profile.name || 'Agency Owner', production: true };
   const user = agency.users.find(u => u.id === userId);
   if (!user) return null;
   const name = `${user.first} ${user.last}`;
@@ -1122,6 +1148,7 @@ export function userAccess(agency, userId) {
     : permissionMode === 'restricted' ? saved : [];
   const role = user.role;
   const agencyMember = ['Agency Owner', 'Agency Admin', 'Agency User'].includes(role);
+  const production = agencyMember ? modules === null || modules.includes('production') : user.production === true;
   return { role, agency: agencyMember, settings: role === 'Agency Owner' || role === 'Agency Admin',
-    accounts: agencyMember ? null : Array.isArray(user.accounts) ? user.accounts : [], modules, permissionMode, name };
+    accounts: agencyMember ? null : Array.isArray(user.accounts) ? user.accounts : [], modules, permissionMode, name, production };
 }

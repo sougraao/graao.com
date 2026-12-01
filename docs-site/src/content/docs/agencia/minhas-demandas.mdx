@@ -1,0 +1,76 @@
+---
+title: Ver o que é da sua vez em todos os clientes
+description: Minhas demandas junta, numa lista só, as demandas de todas as subcontas em que é a sua vez ou que são suas, com os prazos e avisos no celular.
+modulo: agencia
+sidebar:
+  order: 7
+  badge: { text: Novo, variant: tip }
+---
+
+import { Steps, Aside, CardGrid, LinkCard } from '@astrojs/starlight/components';
+import Print from '../../../components/Print.astro';
+import Requisitos from '../../../components/Requisitos.astro';
+
+Quem atende muitos clientes não precisa abrir subconta por subconta para saber o que fazer. **Minhas demandas** junta as demandas da [Produção](/marketing/producao/) de todos os clientes em que você trabalha, separadas pelo prazo da etapa: o que está atrasado, o que vence hoje, o que vence na semana e o resto.
+
+<Requisitos permissao="Módulo Produção liberado na subconta (usuários de conta só com a caixa Acessa a Produção)" />
+
+## Passo a passo
+
+<Steps>
+
+1. No painel da agência, abra **Minhas demandas**, no grupo Início do menu. A aba **Na minha vez** lista as demandas em que a etapa atual é sua. A aba **Sou dono** lista as demandas que você acompanha como dono. Cada linha mostra o código, o título, o cliente, a etapa, o prazo da etapa e o status do post. Clique na linha para abrir a demanda na subconta.
+
+   <Print src="docs/agencia/minhas-demandas/01-na-minha-vez.f434eec4.webp" alt="Minhas demandas na aba Na minha vez, com os contadores e as demandas de três clientes agrupadas em Atrasadas, Esta semana e Depois." />
+
+2. Os contadores **Atrasadas**, **Para hoje**, **Próximos 7 dias** e **Todas** mostram quantas demandas há em cada faixa. Clique num contador para ver só aquelas. Com mais de um cliente, o filtro **Cliente** mostra um cliente só.
+
+   <Print src="docs/agencia/minhas-demandas/02-contadores.e4f4e49b.webp" alt="Contadores Atrasadas, Para hoje, Próximos 7 dias e Todas, com o contador Atrasadas escolhido." />
+
+3. Para ser avisado no celular, abra Minhas demandas no aparelho e clique em **Receber avisos de produção neste aparelho**. Uma vez basta: o aviso vale para todos os clientes. O botão passa a dizer **Avisos ligados neste aparelho**; clique nele para desligar.
+
+   <Print src="docs/agencia/minhas-demandas/03-avisos.ffa7c537.webp" alt="Botão Receber avisos de produção neste aparelho em destaque, ao lado do filtro Cliente." />
+
+4. Para um cliente ou freelancer usar a Produção, abra **Configurações**, aba **Equipe**, e cadastre a pessoa com a função **Admin da conta** ou **Usuário da conta**. Marque as subcontas dela e a caixa **Acessa a Produção**. Sem a caixa, uma função de conta não vê a Produção.
+
+   <Print src="docs/agencia/minhas-demandas/04-acessa-a-producao.b5e4ea04.webp" alt="Janela Novo usuário com a função Usuário da conta, uma subconta marcada e a caixa Acessa a Produção marcada." />
+
+</Steps>
+
+## Os avisos
+
+O graao avisa no aparelho quando:
+
+- uma demanda criada ou movida passa a ser da sua vez (se foi você quem moveu, não avisa);
+- o cliente pede ajuste num post (avisa a pessoa da etapa e o dono);
+- a publicação de um post falha (avisa o dono).
+
+O aviso diz "Sua vez", o título, o cliente, a etapa e o prazo. Tocar no aviso abre a demanda. Cada pessoa pode ligar os avisos em até 5 aparelhos.
+
+<Aside type="note">Os avisos de produção são separados dos avisos de mensagens das Conversas. Ligar um não liga o outro.</Aside>
+
+## Quem não abre o painel da agência
+
+O cliente ou o freelancer com a caixa **Acessa a Produção** entra direto na subconta. Para ele, Minhas demandas fica no ícone de visto no topo da tela. No celular, toque no sino: ele mostra quantas demandas estão na sua vez naquele cliente e o link para **Minhas demandas**. A lista só traz os clientes que a pessoa tem liberados.
+
+## Perguntas frequentes
+
+**Por que a demanda sumiu da minha lista?**
+A vez passou para outra pessoa (a demanda andou de etapa ou chegou ao fim) ou você perdeu o acesso ao cliente ou à Produção. Procure na aba **Sou dono** ou no quadro da subconta.
+
+**O cliente vê o quadro?**
+Não, a não ser que você marque **Acessa a Produção** no cadastro dele. Para aprovar posts o cliente usa o **Link de aprovação do cliente**, sem login.
+
+**A lista mostra algo que já mudou. O que faço?**
+Recarregue a página. Se continuar diferente da subconta, o dono ou um admin da agência pode clicar em **Refazer índice** em Fluxos de produção.
+
+**Posso receber os avisos no computador também?**
+Sim. Abra Minhas demandas no navegador do computador e ligue os avisos nele também. Cada aparelho é ligado à parte.
+
+## Veja também
+
+<CardGrid>
+  <LinkCard title="Organizar a produção de cada cliente" href="/marketing/producao/" />
+  <LinkCard title="Montar os fluxos de produção da agência" href="/agencia/fluxos-de-producao/" />
+  <LinkCard title="Usuários e permissões" href="/configuracoes/usuarios-e-permissoes/" />
+</CardGrid>

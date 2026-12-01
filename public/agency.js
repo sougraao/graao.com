@@ -28,6 +28,7 @@ import { apiScopes,
 import { setupArt } from './setup-art.js';
 import { finishGhlImport, GHL_RUNNING, ghlImportBody, ghlImportState } from './ghl-import-view.js';
 import { platformPage, platformBanner } from './platform.js';
+import { flowsPage, leaveFlows, myDemandsPage } from './production-agency.js';
 
 export { agencyNav };
 const h = x => String(x ?? '').replace(/[&<>"']/g, v => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[v]);
@@ -169,6 +170,12 @@ export function startAgency(env) {
     const access = key === 'users' ? `<label>Modo de acesso<select name="permissionMode">${modes.map(([mode, label]) =>
       `<option value="${mode}" ${(row.permissionMode || '') === mode ? 'selected' : ''}>${h(label)}</option>`).join('')}</select></label>` : '';
     dialog(`${id ? 'Editar' : 'Novo'} ${collections[key].label.toLowerCase()}`, fieldsFor(key, row) + access + (id ? `<button type="button" class="secondary danger ag-delete" data-ag="delete-record" data-key="${key}" data-id="${id}">${i('trash', 15)} Excluir</button>` : ''), { form: `record:${key}`, id, submit: id ? 'Salvar alterações' : 'Criar' });
+    // "Acessa a Produção" só vale para funções de conta: as de agência seguem as permissões de módulos (spec 11.1).
+    if (key === 'users') {
+      const form = G('#dialog form'), role = form?.elements.role, box = form?.querySelector('input[name="production"]')?.closest('label');
+      const sync = () => { if (box) box.style.display = role && !role.value.startsWith('Agency') ? '' : 'none'; };
+      sync(); role?.addEventListener('change', sync);
+    }
   }
   function formData(form) {
     const fd = new FormData(form), out = {};
@@ -303,6 +310,10 @@ export function startAgency(env) {
     catch (e) { if (A.bg?.id === id) A.bg.error = e.message; }
     if (A.page === 'brand-groups') render();
   }
+
+  // ---- Produção (spec 11.3 e 11.4): Minhas demandas de todas as subcontas e os fluxos da agência ----
+  pages['my-demands'] = () => `<div class="page md-page">${head('Minhas demandas', 'As demandas de todas as subcontas em que é a sua vez ou que são suas.')}${myDemandsPage({ api, flash, rerender: () => { if (active() && A.page === 'my-demands') render(); }, clients: accounts().map(a => ({ id: a.id, name: a.name })) })}</div>`;
+  pages['production-flows'] = () => `<div class="page fl-page">${head('Fluxos de produção', 'As etapas que toda demanda percorre, do pedido à entrega, iguais em todas as subcontas.')}${flowsPage({ flows: D().productionFlows || [], canEdit: A.data.access?.settings === true, act, api, flash, rerender: () => { if (active() && A.page === 'production-flows') render(); } })}</div>`;
 
   pages.presentations = () => presentationsHtml(D(), {
     agency: D(),
@@ -1259,7 +1270,7 @@ Authorization: Bearer &lt;sua-chave&gt;</pre></div>`,
 
   async function show(page, sub) {
     const nextPage = pages[page] ? page : 'dashboard';
-    if (nextPage !== A.page) { A.query = ''; A.status = ''; A.selected.clear(); A.bg = null; closePresentationEditor(); }
+    if (nextPage !== A.page) { A.query = ''; A.status = ''; A.selected.clear(); A.bg = null; closePresentationEditor(); leaveFlows(); }
     A.page = nextPage;
     const normalizedSub = A.page === 'settings' && sub === 'phone' ? 'whatsapp' : A.page === 'settings' && sub === 'stripe' ? 'abacatepay' : sub;
     A.sub = A.page === 'ask'
