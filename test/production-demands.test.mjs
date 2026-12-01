@@ -86,6 +86,49 @@ test('Sem dono na equipe, o dono é quem criou', () => {
   fails(() => execute(s, { type: 'demand-save', data: { title: 'Sem pessoa', flowId: 'flow-general', due } }), 400);
 });
 
+test('Prazo só em data e hora ISO, com Z ou fuso', () => {
+  const s = workspace();
+  // O Date.parse do V8 aceitaria todos estes ('1' vira 2001-01-01; os sem fuso caem na hora local do servidor).
+  for (const value of ['1', 'amanhã 2026', '2026-12-15', '2026-12-15T10:00', '2026-12-15 10:00Z', '2026-02-30T10:00Z', '2026-12-15T24:00Z', '2026-13-01T10:00Z']) {
+    fails(() => create(s, { due: value }), 400, /prazo/i);
+  }
+  assert.equal(s.demands.length, 0);
+  assert.equal(demand(s, create(s, { due: '2026-12-15T10:00-03:00' })).due, '2026-12-15T13:00:00.000Z', 'com fuso, guardado em UTC');
+  assert.equal(demand(s, create(s, { due: '2026-12-15T13:00Z' })).due, '2026-12-15T13:00:00.000Z', 'segundos opcionais');
+  assert.equal(demand(s, create(s, { due: '2026-12-15T13:00:30.5+00:00' })).due, '2026-12-15T13:00:30.500Z');
+  const id = s.demands[0].id;
+  fails(() => run(s, 'demand-save', { due: '15/12/2026' }, id), 400, /prazo/i);
+  assert.equal(demand(s, id).due, '2026-12-15T13:00:00.000Z');
+});
+
+test('Trocar o dono: só o dono da demanda ou administrador', () => {
+  const s = workspace();
+  const caio = { id: 'u7', name: 'Caio', admin: false }, admin = { id: 'u5', name: 'Admin', admin: true };
+  const id = create(s, { owner: 'u7' });
+  const d = demand(s, id);
+  const entries = d.history.length;
+  s.productionOutbox = [];
+  fails(() => run(s, 'demand-save', { owner: 'u1', title: 'Tomada' }, id), 403, /dono/);
+  assert.deepEqual([d.owner, d.title, d.history.length], ['u7', 'Post', entries], 'nada muda');
+  assert.deepEqual(s.productionOutbox, []);
+  // Mandar o mesmo dono não é troca: quem não é dono edita o resto normalmente.
+  run(s, 'demand-save', { owner: 'u7', title: 'Post revisto' }, id);
+  assert.deepEqual([d.owner, d.title, d.history.at(-1).note], ['u7', 'Post revisto', 'Demanda editada']);
+  // O atalho de duas requisições (virar dono e depois excluir) não passa.
+  fails(() => run(s, 'demand-save', { owner: 'u1' }, id), 403);
+  fails(() => run(s, 'demand-delete', {}, id), 403);
+  assert.ok(demand(s, id));
+  // O dono troca o dono, e o histórico registra.
+  run(s, 'demand-save', { owner: 'u8' }, id, caio);
+  assert.equal(d.owner, 'u8');
+  assert.deepEqual({ by: d.history.at(-1).by, note: d.history.at(-1).note }, { by: 'u7', note: 'Dono trocado' });
+  // O administrador também.
+  run(s, 'demand-save', { owner: 'u1' }, id, admin);
+  assert.equal(d.owner, 'u1');
+  assert.deepEqual({ by: d.history.at(-1).by, note: d.history.at(-1).note }, { by: 'u5', note: 'Dono trocado' });
+  fails(() => run(s, 'demand-save', { owner: 'u9' }, id, caio), 403, /dono/); // quem deixou de ser dono não troca mais
+});
+
 test('Arquivos: da Mídia ou por link, no formato dos posts', () => {
   const s = workspace();
   s.files.push({ id: 'f1', name: 'logo.png', data: 'data:image/png;base64,AAAA' }, { id: 'f2', name: 'ref.pdf', data: '', mime: 'application/pdf', r2Key: 'ws/demo/files/f2' },
@@ -299,6 +342,8 @@ test('command.person vem do servidor', async t => {
   // Uma pessoa da equipe que diz ser administradora continua não sendo.
   const lia = (await b.send('/api/agency/action', { type: 'save', key: 'users', data: { first: 'Lia', last: 'Melo', email: 'lia@example.test', role: 'Agency User' } })).body.result;
   const asLia = { 'X-Go-User': lia };
+  const takeover = await action({ type: 'demand-save', id: row.id, person: forged, data: { owner: lia, person: forged } }, asLia);
+  assert.equal(takeover.status, 403, 'virar dono para excluir em seguida não passa');
   const denied = await action({ type: 'demand-delete', id: row.id, person: forged, data: { person: forged } }, asLia);
   assert.equal(denied.status, 403);
   const commented = await action({ type: 'demand-comment', id: row.id, person: forged, data: { text: 'Oi', person: forged } }, asLia);

@@ -77,11 +77,17 @@ function requireRoom(s, count = 1) {
 
 const titleOf = value => str(value, max.title) || fail('Informe o título da demanda.');
 
+// Só ISO 8601 com Z ou fuso: o Date.parse do V8 aceita '1' (2001-01-01) e lê na hora local o que vem sem fuso.
+const ISO_DUE = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,3})?)?(?:Z|[+-](\d{2}):(\d{2}))$/;
+
+/** Prazo: data e hora ISO 8601 (segundos opcionais) com `Z` ou `±hh:mm`, num dia e numa hora que existem. Guardado em UTC. */
 function dueOf(value) {
   const text = str(value, 40);
   if (!text) fail('Informe o prazo da demanda.');
-  const at = Date.parse(text);
-  if (!Number.isFinite(at)) fail('Informe um prazo válido para a demanda.');
+  const [y, mo, d, h, mi, sec, oh, om] = (ISO_DUE.exec(text)?.slice(1) || []).map(n => Number(n ?? 0));
+  const real = y !== undefined && mo >= 1 && mo <= 12 && new Date(Date.UTC(y, mo - 1, d)).getUTCDate() === d && h <= 23 && mi <= 59 && sec <= 59 && oh <= 23 && om <= 59;
+  const at = real ? Date.parse(text) : NaN;
+  if (!Number.isFinite(at)) fail('Informe o prazo como data e hora com fuso (por exemplo, 2026-12-15T10:00-03:00).');
   return new Date(at).toISOString();
 }
 
@@ -156,15 +162,23 @@ function createDemand(s, d, { add, now, person }) {
   return demand.id;
 }
 
-/** Edita só o que veio. Trocar o fluxo vale só na primeira etapa e para um fluxo do mesmo tipo (spec 5.2). */
+/**
+ * Edita só o que veio. Trocar o fluxo vale só na primeira etapa e para um fluxo do mesmo tipo (spec 5.2).
+ * Trocar o dono só pelo dono atual ou por um administrador: senão bastaria virar dono para poder excluir.
+ */
 function editDemand(s, demand, d, { now, person }) {
-  const next = {};
+  const next = {}, notes = [];
+  const owner = d.owner === undefined ? demand.owner : str(d.owner, max.id) || demand.owner;
+  if (owner !== demand.owner) {
+    if (!person.admin && demand.owner !== person.id) fail('Só o dono da demanda ou um administrador troca o dono.', 403);
+    next.owner = owner;
+    notes.push('Dono trocado');
+  }
   if (d.title !== undefined) next.title = titleOf(d.title);
   if (d.due !== undefined) next.due = dueOf(d.due);
   if (d.briefing !== undefined) next.briefing = str(d.briefing, max.briefing);
   if (d.files !== undefined) next.files = filesOf(s, d.files);
-  if (d.owner !== undefined) next.owner = str(d.owner, max.id) || demand.owner;
-  let flow = flowOf(s, demand.flowId), note = 'Demanda editada';
+  let flow = flowOf(s, demand.flowId);
   const flowId = d.flowId === undefined ? demand.flowId : str(d.flowId, max.id);
   if (flowId !== demand.flowId) {
     const target = flowOf(s, flowId) || fail('Escolha um fluxo válido.');
@@ -173,12 +187,12 @@ function editDemand(s, demand, d, { now, person }) {
     if (target.kind !== flow.kind) fail('Só dá para trocar para um fluxo do mesmo tipo (post ou demanda avulsa).');
     flow = target;
     Object.assign(next, { flowId: target.id, stepId: target.steps[0].id, people: teamPeople(s, target, d.people) });
-    note = `Fluxo trocado para "${target.name}"`;
+    notes.unshift(`Fluxo trocado para "${target.name}"`);
   } else if (d.people !== undefined) next.people = peopleOf(flow, d.people);
   if (!Object.keys(next).some(key => JSON.stringify(next[key]) !== JSON.stringify(demand[key]))) return demand.id;
   const at = now(), from = demand.stepId;
   Object.assign(demand, next);
-  record(demand, person, at, from, demand.stepId, note);
+  record(demand, person, at, from, demand.stepId, notes.join('; ') || 'Demanda editada');
   touch(s, demand, at);
   return demand.id;
 }
@@ -199,6 +213,7 @@ function moveDemand(s, demand, d, { now, person }) {
   return demand.id;
 }
 
+// Sem entrada no histórico, de propósito (decisão R10): o próprio comentário já guarda quem e quando.
 function commentDemand(s, demand, d, { now, uid, person }) {
   const text = str(d.text, max.comment) || fail('Escreva o comentário.');
   const at = now();
