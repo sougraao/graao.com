@@ -146,8 +146,9 @@ export function flowsHtml(flows = [], { canEdit = false } = {}) {
   const button = (act, label, id, ico, cls = 'secondary') => `<button type="button" class="${cls}" data-fl-act="${act}" data-id="${h(id)}">${icon(ico, 15)} ${h(label)}</button>`;
   const card = flow => {
     const days = flow.steps.reduce((sum, s) => sum + (Number(s.days) || 0), 0);
-    const tools = !canEdit ? '' : flow.archived ? `${button('restore', 'Restaurar', flow.id, 'undo')}${button('duplicate', 'Duplicar', flow.id, 'copy')}`
-      : `${button('edit', 'Editar', flow.id, 'edit', 'primary')}${button('duplicate', 'Duplicar', flow.id, 'copy')}${button('archive', 'Arquivar', flow.id, 'box')}`;
+    const remove = button('delete', 'Excluir', flow.id, 'trash', 'danger plain');
+    const tools = !canEdit ? '' : flow.archived ? `${button('restore', 'Restaurar', flow.id, 'undo')}${button('duplicate', 'Duplicar', flow.id, 'copy')}${remove}`
+      : `${button('edit', 'Editar', flow.id, 'edit', 'primary')}${button('duplicate', 'Duplicar', flow.id, 'copy')}${button('archive', 'Arquivar', flow.id, 'box')}${remove}`;
     return `<article class="surface fl-card${flow.archived ? ' is-archived' : ''}" data-fl-flow="${h(flow.id)}">
       <header><div><h2>${h(flow.name)}</h2><p class="dim">${flow.kind === 'post' ? 'Cria um post no planejador' : 'Sem post'} · ${flow.steps.length} etapas · ${days} dia${days === 1 ? '' : 's'} no total${flow.archived ? ' · <span class="badge">Arquivado</span>' : ''}</p></div>${tools ? `<div class="inline-gap">${tools}</div>` : ''}</header>
       <ol class="fl-chips">${flow.steps.map(s => `<li class="phase-${h(s.phase)}">${s.marker ? icon(markerIcon[s.marker], 12) : ''}<span>${h(s.name)}</span><small>${Number(s.days) || 0} d</small></li>`).join('')}</ol>
@@ -254,6 +255,9 @@ async function flowAction(button) {
       if (!await ask(`Arquivar “${flow?.name || 'este fluxo'}”?`, { text: 'Ele sai das opções de demanda nova. As demandas que já estão nele seguem até fechar. Dá para restaurar depois.', ok: 'Arquivar' })) return;
       await act('production-flow-archive', { id, data: { archived: true } }); flash('Fluxo arquivado.'); return rerender();
     case 'restore': await act('production-flow-archive', { id, data: { archived: false } }); flash('Fluxo restaurado.'); return rerender();
+    case 'delete':
+      if (!await ask(`Excluir “${flow?.name || 'este fluxo'}”?`, { text: 'O fluxo sai da agência e de todas as subcontas, e não dá para desfazer. Só sai um fluxo que nenhuma demanda usa; se ele tiver demandas, arquive.', ok: 'Excluir' })) return;
+      await act('production-flow-delete', { id }); flash('Fluxo excluído.'); return rerender();
     case 'rebuild': {
       if (!await ask('Refazer o índice de produção?', { text: 'Minhas demandas é montada de novo a partir de todas as subcontas. Use quando a lista parecer desatualizada. Pode levar alguns minutos.', ok: 'Refazer', danger: false })) return;
       const { started } = await api('/api/production/rebuild', {});
@@ -308,7 +312,7 @@ function install() {
         try {
           if (push.dataset.mdPush === 'off') { await pushOff(); md.host.flash('Avisos de produção desligados neste aparelho.'); }
           else { await pushOn(); md.host.flash('Avisos de produção ligados neste aparelho.'); }
-        } catch (problem) { md.host.flash(problem.message || 'Não foi possível mudar os avisos.'); }
+        } catch (problem) { md.host.flash(problem.message || 'Não foi possível mudar os avisos.', true); }
         md.host.rerender();
       }
       return;
@@ -325,7 +329,7 @@ function install() {
       if (move && !move.disabled) { syncDraft(move.closest('form')); const n = Number(move.dataset.n); moveStep(n, move.dataset.flMove === 'up' ? n - 1 : n + 1); return; }
       if (remove && !remove.disabled) { syncDraft(remove.closest('form')); pf.draft.steps.splice(Number(remove.dataset.flRemove), 1); pf.error = ''; pf.host.rerender(); }
     } catch (problem) {
-      pf.host.flash(problem.message || 'Não foi possível concluir.');
+      pf.host.flash(problem.message || 'Não foi possível concluir.', true);
       pf.host.rerender();
     }
   });

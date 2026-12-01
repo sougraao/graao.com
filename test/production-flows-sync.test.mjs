@@ -137,3 +137,25 @@ test('Outra instância com a agência em cache não desfaz a versão nova dos fl
   assert.equal(state.productionFlowsVersion, version);
   assert.ok(state.productionFlows.find(flow => flow.id === post.id).steps.some(step => step.id === 'post-interna'));
 });
+
+test('Excluir um fluxo: recusa com demandas em qualquer subconta e, sem elas, tira da agência e das subcontas', async t => {
+  const b = await startBilling(t);
+  const other = (await b.send('/api/agency/accounts', { name: 'Cliente Dois' })).body.result;
+  assert.equal((await b.send('/api/production/setup?workspace=demo')).status, 200);
+  const created = await b.send(`/api/action?workspace=${other}`, { type: 'demand-save', data: { title: 'Logo', flowId: 'flow-general', due } });
+  assert.equal(created.status, 200, JSON.stringify(created.body));
+  // A subconta na lixeira também conta: restaurá-la traz a demanda de volta.
+  assert.equal((await b.send('/api/agency/action', { type: 'account-trash', id: other, data: { confirm: 'Cliente Dois' } })).status, 200);
+  const refused = await b.send('/api/agency/action', { type: 'production-flow-delete', id: 'flow-general' });
+  assert.equal(refused.status, 400);
+  assert.match(refused.body.error, /1 demanda usa este fluxo \(Cliente Dois\)\. Arquive o fluxo/);
+  assert.ok((await b.store.load('agency')).productionFlows.some(flow => flow.id === 'flow-general'));
+  // O fluxo de post não tem demandas: sai da agência e da subconta.
+  const deleted = await b.send('/api/agency/action', { type: 'production-flow-delete', id: 'flow-post' });
+  assert.equal(deleted.status, 200, JSON.stringify(deleted.body));
+  const agency = await b.store.load('agency');
+  assert.deepEqual(agency.productionFlows.map(flow => flow.id), ['flow-general']);
+  const demo = await b.store.load('demo');
+  assert.deepEqual(demo.productionFlows.map(flow => flow.id), ['flow-general']);
+  assert.equal(demo.productionFlowsVersion, agency.productionFlowsVersion);
+});

@@ -99,6 +99,9 @@ test('Lista de fluxos: Novo a partir de modelo, Duplicar, Arquivar e Refazer ín
   assert.match(html, /data-fl-act="duplicate"[^>]*data-id="flow-post"/);
   assert.match(html, /data-fl-act="archive"[^>]*data-id="flow-post"/);
   assert.match(html, /data-fl-act="restore"[^>]*data-id="flow-general"/);
+  // Excluir aparece no fluxo ativo e no arquivado; o servidor recusa quem tem demandas.
+  assert.match(html, /class="danger plain" data-fl-act="delete"[^>]*data-id="flow-post"/);
+  assert.match(html, /data-fl-act="delete"[^>]*data-id="flow-general"[^>]*>(?:(?!<\/button>).)*Excluir/s);
   assert.match(html, /data-fl-act="rebuild"[^>]*>(?:(?!<\/button>).)*Refazer índice/s);
   assert.match(html, /&lt;b&gt;Velho&lt;\/b&gt;/);
   // Quem não muda as configurações da agência só vê.

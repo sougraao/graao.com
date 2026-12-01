@@ -253,11 +253,11 @@ export function restoreFromBilling(state, id) {
 const pick = (state, key, id) => state[key].find(item => item.id === id) || fail('Record not found.', 404);
 
 // Commands that only touch the agency record.
-export function executeAgency(state, command, { accountIds = [], actor, sharedSnapshot, emailDomain } = {}) {
+export function executeAgency(state, command, { accountIds = [], actor, sharedSnapshot, emailDomain, flowUse } = {}) {
   const { type, key, id } = command;
   const d = command.data && typeof command.data === 'object' && !Array.isArray(command.data) ? command.data : {};
   const log = (action, target, details) => audit(state, actor, action, target, details);
-  if (typeof type === 'string' && type.startsWith('production-flow-')) return productionFlowCommand(state, type, id, d, { uid, now, log });
+  if (typeof type === 'string' && type.startsWith('production-flow-')) return productionFlowCommand(state, type, id, d, { uid, now, log, flowUse });
   switch (type) {
     case 'save': {
       if (!Object.hasOwn(collections, key)) fail('Unknown record type.');

@@ -72,7 +72,7 @@ const agencySettingsCommands = new Set([
   'company', 'fiscal', 'billing-plan', 'wallet', 'auto-recharge', 'system-email', 'labs', 'ai-defaults', 'compliance',
   'api-key', 'api-key-delete', 'private-integration', 'private-integration-delete', 'resell',
   'addon-request', 'addon-cancel', 'affiliate-pay', 'mobile-app', 'mobile-app-store', 'mobile-app-publish', 'desktop-app', 'desktop-app-publish', 'integration',
-  'app-install', 'app-uninstall', 'app-resell', 'production-flow-save', 'production-flow-duplicate', 'production-flow-archive'
+  'app-install', 'app-uninstall', 'app-resell', 'production-flow-save', 'production-flow-duplicate', 'production-flow-archive', 'production-flow-delete'
 ]);
 const agencySettingsRecords = new Set(['users', 'plans', 'menuLinks', 'announcements']);
 const snapshotSources = ['contacts', 'opportunities', 'conversations', 'calendars', 'automation', 'payments', 'marketing', 'reputation', 'sites', 'settings'];

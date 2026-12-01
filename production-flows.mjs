@@ -28,8 +28,17 @@ function checkInUse(before, next) {
   }
 }
 
-/** Executa um comando `production-flow-*`. Devolve o id do fluxo e troca a versão da lista a cada mudança. */
-export function productionFlowCommand(agency, type, id, d, { uid, now, log }) {
+/** Quem usa o fluxo, para a mensagem de recusa: até 3 subcontas pelo nome e "e mais N". */
+function usedBy({ demands, accounts }) {
+  const names = accounts.slice(0, 3).join(', ') + (accounts.length > 3 ? ` e mais ${accounts.length - 3}` : '');
+  return `${demands} demanda${demands === 1 ? ' usa' : 's usam'} este fluxo (${names})`;
+}
+
+/**
+ * Executa um comando `production-flow-*`. Devolve o id do fluxo e troca a versão da lista a cada mudança.
+ * `flowUse` = { demands, accounts } conta as demandas do fluxo em todas as subcontas; só a exclusão usa, e sem ele recusa.
+ */
+export function productionFlowCommand(agency, type, id, d, { uid, now, log, flowUse }) {
   const flows = agency.productionFlows;
   const find = () => flows.find(f => f.id === id) || fail('Fluxo não encontrado.');
   const changed = () => { agency.productionFlowsVersion = uid(); };
@@ -63,6 +72,16 @@ export function productionFlowCommand(agency, type, id, d, { uid, now, log }) {
       if (typeof d.archived !== 'boolean') fail('Informe se o fluxo deve ser arquivado ou restaurado.');
       flow.archived = d.archived; flow.updated = now();
       log(d.archived ? 'Production flow archived' : 'Production flow restored', flow.name);
+      changed();
+      return flow.id;
+    }
+    // Só um fluxo sem demandas, em nenhuma subconta, sai de vez: uma demanda sem o fluxo dela perde as etapas e o prazo.
+    case 'production-flow-delete': {
+      const flow = find();
+      if (!flowUse || !Number.isInteger(flowUse.demands)) fail('Não foi possível conferir as demandas deste fluxo. Tente de novo.');
+      if (flowUse.demands > 0) fail(`Não dá para excluir: ${usedBy(flowUse)}. Arquive o fluxo para tirá-lo das demandas novas, ou exclua essas demandas antes.`);
+      flows.splice(flows.indexOf(flow), 1);
+      log('Production flow deleted', flow.name);
       changed();
       return flow.id;
     }

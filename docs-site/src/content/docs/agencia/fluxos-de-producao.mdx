@@ -47,9 +47,9 @@ Um fluxo do tipo **Post para redes** cria um post em rascunho no planejador para
 
 <Steps>
 
-1. No painel da agência, abra **Fluxos de produção**, no grupo Clientes do menu. Cada fluxo mostra as etapas, os dias de cada uma e os botões **Editar**, **Duplicar** e **Arquivar**. Para criar um fluxo, escolha o modelo em **Novo a partir de modelo** e clique em **Criar fluxo**.
+1. No painel da agência, abra **Fluxos de produção**, no grupo Clientes do menu. Cada fluxo mostra as etapas, os dias de cada uma e os botões **Editar**, **Duplicar**, **Arquivar** e **Excluir**. Para criar um fluxo, escolha o modelo em **Novo a partir de modelo** e clique em **Criar fluxo**.
 
-   <Print src="docs/agencia/fluxos-de-producao/01-lista-de-fluxos.114a2a29.webp" alt="Tela Fluxos de produção com o seletor Novo a partir de modelo, o botão Criar fluxo e os fluxos Post para redes e Demanda avulsa com suas etapas." />
+   <Print src="docs/agencia/fluxos-de-producao/01-lista-de-fluxos.bafca3ca.webp" alt="Tela Fluxos de produção com o seletor Novo a partir de modelo, o botão Criar fluxo e os fluxos Post para redes e Demanda avulsa com suas etapas e os botões Editar, Duplicar, Arquivar e Excluir." />
 
 2. Dê o **Nome do fluxo**. O **Tipo** vem do modelo escolhido.
 
@@ -61,11 +61,15 @@ Um fluxo do tipo **Post para redes** cria um post em rascunho no planejador para
 
 4. Num fluxo salvo, as etapas com marca ficam travadas: a marca e a fase não mudam, e a etapa não sai. O nome e os dias continuam livres.
 
-   <Print src="docs/agencia/fluxos-de-producao/04-fluxo-em-uso.77609578.webp" alt="Editor do fluxo Post para redes com a etapa Aprovação do cliente travada e o aviso de que a marca e a fase ficam como estão." />
+   <Print src="docs/agencia/fluxos-de-producao/04-fluxo-em-uso.c5613ab5.webp" alt="Editor do fluxo Post para redes com a etapa Aprovação do cliente travada e o aviso de que a marca e a fase ficam como estão." />
 
-5. Se Minhas demandas parecer desatualizada, clique em **Refazer índice** e confirme. O graao monta a lista de novo a partir de todas as subcontas, em segundo plano.
+5. Para tirar de vez um fluxo que ninguém usa, clique em **Excluir** no card dele e confirme. Ele sai da agência e de todas as subcontas, e não dá para desfazer. Se alguma demanda usa o fluxo, mesmo uma já fechada ou de uma subconta na lixeira, o graao recusa e diz quantas demandas e em quais subcontas; nesse caso, arquive.
 
-   <Print src="docs/agencia/fluxos-de-producao/05-refazer-indice.6bcfda48.webp" alt="Pergunta Refazer o índice de produção? com os botões Cancelar e Refazer." />
+   <Print src="docs/agencia/fluxos-de-producao/06-excluir-fluxo.30fe726f.webp" alt="Pergunta Excluir “Vídeo curto”? explicando que o fluxo sai da agência e de todas as subcontas, com os botões Cancelar e Excluir." />
+
+6. Se Minhas demandas parecer desatualizada, clique em **Refazer índice** e confirme. O graao monta a lista de novo a partir de todas as subcontas, em segundo plano.
+
+   <Print src="docs/agencia/fluxos-de-producao/05-refazer-indice.6bd9869e.webp" alt="Pergunta Refazer o índice de produção? com os botões Cancelar e Refazer." />
 
 </Steps>
 
@@ -76,12 +80,18 @@ Um fluxo do tipo **Post para redes** cria um post em rascunho no planejador para
 - **Não pode:** mudar o tipo do fluxo, pôr, tirar ou trocar marcas, ou mudar a fase de uma etapa com marca. Para isso, duplique o fluxo, ajuste a cópia e arquive o antigo. As demandas que já estão no antigo terminam nele.
 - **A ordem das marcas** sempre vale: **Aprovação do cliente** antes de **Agendado**, e **Publicado** por último.
 
-<Aside type="tip">Arquivar não apaga nada. O fluxo arquivado sai das opções de demanda nova, as demandas que já estão nele seguem até fechar, e o botão **Restaurar** traz o fluxo de volta.</Aside>
+<Aside type="tip">Arquivar não apaga nada. O fluxo arquivado sai das opções de demanda nova, as demandas que já estão nele seguem até fechar, e o botão **Restaurar** traz o fluxo de volta. **Excluir** é para o fluxo que nenhuma demanda usa, como um fluxo criado por engano ou só para teste.</Aside>
 
 ## Perguntas frequentes
 
 **Por que não consigo tirar a etapa de aprovação?**
 Ela tem marca, e uma etapa com marca não sai de um fluxo salvo. Clique em **Duplicar**, tire a etapa na cópia, salve e arquive o fluxo antigo.
+
+**Por que o graao não deixa excluir um fluxo?**
+Porque alguma demanda usa o fluxo, aberta ou fechada, em alguma subconta (inclusive as que estão na lixeira). Sem o fluxo, a demanda perderia as etapas e os prazos. A mensagem diz quantas demandas são e em quais subcontas: arquive o fluxo, ou exclua essas demandas na Produção de cada subconta e tente de novo.
+
+**Arquivar ou excluir?**
+Arquive o fluxo que já foi usado e não deve mais aparecer para demandas novas. Exclua o fluxo que nunca foi usado. Excluir não dá para desfazer; arquivar, sim.
 
 **Posso ter um fluxo diferente para cada cliente?**
 Os fluxos valem para todas as subcontas. Crie um fluxo por tipo de trabalho (por exemplo, "Post com aprovação" e "Post sem aprovação") e escolha o fluxo em cada demanda.
