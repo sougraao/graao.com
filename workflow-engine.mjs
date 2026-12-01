@@ -656,11 +656,19 @@ export function createEngine({ add, now, preferencePath = null, makeAffiliate = 
         const place = network === 'facebook' ? 'Messenger' : 'Direct';
         if (contact.dnd) return 'contato em não perturbe';
         if (!text(c.body).trim()) return 'erro: mensagem vazia';
-        const buttons = [...new Set(text(c.buttons).split('\n').map(line => line.trim().slice(0, 20)).filter(Boolean))].slice(0, 13);
+        // A run started by a comment answers it in private first: Meta takes one such reply per comment, with the text only.
+        const comment = run.context || {};
+        const privateReply = !run.privateReplied && comment.network === network && /^\d{3,64}$/.test(String(comment.accountId || '')) && /^\d{3,64}(?:_\d{3,64})?$/.test(String(comment.commentId || ''));
+        const buttons = privateReply ? [] : [...new Set(text(c.buttons).split('\n').map(line => line.trim().slice(0, 20)).filter(Boolean))].slice(0, 13);
         const row = message(channel, c.body);
         if (buttons.length) row.buttons = buttons;
         const recipients = Object.fromEntries(Object.entries(contact.metaIds || {}).filter(([key]) => key.startsWith(`${network}:`)));
-        if (!Object.keys(recipients).length) { messageFailed(s, { messageId: row.id, reason: 'no_recipient' }, depth); return `erro: o contato ainda não escreveu pelo ${place}`; }
+        if (!privateReply && !Object.keys(recipients).length) { messageFailed(s, { messageId: row.id, reason: 'no_recipient' }, depth); return `erro: o contato ainda não escreveu pelo ${place}`; }
+        if (privateReply) {
+          run.privateReplied = true;
+          outbox(s, { kind: 'meta-message', runId: run.id, network, recipients, commentId: String(comment.commentId), accountId: String(comment.accountId), body: row.body, buttons, contactId: contact.id, messageId: row.id });
+          return `registrada e na fila de envio (${place}, resposta privada ao comentário${text(c.buttons).trim() ? '; só o texto, sem os botões' : ''})`;
+        }
         outbox(s, { kind: 'meta-message', runId: run.id, network, recipients, body: row.body, buttons, contactId: contact.id, messageId: row.id });
         return `registrada e na fila de envio (${place})`;
       }

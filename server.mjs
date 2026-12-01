@@ -2083,7 +2083,7 @@ export function makeServer({
         const sent = await deliverMetaMessage(workspace, state, item).catch(() => ({ sent: false, reason: 'provider_error' }));
         const place = item.network === 'facebook' ? 'Messenger' : 'Direct';
         const why = { not_connected: 'conta não conectada no Social Planner', no_recipient: 'o contato ainda não escreveu nesse canal', window_closed: 'fora da janela de 24 horas', suspended: 'subconta suspensa' }[sent.reason] || 'erro da Meta';
-        results.push({ runId: item.runId, kind: 'meta', text: sent.sent ? `${place}: enviada` : `${place}: não enviada (${why})`, ...(sent.sent ? {} : { failed: sent.reason, messageId: item.messageId || '' }) });
+        results.push({ runId: item.runId, kind: 'meta', text: sent.sent ? `${place}: enviada${sent.privateReply ? ' como resposta privada ao comentário' : ''}` : `${place}: não enviada (${why})`, ...(sent.sent ? {} : { failed: sent.reason, messageId: item.messageId || '' }) });
       }
     }
     if (results.length) {
@@ -2463,10 +2463,16 @@ if (window.opener) { window.opener.postMessage(m, ${JSON.stringify(base)}); wind
     return sendMetaCommentReply({ token: sender.token, commentId, network, text: body }, metaFetch);
   }
   // One message to a contact on Messenger or Direct, trying each connected account the contact has written to.
-  async function deliverMetaMessage(workspace, state, { network, recipients, body, buttons = [] }) {
+  // With `commentId` it first goes as the private reply to that comment; if Meta refuses it, it goes on in the conversation.
+  async function deliverMetaMessage(workspace, state, { network, recipients, body, buttons = [], commentId = '', accountId = '' }) {
     if (privateSpace.test(workspace)) return { sent: false, reason: 'not_connected' };
     if (!await accountIsActive(state.agencyId || AGENCY_ID, workspace, 'conversations')) return { sent: false, reason: 'suspended' };
     let last = { sent: false, reason: 'no_recipient' };
+    if (commentId) {
+      const sender = await metaSender(workspace, state, `${network}:${accountId}`);
+      last = sender ? await sendMetaMessage({ ...sender, commentId, text: body }, metaFetch) : { sent: false, reason: 'not_connected' };
+      if (last.sent) return { ...last, privateReply: true };
+    }
     for (const [key, recipientId] of Object.entries(recipients || {}).filter(([key]) => key.startsWith(`${network}:`))) {
       const sender = await metaSender(workspace, state, key);
       if (!sender) { last = { sent: false, reason: 'not_connected' }; continue; }

@@ -420,11 +420,11 @@ export const actionCatalog = [
     { type: 'whatsapp_typing', label: 'Mostrar "digitando…" no WhatsApp', icon: 'whatsapp', description: 'Mostra "digitando…" para o contato por alguns segundos, antes da próxima mensagem do fluxo, para a conversa parecer natural. Disponível com o WhatsApp conectado por QR Code.', fields: [
       f('seconds', 'Segundos', 'number', { min: 1, max: 25, value: 3 })
     ] },
-    { type: 'send_instagram_dm', label: 'Enviar Direct no Instagram', icon: 'send', description: 'Manda uma mensagem privada pela conta profissional do Instagram conectada no Social Planner, para quem já escreveu no Direct. A Meta só aceita a resposta até 24 horas depois da última mensagem do contato. Os botões viram respostas rápidas.', fields: [
+    { type: 'send_instagram_dm', label: 'Enviar Direct no Instagram', icon: 'send', description: 'Manda uma mensagem privada pela conta profissional do Instagram conectada no Social Planner, para quem já escreveu no Direct. A Meta só aceita a resposta até 24 horas depois da última mensagem do contato. Os botões viram respostas rápidas. Num fluxo que começa por um comentário, a primeira mensagem vai como resposta privada a esse comentário, mesmo para quem nunca escreveu no Direct: a Meta aceita uma por comentário, em até 7 dias, só com o texto (sem os botões).', fields: [
       f('body', 'Mensagem privada', 'textarea', { required: true }),
       f('buttons', 'Botões de resposta rápida (um por linha, até 13; opcional)', 'textarea', { placeholder: 'Quero saber o preço\nFalar com atendente' })
     ] },
-    { type: 'send_messenger', label: 'Enviar mensagem no Messenger', icon: 'send', description: 'Manda uma mensagem pelo Messenger da página do Facebook conectada no Social Planner, para quem já escreveu para a página. A Meta só aceita a resposta até 24 horas depois da última mensagem do contato. Os botões viram respostas rápidas.', fields: [
+    { type: 'send_messenger', label: 'Enviar mensagem no Messenger', icon: 'send', description: 'Manda uma mensagem pelo Messenger da página do Facebook conectada no Social Planner, para quem já escreveu para a página. A Meta só aceita a resposta até 24 horas depois da última mensagem do contato. Os botões viram respostas rápidas. Num fluxo que começa por um comentário, a primeira mensagem vai como resposta privada a esse comentário, mesmo para quem nunca escreveu para a página: a Meta aceita uma por comentário, em até 7 dias, só com o texto (sem os botões).', fields: [
       f('body', 'Mensagem', 'textarea', { required: true }),
       f('buttons', 'Botões de resposta rápida (um por linha, até 13; opcional)', 'textarea', { placeholder: 'Quero saber o preço\nFalar com atendente' })
     ] },

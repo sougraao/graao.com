@@ -281,6 +281,31 @@ test('Social engagement automation: comment trigger with keyword executes Instag
     'the public reply waits in the outbox to be sent to Meta');
 });
 
+test('Social engagement automation: the first Direct of a run started by a comment is the private reply to it', () => {
+  const s = blank('W');
+  const id = flow(s, {
+    triggers: [{ type: 'social_comment_received', config: { network: 'instagram' } }],
+    steps: [
+      { type: 'send_instagram_dm', config: { body: 'Oi! O link: https://graao.app/oferta', buttons: 'Quero' } },
+      { type: 'send_instagram_dm', config: { body: 'Ainda quer o desconto?' } }
+    ]
+  });
+  // Quem só comentou nunca escreveu no Direct: o webhook traz só o comentário.
+  execute(s, { type: 'social-interaction-trigger', data: { kind: 'comment', network: 'instagram', body: 'QUERO', comment: 'QUERO',
+    senderId: '17841400000000009', accountId: '17841400000000002', commentId: '17900000000000004', mid: '17900000000000004', authorName: 'Bia' } });
+  const [run] = runsOf(s, id);
+  const [first, second] = s.workflowOutbox.filter(item => item.kind === 'meta-message' && item.runId === run.id);
+  assert.deepEqual([first.commentId, first.accountId], ['17900000000000004', '17841400000000002'], 'the first message answers the comment in private');
+  assert.deepEqual(first.buttons, [], 'Meta documents the private reply with the text only');
+  assert.match(run.results[0], /resposta privada ao comentário/);
+  assert.equal(second.commentId, undefined, 'Meta takes one private reply per comment: the next ones wait for the person to answer');
+
+  const dmFlow = flow(s, { triggers: [{ type: 'social_dm_received', config: { network: 'instagram' } }], steps: [{ type: 'send_instagram_dm', config: { body: 'Oi!' } }] });
+  execute(s, { type: 'social-interaction-trigger', data: { kind: 'dm', network: 'instagram', body: 'Olá', senderId: '17841400000000009', accountId: '17841400000000002', mid: 'm_dm_1' } });
+  const [dmRun] = runsOf(s, dmFlow);
+  assert.equal(s.workflowOutbox.find(item => item.runId === dmRun.id).commentId, undefined, 'a direct message is answered in the conversation');
+});
+
 test('Social engagement automation: replying to a comment needs a comment received from Meta', () => {
   const s = blank('W');
   const id = flow(s, {
