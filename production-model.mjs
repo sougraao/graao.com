@@ -4,7 +4,8 @@
 import { randomUUID } from 'node:crypto';
 import { mediaMime } from './media-model.mjs';
 import { socialCommand } from './social-model.mjs';
-import { planPreview, productionLimits, stepOf } from './ui/production-data.js';
+import { planPreview, productionLimits, stepDeadlines, stepOf, turnOf } from './ui/production-data.js';
+import { zonedParts } from './ui/social-data.js';
 
 export { planPreview };
 
@@ -147,6 +148,34 @@ const record = (demand, person, at, from, to, note) => { demand.history.push({ a
 const touch = (s, demand, at) => { demand.updated = at; enqueueDemand(s, demand.id, at); };
 const joinNotes = (...parts) => parts.filter(Boolean).join('; ').slice(0, max.note);
 
+// ---- Avisos (spec 9) ----------------------------------------------------------------------------
+// A subconta só põe o aviso na fila de saída; o servidor confere quem ainda tem Produção e manda para os aparelhos da pessoa.
+
+const zoneOf = s => s.profile?.timezone || 'America/Sao_Paulo';
+const ddmm = (iso, zone) => { const p = zonedParts(iso, zone); return `${String(p.d).padStart(2, '0')}/${String(p.m).padStart(2, '0')}`; };
+const demandUrl = (workspace, id = '') => `/app?workspace=${encodeURIComponent(workspace || 'demo')}#production${id ? `/${id}` : ''}`;
+
+function notice(s, item) {
+  const queue = s.workflowOutbox ||= [];
+  queue.push({ kind: 'production-push', ...item, title: str(item.title, 160), body: str(item.body, 240) });
+  if (queue.length > 500) queue.splice(0, queue.length - 500);
+}
+
+/** "{cliente} · {etapa}, prazo {dd/mm}", com o prazo da etapa atual no fuso da subconta. */
+function stepLine(s, demand, flow) {
+  const step = stepOf(flow, demand.stepId), deadline = step && stepDeadlines(flow, demand.due, zoneOf(s))[step.id];
+  return `${s.profile?.name || 'Cliente'} · ${step?.name || 'Etapa'}${deadline ? `, prazo ${ddmm(deadline, zoneOf(s))}` : ''}`;
+}
+
+const demandNotice = (s, demand, flow, personId, title, workspace, body = stepLine(s, demand, flow)) =>
+  notice(s, { personId, title, body, url: demandUrl(workspace, demand.id), tag: `demand-${demand.id}` });
+
+/** A vez passou para alguém que não é quem agiu: avisa essa pessoa. */
+function turnNotice(s, demand, flow, before, ctx) {
+  const now = turnOf(demand, flow);
+  if (now && now !== before && now !== ctx.person.id) demandNotice(s, demand, flow, now, `Sua vez: ${demand.title}`, ctx.workspace);
+}
+
 // ---- Ligação com o post (spec 5.4) --------------------------------------------------------------
 // Só nos fluxos `kind: 'post'`. O conteúdo mora só no post; a demanda guarda `postId` e o post, `demandId`.
 // A demanda muda o post chamando `socialCommand` direto (nunca `executeCommand`), então a reconciliação não volta.
@@ -249,12 +278,12 @@ export function demandMarks(s) {
  * O post muda, a demanda acompanha (spec 5.4). Compara cada post de `demandMarks` com o estado de agora, inclusive os
  * que sumiram, na mesma mudança de estado do comando `social-*` ou do `settle`. `actor` vai para o histórico.
  */
-export function reconcileDemands(s, marks, { now = () => new Date().toISOString(), actor = '', uid = randomUUID } = {}) {
+export function reconcileDemands(s, marks, { now = () => new Date().toISOString(), actor = '', uid = randomUUID, workspace = 'demo' } = {}) {
   const by = str(actor, max.name) || 'Planejador';
   let changed = false;
   for (const [postId, mark] of marks) {
     const demand = (s.demands || []).find(row => row.id === mark.demandId && row.postId === postId);
-    if (demand && followPost(s, demand, mark, (s.socialPosts || []).find(post => post.id === postId), { at: now(), by, uid })) changed = true;
+    if (demand && followPost(s, demand, mark, (s.socialPosts || []).find(post => post.id === postId), { at: now(), by, uid, workspace })) changed = true;
   }
   // Uma cópia do post (Duplicar, fila evergreen) não leva a ligação: só o post para onde a demanda aponta fica com `demandId`.
   const linked = links(s);
@@ -263,10 +292,10 @@ export function reconcileDemands(s, marks, { now = () => new Date().toISOString(
 }
 
 /** Uma linha da tabela "O post muda, a demanda acompanha". Devolve se a demanda mudou. */
-function followPost(s, demand, mark, post, { at, by, uid }) {
+function followPost(s, demand, mark, post, { at, by, uid, workspace }) {
   const flow = flowOf(s, demand.flowId), from = demand.stepId, said = [];
   const before = JSON.stringify([demand.stepId, demand.due, demand.postId, demand.postFailed, demand.closedAt, demand.comments.length]);
-  let to = from;
+  let to = from, failed = false, adjust = false;
   const goTo = marker => { const step = markerStep(flow, marker); if (step && stageOf(flow, to) !== marker) to = step.id; };
   if (!post) {
     demand.postId = '';
@@ -285,14 +314,14 @@ function followPost(s, demand, mark, post, { at, by, uid }) {
         goTo('scheduled');
         demand.postFailed = true;
         said.push(post.error ? `A publicação falhou: ${post.error}` : 'A publicação falhou');
-        // Tarefa 7: avisar o dono da demanda (publicação falhou).
+        failed = mark.status !== 'failed';
       } else if (post.status === 'draft' && stageOf(flow, from)) {
         to = backStep(flow).id;
         if (mark.status === 'in_review' && post.approval === 'rejected') {
           said.push('O cliente pediu ajuste');
           const text = str(post.reviewNote, max.comment);
           if (text) demand.comments.push({ id: uid(), by, at, text, source: 'client' });
-          // Tarefa 7: avisar a pessoa da etapa `to` e o dono (o cliente pediu ajuste).
+          adjust = true;
         } else said.push(post.error ? `Post voltou para rascunho: ${post.error}` : 'Post voltou para rascunho');
       }
     }
@@ -302,12 +331,16 @@ function followPost(s, demand, mark, post, { at, by, uid }) {
   if (JSON.stringify([demand.stepId, demand.due, demand.postId, demand.postFailed, demand.closedAt, demand.comments.length]) === before) return false;
   record(demand, { id: by }, at, from, to, joinNotes(...said));
   touch(s, demand, at);
+  // O cliente pediu ajuste: a pessoa da etapa para onde a demanda voltou e o dono. A publicação falhou: o dono.
+  if (adjust) for (const personId of new Set([turnOf(demand, flow), demand.owner].filter(Boolean))) demandNotice(s, demand, flow, personId, `Ajuste pedido: ${demand.title}`, workspace);
+  if (failed && demand.owner) demandNotice(s, demand, flow, demand.owner, `Falha ao publicar: ${demand.title}`, workspace,
+    `${s.profile?.name || 'Cliente'} · ${str(post?.error, 160) || 'A publicação falhou'}`);
   return true;
 }
 
 // ---- Comandos -----------------------------------------------------------------------------------
 
-function createDemand(s, d, ctx, batchId = '') {
+function createDemand(s, d, ctx, batchId = '', quiet = false) {
   const { add, now, person } = ctx;
   const flow = flowOf(s, str(d.flowId, max.id)) || fail('Escolha um fluxo válido.');
   if (flow.archived) fail('Este fluxo está arquivado. Escolha outro para a demanda nova.');
@@ -327,6 +360,7 @@ function createDemand(s, d, ctx, batchId = '') {
   if (postId) linkPost(s, demand, postId);
   record(demand, person, at, '', first.id, 'Demanda criada');
   enqueueDemand(s, demand.id, at);
+  if (!quiet) turnNotice(s, demand, flow, '', ctx);
   return demand.id;
 }
 
@@ -394,12 +428,13 @@ function moveDemand(s, demand, d, ctx) {
   const to = stepOf(flow, str(d.to, max.id)) || fail('Escolha uma etapa deste fluxo.');
   if (to.id === demand.stepId) return demand.id;
   const auto = movePost(s, demand, flow, to, ctx);
-  const at = now();
+  const at = now(), before = turnOf(demand, flow);
   demand.stepId = to.id;
   // Numa demanda avulsa a fase Pronto fecha; num post quem fecha é a publicação (reconcileDemands).
   if (flow.kind === 'general') demand.closedAt = to.phase === 'done' ? demand.closedAt || at : '';
   record(demand, person, at, from, to.id, joinNotes(str(d.note, max.note), auto));
   touch(s, demand, at);
+  turnNotice(s, demand, flow, before, ctx);
   return demand.id;
 }
 
@@ -432,7 +467,18 @@ function planMonth(s, d, ctx) {
   // Tudo ou nada: confere o espaço antes de criar a primeira.
   requireRoom(s, count);
   if (flow.kind === 'post' && (s.socialPosts?.length || 0) + count > 3000) fail('O planejador guarda até 3.000 posts. Exclua posts antigos.');
-  return preview.items.map(item => createDemand(s, { title: item.title, flowId: flow.id, due: item.due, accountIds: d.accountIds }, ctx, batchId));
+  const ids = preview.items.map(item => createDemand(s, { title: item.title, flowId: flow.id, due: item.due, accountIds: d.accountIds }, ctx, batchId, true));
+  // Um aviso por pessoa da vez, não um por demanda (spec 9).
+  const byPerson = new Map();
+  for (const id of ids) {
+    const person = turnOf(demandOf(s, id), flow);
+    if (person && person !== ctx.person.id) byPerson.set(person, [...(byPerson.get(person) || []), id]);
+  }
+  for (const [personId, mine] of byPerson) {
+    if (mine.length === 1) demandNotice(s, demandOf(s, mine[0]), flow, personId, `Sua vez: ${demandOf(s, mine[0]).title}`, ctx.workspace);
+    else notice(s, { personId, title: `Sua vez: ${s.profile?.name || 'Cliente'}`, body: `${s.profile?.name || 'Cliente'} · ${mine.length} demandas novas`, url: demandUrl(ctx.workspace), tag: `plan-${batchId}` });
+  }
+  return ids;
 }
 
 /** Equipe padrão da subconta (spec 6.2). Fluxos e etapas desconhecidos são ignorados; não mexe nas demandas que já existem. */

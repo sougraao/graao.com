@@ -1636,7 +1636,7 @@ export function makeServer({
         // Produção (spec 5.4): publicar fecha a demanda ligada; falhar marca postFailed. Na mesma mudança de estado.
         const marks = demandMarks(s);
         const outcome = settle(s, post.id, results, { uid, now: stamp });
-        reconcileDemands(s, marks, { now: stamp, uid, actor: 'Publicação' });
+        reconcileDemands(s, marks, { now: stamp, uid, actor: 'Publicação', workspace });
         for (const [accountId, message] of Object.entries(broken)) { const a = s.socialAccounts.find(x => x.id === accountId); if (a) Object.assign(a, { status: 'expired', error: message }); }
         // "Post social publicado" workflows run here, outside a member's command.
         if (outcome && s.workflows?.some(w => w.active)) emitWorkflow(s, 'social_post_published', outcome);
