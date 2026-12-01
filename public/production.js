@@ -112,12 +112,14 @@ export function teamHtml(flows, team, people) {
   const t = team || {};
   return `<form class="pd-team" data-pd-team>
     <p class="dim">Toda demanda nova copia a equipe do seu fluxo. Mudar a equipe não mexe nas demandas que já existem.</p>
-    <label class="pd-field">Dono padrão das demandas<select name="owner">${peopleOptions(people, t.owner, 'Quem criar a demanda')}</select></label>
-    ${(flows || []).filter(f => !f.archived).map(flow => `<section class="surface pd-team-flow"><h2>${h(flow.name)}</h2><div class="pd-team-grid">
+    <section class="surface pd-team-card">
+      <header><h2 id="pd-team-owner">Dono padrão das demandas</h2><p class="dim">Responde pela demanda e faz as etapas marcadas como “O dono”.</p></header>
+      <div class="pd-team-owner"><select name="owner" aria-labelledby="pd-team-owner">${peopleOptions(people, t.owner, 'Quem criar a demanda')}</select></div>
+    </section>
+    ${(flows || []).filter(f => !f.archived).map(flow => `<section class="surface pd-team-card pd-team-flow"><header><h2>${h(flow.name)}</h2></header><div class="pd-team-grid">
       ${flow.steps.filter(s => s.phase !== 'done').map(step => `<label>${h(step.name)}<select name="${h(flow.id)}:${h(step.id)}">${peopleOptions(people, t.flows?.[flow.id]?.[step.id], 'O dono')}</select></label>`).join('')}
     </div></section>`).join('')}
-    <div class="inline-gap"><button class="primary">Salvar equipe</button></div>
-    <p class="form-status" role="alert"></p>
+    <div class="pd-team-actions"><button class="primary">Salvar equipe</button><p class="form-status" role="alert"></p></div>
   </form>`;
 }
 
