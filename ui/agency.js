@@ -1310,6 +1310,9 @@ Authorization: Bearer &lt;sua-chave&gt;</pre></div>`,
         await refreshOpenAI();
         return;
       }
+      // Sem acesso à agência (Admin e Usuário da conta numa aba ou link antigo de #agency): segue para as subcontas,
+      // como o roteador já faz quando conhece o acesso. Um 403 com código (convite, cadastro) fica com o aviso do api().
+      if (e.status === 403 && !e.code) { location.replace('#dashboard'); return; }
       app.innerHTML = `<div class="boot"><h1>Visão da agência indisponível</h1><p>${h(e.message)}</p><a href="#dashboard">Voltar para o workspace</a></div>`;
     } finally {
       if (currentVisit === visit) loading = false;
