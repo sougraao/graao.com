@@ -83,7 +83,7 @@ import { runWorkflowAI } from './workflow-ai.mjs';
 import { mediaRowId } from './reputation-media.mjs';
 import { loadSetupSites, removeSetupSites, saveSetupSites } from './setup-sites-store.mjs';
 import { addPage, chatEntry, designedPage, deletePage, duplicatePage, findPage, movePage, resetStats, setSeo, setSlug, newSiteDoc, pageFromStructure, publish, renamePage, restoreVersion, savePage, siteRowId } from './studio-site.mjs';
-import { AGENCY_ID, agencyOverview, applySnapshot, blankAgency, executeAgency, extractSnapshot, hash, hydrateAgency, previewSnapshot, userAccess, canReactivate, inTrash, trashList, trashExpired, productionPushGone } from './agency-model.mjs';
+import { AGENCY_ID, agencyOverview, applySnapshot, blankAgency, executeAgency, extractSnapshot, hash, hydrateAgency, previewSnapshot, userAccess, canReactivate, inTrash, trashList, trashExpired, productionPushGone, assignHandles, claimHandle, handlesMissing } from './agency-model.mjs';
 import { createAccountPurge, PURGE_GIVE_UP_MS, PURGE_RETRY_MS } from './account-purge.mjs';
 import { agencyAccess, publicBilling } from './agency-billing-model.mjs';
 import { MARKETPLACE_DOC_ID, emptyMarketplace, findMarketplaceSetup, hydrateMarketplace, publicMarketplaceList, publishToMarketplace, recordMarketplaceInstall, unpublishFromMarketplace } from './setup-marketplace.mjs';
@@ -632,6 +632,13 @@ export function makeServer({
       if (w.name) agency.accounts[w.id].name = w.name;
     }
   };
+  // Agência antiga ou subconta criada por fora: dá identificador a quem não tem e grava uma vez (spec 5.0).
+  async function handlesReady(agencyId, agency, workspaces) {
+    ensureAccounts(agency, workspaces);
+    if (!handlesMissing(agency)) return agency;
+    await changeAgency(agencyId, a => { ensureAccounts(a, workspaces); assignHandles(a); });
+    return loadAgency(agencyId);
+  }
   const requestUsers = new WeakMap();
   function verifiedUser(req, res) {
     if (!auth) return null;
@@ -826,14 +833,15 @@ export function makeServer({
     return personalWorkspace ? [...visible, personalWorkspace] : visible;
   }
   async function agencyPayload(req, res, extra = {}) {
-    const { agency, who } = await accessContext(req,await verifiedUser(req,res),{ gate: false });
+    const context = await accessContext(req,await verifiedUser(req,res),{ gate: false });
+    const { who } = context;
     requireCapability(who, 'agency', 'Seu usuário não pode abrir a visualização da agência.');
     const [workspaces, personalWorkspace, marketplaceDoc] = await Promise.all([
       listWorkspaces(who.agencyId),
       existingPersonalWorkspace(who),
       loadMarketplace()
     ]);
-    ensureAccounts(agency, workspaces);
+    const agency = await handlesReady(who.agencyId, context.agency, workspaces);
     const states = await agencyWorkspaceViews(agency, who, workspaces);
     const gateway = await abacate.status(who.agencyId, abacate.AGENCY_SCOPE, publicBase(req));
     return { agency: { ...publicAgency(agency, who), abacatepay: { connected: gateway.connected, storeName: gateway.storeName || '', devMode: Boolean(gateway.devMode) } }, overview: agencyOverview(agency, states), marketplace: publicMarketplaceList(marketplaceDoc, who.agencyId), workspaces, personalWorkspace, access: who,
@@ -912,6 +920,8 @@ export function makeServer({
       if (!agency.plans.some(p => p.id === input.plan)) throw error('Escolha um plano válido.',400);
     }
     const newId = uid();
+    // Identificador (spec 5.0): confere antes de criar; dentro do changeAgency, um concorrente que pegou o mesmo vira sugestão.
+    claimHandle(agency, input.handle, { kind: 'cliente', id: newId, name });
     let loaded = null;
     const studioMap = new Map();
     if (input.snapshotId) {
@@ -932,7 +942,8 @@ export function makeServer({
     await store.insert(newId, state);
     if (loaded) await applyStudioSites(loaded.snap, studioMap, newId);
     await changeAgency(who.agencyId, a => {
-      a.accounts[newId] = { name, status: 'Active', created: stamp(), lastLogin: '', plan: input.plan || '', address: String(input.address || '').slice(0,240), phone: state.profile.phone, website: '' };
+      a.accounts[newId] = { name, status: 'Active', created: stamp(), lastLogin: '', plan: input.plan || '', address: String(input.address || '').slice(0,240), phone: state.profile.phone, website: '',
+        handle: claimHandle(a, input.handle, { kind: 'cliente', id: newId, name, fallback: true }) };
       logTo(a, who, 'Sub-account created', name, loaded ? `Snapshot ${loaded.snap.name}` : '');
       if (loaded) a.snapshotLoads.push({ id: uid(), snapshotId: loaded.snap.id, snapshot: loaded.snap.name, workspace: newId, account: name, at: stamp(), mode: 'skip', ...loaded.report });
     });
