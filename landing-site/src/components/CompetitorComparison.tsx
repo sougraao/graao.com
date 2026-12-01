@@ -104,7 +104,7 @@ export function CompetitorComparison() {
           <div
             className="rounded-3xl border border-[#171717]/10 overflow-x-auto"
             role="region"
-            aria-label="Tabela comparativa entre o graao, GoHighLevel, ClickUp, ManyChat, n8n e Trello"
+            aria-label="Tabela comparativa entre o graao, GHL, ClickUp, ManyChat, n8n e Trello"
             tabIndex={0}
           >
             <table className="w-full min-w-[930px] sm:min-w-[1080px] border-collapse text-sm">
@@ -265,7 +265,7 @@ export function CompetitorComparison() {
             Valores em dólar e euro convertidos a US$ 1 = R$ 5,30 e € 1 = R$ 6,15, mais o IOF de 3,5% da compra
             internacional no cartão; o valor final muda com o câmbio. Os planos anuais dessas ferramentas saem entre 17%
             e 32% mais baratos. A curva de aprendizado é uma avaliação do time do graao com base na documentação pública
-            de cada ferramenta. GoHighLevel, ClickUp, ManyChat, n8n e Trello são marcas dos seus donos e não têm relação
+            de cada ferramenta. GHL, ClickUp, ManyChat, n8n e Trello são marcas dos seus donos e não têm relação
             com o graao.
           </p>
         </div>

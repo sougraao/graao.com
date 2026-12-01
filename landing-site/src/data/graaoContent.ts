@@ -645,7 +645,7 @@ export const COMPARED_TOOLS: ComparedTool[] = [
   },
   {
     id: 'ghl',
-    name: 'GoHighLevel',
+    name: 'GHL',
     what: 'CRM e marketing white label para agências',
     entryPrice: '≈ R$ 532',
     entryNote: 'US$ 97, ou US$ 297 para subcontas ilimitadas (≈ R$ 1.629)',
@@ -729,7 +729,7 @@ export const COST_SCENARIO = {
       value: 2490,
     },
     {
-      label: 'GoHighLevel Unlimited',
+      label: 'GHL Unlimited',
       detail: 'Plano de US$ 297 e WhatsApp em 10 subcontas',
       value: 2178,
     },
@@ -819,7 +819,7 @@ export const FAQ_ITEMS: FAQItem[] = [
     id: 'migrar',
     question: 'Posso migrar informações de outra plataforma?',
     answer:
-      'Sim. Contatos entram por planilha (CSV), e quem vem do GoHighLevel traz o snapshot da agência com a extensão do Chrome: campos, automações, formulários e pipelines viram um setup pronto no graao.',
+      'Sim. Contatos entram por planilha (CSV), e quem vem do GHL traz o snapshot da agência com a extensão do Chrome: campos, automações, formulários e pipelines viram um setup pronto no graao.',
   },
   {
     id: 'suporte',
