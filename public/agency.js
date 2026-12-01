@@ -957,7 +957,7 @@ export function startAgency(env) {
             <form class="settings-form" data-ag-form="wa-sub-test" data-id="${focus.workspace}">
               <h3>Enviar mensagem de teste</h3>
               <label>Número destino (com DDI)<input name="phone" required inputmode="numeric" placeholder="5511999999999"></label>
-              <label>Mensagem<textarea name="text" required maxlength="2000" placeholder="Olá! WhatsApp conectado no Graao via ${h(pl)}."></textarea></label>
+              <label>Mensagem<textarea name="text" required maxlength="2000" placeholder="Olá! WhatsApp conectado no ${brand}."></textarea></label>
               <button class="primary">Enviar teste</button>
               <p class="form-status" role="alert"></p>
             </form>
@@ -1037,7 +1037,7 @@ export function startAgency(env) {
       <div class="page-head ag-gap">
         <div>
           <h3>Subcontas conectadas ${badge(`${accounts().length} subconta(s)`, 'blue')}</h3>
-          <p class="dim">Cada subconta recebe uma instância isolada na ${h(pl)} e pode parear seu próprio número via QR Code.</p>
+          <p class="dim">Cada subconta recebe uma instância isolada no servidor de WhatsApp do ${brand} e pode parear seu próprio número via QR Code.</p>
         </div>
         <div class="inline-gap">
           ${w?.configured ? btn('Atualizar status', 'wa-refresh', '', 'secondary', 'refresh') : ''}
