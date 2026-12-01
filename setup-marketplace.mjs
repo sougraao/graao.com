@@ -3,8 +3,6 @@ import { randomUUID } from 'node:crypto';
 import { agentTemplate } from './agent-model.mjs';
 import { marketplaceCategories } from './ui/agency-data.js';
 import { agenciaCompleta360Spec } from './setup-agencia-360.mjs';
-import { funilReunioesSpec } from './setup-funil-reunioes.mjs';
-import { setupTemplateSpecs, templateSites } from './setup-templates.mjs';
 
 export const MARKETPLACE_DOC_ID = 'marketplace-setups';
 export const MAX_MARKETPLACE_LISTINGS = 500;
@@ -363,22 +361,14 @@ const OFFICIAL_SETUPS = [
     }
   })
 ];
-// Templates de setup (aba Templates de setup), usados para criar subcontas: o funil de reuniões e os convertidos do GHL.
-// Os sites dos convertidos não ficam na memória: chegam por templateSites() quando o template é instalado.
-const TEMPLATE_SETUPS = [funilReunioesSpec, ...setupTemplateSpecs].map(spec => ({ ...buildOfficial({ publishedAt: '2026-11-22T12:00:00.000Z', ...spec }), template: true, segment: spec.segment }));
-export const setupTemplates = () => TEMPLATE_SETUPS;
-
 export function officialSetups() {
   return OFFICIAL_SETUPS;
 }
 
 export function findMarketplaceSetup(doc, id) {
   const mkt = hydrateMarketplace(doc);
-  const official = OFFICIAL_SETUPS.find(item => item.id === id) || TEMPLATE_SETUPS.find(item => item.id === id);
-  if (official) {
-    const sites = official.template && !Object.keys(official.studioSites || {}).length ? templateSites(official.id) : null;
-    return { ...official, ...(sites && { studioSites: sites }), installs: mkt.officialInstalls[official.id] || 0 };
-  }
+  const official = OFFICIAL_SETUPS.find(item => item.id === id);
+  if (official) return { ...official, installs: mkt.officialInstalls[official.id] || 0 };
   return mkt.listings.find(item => item.id === id) || null;
 }
 
@@ -394,7 +384,6 @@ export function publicMarketplaceList(doc, myAgencyId = '') {
     author: item.author,
     sourceSnapshotId: item.authorAgencyId === myAgencyId ? item.sourceSnapshotId : '',
     official: Boolean(item.official),
-    ...(item.template ? { template: true, segment: item.segment } : {}),
     mine: Boolean(myAgencyId && item.authorAgencyId === myAgencyId),
     version: item.version || 1,
     counts: item.counts || {},
@@ -408,12 +397,6 @@ export function publicMarketplaceList(doc, myAgencyId = '') {
     .map(strip);
   const officials = OFFICIAL_SETUPS.map(strip);
   return [...officials, ...community];
-}
-
-// The template gallery is static and large, so it is served on demand (op setup-templates) instead of with every agency response.
-export function templateGallery(doc) {
-  const mkt = hydrateMarketplace(doc);
-  return TEMPLATE_SETUPS.map(({ assets: _assets, studioSites: _sites, ...item }) => ({ ...item, installs: mkt.officialInstalls[item.id] || 0 }));
 }
 
 export function publishToMarketplace(doc, { agencyId, author, snap, studioSites = {}, input = {} }) {
@@ -483,7 +466,7 @@ export function unpublishFromMarketplace(doc, { agencyId, listingId }) {
 
 export function recordMarketplaceInstall(doc, id) {
   const mkt = hydrateMarketplace(doc);
-  const official = OFFICIAL_SETUPS.find(item => item.id === id) || TEMPLATE_SETUPS.find(item => item.id === id);
+  const official = OFFICIAL_SETUPS.find(item => item.id === id);
   if (official) {
     mkt.officialInstalls[id] = (mkt.officialInstalls[id] || 0) + 1;
     doc.listings = mkt.listings;

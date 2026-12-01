@@ -1,4 +1,4 @@
-// Funil de reuniões qualificadas: blocos do editor, campo de destino, lembretes da reunião e o setup oficial.
+// Funil de reuniões qualificadas: blocos do editor, campo de destino, lembretes da reunião e recarga de setup.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { blank, execute } from '../model.mjs';
@@ -9,7 +9,6 @@ import { destinationField, readDestination } from '../ui/destination-field.js';
 import { blockHtml, cleanVideo } from '../ui/studio-blocks.js';
 
 const save = (s, key, data, id) => execute(s, { type: 'save', key, id, data });
-const hours = Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map(w => [w, ['09:00', '18:00']]));
 
 async function start(t) {
   const { server, host } = makeServer({ store: createSqliteStore(':memory:'), auth: null, allowLocalAccess: true, port: 0, socialScheduler: false });
@@ -69,56 +68,4 @@ test('Loading a setup again does not overwrite a site the account already edited
   await call(`/api/studio/save?workspace=${account}`, { id: copy, pageId: doc.pages[0].id, html: '<!doctype html><html><body><h1>Editado pelo cliente</h1></body></html>' });
   await call('/api/agency/snapshot-load', { id: snap.id, workspaces: [account], mode: 'skip' });
   assert.match((await call(`/api/studio/doc?workspace=${account}&id=${copy}`)).doc.pages[0].html, /Editado pelo cliente/);
-});
-
-const TEMPLATE = 'template-funil-reunioes-qualificadas';
-test('The funnel template can be saved to the library and loaded, pages included, into an account that already exists', async t => {
-  const { call } = await start(t);
-  const saved = await call('/api/agency/marketplace-install', { id: TEMPLATE });
-  assert.equal(saved.agency.snapshots.length, 1);
-  await call('/api/agency/snapshot-load', { id: saved.result.snapshotId, workspaces: ['demo'], mode: 'skip' });
-  const project = (await call('/api/state?workspace=demo')).state.studioProjects.find(row => row.name === 'Funil de Reuniões Qualificadas');
-  const { doc } = await call(`/api/studio/doc?workspace=demo&id=${project.id}`);
-  assert.deepEqual(doc.pages.map(page => page.slug), ['index', 'agenda', 'confirmacao', 'proximo-passo']);
-});
-
-test('The funnel template creates an account with a working funnel: every link points inside it', async t => {
-  const { call, get, post } = await start(t);
-  assert.ok(!(await call('/api/agency')).marketplace.some(row => row.title === 'Funil de Reuniões Qualificadas'), 'only in the template gallery');
-  const account = (await call('/api/agency/accounts', { name: 'Cliente', email: 'c@exemplo.com', templateId: TEMPLATE })).result;
-  assert.equal((await call('/api/agency')).agency.snapshots.length, 0, 'it does not take a slot of the library');
-  const { state } = await call(`/api/state?workspace=${account}`);
-  const project = state.studioProjects[0], form = state.forms.find(row => row.routes?.length), service = state.services[0];
-  assert.equal(project.formId, form.id);
-  assert.equal(form.onSubmit.siteId, project.id);
-  assert.ok(form.routes.every(rule => rule.dest.action === 'default' || rule.dest.siteId === project.id));
-  assert.deepEqual([service.leadMinutes, service.horizonDays, service.after.siteId, service.after.page], [1080, 4, project.id, 'confirmacao']);
-  const { doc } = await call(`/api/studio/doc?workspace=${account}&id=${project.id}`);
-  assert.deepEqual(doc.pages.map(page => page.slug), ['index', 'agenda', 'confirmacao', 'proximo-passo']);
-  const all = doc.pages.map(page => page.html).join('');
-  assert.ok(all.includes(`data-id="${form.id}"`) && all.includes(`data-id="${service.id}"`));
-  for (const [, id] of all.matchAll(/data-id="([^"]*)"/g)) assert.ok([...state.forms, ...state.services].some(row => row.id === id), id);
-  assert.doesNotMatch(all, /\[\[|\p{Extended_Pictographic}/u, 'no markers and no emojis');
-  // Workflows load off, are valid, and point at this account's records.
-  const ids = new Set(['stages', 'forms', 'services', 'workflows'].flatMap(key => state[key].map(row => row.id)));
-  assert.ok(state.workflows.length >= 4 && state.workflows.every(row => row.active === false));
-  for (const row of state.workflows) {
-    for (const [, id] of JSON.stringify(row).matchAll(/"(?:formId|stageId|serviceId|workflowId)":"([^"]+)"/g)) assert.ok(ids.has(id), `${row.name}: ${id}`);
-    const again = await call(`/api/action?workspace=${account}`, { type: 'save', key: 'workflows', id: row.id, data: row });
-    assert.equal(again.error, undefined, row.name);
-  }
-  // The form and the service are valid as saved by the screens, too.
-  for (const [key, row] of [['forms', form], ['services', service]]) assert.equal((await call(`/api/action?workspace=${account}`, { type: 'save', key, id: row.id, data: row })).error, undefined, key);
-  // The whole path, as a visitor.
-  await call(`/api/action?workspace=${account}`, { type: 'scheduling-settings', data: { enabled: true, hours } });
-  await call(`/api/studio/publish?workspace=${account}`, { id: project.id, publish: true });
-  const keyOf = id => form.fields.find(field => field.id === id).key;
-  const invest = keyOf(form.routes.find(rule => rule.disqualify).fieldId);
-  const base = Object.fromEntries(form.fields.filter(field => field.key).map(field => [field.key, field.options?.[0] || (field.type === 'email' ? 'ana@exemplo.com' : field.type === 'phone' ? '11 99999-0000' : 'Texto')]));
-  const yes = await post(`/form/${account}/${form.id}`, { ...base, [invest]: 'Sim' });
-  assert.match(yes.headers.get('location') || '', new RegExp(`^/s/${account}/${project.id}/agenda\\?link=[0-9a-f]{32}`));
-  const agenda = await (await get(yes.headers.get('location'))).text();
-  assert.match(agenda, new RegExp(`servico=${service.id}&amp;link=[0-9a-f]{32}`));
-  const no = await post(`/form/${account}/${form.id}`, { ...base, email: 'bia@exemplo.com', [invest]: 'Não' });
-  assert.equal(no.headers.get('location'), `/s/${account}/${project.id}/proximo-passo`);
 });

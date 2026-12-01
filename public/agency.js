@@ -39,7 +39,7 @@ const tone = s => statusTone[s] || '';
 const initials = s => (s || '').split(/\s+/).slice(0, 2).map(p => p[0] || '').join('').toUpperCase() || 'AG';
 const subTabs = {
   prospecting: prospectRoutes,
-  snapshots: [['mine', 'Meus setups'], ['imported', 'Importados'], ['templates', 'Templates de setup'], ['history', 'Histórico de cargas']],
+  snapshots: [['mine', 'Meus setups'], ['imported', 'Setups importados'], ['history', 'Histórico de cargas']],
   affiliate: [['dashboard', 'Painel'], ['reports', 'Relatórios de indicações'], ['payment', 'Dados de pagamento'], ['history', 'Histórico de pagamentos']],
   ideas: [['all', 'Todas'], ['Under review', 'Em análise'], ['Planned', 'Planejadas'], ['In progress', 'Em andamento'], ['Completed', 'Concluídas']],
   saas: [['overview', 'Visão geral'], ['plans', 'Planos SaaS'], ['rebilling', 'Rebilling da carteira'], ['accounts', 'Subcontas SaaS']],
@@ -488,7 +488,7 @@ export function startAgency(env) {
       ${phoneField({ name: 'phone', label: 'Telefone', value: preset.phone || '', id: 'ag-preset-phone' })}<label>Endereço<input name="address" value="${h(preset.address || '')}"></label>
       <label>Fuso horário<select name="timezone">${['America/Sao_Paulo', 'America/New_York', 'Europe/London', 'UTC'].map(z => `<option>${z}</option>`).join('')}</select></label>
       <label>Moeda<input readonly value="Real brasileiro (BRL)"></label>
-      ${preset.templateId ? `<input type="hidden" name="templateId" value="${h(preset.templateId)}"><label>Template de setup<input readonly value="${h(preset.templateName || '')}"></label>` : ''}<label ${preset.templateId ? 'hidden' : ''}>Setup inicial<select name="snapshotId"><option value="">Começar em branco</option>${snaps.map(s => `<option value="${s.id}" ${preset.snapshotId === s.id ? 'selected' : ''}>${h(s.name)}</option>`).join('')}</select></label>
+      <label>Setup inicial<select name="snapshotId"><option value="">Começar em branco</option>${snaps.map(s => `<option value="${s.id}" ${preset.snapshotId === s.id ? 'selected' : ''}>${h(s.name)}</option>`).join('')}</select></label>
       <label>Plano SaaS<select name="plan"><option value="">Sem plano</option>${D().plans.map(p => `<option value="${p.id}">${h(p.name)} · ${money(p.price)}/mês</option>`).join('')}</select></label></div>`;
   }
 
@@ -595,17 +595,8 @@ export function startAgency(env) {
     }
     download('auditoria-agencia.csv', ['Data,Usuario,Acao,Alvo,Detalhes', ...rows.map(a => [a.at, a.actor, a.action, a.target, a.details].map(cell).join(','))].join('\n'), 'text/csv');
   }
-  async function loadTemplates() {
-    if (A.templatesLoading) return;
-    A.templatesLoading = true;
-    try { A.templates = (await api('/api/agency/setup-templates', {})).result || []; }
-    catch (e) { A.templates = []; flash(e.message, true); }
-    finally { A.templatesLoading = false; }
-    if (location.hash.startsWith('#agency/snapshots/templates')) render();
-  }
-
   pages.snapshots = () => {
-    const sub = ['mine', 'imported', 'templates', 'history'].includes(A.sub) ? A.sub : 'mine';
+    const sub = ['mine', 'imported', 'history'].includes(A.sub) ? A.sub : 'mine';
     const actions = `${btn('Importar do GHL', 'ghl-import', '', 'secondary', 'download')}${btn('Importar setup', 'snapshot-import', '', 'secondary', 'download')}${primary('Criar setup', 'snapshot-create')}`;
 
     if (sub === 'history') {
@@ -616,34 +607,12 @@ export function startAgency(env) {
       const mine = sub === 'mine';
       const list = D().snapshots.filter(s => mine ? s.kind === 'mine' : s.kind !== 'mine');
       const emptyHtml = mine
-        ? `<div class="surface padded ag-explain"><h2>Para que servem os setups de conta</h2><ul><li><b>Reutilização:</b> empacote pipelines, automações, formulários, páginas, agentes de IA e sites da sua melhor subconta.</li><li><b>Consistência:</b> carregue o mesmo setup em cada novo cliente em poucos cliques.</li><li><b>Templates:</b> comece por um dos templates prontos por segmento.</li><li><b>Segurança:</b> contatos, conversas e pagamentos nunca entram no setup.</li></ul><div class="inline-gap">${primary('Criar setup', 'snapshot-create')}${btn('Ver templates de setup', 'go-templates')}</div></div>`
-        : `<div class="surface padded ag-explain"><h2>Nenhum setup importado ainda</h2><p class="dim">Setups que você importar por código, trouxer do GHL ou salvar a partir dos templates aparecem aqui.</p><div class="inline-gap">${primary('Importar setup', 'snapshot-import')}${btn('Importar do GHL', 'ghl-import', '', 'secondary', 'download')}${btn('Ver templates de setup', 'go-templates')}</div></div>`;
+        ? `<div class="surface padded ag-explain"><h2>Para que servem os setups de conta</h2><ul><li><b>Reutilização:</b> empacote pipelines, automações, formulários, páginas, agentes de IA e sites da sua melhor subconta.</li><li><b>Consistência:</b> carregue o mesmo setup em cada novo cliente em poucos cliques.</li><li><b>Segurança:</b> contatos, conversas e pagamentos nunca entram no setup.</li></ul><div class="inline-gap">${primary('Criar setup', 'snapshot-create')}</div></div>`
+        : `<div class="surface padded ag-explain"><h2>Nenhum setup importado ainda</h2><p class="dim">Setups que você importar por código ou trouxer do GHL aparecem aqui.</p><div class="inline-gap">${primary('Importar setup', 'snapshot-import')}${btn('Importar do GHL', 'ghl-import', '', 'secondary', 'download')}</div></div>`;
       const cat = A.galCat?.[sub] || '', shown = list.filter(s => !cat || setupCategory(s) === cat);
       const body = list.length ? `${galleryToolbar(sub, [...new Set(list.map(setupCategory))], 'Nome do setup')}${A.galView?.[sub] === 'list' ? libraryTable(shown, mine, false) : setupGallery(shown)}` : emptyHtml;
       return `<div class="page">${head('Setups de conta', 'Crie e gerencie seus setups', actions)}${tabCard('snapshots', `<div class="ag-snap-head"><h2>${mine ? 'Meus setups' : 'Setups importados'}</h2><p class="dim">${mine ? 'Setups criados por você aparecem aqui' : 'Setups importados por você aparecem aqui'}</p></div>${body}`, 'Seções de setups')}</div>`;
     }
-
-    if (sub === 'templates') {
-      if (!A.templates) {
-        loadTemplates();
-        return `<div class="page">${head('Setups de conta', 'Crie e gerencie seus setups', actions)}${tabCard('snapshots', '<p class="dim" role="status">Carregando templates…</p>', 'Seções de setups')}</div>`;
-      }
-      const intro = '<div class="ag-snap-head"><h2>Templates de setup</h2><p class="dim">Templates de setup são usados para criar novas subcontas</p></div>';
-      if (!A.templates.length) return `<div class="page">${head('Setups de conta', 'Crie e gerencie seus setups', actions)}${tabCard('snapshots', `${intro}${empty('Nenhum template disponível', 'Crie um setup em Meus setups para reutilizar em novas subcontas.')}`, 'Seções de setups')}</div>`;
-      const cats = [...new Set(A.templates.map(t => t.category))];
-      const list = A.templates.filter(t => (!A.tplCategory || t.category === A.tplCategory) && match(t.title, t.category, ...(t.tags || [])));
-      const view = A.tplView === 'list' ? 'list' : 'grid';
-      const toolbar = `<div class="toolbar ag-tpl-toolbar">${search('Nome do template')}
-        <div class="inline-gap"><label class="ag-tpl-filter">${i('filter', 15)}<select data-ag-tpl-category aria-label="Filtrar por segmento"><option value="">Todos os segmentos</option>${cats.map(c => `<option ${A.tplCategory === c ? 'selected' : ''}>${h(c)}</option>`).join('')}</select></label>
-        <div class="ag-seg" role="group" aria-label="Visualização">${[['grid', 'grid', 'Grade'], ['list', 'list', 'Lista']].map(([v, ico, l]) => `<button class="icon-btn${view === v ? ' on' : ''}" data-ag="tpl-view" data-view="${v}" aria-pressed="${view === v}" aria-label="${l}" title="${l}">${i(ico, 16)}</button>`).join('')}</div></div></div>`;
-      const cards = view === 'grid'
-        ? `<div class="ag-tpl-grid">${list.map(t => `<button class="ag-tpl-card" data-ag="template-open" data-id="${t.id}"><span class="ag-tpl-badge">${h(t.category)}</span>${setupArt(t.segment, t.id, t.title)}<span class="ag-tpl-name">${h(t.title)}</span></button>`).join('')}</div>`
-        : table(['Template', 'Segmento', 'Recursos', ''], list.map(t => `<tr><td><div class="ag-tpl-row">${setupArt(t.segment, t.id, t.title)}<b>${h(t.title)}</b></div></td><td><span class="ag-tpl-badge">${h(t.category)}</span></td><td><small>${h(assetSummary(t.counts))}</small></td>
-            <td class="right inline-gap">${btn('Detalhes', 'template-open', `data-id="${t.id}"`)}${btn('Criar subconta', 'template-account', `data-id="${t.id}"`, 'primary', 'plus')}</td></tr>`));
-      const body = `${intro}${toolbar}${list.length ? cards : empty('Nenhum template encontrado', 'Tente outro nome ou limpe o filtro de segmento.')}`;
-      return `<div class="page">${head('Setups de conta', 'Crie e gerencie seus setups', actions)}${tabCard('snapshots', body, 'Seções de setups')}</div>`;
-    }
-
   };
 
   pages.reselling = () => {
@@ -1608,11 +1577,9 @@ Authorization: Bearer &lt;sua-chave&gt;</pre></div>`,
         case 'snapshot-refresh': confirmBox('Atualizar setup?', `Substituir o conteúdo do setup pelos ativos mais recentes de ${accountName(D().snapshots.find(x => x.id === id).workspace)}.`, 'snapshot-refresh', id, 'Atualizar'); break;
         case 'snapshot-rename': { const s = D().snapshots.find(x => x.id === id); dialog('Renomear setup', `<label>Novo nome<input name="name" required maxlength="100" value="${h(s.name)}"></label>`, { form: 'snapshot-rename', id, submit: 'Renomear' }); break; }
         case 'snapshot-delete': confirmBox('Excluir setup?', 'As subcontas que já carregaram este setup manterão seus recursos normalmente.', 'snapshot-delete', id, 'Excluir'); break;
-        case 'go-marketplace': close(); go('snapshots', 'templates'); break;
         case 'go-my-setups': close(); go('snapshots', 'imported'); break;
         case 'ghl-import': await openGhlImport(); break;
         case 'ghl-view-setup': stopGhl(); close(); go('snapshots', 'imported'); break;
-        case 'go-templates': close(); go('snapshots', 'templates'); break;
         case 'snap-sort': A.snapSort = A.snapSort === 'asc' ? 'desc' : 'asc'; render(); G('[data-ag="snap-sort"]')?.focus(); break;
         case 'gal-view': A.galView = { ...A.galView, [d.scope]: d.view }; render(); G(`[data-ag="gal-view"][data-scope="${d.scope}"][data-view="${d.view}"]`)?.focus(); break;
         case 'setup-open': {
@@ -1626,14 +1593,6 @@ Authorization: Bearer &lt;sua-chave&gt;</pre></div>`,
             <div class="inline-gap ag-setup-more">${extra.map(([ag, label]) => btn(label, ag, `data-id="${s.id}"`)).join('')}${btn('Copiar ID', 'copy', `data-text="${h(s.id)}"`)}${btn('Excluir', 'snapshot-delete', `data-id="${s.id}"`, 'secondary danger')}</div>`, { wide: true });
           break;
         }
-        case 'tpl-view': A.tplView = d.view; render(); G(`[data-ag="tpl-view"][data-view="${d.view}"]`)?.focus(); break;
-        case 'template-open': {
-          const t = (A.templates || []).find(x => x.id === id); if (!t) break;
-          dialog(t.title, `<div class="ag-tpl-detail">${setupArt(t.segment, t.id, t.title)}<div><span class="ag-tpl-badge">${h(t.category)}</span><p>${h(t.summary)}</p><p class="dim">${h(t.description)}</p><div class="ag-mkt-chips">${assetChips(t.counts)}</div></div></div>
-            <div class="inline-gap">${btn('Criar subconta com este template', 'template-account', `data-id="${t.id}"`, 'primary', 'plus')}${btn('Salvar em Importados', 'marketplace-install', `data-id="${t.id}"`)}</div>`, { wide: true });
-          break;
-        }
-        case 'template-account': { const t = (A.templates || []).find(x => x.id === id); close(); dialog(`Criar subconta: ${t?.title || 'template'}`, accountForm({ templateId: id, templateName: t?.title }), { form: 'account', submit: 'Criar subconta' }); break; }
         case 'marketplace-preview': {
           const item = M().find(x => x.id === id);
           if (!item) break;
@@ -1661,7 +1620,7 @@ Authorization: Bearer &lt;sua-chave&gt;</pre></div>`,
         case 'marketplace-install': {
           const installed = await call('marketplace-install', { id });
           render();
-          dialog('Setup adicionado à sua biblioteca', `<p><b>${h(installed.name)}</b> foi salvo em <b>Importados</b> e já pode ser carregado em qualquer subconta ou usado como setup inicial.</p><div class="inline-gap">${btn('Carregar em uma subconta agora', 'snapshot-load', `data-id="${installed.snapshotId}"`, 'primary')}${btn('Ver em Importados', 'go-my-setups')}</div>`);
+          dialog('Setup adicionado à sua biblioteca', `<p><b>${h(installed.name)}</b> foi salvo em <b>Setups importados</b> e já pode ser carregado em qualquer subconta ou usado como setup inicial.</p><div class="inline-gap">${btn('Carregar em uma subconta agora', 'snapshot-load', `data-id="${installed.snapshotId}"`, 'primary')}${btn('Ver em Importados', 'go-my-setups')}</div>`);
           break;
         }
         case 'marketplace-publish': {
@@ -1824,7 +1783,6 @@ Authorization: Bearer &lt;sua-chave&gt;</pre></div>`,
         await act('labs', { data: { [key]: el.value } }); render(); G(`[data-ag-lab="${key}"]`)?.focus(); flash('Recursos experimentais atualizados.');
       }
       if (el.matches('[data-ag-gal-category]')) { const scope = el.dataset.agGalCategory; A.galCat = { ...A.galCat, [scope]: el.value }; render(); G(`[data-ag-gal-category="${scope}"]`)?.focus(); }
-      if (el.matches('[data-ag-tpl-category]')) { A.tplCategory = el.value; render(); G('[data-ag-tpl-category]').focus(); }
       if (el.matches('[data-ag-mkt-origin]')) { A.mktOrigin = el.value; render(); G('[data-ag-mkt-origin]').focus(); }
       if (el.matches('[data-ag-mkt-pick]')) {
         const snap = D().snapshots.find(s => s.id === el.value);
