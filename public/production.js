@@ -292,7 +292,24 @@ export const myDemandsHref = access => (access?.agency ? '#agency/my-demands' : 
 
 // ---- Tela -----------------------------------------------------------------------------------------
 
-const view = { flow: '', filters: { person: '', flow: '', late: false }, last: 'board', plan: null, workspace: '' };
+const view = { flow: '', filters: { person: '', flow: '', late: false }, last: 'board', plan: null, workspace: '', scroll: { key: '', left: 0 } };
+
+/**
+ * O quadro rola para o lado quando as colunas não cabem, e cada render do app troca o HTML inteiro (a rolagem voltaria
+ * para a primeira coluna ao mover um cartão ou abrir o painel). A posição fica guardada por subconta e fluxo e volta
+ * antes da pintura (microtarefa depois do render), sem a animação do scroll-behavior. Outro fluxo começa do início.
+ */
+function keepBoardScroll(key) {
+  queueMicrotask(() => {
+    const board = typeof document === 'undefined' ? null : document.querySelector?.('.pd-board');
+    if (!board) return;
+    board.dataset.pdScroll = key;
+    if (view.scroll.key !== key || !view.scroll.left) return;
+    board.style.scrollBehavior = 'auto';
+    board.scrollLeft = view.scroll.left;
+    board.style.scrollBehavior = '';
+  });
+}
 const setup = { workspace: '', loading: false, loaded: false, people: [], me: '', admin: false, error: '' };
 let env = null;
 
@@ -353,6 +370,7 @@ export function productionScreen(c) {
   } else {
     const usable = flows.filter(f => !f.archived || demands.some(d => d.flowId === f.id));
     const flow = flowOf(usable, view.flow) || usable[0];
+    if (flow) keepBoardScroll(`${c.workspace}:${flow.id}`);
     content = `<div class="pd-toolbar"><label>Fluxo<select data-pd-flow>${usable.map(f => option(f.id, f.archived ? `${f.name} (arquivado)` : f.name, f.id === flow?.id)).join('')}</select></label></div>${boardHtml(flow, demands, people, now, zone)}`;
   }
   let panel = '';
@@ -407,6 +425,12 @@ export function installProduction({ c, api, url, mutate, flash, dialog, close, r
       return false;
     }
   };
+
+  // A rolagem não sobe pela árvore: só na captura dá para ouvir a do quadro.
+  document.addEventListener('scroll', event => {
+    const board = event.target;
+    if (board?.dataset?.pdScroll && board.classList?.contains('pd-board')) view.scroll = { key: board.dataset.pdScroll, left: board.scrollLeft };
+  }, { capture: true, passive: true });
 
   document.addEventListener('click', async event => {
     if (!here()) return;
