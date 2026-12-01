@@ -17,6 +17,7 @@ import { SolutionBuilder } from './components/SolutionBuilder';
 import { IndustryExplorer } from './components/IndustryExplorer';
 import { MobileAndBrazilian } from './components/MobileAndBrazilian';
 import { CredibilityAndOnboarding } from './components/CredibilityAndOnboarding';
+import { CompetitorComparison } from './components/CompetitorComparison';
 import { PricingAndFAQ } from './components/PricingAndFAQ';
 import { FinalCTAAndFooter } from './components/FinalCTAAndFooter';
 import { OnboardingModal, CookieConsentBar } from './components/InteractiveModals';
@@ -183,6 +184,7 @@ function AppContent() {
 
             {/* Ato 05 — Decisão */}
             <CredibilityAndOnboarding />
+            <CompetitorComparison />
             <PricingAndFAQ />
           </>
         )}
