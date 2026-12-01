@@ -67,6 +67,12 @@ export const fmt=(d,tz='America/Sao_Paulo',time=false)=>d ? new Intl.DateTimeFor
 export const initials=n=>n?.trim().split(/\s+/).slice(0,2).map(v=>v[0]?.toUpperCase()).join('')||'GO';
 export const badge=(s,t='')=>`<span class="badge ${t}">${h(tr(s))}</span>`;
 export const avatar=(n,cls='')=>`<span aria-hidden="true" class="avatar ${cls}">${h(initials(n))}</span>`;
+// Logo no marco do seletor de workspace (.ws-tile-logo): a imagem preenche o marco. Se ela for bem mais larga que
+// alta (ou o contrário), como um wordmark, recortá-la apagaria o nome, então ela fica inteira, com respiro.
+export function fitLogo(img){
+  const mark = () => { const r = img.naturalWidth / img.naturalHeight; if (r > 1.25 || r < 0.8) img.parentElement?.classList.add('ws-tile-wide'); };
+  if (img.complete && img.naturalWidth) mark(); else img.addEventListener('load', mark, { once: true });
+}
 const primary=(label,key,extra='')=>`<button class="primary" data-edit="${key}" ${extra}>${i('plus',16)} ${label}</button>`;
 const action=(label,action,ico='')=>`<button class="secondary" data-act="${action}">${ico?i(ico,16):''}${label}</button>`;
 const link=(label,view)=>`<a class="text-link" href="#${view}">${label} ${i('arrow',15)}</a>`;

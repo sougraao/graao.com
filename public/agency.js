@@ -9,7 +9,7 @@ import { aiCostChart, growthChart, heroMetric } from './agency-charts.js';
 import { topbar } from './topbar.js';
 import { applyBrandColor } from './graao.js';
 import { tr, translateDom, getLanguage } from './i18n.js';
-import { money, utabs } from './screens.js';
+import { fitLogo, money, utabs } from './screens.js';
 import { colorPicker, mountColorPicker } from './color-picker.js';
 import { phoneField } from './phone-input.js';
 import { fiscalForm, fiscalMissing, readFiscal } from './fiscal.js';
@@ -1509,11 +1509,14 @@ Authorization: Bearer &lt;sua-chave&gt;</pre></div>`,
           dialog(view ? 'Abrir Agentes de IA' : 'Trocar para uma subconta', available
             ? `<div class="ag-switch ws-switch">${here}${choices || '<p class="dim">Nenhuma subconta disponível.</p>'}</div>`
             : '<p class="dim">Você não tem acesso a Agentes de IA.</p>');
-          for (const img of document.querySelectorAll('#dialog .ws-tile-logo img')) img.addEventListener('error', () => {
-            const box = img.parentElement;
-            box.classList.remove('ws-tile-logo');
-            box.textContent = box.dataset.initials;
-          }, { once: true });
+          for (const img of document.querySelectorAll('#dialog .ws-tile-logo img')) {
+            img.addEventListener('error', () => {
+              const box = img.parentElement;
+              box.classList.remove('ws-tile-logo', 'ws-tile-wide');
+              box.textContent = box.dataset.initials;
+            }, { once: true });
+            fitLogo(img);
+          }
           break;
         }
         case 'open-personal-workspace': close(); await openWorkspace(A.data.personalWorkspace.id, d.view === 'ai-agents' ? d.view : undefined, A.data.personalWorkspace.name); break;
