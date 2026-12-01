@@ -192,19 +192,6 @@ export const collectWuzapi = guarded('wuzapi', 'Servidor de WhatsApp', async fun
   ] });
 });
 
-export const collectTwilio = guarded('twilio', 'Twilio', async function collectTwilio({ env, request, settings, timeoutMs = 8000 }) {
-  const sid = env.TWILIO_ACCOUNT_SID, secret = env.TWILIO_AUTH_TOKEN;
-  const link = 'https://console.twilio.com/us1/billing/manage-billing/billing-overview';
-  if (!sid || !secret) return notConfigured('twilio', 'Twilio', link);
-  const data = await fetchJson(request, `https://api.twilio.com/2010-04-01/Accounts/${encodeURIComponent(sid)}/Balance.json`, {
-    headers: { Authorization: `Basic ${Buffer.from(`${sid}:${secret}`).toString('base64')}` }
-  }, timeoutMs);
-  const balance = Number.parseFloat(data?.balance);
-  return reading('twilio', 'Twilio', { plan: data?.currency ? `Saldo em ${data.currency}` : '', link, metrics: [
-    metric('balance', 'Saldo', Number.isFinite(balance) ? balance : null, Number(settings.twilioMinUsd ?? 10), 'usd', 'now', { kind: 'floor' })
-  ] });
-});
-
 export const collectResend = guarded('resend', 'Resend', async function collectResend({ env, request, timeoutMs = 8000 }) {
   const key = env.RESEND_API_KEY;
   if (!key) return notConfigured('resend', 'Resend', 'https://resend.com/emails');
@@ -252,7 +239,7 @@ export const collectMeta = guarded('meta', 'Meta', async function collectMeta({ 
 // A OpenAI não entra: cada agência conecta a própria chave, então não há uma conta da plataforma para ler.
 const COLLECTORS = [
   ['supabase', 'Supabase', collectSupabase], ['vercel', 'Vercel', collectVercel], ['cloudflare', 'Cloudflare R2', collectCloudflare],
-  ['hostinger', 'Hostinger', collectHostinger], ['wuzapi', 'Servidor de WhatsApp', collectWuzapi], ['twilio', 'Twilio', collectTwilio],
+  ['hostinger', 'Hostinger', collectHostinger], ['wuzapi', 'Servidor de WhatsApp', collectWuzapi],
   ['resend', 'Resend', collectResend], ['meta', 'Meta', collectMeta]
 ];
 

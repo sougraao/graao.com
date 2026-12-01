@@ -183,8 +183,8 @@ export const marketplaceCategories = [
 
 // SaaS Configurator: wallet products whose usage the agency can rebill with a markup (1× = at cost, up to 10×).
 export const rebillProducts = [
-  ['phone', 'Phone calls and SMS'], ['email', 'Email sending'], ['automations', 'Premium workflow actions'], ['ai', 'Conversation and content AI'],
-  ['whatsapp', 'WhatsApp messages'], ['voice-ai', 'Voice AI minutes'], ['enrichment', 'Contact enrichment'], ['domains', 'Domain purchases']
+  ['email', 'Email sending'], ['automations', 'Premium workflow actions'], ['ai', 'Conversation and content AI'],
+  ['whatsapp', 'WhatsApp messages'], ['enrichment', 'Contact enrichment'], ['domains', 'Domain purchases']
 ];
 export const maxMarkup = 10;
 // Products whose usage is metered and charged to the sub-account wallets (7.1):
@@ -192,8 +192,7 @@ export const maxMarkup = 10;
 export const walletProducts = [
   ['ai', 'IA (agentes, conteúdo, resumos)', 'R$ por US$ 1 de consumo da OpenAI', 5.8, 'US$ de consumo'],
   ['email', 'E-mails enviados', 'R$ por 1.000 e-mails', 0.6, 'e-mail'],
-  ['whatsapp', 'Mensagens de WhatsApp enviadas', 'R$ por mensagem', 0, 'mensagem'],
-  ['phone', 'Ligações (Twilio)', 'R$ por minuto de ligação', 0.12, 'minuto']
+  ['whatsapp', 'Mensagens de WhatsApp enviadas', 'R$ por mensagem', 0, 'mensagem']
 ];
 
 // Per-sub-account switches shown on Settings tabs: [key, title, description, enabled by default].

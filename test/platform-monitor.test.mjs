@@ -98,10 +98,9 @@ test('"Conferir agora" só pode rodar a cada 2 minutos', async () => {
 test('configurações inválidas são recusadas com 400', async () => {
   const { monitor } = setup();
   await assert.rejects(monitor.saveSettings({ alertEmail: 'x' }), problem => problem.status === 400);
-  await assert.rejects(monitor.saveSettings({ twilioMinUsd: -1 }), problem => problem.status === 400);
   await assert.rejects(monitor.saveSettings({ plans: { supabase: 'enterprise' } }), problem => problem.status === 400);
-  const view = await monitor.saveSettings({ twilioMinUsd: 25, plans: { supabase: 'pro', vercel: 'hobby' } });
-  assert.equal(view.settings.twilioMinUsd, 25);
+  const view = await monitor.saveSettings({ plans: { supabase: 'pro', vercel: 'hobby' } });
+  assert.equal('twilioMinUsd' in view.settings, false);
   assert.deepEqual(view.settings.plans, { supabase: 'pro', vercel: 'hobby' });
 });
 

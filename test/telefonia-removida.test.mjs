@@ -87,3 +87,86 @@ test('Registrar ligação continua gravando em calls e em Conversas com o canal 
   const message = s.messages.find(row => row.callId === call.id);
   assert.deepEqual([message.channel, message.direction], ['Call', 'Outbound']);
 });
+
+// Servidor, plataforma e carteira sem Twilio (Task A2).
+test('POST /api/phone/numbers e o webhook da Twilio respondem 410', async t => {
+  const { makeServer } = await import('../server.mjs');
+  const { server, host } = makeServer({ dbPath: ':memory:', port: 0, auth: null, allowLocalAccess: true, socialScheduler: false });
+  await new Promise(resolve => server.listen(0, host, resolve));
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const base = `http://${host}:${server.address().port}`;
+  const post = async (path, body, type = 'application/json') => {
+    const r = await fetch(base + path, { method: 'POST', headers: { 'Content-Type': type, Origin: base }, body });
+    return { status: r.status, body: await r.json().catch(() => ({})) };
+  };
+  const numbers = await post('/api/phone/numbers?workspace=demo', JSON.stringify({ number: '+551140001000' }));
+  assert.deepEqual([numbers.status, numbers.body.error], [410, 'As ligações saíram do graao.']);
+  const voice = await post('/api/phone/twilio/voice/demo', 'CallSid=CA1&From=%2B5511999990000', 'application/x-www-form-urlencoded');
+  assert.equal(voice.status, 410);
+});
+
+test('um pedido de ligação antigo na fila do fluxo sai com erro', async t => {
+  const { makeServer } = await import('../server.mjs');
+  const { createSqliteStore } = await import('../storage.mjs');
+  const store = createSqliteStore(':memory:');
+  const s = blank('Demo');
+  const contactId = contact(s);
+  const graph = { first: '', nodes: { c: { type: 'call', config: {}, next: '' }, v: { type: 'phone_validate', config: {}, next: '' } } };
+  s.runs.push({ id: 'r-call', name: 'antigo', workflowId: 'w1', contactId, context: {}, graph, at: '', results: [], steps: 1, status: 'Completed', actions: [] },
+    { id: 'r-lookup', name: 'antigo', workflowId: 'w1', contactId, context: {}, graph, at: '', results: [], steps: 1, status: 'Waiting', waitFor: { type: 'ai', step: 'v' }, wakeAt: new Date(Date.now() + 60000).toISOString(), actions: [] });
+  s.workflowOutbox = [{ id: 'o1', kind: 'phone-call', runId: 'r-call', contactId, numberId: 'n1', to: '+5581999990000', agent: '+5511988887777' },
+    { id: 'o2', kind: 'phone-lookup', runId: 'r-lookup', stepId: 'v', phone: '+5581999990000' }];
+  store.insert('demo', s);
+  const { server, host } = makeServer({ store, port: 0, auth: null, allowLocalAccess: true, socialScheduler: false });
+  await new Promise(resolve => server.listen(0, host, resolve));
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const base = `http://${host}:${server.address().port}`;
+  const r = await fetch(`${base}/api/action?workspace=demo`, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: base },
+    body: JSON.stringify({ type: 'save', key: 'contacts', data: { name: 'Bia', tags: [], custom: {} } }) });
+  assert.equal(r.status, 200);
+  let runs = [];
+  for (let i = 0; i < 100; i++) {
+    runs = (await store.load('demo')).runs;
+    if (runs.find(row => row.id === 'r-lookup')?.status !== 'Waiting' && runs.find(row => row.id === 'r-call')?.results.length) break;
+    await new Promise(resolve => setTimeout(resolve, 20));
+  }
+  assert.deepEqual(runs.find(row => row.id === 'r-call').results, [`Telefonia: ${GONE}`]);
+  const lookup = runs.find(row => row.id === 'r-lookup');
+  assert.notEqual(lookup.status, 'Waiting');
+  assert.ok(lookup.results.some(line => line.endsWith(GONE)), lookup.results.join(' | '));
+});
+
+test('a página Plataforma não lê mais a Twilio', async () => {
+  const { PLATFORM_SERVICES } = await import('../platform-collectors.mjs');
+  const { createPlatformMonitor } = await import('../platform-monitor.mjs');
+  assert.equal(PLATFORM_SERVICES.includes('twilio'), false);
+  assert.equal(typeof createPlatformMonitor, 'function');
+});
+
+test('a carteira e o repasse não têm ligações nem Voice AI', async () => {
+  const { pricingFor, walletProducts } = await import('../wallet-model.mjs');
+  const { rebillProducts } = await import('../ui/agency-data.js');
+  assert.deepEqual(walletProducts.map(([key]) => key).filter(key => ['phone', 'voice-ai'].includes(key)), []);
+  assert.deepEqual(rebillProducts.map(([key]) => key).filter(key => ['phone', 'voice-ai'].includes(key)), []);
+  const { pricing } = pricingFor({ saas: { rebill: { conta: ['phone', 'email'] }, unitCosts: {}, rebilling: {} } }, 'conta');
+  assert.deepEqual(Object.keys(pricing), ['email']);
+});
+
+test('o estado antigo de telefonia continua guardado e a ligação antiga continua em Conversas', async () => {
+  const { hydrateWorkspace } = await import('../model.mjs');
+  const { fixedRuleValues } = await import('../ui/inbox-data.js');
+  const s = blank();
+  const contactId = contact(s);
+  Object.assign(s, { phone: { numbers: [{ id: 'n1', number: '+551140001000' }] }, dialer: { queue: [{ contactId }], sessions: [] } });
+  s.calls.push({ id: 'c1', contactId, direction: 'inbound', status: 'answered', duration: 60, created: '2026-11-01T12:00:00.000Z' });
+  s.messages.push({ id: 'm1', contactId, channel: 'Call', direction: 'Inbound', body: 'Ligação recebida', callId: 'c1', created: '2026-11-01T12:00:00.000Z' });
+  hydrateWorkspace(s);
+  assert.deepEqual([s.phone.numbers.length, s.dialer.queue.length, s.calls.length], [1, 1, 1]);
+  assert.ok(s.messages.some(row => row.id === 'm1' && row.channel === 'Call'));
+  assert.ok(fixedRuleValues.channel.some(([value]) => value === 'Call'));
+});
+
+test('o comando phone-number-save é recusado com 400', () => {
+  const s = blank();
+  assert.throws(() => execute(s, { type: 'phone-number-save', data: { id: 'n1', ivr: true } }), problem => problem.status === 400 && /Unknown operation/.test(problem.message));
+});
