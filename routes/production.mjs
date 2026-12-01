@@ -33,7 +33,11 @@ export function createProductionRoutes(deps) {
     if (Array.isArray(workspaceIds) && !workspaceIds.length) return { rows, names };
     const query = { agencyId: who.agencyId, workspaceIds, open: true, limit: 999, ...(tab === 'owner' ? { ownerId: personOf(who) } : { personId: personOf(who) }) };
     for (let after = ''; rows.length < MOST;) {
-      const page = await store.productionList({ ...query, after });
+      const page = await store.productionList({ ...query, after }).catch(problem => {
+        // Banco sem a migração go_production_index: a fila espera nas subcontas (production-flush.mjs), e a tela diz o que falta.
+        if (problem?.code === 'production_unavailable') throw error('Minhas demandas ainda não está disponível: falta criar o índice de produção no banco de dados.', 503);
+        throw problem;
+      });
       rows.push(...page.rows.filter(row => open.has(row.workspace_id)));
       if (!page.next) break;
       after = page.next;

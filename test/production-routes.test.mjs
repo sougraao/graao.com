@@ -84,6 +84,16 @@ test('client= fora do conjunto dá 404', async t => {
   assert.deepEqual(one.body.rows.map(r => r.key), ['demo:a']);
 });
 
+test('Banco sem a tabela do índice: Minhas demandas responde 503 em português, sem o erro genérico', async t => {
+  const { b, mine } = await setup(t);
+  // O Supabase sem a migração go_production_index responde assim (storage.mjs, optionalTable).
+  b.store.productionList = async () => { throw Object.assign(new Error('The production index table is not available in this database.'), { code: 'production_unavailable' }); };
+  const seen = await mine();
+  assert.equal(seen.status, 503, JSON.stringify(seen.body));
+  assert.match(seen.body.error, /Minhas demandas/);
+  assert.doesNotMatch(seen.body.error, /could not complete/);
+});
+
 test('rebuild só para Owner e Admin', async t => {
   const { b, user } = await setup(t);
   const eva = await user('Agency User');
