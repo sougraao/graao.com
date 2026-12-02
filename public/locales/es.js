@@ -10237,5 +10237,20 @@ export default {
   "Usado nas automações": "Usado en las automatizaciones",
   "Nenhuma automação usa este agente ainda.": "Ninguna automatización usa este agente todavía.",
   "Para o agente agir, use o nó Agente de IA numa automação.": "Para que el agente actúe, use el nodo Agente de IA en una automatización.",
-  "(inativa)": "(inactiva)"
+  "(inativa)": "(inactiva)",
+  "Um agente de IA publicado conversa com o contato, com a base de conhecimento dele. Responder uma vez: responde à última mensagem e o fluxo segue. Assumir a conversa: responde cada mensagem nova e o fluxo espera; quando a conversa termina, segue pelo caminho do resultado. Usa a OpenAI de quem salvou o fluxo.": "Un agente de IA publicado conversa con el contacto, con su base de conocimiento. Responder una vez: responde al último mensaje y el flujo sigue. Asumir la conversación: responde cada mensaje nuevo y el flujo espera; cuando la conversación termina, sigue por el camino del resultado. Usa la OpenAI de quien guardó el flujo.",
+  "O que o agente faz": "Qué hace el agente",
+  "Responder uma vez": "Responder una vez",
+  "Assumir a conversa": "Asumir la conversación",
+  "Objetivo desta etapa (opcional, aceita variáveis)": "Objetivo de esta etapa (opcional, acepta variables)",
+  "Descobrir o orçamento e marcar uma conversa com a equipe.": "Descubrir el presupuesto y agendar una conversación con el equipo.",
+  "Encerrar se o cliente não responder em (horas)": "Cerrar si el cliente no responde en (horas)",
+  "Objetivo cumprido": "Objetivo cumplido",
+  "Encerrou": "Cerró",
+  "Agendou": "Agendó",
+  "O agente responde cada mensagem nova do contato e o fluxo espera. Quando a conversa termina, o fluxo segue pelo caminho do resultado: Objetivo cumprido, Passou para a equipe, Encerrou, Agendou (com um serviço escolhido) ou Sem resposta.": "El agente responde cada mensaje nuevo del contacto y el flujo espera. Cuando la conversación termina, el flujo sigue por el camino del resultado: Objetivo cumplido, Pasó al equipo, Cerró, Agendó (con un servicio elegido) o Sin respuesta.",
+  "O agente responde à última mensagem do contato e o fluxo segue para a próxima etapa. A resposta fica na variável escolhida.": "El agente responde al último mensaje del contacto y el flujo sigue a la siguiente etapa. La respuesta queda en la variable elegida.",
+  "A IA usa a chave da OpenAI de quem salvar o fluxo, não é chamada no teste e conta no limite mensal de IA da subconta.": "La IA usa la clave de OpenAI de quien guarde el flujo, no se llama en la prueba y cuenta en el límite mensual de IA de la subcuenta.",
+  "Sem uma chave da OpenAI conectada, o agente registra erro e o fluxo segue. Conecte em Visão da agência → Configurações → OpenAI.": "Sin una clave de OpenAI conectada, el agente registra un error y el flujo sigue. Conéctela en Vista de la agencia → Configuración → OpenAI.",
+  "Este nó foi substituído por Agente de IA. Ele continua funcionando neste fluxo.": "Este nodo fue reemplazado por Agente de IA. Sigue funcionando en este flujo."
 };

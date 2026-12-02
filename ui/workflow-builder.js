@@ -3,7 +3,7 @@
 import { icon } from './icons.js';
 import { h } from './screens.js';
 import { FUNCTION_CATALOG, buildWorkflowContext, resolveTemplate } from './expressions.js';
-import { actionCatalog, actionSpec, conditionSubjects, eachStep, refSources, splitPercent, stepId, stepSummary, triggerCatalog, triggerSpec, triggerSummary, upgradeWorkflow, variables } from './workflow-data.js';
+import { AGENT_OUTCOMES, actionCatalog, actionSpec, conditionSubjects, eachStep, refSources, splitPercent, stepId, stepSummary, triggerCatalog, triggerSpec, triggerSummary, upgradeWorkflow, variables } from './workflow-data.js';
 
 const MAX_STEPS = 120;
 const opportunityStatuses = [['Open', 'Aberta'], ['Won', 'Ganha'], ['Lost', 'Perdida'], ['Abandoned', 'Abandonada']];
@@ -48,7 +48,7 @@ function parentOf(row, id) {
   const visit = (list, key) => list.forEach((step, index) => {
     if (step.id === id) result = { list, index, key };
     if (step.type === 'if_else') { visit(step.yes || [], `${step.id}:yes`); visit(step.no || [], `${step.id}:no`); }
-    if (step.type === 'router' || step.type === 'split') (step.routes || []).forEach(route => visit(route.steps || [], `${step.id}:route.${route.id}`));
+    if (step.type === 'router' || step.type === 'split' || step.type === 'ai_agent_step') (step.routes || []).forEach(route => visit(route.steps || [], `${step.id}:route.${route.id}`));
     if (step.type === 'router') visit(step.otherwise || [], `${step.id}:otherwise`);
     if (step.type === 'loop') visit(step.body || [], `${step.id}:body`);
   });
@@ -57,6 +57,13 @@ function parentOf(row, id) {
 }
 
 const count = row => { let n = 0; eachStep(row.steps, () => n++); return n; };
+// "Agente de IA" in "Assumir a conversa": one path per outcome, with fixed ids, so each path keeps its steps when the
+// mode goes back and forth. "Agendou" shows only with a service (or when steps are already in it).
+function agentPaths(step) {
+  if (step.type !== 'ai_agent_step' || step.config?.takeover !== 'conversation') return [];
+  step.routes = AGENT_OUTCOMES.map(([id, label]) => ({ id, label, steps: step.routes?.find(route => route.id === id)?.steps || [] }));
+  return step.routes.filter(route => route.id !== 'book' || step.config.serviceId || route.steps.length);
+}
 const defaults = spec => Object.fromEntries((spec?.fields || []).filter(field => field.kind !== 'conditions').map(field =>
   [field.key, field.value ?? (field.kind === 'select' ? field.options[0][0] : '')]));
 const condition = () => ({ subject: 'tag', op: 'has', key: '', value: '' });
@@ -99,8 +106,10 @@ function layoutFlow(c, editor) {
         current: editor.node === step.id, footer: `#${number}`, ran: tested(editor, step.id)?.result || '',
         variant: spec?.branch ? 'wfb-branch-node' : step.type === 'goal' ? 'wfb-goal' : step.type === 'end' || step.type === 'goto' ? 'wfb-stop' : '' }) });
       const right = { x: x + CARD_W, y: y + mid };
-      if (step.type === 'if_else' || step.type === 'router' || step.type === 'split' || step.type === 'loop') {
-        const paths = step.type === 'loop' ? [['Para cada item', '', step.body || [], `${step.id}:body`, `${number}.R`]]
+      const outcomes = agentPaths(step);
+      if (step.type === 'if_else' || step.type === 'router' || step.type === 'split' || step.type === 'loop' || outcomes.length) {
+        const paths = outcomes.length ? outcomes.map((route, r) => [route.label, route.id === 'timeout' ? 'no' : '', route.steps, `${step.id}:route.${route.id}`, `${number}.${r + 1}`])
+          : step.type === 'loop' ? [['Para cada item', '', step.body || [], `${step.id}:body`, `${number}.R`]]
           : step.type === 'if_else'
           ? [['Sim', 'yes', step.yes || [], `${step.id}:yes`, `${number}.S`], ['Não', 'no', step.no || [], `${step.id}:no`, `${number}.N`]]
           : step.type === 'split'
@@ -197,7 +206,7 @@ function fieldInput(c, editor, field, config, target) {
   if (field.kind === 'textarea') {
     const sample = c.s.contacts?.[0] || { name: 'Lucas Silva', email: 'lucas@exemplo.com', phone: '+55 11 98765-4321', company: 'Acme' };
     const preview = resolveTemplate(String(value), { ...buildWorkflowContext(c.s, editor.row, sample), workspace: { name: c.s.profile?.name || '' } });
-    return `<label>${label}<textarea rows="4" maxlength="4000" ${attrs} data-wf-var-target>${h(value)}</textarea></label>
+    return `<label>${label}<textarea rows="4" maxlength="4000" ${attrs} ${field.placeholder ? `placeholder="${h(field.placeholder)}"` : ''} data-wf-var-target>${h(value)}</textarea></label>
       <div class="wf-var-preview-box"><span class="wf-var-preview-label">Exemplo com ${h(sample.name)}:</span><div class="wf-var-preview" data-wf-preview="${h(field.key)}">${h(typeof preview === 'string' ? preview : JSON.stringify(preview)) || '(vazio)'}</div></div>`;
   }
   const type = field.kind === 'number' ? 'number' : field.kind === 'time' ? 'time' : field.kind === 'datetime' ? 'datetime-local' : 'text';
@@ -280,7 +289,12 @@ function inspector(c, editor) {
   }
   if (step.type === 'goal') body += '<p class="wf-sub">Se a meta acontecer enquanto o contato está em qualquer etapa anterior, ele pula direto para cá.</p>';
   if (['manual_call', 'manual_sms'].includes(step.type)) body += '<p class="wf-sub">O fluxo pausa até alguém concluir ou dispensar a ação na fila de ações manuais.</p>';
-  if (spec?.ai) {
+  if (spec?.replacedBy) body += `<p class="wf-sub wfb-warn">Este nó foi substituído por ${h(actionSpec(spec.replacedBy)?.label || '')}. Ele continua funcionando neste fluxo.</p>`;
+  if (step.type === 'ai_agent_step') {
+    body += `<p class="wf-sub">${step.config.takeover === 'conversation' ? 'O agente responde cada mensagem nova do contato e o fluxo espera. Quando a conversa termina, o fluxo segue pelo caminho do resultado: Objetivo cumprido, Passou para a equipe, Encerrou, Agendou (com um serviço escolhido) ou Sem resposta.' : 'O agente responde à última mensagem do contato e o fluxo segue para a próxima etapa. A resposta fica na variável escolhida.'}</p>
+      <p class="wf-sub">A IA usa a chave da OpenAI de quem salvar o fluxo, não é chamada no teste e conta no limite mensal de IA da subconta.</p>`;
+    if (!c.features?.contentAI) body += '<p class="wf-sub wfb-warn">Sem uma chave da OpenAI conectada, o agente registra erro e o fluxo segue. Conecte em Visão da agência → Configurações → OpenAI.</p>';
+  } else if (spec?.ai) {
     body += `<p class="wf-sub">A IA roda em segundo plano com a chave da OpenAI de quem salvar o fluxo. O contato espera a resposta (até 10 minutos) e segue para a próxima etapa. Para ramificar, use um Se / Senão ou Roteador com a condição “Variável do fluxo”.${step.type === 'ai_decision' ? ' A variável recebe uma das opções e {{vars.NOME_motivo}} traz o motivo.' : step.type === 'ai_intent' ? ' Sem encaixe, a variável fica “outra”; {{vars.NOME_confianca}} traz a confiança de 0 a 100.' : ''} No teste, a IA não é chamada e as variáveis ficam vazias. O uso conta no limite mensal de IA da subconta.</p>`;
     if (!c.features?.contentAI) body += '<p class="wf-sub wfb-warn">Sem uma chave da OpenAI conectada, estas etapas registram erro e o fluxo segue. Conecte em Visão da agência → Configurações → OpenAI.</p>';
   }
@@ -399,7 +413,7 @@ export function pickerHtml(kind, data = '') {
   const groups = kind === 'trigger' ? triggerCatalog : actionCatalog;
   return `<div class="wf-picker" ${data}>
     <label class="wf-search">${icon('search', 17)}<span class="sr-only">Buscar</span><input type="search" placeholder="Buscar ${kind === 'trigger' ? 'gatilho' : 'ação'}…" data-wf-action-search autofocus></label>
-    ${groups.map(group => `<div class="wf-picker-category"><h3 class="wf-picker-category-title">${h(group.group)}</h3><div class="wf-picker-grid">${group.items.map(item =>
+    ${groups.map(group => `<div class="wf-picker-category"><h3 class="wf-picker-category-title">${h(group.group)}</h3><div class="wf-picker-grid">${group.items.filter(item => !item.replacedBy).map(item =>
       btn(kind === 'trigger' ? 'trigger-insert' : 'node-insert', `<span class="wf-node-icon">${icon(item.icon, 20)}</span><span><strong>${h(item.label)}</strong>${item.scheduled ? '<small>Agendado</small>' : item.branch ? '<small>Cria ramificações</small>' : ''}</span>`,
         { id: item.type, cls: 'wf-picker-option' })).join('')}</div></div>`).join('')}
     <p data-wf-no-actions hidden role="status">Nada encontrado.</p></div>`;
@@ -448,7 +462,8 @@ export function builderClick(op, target, editor, { pick }) {
       else if (op === 'node-duplicate') {
         if (count(row) >= MAX_STEPS) throw Error(`Um fluxo aceita até ${MAX_STEPS} etapas.`);
         const copy = structuredClone(place.list[place.index]);
-        const fresh = node => { node.id = stepId(); (node.routes || []).forEach(route => { route.id = stepId(); route.steps?.forEach(fresh); }); ['yes', 'no', 'otherwise', 'body'].forEach(part => node[part]?.forEach(fresh)); };
+        // The agent node's paths keep their fixed ids (one per outcome).
+        const fresh = node => { node.id = stepId(); (node.routes || []).forEach(route => { if (node.type !== 'ai_agent_step') route.id = stepId(); route.steps?.forEach(fresh); }); ['yes', 'no', 'otherwise', 'body'].forEach(part => node[part]?.forEach(fresh)); };
         fresh(copy);
         let n = 0; eachStep([copy], () => n++);
         if (count(row) + n > MAX_STEPS) throw Error(`Um fluxo aceita até ${MAX_STEPS} etapas.`);

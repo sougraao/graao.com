@@ -351,6 +351,11 @@ export const conditionSubjects = [
 ];
 
 const conditions = f('conditions', 'Condições', 'conditions');
+// The channels an AI agent answers on in a workflow step.
+const CHANNELS = [['last', 'Canal da última mensagem do cliente'], ['WhatsApp', 'WhatsApp'], ['Email', 'E-mail'], ['Live chat', 'Chat ao vivo'], ['Instagram', 'Instagram'], ['Facebook', 'Messenger'], ['SMS', 'SMS']];
+// "Agente de IA" in "Assumir a conversa": the flow waits and goes on by the path of how the conversation ended.
+export const AGENT_OUTCOMES = [['goal', 'Objetivo cumprido'], ['handoff', 'Passou para a equipe'], ['end', 'Encerrou'], ['book', 'Agendou'], ['timeout', 'Sem resposta']];
+
 export const actionCatalog = [
   { group: 'Contato', items: [
     { type: 'add_tag', label: 'Adicionar tag', icon: 'tag', fields: [f('tag', 'Tag', 'text', { required: true })] },
@@ -649,18 +654,28 @@ export const actionCatalog = [
     ] }
   ] },
   { group: 'IA', items: [
-    { type: 'conversation_ai', label: 'Bot de IA na conversa', icon: 'chat', ai: true, description: 'Um agente de IA publicado lê a conversa com o contato e responde à última mensagem dele, com a base de conhecimento do agente. Ele passa a conversa para a equipe quando o cliente pede uma pessoa ou quando não sabe responder, encerra quando o cliente se despede e, com um serviço escolhido, oferece horários livres e marca o escolhido. A resposta fica em {{vars.nome}}.', fields: [
+    { type: 'ai_agent_step', label: 'Agente de IA', icon: 'spark', ai: true, description: 'Um agente de IA publicado conversa com o contato, com a base de conhecimento dele. Responder uma vez: responde à última mensagem e o fluxo segue. Assumir a conversa: responde cada mensagem nova e o fluxo espera; quando a conversa termina, segue pelo caminho do resultado. Usa a OpenAI de quem salvou o fluxo.', fields: [
+      f('agentId', 'Agente (publicado)', 'ref', { source: 'agents', required: true, empty: 'Escolha o agente' }),
+      f('takeover', 'O que o agente faz', 'select', { options: [['once', 'Responder uma vez'], ['conversation', 'Assumir a conversa']] }),
+      f('mode', 'Modo', 'select', { options: [['auto', 'Responder sozinho'], ['suggest', 'Sugerir à equipe (nota em Conversas)']] }),
+      f('channel', 'Canal', 'select', { options: CHANNELS }),
+      f('serviceId', 'Marcar horários do serviço (opcional)', 'ref', { source: 'services', empty: 'Não marcar horários' }),
+      f('goal', 'Objetivo desta etapa (opcional, aceita variáveis)', 'textarea', { placeholder: 'Descobrir o orçamento e marcar uma conversa com a equipe.' }),
+      f('variable', 'Guardar a resposta na variável', 'text', { required: true, value: 'resposta_agente' }),
+      f('timeoutHours', 'Encerrar se o cliente não responder em (horas)', 'number', { min: 1, max: 720, value: 24, when: { takeover: 'conversation' } })
+    ] },
+    { type: 'conversation_ai', label: 'Bot de IA na conversa', icon: 'chat', ai: true, replacedBy: 'ai_agent_step', description: 'Um agente de IA publicado lê a conversa com o contato e responde à última mensagem dele, com a base de conhecimento do agente. Ele passa a conversa para a equipe quando o cliente pede uma pessoa ou quando não sabe responder, encerra quando o cliente se despede e, com um serviço escolhido, oferece horários livres e marca o escolhido. A resposta fica em {{vars.nome}}.', fields: [
       f('agentId', 'Agente (publicado)', 'ref', { source: 'agents', required: true, empty: 'Escolha o agente' }),
       f('mode', 'Modo', 'select', { options: [['auto', 'Responder sozinho'], ['suggest', 'Sugerir à equipe (nota em Conversas)']] }),
-      f('channel', 'Canal', 'select', { options: [['last', 'Canal da última mensagem do cliente'], ['WhatsApp', 'WhatsApp'], ['Email', 'E-mail'], ['Live chat', 'Chat ao vivo'], ['Instagram', 'Instagram'], ['Facebook', 'Messenger'], ['SMS', 'SMS']] }),
+      f('channel', 'Canal', 'select', { options: CHANNELS }),
       f('serviceId', 'Marcar horários do serviço (opcional)', 'ref', { source: 'services', empty: 'Não marcar horários' }),
       f('variable', 'Guardar a resposta na variável', 'text', { required: true, value: 'resposta_bot' })
     ] },
-    { type: 'conversation_ai_status', label: 'Ligar ou desligar o bot de IA', icon: 'spark', description: 'Liga o bot de IA na conversa do contato: cada mensagem nova do cliente recebe a resposta do agente, até ele passar a conversa para a equipe, encerrar o atendimento ou ser desligado. As respostas usam a OpenAI de quem salvou este fluxo. Desligar também tira o bot da conversa.', fields: [
+    { type: 'conversation_ai_status', label: 'Ligar ou desligar o bot de IA', icon: 'spark', replacedBy: 'ai_agent_step', description: 'Liga o bot de IA na conversa do contato: cada mensagem nova do cliente recebe a resposta do agente, até ele passar a conversa para a equipe, encerrar o atendimento ou ser desligado. As respostas usam a OpenAI de quem salvou este fluxo. Desligar também tira o bot da conversa.', fields: [
       f('state', 'Bot', 'select', { options: [['on', 'Ligar'], ['off', 'Desligar']] }),
       f('agentId', 'Agente (publicado)', 'ref', { source: 'agents', empty: 'Escolha o agente', when: { state: 'on' } }),
       f('mode', 'Modo', 'select', { options: [['auto', 'Responder sozinho'], ['suggest', 'Sugerir à equipe (nota em Conversas)']], when: { state: 'on' } }),
-      f('channel', 'Canal', 'select', { options: [['last', 'Canal da última mensagem do cliente'], ['WhatsApp', 'WhatsApp'], ['Email', 'E-mail'], ['Live chat', 'Chat ao vivo'], ['Instagram', 'Instagram'], ['Facebook', 'Messenger'], ['SMS', 'SMS']], when: { state: 'on' } }),
+      f('channel', 'Canal', 'select', { options: CHANNELS, when: { state: 'on' } }),
       f('serviceId', 'Marcar horários do serviço (opcional)', 'ref', { source: 'services', empty: 'Não marcar horários', when: { state: 'on' } })
     ] },
     { type: 'ai_agent', label: 'Rodar agente de IA', icon: 'spark', ai: true, description: 'Manda uma mensagem para a versão publicada de um agente de IA desta subconta (com a base de conhecimento e a memória dele) e guarda a resposta em {{vars.nome}}. A execução aparece no histórico do agente.', fields: [
@@ -843,7 +858,7 @@ export function eachStep(steps, visit, path = []) {
   for (const step of steps || []) {
     visit(step, path);
     if (step.type === 'if_else') { eachStep(step.yes, visit, [...path, step.id, 'yes']); eachStep(step.no, visit, [...path, step.id, 'no']); }
-    if (step.type === 'router' || step.type === 'split') (step.routes || []).forEach(route => eachStep(route.steps, visit, [...path, step.id, route.id]));
+    if (step.type === 'router' || step.type === 'split' || step.type === 'ai_agent_step') (step.routes || []).forEach(route => eachStep(route.steps, visit, [...path, step.id, route.id]));
     if (step.type === 'router') eachStep(step.otherwise, visit, [...path, step.id, 'otherwise']);
     if (step.type === 'loop') eachStep(step.body, visit, [...path, step.id, 'body']);
   }
@@ -865,6 +880,7 @@ export function stepSummary(step, s) {
     case 'ai_decision': return `${String(c.options || '').slice(0, 50)} → vars.${c.variable || 'decisao'}`;
     case 'ai_intent': return `${String(c.intents || '').slice(0, 50)} → vars.${c.variable || 'intencao'}`;
     case 'ai_agent': return [ref('agents', c.agentId), c.variable ? `→ vars.${c.variable}` : ''].filter(Boolean).join(' ');
+    case 'ai_agent_step': return [ref('agents', c.agentId), c.takeover === 'conversation' ? 'assume a conversa' : 'responde uma vez', c.mode === 'suggest' ? '(sugere)' : ''].filter(Boolean).join(' · ');
     case 'conversation_ai': return [ref('agents', c.agentId), c.mode === 'suggest' ? 'sugere' : 'responde', c.variable ? `→ vars.${c.variable}` : ''].filter(Boolean).join(' ');
     case 'conversation_ai_status': return c.state === 'off' ? 'desligar' : ['ligar', ref('agents', c.agentId)].filter(Boolean).join(' ');
     case 'ai_prompt': case 'ai_summarize': case 'ai_translate': case 'ai_image': case 'ai_image_generate': case 'ai_video_generate': return c.variable ? `→ vars.${c.variable}` : '';

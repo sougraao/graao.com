@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { makeServer } from '../server.mjs';
 import { blank, execute } from '../model.mjs';
 import { deliverWebhook, privateAddress } from '../workflow-delivery.mjs';
-import { allActions, allTriggers, refSources, upgradeWorkflow } from '../ui/workflow-data.js';
+import { AGENT_OUTCOMES, allActions, allTriggers, eachStep, refSources, upgradeWorkflow } from '../ui/workflow-data.js';
+import { compile } from '../workflow-engine.mjs';
 
 const save = (s, key, data, id) => execute(s, { type: 'save', key, id, data });
 const flow = (s, data) => save(s, 'workflows', { name: 'Fluxo', active: true, ...data });
@@ -467,4 +468,42 @@ test('The public reply draws one of its versions, so the same text is not repeat
     drawn.push(s.workflowOutbox.filter(item => item.kind === 'meta-comment-reply').at(-1).body);
   }
   assert.deepEqual(drawn, ['Enviamos no seu Direct!', 'Olha o Direct 📩', 'Te mandei o link em privado'], 'the main text and each non-empty line are drawn evenly');
+});
+
+test('The agent node saves one path per outcome when it takes over the conversation', () => {
+  const s = blank('W');
+  s.agents = [{ id: 'ag1', name: 'Atendente', published: { version: 1 } }];
+  assert.deepEqual(AGENT_OUTCOMES.map(([id]) => id), ['goal', 'handoff', 'end', 'book', 'timeout']);
+  const spec = allActions.find(item => item.type === 'ai_agent_step');
+  assert.deepEqual([spec.label, spec.icon, spec.ai, spec.group], ['Agente de IA', 'spark', true, 'IA']);
+  assert.deepEqual(spec.fields.map(field => field.key), ['agentId', 'takeover', 'mode', 'channel', 'serviceId', 'goal', 'variable', 'timeoutHours']);
+  assert.deepEqual(spec.fields.find(field => field.key === 'timeoutHours').when, { takeover: 'conversation' });
+  const id = flow(s, { triggers: [{ type: 'customer_replied', config: {} }], steps: [{ type: 'ai_agent_step', config: { agentId: 'ag1', takeover: 'conversation', variable: 'resposta_agente' },
+    routes: [{ id: 'handoff', label: 'x', steps: [{ type: 'add_tag', config: { tag: 'equipe' } }] }, { id: 'inventado', steps: [{ type: 'add_tag', config: { tag: 'nunca' } }] }] }] });
+  const step = s.workflows.find(row => row.id === id).steps[0];
+  assert.deepEqual(step.routes.map(route => [route.id, route.label]), AGENT_OUTCOMES);
+  assert.deepEqual(step.routes.find(route => route.id === 'handoff').steps.map(row => row.config.tag), ['equipe']);
+  assert.ok(step.routes.every(route => route.id === 'handoff' || !route.steps.length), 'a path that is not an outcome is dropped');
+  assert.equal(step.config.timeoutHours, 24);
+  const seen = [];
+  eachStep([step], (row, path) => seen.push([row.type, path.at(-1) || '']));
+  assert.deepEqual(seen, [['ai_agent_step', ''], ['add_tag', 'handoff']]);
+  const graph = compile([step]);
+  assert.deepEqual(graph.nodes[step.id].routes.map(route => route.id), ['goal', 'handoff', 'end', 'book', 'timeout']);
+  assert.equal(graph.nodes[graph.nodes[step.id].routes[1].first].type, 'add_tag');
+});
+
+test('In "once" mode the agent node has no paths', () => {
+  const s = blank('W');
+  s.agents = [{ id: 'ag1', name: 'Atendente', published: { version: 1 } }];
+  const id = flow(s, { triggers: [{ type: 'customer_replied', config: {} }], steps: [{ type: 'ai_agent_step', config: { agentId: 'ag1', takeover: 'once', variable: 'resposta_agente' },
+    routes: AGENT_OUTCOMES.map(([route]) => ({ id: route, steps: [{ type: 'add_tag', config: { tag: route } }] })) }] });
+  const step = s.workflows.find(row => row.id === id).steps[0];
+  assert.equal(step.routes, undefined);
+  assert.equal(compile([step]).nodes[step.id].routes, undefined);
+});
+
+test('Old agent nodes are hidden from the add menu but still in the catalog', () => {
+  for (const type of ['conversation_ai', 'conversation_ai_status']) assert.equal(allActions.find(item => item.type === type)?.replacedBy, 'ai_agent_step', type);
+  assert.equal(allActions.find(item => item.type === 'ai_agent_step').replacedBy, undefined);
 });

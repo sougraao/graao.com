@@ -9,7 +9,7 @@ import { slaRecords } from './ui/conversation-sla.js';
 import { e164 } from './twilio.mjs';
 import { keywordMatch } from './keyword-match.mjs';
 import { connectorStep } from './ui/connectors-data.js';
-import { actionSpec, aiExtractFields, aiOptions, aiVariableName, allActions, allTriggers, eachStep, splitPercent, triggerSpec, upgradeWorkflow } from './ui/workflow-data.js';
+import { AGENT_OUTCOMES, actionSpec, aiExtractFields, aiOptions, aiVariableName, allActions, allTriggers, eachStep, splitPercent, triggerSpec, upgradeWorkflow } from './ui/workflow-data.js';
 
 const fail = (message, status = 400) => { throw Object.assign(new Error(message), { status }); };
 const str = (value, limit = 240) => typeof value === 'string' ? value.trim().slice(0, limit) : typeof value === 'number' ? String(value) : '';
@@ -230,6 +230,11 @@ export function workflowRecord(s, d) {
         step.routes = (Array.isArray(raw.routes) ? raw.routes : []).slice(0, 6).map((route, index) => ({ id: uniqueId(route?.id), label: str(route?.label, 60) || `Caminho ${index + 1}`, match: route?.match === 'any' ? 'any' : 'all', conditions: cleanConditions(route?.conditions), steps: list(route?.steps, depth + 1) }));
         step.otherwise = list(raw.otherwise, depth + 1);
       }
+      // Taking over the conversation, the flow goes on by the path of how it ended: one fixed path per outcome.
+      if (spec.type === 'ai_agent_step' && step.config.takeover === 'conversation') {
+        const given = Array.isArray(raw.routes) ? raw.routes : [];
+        step.routes = AGENT_OUTCOMES.map(([id, label]) => ({ id, label, steps: list(given.find(route => route?.id === id)?.steps, depth + 1) }));
+      }
       if (spec.type === 'loop') {
         step.body = list(raw.body, depth + 1);
         if (publishing && step.config.mode !== 'count' && !String(step.config.items || '').trim()) fail('Repetir: informe a lista.');
@@ -282,6 +287,7 @@ export function compile(steps) {
       if (step.type === 'if_else') { node.yes = chain(step.yes || [], after); node.no = chain(step.no || [], after); }
       if (step.type === 'router') { node.routes = (step.routes || []).map(route => ({ label: route.label, match: route.match, conditions: route.conditions || [], first: chain(route.steps || [], after) })); node.otherwise = chain(step.otherwise || [], after); }
       if (step.type === 'split') node.routes = (step.routes || []).map(route => ({ label: route.label, percent: route.percent, first: chain(route.steps || [], after) }));
+      if (step.type === 'ai_agent_step' && step.routes) node.routes = step.routes.map(route => ({ id: route.id, label: route.label, first: chain(route.steps || [], after) }));
       // The body's last step goes back to the loop step, which decides between the next item and the rest of the flow.
       if (step.type === 'loop') node.body = chain(step.body || [], step.id);
       nodes[step.id] = node;
