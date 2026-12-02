@@ -709,6 +709,9 @@ export const removedSteps = {
   ivr_record: 'URA: gravar recado', ivr_hangup: 'URA: desligar'
 };
 export const actionSpec = type => allActions.find(item => item.type === type);
+// Nome para mostrar: a etapa ou o gatilho de telefonia removido continua com o nome antigo, nunca o código.
+export const stepLabel = type => actionSpec(type)?.label || removedSteps[type] || type;
+export const triggerLabel = type => triggerSpec(type)?.label || removedSteps[type] || type;
 
 // "nome = descrição" lines of the extract action, as variable names the engine can store.
 export const aiVariableName = value => String(value || '').trim().toLowerCase().normalize('NFD').replace(/\p{Diacritic}/gu, '').replace(/[^\w]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40);

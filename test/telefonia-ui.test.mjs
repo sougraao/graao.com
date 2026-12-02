@@ -4,7 +4,8 @@ import '../ui/screens.js';
 import { crmTabs } from '../ui/crm.js';
 import { conversationSections } from '../ui/conversations.js';
 import { callReportView } from '../ui/call-report.js';
-import { builderCanvas } from '../ui/workflow-builder.js';
+import { builderCanvas, workflowTriggerText } from '../ui/workflow-builder.js';
+import { stepLabel, triggerLabel } from '../ui/workflow-data.js';
 import { blank } from '../model.mjs';
 
 // A telefonia saiu do graao: as telas não mostram mais Telefonia, Discador nem o número do graao.
@@ -45,6 +46,23 @@ test('o editor mostra a etapa e o gatilho de telefonia de um fluxo antigo com o 
   assert.match(panel, /As ligações saíram do graao/);
   const trigger = builderCanvas({ s, features: {} }, { ...editor, node: 't:t1' }, '');
   assert.match(trigger, /As ligações saíram do graao/);
+});
+
+test('a etapa removida marcada com Erro interrompe o fluxo avisa que a execução para', () => {
+  const s = blank();
+  const row = { name: 'antigo', triggers: [], steps: [{ id: 's1', type: 'call', config: { stopOnError: true } }, { id: 's2', type: 'add_tag', config: { tag: 'x' } }] };
+  const panel = builderCanvas({ s, features: {} }, { row, node: 's1' }, '');
+  assert.match(panel, /Erro interrompe o fluxo/);
+  assert.doesNotMatch(panel, /segue para a próxima/);
+});
+
+test('a lista de fluxos, o teste e a escolha de etapa mostram o nome da etapa removida, não o código', () => {
+  const s = blank();
+  assert.match(workflowTriggerText({ triggers: [{ id: 't1', type: 'call_details', config: {} }], steps: [] }, s), /^Ligação terminou/);
+  assert.equal(stepLabel('call'), 'Ligar para o contato');
+  assert.equal(stepLabel('add_tag'), 'Adicionar tag');
+  assert.equal(triggerLabel('call_details'), 'Ligação terminou');
+  assert.equal(triggerLabel('contact_created'), 'Contato criado');
 });
 
 test('Conversas mostra a ligação antiga sem o player da gravação e sem o botão Ligar pelo número do graao', async () => {

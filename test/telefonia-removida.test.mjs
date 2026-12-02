@@ -57,6 +57,20 @@ test('salvar de novo um fluxo antigo mantém as etapas e os gatilhos removidos, 
   assert.deepEqual(again.steps.map(step => step.type), ['ivr_say', 'add_tag']);
 });
 
+test('a etapa removida marcada com Erro interrompe o fluxo continua parando o fluxo depois de salvar de novo', () => {
+  const s = blank();
+  const id = save(s, 'workflows', { name: 'antigo', active: false, triggers: [{ type: 'contact_created' }],
+    steps: [{ type: 'call', config: { numberId: 'n1', stopOnError: true } }, { type: 'add_tag', config: { tag: 'depois-da-ligacao' } }] });
+  const saved = s.workflows.find(row => row.id === id);
+  assert.equal(saved.steps[0].config.stopOnError, true);
+  save(s, 'workflows', { ...saved, active: true }, id);
+  assert.equal(s.workflows.find(row => row.id === id).steps[0].config.stopOnError, true);
+  const contactId = contact(s);
+  const run = s.runs.find(row => row.workflowId === id);
+  assert.equal(run.status, 'Failed', run.results.join(' | '));
+  assert.equal(s.contacts.find(row => row.id === contactId).tags.includes('depois-da-ligacao'), false);
+});
+
 test('uma execução parada esperando a URA termina com erro na primeira varredura', () => {
   const s = blank();
   const contactId = contact(s);

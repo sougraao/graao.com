@@ -7,7 +7,7 @@ import { scoreTriggerMatches } from './scoring-model.mjs';
 import { canMessage } from './preference-model.mjs';
 import { slaRecords } from './ui/conversation-sla.js';
 import { connectorStep } from './ui/connectors-data.js';
-import { actionSpec, aiExtractFields, aiOptions, aiVariableName, allActions, allTriggers, eachStep, removedSteps, splitPercent, triggerSpec, upgradeWorkflow } from './ui/workflow-data.js';
+import { actionSpec, aiExtractFields, aiOptions, aiVariableName, allActions, allTriggers, eachStep, removedSteps, splitPercent, stepLabel, triggerSpec, upgradeWorkflow } from './ui/workflow-data.js';
 
 const fail = (message, status = 400) => { throw Object.assign(new Error(message), { status }); };
 const str = (value, limit = 240) => typeof value === 'string' ? value.trim().slice(0, limit) : typeof value === 'number' ? String(value) : '';
@@ -31,7 +31,6 @@ const FAILURES = /^(erro|sem contato|sem nome|sem oportunidade|sem agendamento|s
 // o gatilho nunca dispara e uma execução parada esperando uma ligação termina na próxima varredura.
 export const removedTelephony = new Set(Object.keys(removedSteps));
 const TELEPHONY_GONE = 'erro: as ligações saíram do graao';
-const stepLabel = type => actionSpec(type)?.label || removedSteps[type] || type;
 
 // Bot de IA nas conversas: the channels it can answer on, and the step that sends on each.
 export const BOT_CHANNELS = { WhatsApp: 'send_whatsapp', Email: 'send_email', 'Live chat': 'send_live_chat', Instagram: 'send_instagram_dm', Facebook: 'send_messenger', SMS: 'send_sms' };
@@ -211,7 +210,8 @@ export function workflowRecord(s, d) {
     if (depth > 6) fail('Use no máximo 6 níveis de ramificação.');
     return (Array.isArray(steps) ? steps : []).map(raw => {
       if (++count > MAX_STEPS) fail(`Um fluxo aceita até ${MAX_STEPS} etapas.`);
-      if (removedTelephony.has(raw?.type)) return { id: uniqueId(raw.id), type: raw.type, config: {} };
+      // Mantém o "Erro interrompe o fluxo": sem ele, salvar de novo trocaria parar por seguir.
+      if (removedTelephony.has(raw?.type)) return { id: uniqueId(raw.id), type: raw.type, config: raw.config?.stopOnError === true ? { stopOnError: true } : {} };
       const spec = actionSpec(raw?.type) || fail('Ação desconhecida.');
       const step = { id: uniqueId(raw.id), type: spec.type, config: cleanConfig(s, spec, raw.config, { publishing, label: spec.label }) };
       if (raw.config?.stopOnError === true) step.config.stopOnError = true;
