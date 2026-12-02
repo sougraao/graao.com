@@ -552,7 +552,7 @@ export const AGENCY_PLANS: AgencyPlan[] = [
     highlights: [
       'Tudo do Starter, sem limite de clientes',
       'App desktop com a marca da agência',
-      'Repasse de IA, e-mail e ligações aos clientes com a sua margem',
+      'Repasse de IA e e-mail aos clientes com a sua margem',
       'Setups de conta para abrir cada cliente novo pronto',
     ],
   },
@@ -801,7 +801,7 @@ export const FAQ_ITEMS: FAQItem[] = [
     id: 'custos-adicionais',
     question: 'Existem custos adicionais?',
     answer:
-      'A mensalidade cobre a plataforma inteira. A IA usa a chave da OpenAI da própria agência, então você paga o consumo direto à OpenAI, sem taxa do graao. WhatsApp por QR Code não tem custo por mensagem. Ligações e envios em volume são cobrados pelo uso, e nos planos Unlimited e Agency Pro você repassa esses custos aos clientes com a sua margem.',
+      'A mensalidade cobre a plataforma inteira. A IA usa a chave da OpenAI da própria agência, então você paga o consumo direto à OpenAI, sem taxa do graao. WhatsApp por QR Code não tem custo por mensagem. Envios de e-mail em volume são cobrados pelo uso, e nos planos Unlimited e Agency Pro você repassa esses custos aos clientes com a sua margem.',
   },
   {
     id: 'como-funciona-ia',
