@@ -161,7 +161,8 @@ export function installMentions(root, { request }) {
   document.body.append(pop);
 
   async function refresh(container = root) {
-    const pills = [...container.querySelectorAll('.mention[data-mention]:not([data-mention-checked])')];
+    // A resposta do chat em andamento é redesenhada a cada pedaço; confere quando ela termina.
+    const pills = [...container.querySelectorAll('.mention[data-mention]:not([data-mention-checked])')].filter(pill => !pill.closest('.streaming'));
     if (!pills.length) return;
     for (const pill of pills) pill.dataset.mentionChecked = '1';
     const wanted = new Map();

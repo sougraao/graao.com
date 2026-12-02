@@ -10248,5 +10248,6 @@ export default {
   "Sugestões de menção": "Sugerencias de mención",
   "Tela": "Pantalla",
   "Demanda": "Demanda",
-  "Escreva um comentário. Use @ para mencionar.": "Escriba un comentario. Use @ para mencionar."
+  "Escreva um comentário. Use @ para mencionar.": "Escriba un comentario. Use @ para mencionar.",
+  "Pergunte ao Graao. Use @ para pessoas e clientes, # para telas.": "Pregunte al Graao. Use @ para personas y clientes, # para pantallas."
 };
