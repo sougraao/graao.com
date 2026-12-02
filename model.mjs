@@ -642,7 +642,8 @@ function executeCommand(s, command, { workspace = 'demo', trackClick = true } = 
           origin: 'human',
           ...(mid ? { externalId: mid } : {})
         }).id;
-        run(s, 'Customer replied', { contactId: contact.id, channel, body: d.body });
+        // `kind` tells a public comment from a direct message: {{trigger.kind}} in the flow, and the AI agent answers only DMs.
+        run(s, 'Customer replied', { contactId: contact.id, channel, body: d.body, kind: d.kind === 'comment' ? 'comment' : 'dm' });
       }
       const event = d.kind === 'comment' ? 'social_comment_received' : 'social_dm_received';
       run(s, event, { ...d, contactId: contact?.id || d.contactId || '' });

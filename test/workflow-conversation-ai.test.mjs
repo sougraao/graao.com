@@ -165,6 +165,27 @@ test('A published agent with "Cliente respondeu" answers on its own, without a w
   assert.equal(queued().length, 0, 'only agents with "Cliente respondeu" answer by themselves');
 });
 
+test('A comment does not wake the agent that answers by itself; a direct message does', () => {
+  const { s } = setup();
+  s.agents.push({ id: 'ag3', name: 'Atendimento', published: { version: 1, at: '2026-11-29T10:00:00Z', triggers: [{ type: 'customer-replied' }] } });
+  const meta = data => execute(s, { type: 'social-interaction-trigger', data: { network: 'instagram', accountId: '17841400000000002', senderId: '9001', authorName: 'Ana', ...data } });
+  const queued = () => s.workflowOutbox.filter(item => item.bot);
+  meta({ kind: 'comment', mid: '17900000000000003', commentId: '17900000000000003', mediaId: '17800000000000001', body: 'quero' });
+  assert.equal(queued().length, 0, 'a comment is public: the agent does not answer it in the Direct');
+  meta({ kind: 'dm', mid: 'm_1', body: 'Oi, quero saber o preço' });
+  assert.deepEqual(queued().map(item => item.agentId), ['ag3']);
+});
+
+test('"Cliente respondeu" knows whether the message was a comment or a direct message', () => {
+  const { s } = setup();
+  const seen = flow(s, 'Só DM', { type: 'customer_replied', config: {} }, [{ type: 'if_else', config: { match: 'all', conditions: [{ subject: 'trigger', key: 'kind', op: 'equals', value: 'dm' }] }, yes: [{ type: 'add_tag', config: { tag: 'veio-por-dm' } }], no: [{ type: 'add_tag', config: { tag: 'veio-por-comentario' } }] }]);
+  const meta = data => execute(s, { type: 'social-interaction-trigger', data: { network: 'instagram', accountId: '17841400000000002', senderId: '9001', authorName: 'Ana', ...data } });
+  const { contactId } = meta({ kind: 'comment', mid: '17900000000000003', commentId: '17900000000000003', mediaId: '17800000000000001', body: 'quero' });
+  meta({ kind: 'dm', mid: 'm_1', body: 'Oi' });
+  assert.equal(runsOf(s, seen).length, 2);
+  assert.deepEqual(s.contacts.find(row => row.id === contactId).tags.filter(tag => tag.startsWith('veio-')).sort(), ['veio-por-comentario', 'veio-por-dm']);
+});
+
 test('Publishing keeps the key of who published; an agent published before can be published again with no changes', () => {
   const s = blank();
   const agent = editAgent(s, 'create', { template: 'support' });

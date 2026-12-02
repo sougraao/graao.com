@@ -1672,6 +1672,8 @@ export function createEngine({ add, now, preferencePath = null, makeAffiliate = 
   }
   // A new message of a client whose conversation has the bot on: the agent answers (at most BOT_DAILY_REPLIES a day).
   function botInbound(s, ctx) {
+    // A comment is public: the agent answers in a conversation, so a comment never reaches it.
+    if (ctx.kind === 'comment') return;
     const found = contactOf(s, ctx.contactId);
     if (found) agentBot(s, found, ctx);
     const contact = found, bot = contact?.aiBot;
