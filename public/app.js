@@ -29,7 +29,7 @@ import { mountAgentScreen } from './agents.js';
 import { mountAgentHub } from './agent-hub.js';
 import { installContentAI } from './content-ai.js';
 import { installReputation, reputationTabs } from './reputation.js';
-import { installProduction, myDemandsHref, myTurnCount, productionTabs } from './production.js';
+import { installProduction, myDemandsHref, myTurnCount, panelSpot, productionTabs, restorePanelSpot } from './production.js';
 import { bindMyDemands } from './production-agency.js';
 import { afterSitesRender, installSites } from './sites.js';
 import { afterFormsRender, installForms } from './forms.js';
@@ -380,6 +380,8 @@ function render(){
   const kanbanScroll = renderedView === viewKey ? G('.kanban')?.scrollLeft || 0 : 0;
   const timelineScroll = renderedView === viewKey ? G('[data-ep-tl-scroll]') : null, timelineAt = timelineScroll && [timelineScroll.scrollLeft, timelineScroll.scrollTop];
   renderedView = viewKey;
+  // Painel da demanda: guarda o campo com foco, o texto não salvo e a rolagem para devolver depois do desenho.
+  const productionSpot = c.view === 'production' ? panelSpot(document) : null;
   const agencyName=c.agency?.name&&!['My Agency','Minha agência'].includes(c.agency.name)?c.agency.name:'';
   const brand=agencyName||brandName(c.agency?.brand), customLink=c.agency?.menuLinks.find(l=>l.id===c.tab);
   const active=nav.find(x=>x[0]===c.view);
@@ -393,6 +395,7 @@ function render(){
   mobileShell.paint();
   if (getLanguage() === 'es') translateDom(app);
   mountBeautifulUI(G('#screen'), c, { render });
+  if (c.view === 'production') restorePanelSpot(document, productionSpot);
   if(c.view==='conversations'&&c.thread) {const area=G('.thread-messages');if(area)area.scrollTop=area.scrollHeight;}
   if(c.view==='dashboard') { G('#screen').scrollTop=previousScroll; }
   if(c.view==='marketing'&&c.tab==='events') placeTimeline(...(timelineAt||[]));
