@@ -49,7 +49,6 @@ export const BOT_CHANNELS = { WhatsApp: 'send_whatsapp', Email: 'send_email', 'L
 const BOT_DAILY_REPLIES = 30;
 // Events whose triggers compare keywords: only the most specific automation answers each message.
 const KEYWORD_EVENTS = ['social_dm_received', 'social_comment_received'];
-const AGENT_PAUSE_MS = 24 * 60 * 60 * 1000;
 const BOT_INPUT_CHARS = 12000;
 
 /** What a knowledge base is searched with: what the client said last (a message, a phone turn), not the whole
@@ -1628,7 +1627,7 @@ export function createEngine({ add, now, preferencePath = null, makeAffiliate = 
       booked = config.serviceId && bookAppointment && Number.isFinite(at) ? bookAppointment(s, contact, { serviceId: config.serviceId, start: new Date(at).toISOString() }) : { error: 'sem serviço para marcar' };
       lines.push(booked.error ? `não marcou: ${booked.error}` : `marcou ${decision.day} ${decision.time}`);
     }
-    if (decision.action === 'handoff' && contact.aiBot?.origin === 'agent') pauseAgentBot(contact);
+    if (decision.action === 'handoff' && contact.aiBot?.origin === 'agent') endAgentBot(contact);
     if (['handoff', 'end'].includes(decision.action) && contact.aiBot) delete contact.aiBot;
     if (decision.text) {
       if (config.mode === 'suggest') {
@@ -1652,24 +1651,14 @@ export function createEngine({ add, now, preferencePath = null, makeAffiliate = 
     if (decision.action === 'end') { lines.push('encerrou o atendimento'); event('ended'); }
     return { decision, line: lines.join(' · ') || 'sem resposta' };
   }
-  // Agentes de IA com o gatilho "Cliente respondeu": the most recently published one answers by itself, with no
-  // workflow, on every channel but e-mail. It stays quiet with a contact for AGENT_PAUSE_MS after it hands off or a
-  // person of the team answers in Conversas.
-  const answersAlone = agent => Boolean(agent?.published?.triggers?.some(trigger => trigger.type === 'customer-replied'));
-  function agentBot(s, contact, ctx) {
-    if (contact.aiBot?.origin === 'agent' && !answersAlone((s.agents || []).find(row => row.id === contact.aiBot.agentId))) delete contact.aiBot;
-    if (ctx.channel === 'Email' || !BOT_CHANNELS[ctx.channel]) return;
-    // It answers on the channel the message came in.
-    if (contact.aiBot?.origin === 'agent') contact.aiBot.channel = ctx.channel;
-    if (contact.aiBot) return;
-    if (contact.aiBotPause && String(contact.aiBotPause.until) > now()) return;
-    delete contact.aiBotPause;
-    const agent = (s.agents || []).filter(answersAlone).sort((a, b) => String(b.published.at || '').localeCompare(String(a.published.at || '')))[0];
-    if (agent) contact.aiBot = { status: 'on', agentId: agent.id, mode: 'auto', channel: ctx.channel, serviceId: '', workflowId: '', origin: 'agent', since: now(), day: '', replies: 0 };
+  // Agents have no triggers: an automation calls them. A contact an agent was already answering on its own (before
+  // agents lost their triggers) keeps it, on the channel the message came in, until the conversation ends, the agent
+  // hands off or a person of the team answers in Conversas.
+  function agentBot(contact, ctx) {
+    if (contact.aiBot?.origin === 'agent' && ctx.channel !== 'Email' && BOT_CHANNELS[ctx.channel]) contact.aiBot.channel = ctx.channel;
   }
-  function pauseAgentBot(contact) {
+  function endAgentBot(contact) {
     if (contact.aiBot?.origin === 'agent') delete contact.aiBot;
-    contact.aiBotPause = { until: new Date(Date.parse(now()) + AGENT_PAUSE_MS).toISOString() };
   }
   // A new message of a client whose conversation has the bot on: the agent answers (at most BOT_DAILY_REPLIES a day).
   function botInbound(s, ctx) {
@@ -1678,7 +1667,7 @@ export function createEngine({ add, now, preferencePath = null, makeAffiliate = 
     const found = contactOf(s, ctx.contactId);
     // A keyword automation (or "Resposta padrão") took this DM: the bot stays quiet, unless that automation owns the bot.
     if (ctx.handledBy && !String(ctx.handledBy).split(',').includes(found?.aiBot?.workflowId || '-')) return;
-    if (found) agentBot(s, found, ctx);
+    if (found) agentBot(found, ctx);
     const contact = found, bot = contact?.aiBot;
     if (!bot || bot.status !== 'on' || !BOT_CHANNELS[ctx.channel]) return;
     if (bot.origin === 'agent' && ctx.channel === 'Email') return;
@@ -1836,7 +1825,7 @@ export function createEngine({ add, now, preferencePath = null, makeAffiliate = 
     onEvent?.(s, type, ctx, { matches: trigger => matchTrigger(trigger, type, ctx) });
     if (type === 'customer_replied') botInbound(s, ctx);
     // A person of the team answered in Conversas: the agent that answers by itself steps aside.
-    if (type === 'user_replied' && contactOf(s, ctx.contactId)) pauseAgentBot(contactOf(s, ctx.contactId));
+    if (type === 'user_replied' && contactOf(s, ctx.contactId)) endAgentBot(contactOf(s, ctx.contactId));
     if (ctx.contactId) {
       for (const run of s.runs.filter(row => row.contactId === ctx.contactId && ['Running', 'Waiting'].includes(row.status) && row.graph)) {
         if (run.status === 'Waiting' && run.waitFor && eventMatches(run.waitFor.type, run.waitFor.value, type, ctx, s)) { resume(s, run, run.waitFor.goal ? 'Meta alcançada' : 'Evento aconteceu: seguindo'); continue; }

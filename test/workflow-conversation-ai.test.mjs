@@ -126,50 +126,45 @@ test('The bot switched on in the conversation answers each new message until it 
   assert.equal(contact().aiBot, undefined);
 });
 
-test('A published agent with "Cliente respondeu" answers on its own, without a workflow, until the team takes over', () => {
+test('A published agent no longer answers by itself; a contact that already had it keeps it until the conversation ends', () => {
   const { s, contactId } = setup();
   s.agents.push({ id: 'ag3', name: 'Atendimento', published: { version: 1, at: '2026-11-29T10:00:00Z', triggers: [{ type: 'customer-replied' }, { type: 'chat' }] } });
   const contact = () => s.contacts.find(row => row.id === contactId);
   const queued = () => s.workflowOutbox.filter(item => item.bot);
   const take = () => { const item = queued().at(-1); s.workflowOutbox = s.workflowOutbox.filter(row => !row.bot); return item; };
 
+  inbound(s, contactId, 'Oi, vocês abrem sábado?');
+  assert.equal(queued().length, 0, 'an agent acts only when an automation calls it, even with the old trigger saved');
+  assert.equal(contact().aiBot, undefined);
+
+  // A contact the agent was already answering before this change keeps it, on the channel the message came in.
+  contact().aiBot = { status: 'on', agentId: 'ag3', mode: 'auto', channel: 'WhatsApp', serviceId: '', workflowId: '', origin: 'agent', since: '2026-11-30T10:00:00.000Z', day: '', replies: 0 };
   inbound(s, contactId, 'Oi', 'Email');
   assert.equal(queued().length, 0, 'e-mails are left to the team');
-  inbound(s, contactId, 'Oi, vocês abrem sábado?');
+  inbound(s, contactId, 'E domingo?', 'Instagram');
   const item = take();
-  assert.deepEqual([item.agentId, item.workflowId, item.contactId], ['ag3', '', contactId]);
-  assert.match(item.input, /Cliente: Oi, vocês abrem sábado\?/);
-  answer(s, item, 'Abrimos sim, das 9h às 13h.');
-  assert.equal(s.messages.filter(row => row.contactId === contactId && row.direction === 'Outbound' && row.channel === 'WhatsApp').at(-1).body, 'Abrimos sim, das 9h às 13h.');
-  assert.ok(s.workflowOutbox.some(row => row.kind === 'whatsapp'), 'the reply goes out on WhatsApp');
+  assert.deepEqual([item.agentId, item.workflowId, item.contactId, contact().aiBot.channel], ['ag3', '', contactId, 'Instagram']);
+  answer(s, item, 'Domingo não abrimos. [[ENCERRAR]]');
+  assert.equal(contact().aiBot, undefined, 'ending the conversation turns it off for good');
+  inbound(s, contactId, 'Ok, obrigada');
+  assert.equal(queued().length, 0);
 
-  // A person of the team answering in Conversas takes over: the agent stays quiet with this contact.
+  // A person of the team answering in Conversas also takes over for good.
+  contact().aiBot = { status: 'on', agentId: 'ag3', mode: 'auto', channel: 'WhatsApp', serviceId: '', workflowId: '', origin: 'agent', since: '2026-11-30T10:00:00.000Z', day: '', replies: 0 };
   execute(s, { type: 'message', data: { contactId, channel: 'WhatsApp', direction: 'Outbound', body: 'Oi, aqui é a Ana.' } });
+  assert.equal(contact().aiBot, undefined);
   inbound(s, contactId, 'Oi Ana!');
-  assert.equal(queued().length, 0, 'the team took over');
-
-  // Handing off also keeps it quiet; another contact still gets answers.
-  delete contact().aiBotPause;
-  inbound(s, contactId, 'Quero falar com uma pessoa');
-  answer(s, take(), '[[TRANSFERIR]] Claro, alguém da equipe já continua.');
-  inbound(s, contactId, 'Alô?');
-  assert.equal(queued().length, 0, 'after a handoff the agent waits for the team');
-  const other = save(s, 'contacts', { name: 'Caio', phone: '+5511988880000', tags: [], custom: {} });
-  inbound(s, other, 'Bom dia');
-  assert.equal(take().agentId, 'ag3');
-
-  // Without the trigger (or unpublished) nothing answers.
-  s.agents.find(row => row.id === 'ag3').published.triggers = [{ type: 'chat' }];
-  const third = save(s, 'contacts', { name: 'Duda', phone: '+5511977770000', tags: [], custom: {} });
-  inbound(s, third, 'Oi');
-  assert.equal(queued().length, 0, 'only agents with "Cliente respondeu" answer by themselves');
+  assert.equal(queued().length, 0, 'the agent does not come back');
 });
 
-test('A comment does not wake the agent that answers by itself; a direct message does', () => {
+test('A comment does not reach the agent a contact already had; a direct message does', () => {
   const { s } = setup();
-  s.agents.push({ id: 'ag3', name: 'Atendimento', published: { version: 1, at: '2026-11-29T10:00:00Z', triggers: [{ type: 'customer-replied' }] } });
+  s.agents.push({ id: 'ag3', name: 'Atendimento', published: { version: 1, at: '2026-11-29T10:00:00Z' } });
   const meta = data => execute(s, { type: 'social-interaction-trigger', data: { network: 'instagram', accountId: '17841400000000002', senderId: '9001', authorName: 'Ana', ...data } });
   const queued = () => s.workflowOutbox.filter(item => item.bot);
+  const { contactId } = meta({ kind: 'dm', mid: 'm_0', body: 'Olá' });
+  assert.equal(queued().length, 0);
+  s.contacts.find(row => row.id === contactId).aiBot = { status: 'on', agentId: 'ag3', mode: 'auto', channel: 'Instagram', serviceId: '', workflowId: '', origin: 'agent', since: '2026-11-30T10:00:00.000Z', day: '', replies: 0 };
   meta({ kind: 'comment', mid: '17900000000000003', commentId: '17900000000000003', mediaId: '17800000000000001', body: 'quero' });
   assert.equal(queued().length, 0, 'a comment is public: the agent does not answer it in the Direct');
   meta({ kind: 'dm', mid: 'm_1', body: 'Oi, quero saber o preço' });
