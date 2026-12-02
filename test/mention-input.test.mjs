@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { applySuggestion, highlightHtml, mentionQueryAt, suggestions } from '../ui/mention-input.js';
+import { applySuggestion, floatNear, highlightHtml, mentionQueryAt, suggestions } from '../ui/mention-input.js';
 
 // Spec 5.2: sugestões ao digitar @ ou #, no formato do diretório de /api/mentions/directory.
 const dir = {
@@ -72,4 +72,17 @@ test('no chat, #tela de subconta só é destacada com um cliente na mensagem (co
   assert.doesNotMatch(highlightHtml('#producao de @soci e @lumiere', dir), /mention-tela/);
   assert.match(highlightHtml('#minhas-demandas', dir), /mention-tela/, 'tela da agência não precisa de cliente');
   assert.match(highlightHtml('#producao', { ...dir, scope: 'w2' }), /mention-tela/, 'no comentário a tela é da própria subconta');
+});
+
+// O app roda com html{zoom:.9}: a âncora vem em pixels da tela e o left/top do estilo é multiplicado pelo zoom.
+test('floatNear: cartão e lista colados à âncora mesmo com o zoom de 90% da página', () => {
+  const viewport = { width: 1440, height: 900 };
+  assert.deepEqual(floatNear({ left: 450, top: 268, bottom: 288 }, { width: 270, height: 90 }, viewport, 0.9), { left: 500, top: 327, above: false });
+  assert.deepEqual(floatNear({ left: 450, top: 268, bottom: 288 }, { width: 270, height: 90 }, viewport), { left: 450, top: 294, above: false });
+});
+
+test('floatNear: perto do fim da tela abre acima; sem caber à direita, encosta na margem', () => {
+  const viewport = { width: 1440, height: 900 };
+  assert.deepEqual(floatNear({ left: 1300, top: 800, bottom: 820 }, { width: 300, height: 160 }, viewport), { left: 1132, top: 634, above: true });
+  assert.deepEqual(floatNear({ left: 20, top: 500, bottom: 540 }, { width: 340, height: 200 }, { width: 390, height: 700 }, 1, { preferAbove: true }), { left: 20, top: 294, above: true });
 });

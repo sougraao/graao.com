@@ -10,6 +10,25 @@ const QUERY = /(^|[\s(])([@#])([\p{L}\p{N}-]{0,30})$/u;
 const WORD = /[\p{L}\p{N}-]/u;
 const kindIcons = { pessoa: 'contacts', cliente: 'users', demanda: 'check' };
 
+/**
+ * Onde abrir uma caixa flutuante (cartão ou lista) junto da âncora: embaixo, ou em cima quando não cabe (ou quando
+ * `preferAbove` e cabe). `anchor` e `size` vêm do getBoundingClientRect, em pixels da tela. O app roda com
+ * html{zoom:.9} e o left/top do estilo é multiplicado pelo zoom, então a resposta já vem dividida por ele.
+ * @param {{ left: number, top: number, bottom: number }} anchor
+ * @param {{ width: number, height: number }} size
+ * @param {{ width: number, height: number }} viewport
+ */
+export function floatNear(anchor, size, viewport, zoom = 1, { gap = 6, preferAbove = false } = {}) {
+  const roomAbove = anchor.top - gap - size.height > 0;
+  const above = preferAbove ? roomAbove : anchor.bottom + gap + size.height > viewport.height && roomAbove;
+  const left = Math.max(8, Math.min(anchor.left, viewport.width - size.width - 8));
+  const top = above ? anchor.top - gap - size.height : anchor.bottom + gap;
+  const z = zoom > 0 ? zoom : 1;
+  return { left: Math.round(left / z), top: Math.round(top / z), above };
+}
+/** O zoom do app no <html> (1 no celular, onde o CSS volta para 100%). */
+export const pageZoom = () => document.documentElement.currentCSSZoom || 1;
+
 /** A consulta que termina no cursor: `@lu` → { sigil: '@', query: 'lu', start }. Dentro de código não conta. */
 export function mentionQueryAt(text, caret) {
   const before = String(text ?? '').slice(0, caret);
@@ -162,12 +181,11 @@ export function attachMentionInput(textarea, { loadDirectory }) {
     textarea.setAttribute('aria-activedescendant', `${id}-${active}`);
   }
   function place() {
-    const r = textarea.getBoundingClientRect();
-    const h = list.offsetHeight;
-    const above = matchMedia('(max-width: 640px)').matches ? r.top - 6 - h > 0 : r.bottom + 6 + h > innerHeight && r.top - 6 - h > 0;
-    list.classList.toggle('is-above', above);
-    const left = Math.max(8, Math.min(r.left, innerWidth - list.offsetWidth - 8));
-    Object.assign(list.style, { left: `${left}px`, top: `${above ? r.top - 6 - h : r.bottom + 6}px` });
+    const { width, height } = list.getBoundingClientRect();
+    const spot = floatNear(textarea.getBoundingClientRect(), { width, height }, { width: innerWidth, height: innerHeight }, pageZoom(),
+      { preferAbove: matchMedia('(max-width: 640px)').matches });
+    list.classList.toggle('is-above', spot.above);
+    Object.assign(list.style, { left: `${spot.left}px`, top: `${spot.top}px` });
   }
   function open() {
     if (!list.isConnected) document.body.append(list);

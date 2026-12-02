@@ -3,6 +3,7 @@
 import { icon } from './icons.js';
 import { tr } from './i18n.js';
 import { mentionScreens, parseMentions, refParts } from './mention-format.js';
+import { floatNear, pageZoom } from './mention-input.js';
 
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const TOKEN = /^([@#])\[([^\]\n]{1,80})\]\((pessoa|cliente|tela|demanda|post):([A-Za-z0-9_./@-]{1,160})\)/;
@@ -178,10 +179,10 @@ export function installMentions(root, { request }) {
   }
 
   const place = pill => {
-    const r = pill.getBoundingClientRect(), w = pop.offsetWidth || 300, h = pop.offsetHeight || 160;
-    const left = Math.max(8, Math.min(r.left, innerWidth - w - 8));
-    const top = r.bottom + 6 + h > innerHeight && r.top - h - 6 > 0 ? r.top - h - 6 : r.bottom + 6;
-    Object.assign(pop.style, { left: `${left}px`, top: `${top}px` });
+    const box = pop.getBoundingClientRect(), z = pageZoom();
+    const size = { width: box.width || 300 * z, height: box.height || 160 * z };
+    const spot = floatNear(pill.getBoundingClientRect(), size, { width: innerWidth, height: innerHeight }, z);
+    Object.assign(pop.style, { left: `${spot.left}px`, top: `${spot.top}px` });
   };
   async function open(pill) {
     clearTimeout(closer);
