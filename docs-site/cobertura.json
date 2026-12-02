@@ -320,5 +320,12 @@
     "titulo": "Usar ou desativar o guia de configuração da subconta",
     "fase": "extra",
     "status": "escrito"
+  },
+  {
+    "grupo": "conversas",
+    "artigo": "ligacoes",
+    "titulo": "Registrar ligações e ver o histórico",
+    "fase": "extra",
+    "status": "escrito"
   }
 ]

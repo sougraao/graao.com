@@ -8,7 +8,7 @@ const MiB = 1024 * 1024;
 const db = (pct, extra = {}) => ({ key: 'db', label: 'Banco', used: pct * 5 * MiB, limit: 500 * MiB, unit: 'bytes', cycle: 'total', pct, level: pct >= 95 ? 'critical' : pct >= 80 ? 'warn' : 'ok', projection: null, ...extra });
 const view = (services, extra = {}) => ({
   checkedAt: Date.UTC(2026, 10, 25, 17, 2), services,
-  settings: { alertEmail: 'dono@example.test', twilioMinUsd: 10, plans: {}, pushDevices: 0 },
+  settings: { alertEmail: 'dono@example.test', plans: {}, pushDevices: 0 },
   channels: { email: true, push: false },
   unmonitored: [{ name: 'AbacatePay', url: 'https://www.abacatepay.com/app' }],
   ...extra

@@ -81,21 +81,6 @@ A ação é o que o workflow faz depois do gatilho: enviar uma mensagem, mudar u
 | **Ação manual: WhatsApp** |  |
 | **Ação manual: ligação** |  |
 
-## Telefonia
-
-| Ação | Para que serve |
-| --- | --- |
-| **Ligar para o contato** | Liga primeiro para o telefone da equipe e, quando alguém atende, completa a ligação com o contato, mostrando o número do Graao. A ligação aparece em Conversas e no relatório de ligações e dispara Ligação terminou. |
-| **Deixar recado por ligação** | Liga para o contato e, quando cai na caixa postal (ou alguém atende), fala o texto ou toca o áudio e desliga. |
-| **Adicionar ao discador** | Coloca o contato na fila do discador (Conversas → Discador), para a equipe ligar em sequência. Contatos sem telefone ou em não perturbe ficam de fora. |
-| **Ligação do Voice AI** | Um agente de IA publicado liga para o contato e conversa por voz, com a base de conhecimento dele e o objetivo desta etapa. Pode transferir para a equipe, encerrar ou marcar um horário do serviço escolhido. A transcrição vai para Conversas e dispara Ligação do Voice AI terminou. Usa a OpenAI de quem salvou o fluxo. |
-| **Validar telefone** | Consulta o telefone do contato (Twilio Lookup): se o número existe e o tipo de linha. Guarda em `{{vars.telefone_status}}` (valid ou invalid) e `{{vars.telefone_tipo}}` e dispara Telefone validado. |
-| **URA: falar ou tocar** | Fala um texto ou toca um áudio para quem ligou e segue para a próxima etapa. Só funciona em fluxos que começam por Início da URA, durante a ligação. |
-| **URA: coletar dígitos** | Fala o menu e espera a pessoa digitar no teclado. Os dígitos ficam em `{{vars.nome}}`: use Se / Senão para cada opção. Sem resposta, a variável fica vazia. Só funciona em fluxos que começam por Início da URA, durante a ligação. |
-| **URA: transferir ligação** | Toca nos telefones da equipe (um por linha, todos ao mesmo tempo) e conecta quem atender. O resultado fica em `{{vars.ivr_transferencia}}` (completed, no-answer, busy). Só funciona em fluxos que começam por Início da URA, durante a ligação. |
-| **URA: gravar recado** | Fala o aviso e grava o recado depois do bipe. O recado vai para Conversas e o link fica em `{{vars.ivr_gravacao}}`. Só funciona em fluxos que começam por Início da URA, durante a ligação. |
-| **URA: desligar** | Fala uma despedida (opcional) e encerra a ligação. As etapas seguintes que não são de URA continuam. Só funciona em fluxos que começam por Início da URA, durante a ligação. |
-
 ## CRM e pagamentos
 
 | Ação | Para que serve |
