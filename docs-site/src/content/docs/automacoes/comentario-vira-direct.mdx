@@ -21,11 +21,16 @@ Alguém comenta "QUERO" num post e recebe o link na mensagem privada, sem a equi
 
 1. No menu da subconta, abra **Automações**, clique em **Criar fluxo de trabalho** e escolha **Iniciar do zero**.
 
-2. Clique em **Adicionar gatilho** e escolha **Comentário em post social (ManyChat)**. Em **Rede**, escolha **Instagram** ou **Facebook**. Em **Palavra-chave no comentário**, escreva a palavra que a pessoa deve comentar, por exemplo QUERO. Maiúsculas e minúsculas não fazem diferença, e a palavra vale em qualquer parte do comentário.
+2. Clique em **Adicionar gatilho** e escolha **Comentário em post social (ManyChat)**. Configure:
+   - **Rede**: **Instagram** ou **Facebook**.
+   - **Post**: um post que o Planejador social publicou, ou **Qualquer post**. O mesmo post publicado no Instagram e no Facebook vale nas duas redes.
+   - **Palavras-chave**: as palavras que a pessoa deve comentar, separadas por vírgula, por exemplo QUERO, PREÇO. Vale qualquer uma delas. Maiúsculas e minúsculas não fazem diferença, e cada palavra vale em qualquer parte do comentário. Em branco, vale qualquer comentário.
+   - **Ignorar comentários com**: palavras que tiram o comentário do fluxo, mesmo com a palavra-chave, por exemplo golpe, spam.
+   - **Quais comentários**: **Só comentários principais** deixa de fora as respostas a outros comentários.
 
 3. Clique em **Adicionar ação** e escolha **Enviar Direct no Instagram** (ou **Enviar mensagem no Messenger**, para a página do Facebook). Escreva a mensagem com o link, por exemplo "Oi, `{{contact.first_name}}`! Aqui está o link: https://…". Essa primeira mensagem vai como resposta privada ao comentário.
 
-4. Se quiser responder também no post, adicione a ação **Responder comentário público**, por exemplo "Enviamos no seu Direct!".
+4. Se quiser responder também no post, adicione a ação **Responder comentário público**, por exemplo "Enviamos no seu Direct!". Em **Outras versões**, escreva mais frases, uma por linha: o graao sorteia uma a cada comentário, para a mesma resposta não se repetir embaixo de todos.
 
 5. Clique em **Publicar**. Cada comentário com a palavra dispara o fluxo.
 
@@ -55,6 +60,9 @@ Só a primeira resposta privada é aceita. Na segunda, o graao tenta mandar na c
 
 **Os botões funcionam?**
 Não na resposta privada, que a Meta documenta só com texto. Nas mensagens depois que a pessoa responder, os botões viram respostas rápidas normalmente.
+
+**Posso escolher um post que não foi publicado pelo graao?**
+Ainda não. A lista de **Post** mostra os posts que o Planejador social publicou no Instagram ou no Facebook. Para outros posts, deixe **Qualquer post** e use uma palavra-chave própria da campanha.
 
 ## Veja também
 

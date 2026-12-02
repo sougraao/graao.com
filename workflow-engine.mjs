@@ -355,6 +355,18 @@ export function createEngine({ add, now, preferencePath = null, makeAffiliate = 
     return true;
   };
 
+  // "Comentário em post social": any listed word, none of the ignored ones, the chosen post, and top-level comments only when asked.
+  // On Facebook a top-level comment comes with parent_id equal to the post; on Instagram, without parent_id.
+  const wordList = value => String(value || '').split(',').map(word => lower(word.trim())).filter(Boolean);
+  function commentMatches(c, ctx) {
+    const body = lower(ctx.body || ctx.comment), want = wordList(c.keyword), skip = wordList(c.exclude);
+    if (want.length && !want.some(word => body.includes(word))) return false;
+    if (skip.some(word => body.includes(word))) return false;
+    if (c.replies === 'root' && ctx.parentId && ctx.parentId !== ctx.mediaId) return false;
+    if (c.post && !String(c.post).split(',').includes(String(ctx.mediaId || ''))) return false;
+    return true;
+  }
+
   function matchTrigger(trigger, type, ctx) {
     if (trigger.type !== type) return false;
     const c = trigger.config || {};
@@ -372,7 +384,7 @@ export function createEngine({ add, now, preferencePath = null, makeAffiliate = 
       case 'contact_tag': return (c.change || 'added') === ctx.change && (!c.tag || lower(c.tag) === lower(ctx.tag));
       case 'contact_dnd': return (c.state || 'on') === ctx.state;
       case 'customer_replied': return (!c.channel || c.channel === ctx.channel) && (!c.keyword || lower(ctx.body).includes(lower(c.keyword)));
-      case 'social_comment_received': return (!c.network || c.network === ctx.network) && (!c.keyword || lower(ctx.body || ctx.comment).includes(lower(c.keyword)));
+      case 'social_comment_received': return (!c.network || c.network === ctx.network) && commentMatches(c, ctx);
       case 'social_dm_received': return (!c.network || c.network === ctx.network) && (!c.keyword || lower(ctx.body).includes(lower(c.keyword)));
       case 'site_page_viewed': return (!c.projectId || c.projectId === ctx.projectId) && (!c.page || lower(String(c.page).trim().replace(/^\/+|\/+$/g, '') || 'index') === lower(ctx.page));
       case 'external_tracking_event': return (!c.event || c.event === ctx.event) && (!c.url || lower(ctx.url).includes(lower(c.url)));
@@ -686,7 +698,9 @@ export function createEngine({ add, now, preferencePath = null, makeAffiliate = 
         const channel = network === 'facebook' ? 'Facebook' : 'Instagram';
         if (!network || !/^\d{3,64}$/.test(accountId) || !/^\d{3,64}(?:_\d{3,64})?$/.test(commentId)) return 'erro: esta ação exige um comentário recebido pela Meta';
         if (!text(c.body).trim()) return 'erro: resposta vazia';
-        const row = message(channel, c.body);
+        // The text and each line of "Outras versões" are drawn evenly, so the same reply is not repeated under every comment.
+        const versions = [text(c.body), ...text(c.variants).split('\n')].map(version => version.trim()).filter(Boolean);
+        const row = message(channel, versions[Math.floor(Math.random() * versions.length)]);
         row.commentId = commentId;
         row.publicComment = true;
         outbox(s, { kind: 'meta-comment-reply', runId: run.id, network, accountId, commentId, body: row.body, contactId: contact.id, messageId: row.id });
