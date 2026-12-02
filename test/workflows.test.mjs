@@ -365,6 +365,60 @@ test('An old keyword trigger opened and saved again keeps matching by contains',
   assert.deepEqual([runsOf(s, dm).length, runsOf(s, comment).length], [1, 1]);
 });
 
+const tagFlow = (s, trigger, tag) => flow(s, { triggers: [trigger], steps: [{ type: 'add_tag', config: { tag } }] });
+
+test('Only the most specific keyword automation answers a DM', () => {
+  const s = blank('W');
+  const loose = tagFlow(s, { type: 'social_dm_received', config: { keyword: 'quero', match: 'contains' } }, 'loose');
+  const strict = tagFlow(s, { type: 'social_dm_received', config: { keyword: 'quero', match: 'word' } }, 'strict');
+  metaDm(s, 'instagram', 'quero');
+  assert.deepEqual([runsOf(s, loose).length, runsOf(s, strict).length], [0, 1], '"palavra inteira" is more specific than "contém"');
+  metaDm(s, 'instagram', 'queroo');
+  assert.deepEqual([runsOf(s, loose).length, runsOf(s, strict).length], [1, 1], 'when only the looser one matches, it answers');
+});
+
+test('Ties go to the oldest automation, then to the id', () => {
+  const s = blank('W');
+  const one = tagFlow(s, { type: 'social_dm_received', config: { keyword: 'quero', match: 'word' } }, 'um');
+  const two = tagFlow(s, { type: 'social_dm_received', config: { keyword: 'quero', match: 'word' } }, 'dois');
+  s.workflows.find(row => row.id === one).created = '2026-11-02T00:00:00.000Z';
+  s.workflows.find(row => row.id === two).created = '2026-11-01T00:00:00.000Z';
+  metaDm(s, 'instagram', 'quero');
+  assert.deepEqual([runsOf(s, one).length, runsOf(s, two).length], [0, 1], 'the oldest wins');
+
+  const t = blank('W');
+  const ids = [0, 1, 2].map(n => tagFlow(t, { type: 'social_dm_received', config: { keyword: 'quero', match: 'word' } }, `t${n}`));
+  for (const id of ids) t.workflows.find(row => row.id === id).created = '2026-11-01T00:00:00.000Z';
+  metaDm(t, 'instagram', 'quero');
+  metaDm(t, 'instagram', 'Quero!');
+  const winner = [...ids].sort()[0];
+  assert.deepEqual(ids.map(id => runsOf(t, id).length), ids.map(id => id === winner ? 2 : 0), 'same instant: always the smallest id');
+});
+
+test('Automations without keywords keep running next to the winner, and the default reply runs only when no keyword matched', () => {
+  const s = blank('W');
+  const keyword = tagFlow(s, { type: 'social_dm_received', config: { keyword: 'quero', match: 'word' } }, 'quero');
+  const any = tagFlow(s, { type: 'social_dm_received', config: { keyword: '' } }, 'toda-dm');
+  const fallback = tagFlow(s, { type: 'social_default_reply', config: { network: 'instagram' } }, 'padrao');
+  const count = () => [keyword, any, fallback].map(id => runsOf(s, id).length);
+  metaDm(s, 'instagram', 'quero o link');
+  assert.deepEqual(count(), [1, 1, 0]);
+  metaDm(s, 'instagram', 'oi, tudo bem?');
+  assert.deepEqual(count(), [1, 2, 1], 'nobody answered by keyword: the default reply does');
+  metaDm(s, 'facebook', 'oi pelo Messenger');
+  assert.deepEqual(count(), [1, 3, 1], 'the default reply was set to Instagram only');
+  metaComment(s, 'instagram', 'oi');
+  assert.deepEqual(count(), [1, 3, 1], 'comments never reach the default reply');
+});
+
+test('Only the most specific keyword automation answers a comment', () => {
+  const s = blank('W');
+  const loose = tagFlow(s, { type: 'social_comment_received', config: { keyword: 'quero', match: 'contains' } }, 'loose');
+  const exact = tagFlow(s, { type: 'social_comment_received', config: { keyword: 'quero', match: 'equals' } }, 'exact');
+  metaComment(s, 'instagram', 'QUERO!');
+  assert.deepEqual([runsOf(s, loose).length, runsOf(s, exact).length], [0, 1]);
+});
+
 test('Comment trigger: the post picker lists what the Social Planner published on Instagram and Facebook, and only that post starts the flow', () => {
   const s = blank('W');
   s.socialAccounts.push({ id: 'acc-ig', provider: 'instagram', externalId: '17841400000000002', name: 'Clínica' }, { id: 'acc-fb', provider: 'facebook', externalId: '111', name: 'Página' },

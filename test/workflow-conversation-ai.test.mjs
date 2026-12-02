@@ -176,6 +176,27 @@ test('A comment does not wake the agent that answers by itself; a direct message
   assert.deepEqual(queued().map(item => item.agentId), ['ag3']);
 });
 
+test('A bot switched on by another automation stays quiet when a keyword automation takes the DM', () => {
+  const { s } = setup();
+  const meta = (mid, body) => execute(s, { type: 'social-interaction-trigger', data: { kind: 'dm', network: 'instagram', accountId: '17841400000000002', senderId: '9001', authorName: 'Ana', mid, body } });
+  const { contactId } = meta('m_0', 'Olá');
+  const keyword = flow(s, 'Link', { type: 'social_dm_received', config: { keyword: 'quero', match: 'word' } }, [{ type: 'add_tag', config: { tag: 'link' } }]);
+  const contact = s.contacts.find(row => row.id === contactId);
+  contact.aiBot = { status: 'on', agentId: 'ag1', mode: 'auto', channel: 'last', serviceId: '', workflowId: 'outro-fluxo', since: '2026-12-01T10:00:00.000Z', day: '', replies: 0 };
+  const queued = () => s.workflowOutbox.filter(item => item.bot);
+
+  meta('m_1', 'quero o link');
+  assert.equal(runsOf(s, keyword).length, 1);
+  assert.equal(queued().length, 0, 'the keyword automation answers this one; the bot stays quiet');
+  meta('m_2', 'e o horário?');
+  assert.equal(queued().length, 1, 'a message no automation takes still goes to the bot');
+
+  s.workflowOutbox = [];
+  contact.aiBot.workflowId = keyword;
+  meta('m_3', 'quero mais');
+  assert.equal(queued().length, 1, 'unless the automation that took the DM is the one that owns the bot');
+});
+
 test('"Cliente respondeu" knows whether the message was a comment or a direct message', () => {
   const { s } = setup();
   const seen = flow(s, 'Só DM', { type: 'customer_replied', config: {} }, [{ type: 'if_else', config: { match: 'all', conditions: [{ subject: 'trigger', key: 'kind', op: 'equals', value: 'dm' }] }, yes: [{ type: 'add_tag', config: { tag: 'veio-por-dm' } }], no: [{ type: 'add_tag', config: { tag: 'veio-por-comentario' } }] }]);

@@ -104,8 +104,9 @@ O gatilho é o evento que inicia o workflow. A lista abaixo segue os grupos do e
 
 | Gatilho | Para que serve |
 | --- | --- |
-| **Comentário em post social (ManyChat)** | Quando alguém comenta num post do Instagram ou da página do Facebook conectada no Social Planner. Maiúsculas não fazem diferença e cada palavra vale em qualquer parte do comentário. Use `{{trigger.body}}` para o comentário. |
-| **Mensagem direta / DM recebida** |  |
+| **Comentário em post social (ManyChat)** | Quando alguém comenta num post do Instagram ou da página do Facebook conectada no Social Planner. Maiúsculas, acentos e a pontuação em volta não fazem diferença, e "Palavra inteira" não confunde "oi" com "boi". Se outra automação de palavra-chave também casar, só a de regra mais específica responde. Use `{{trigger.body}}` para o comentário. |
+| **Mensagem direta / DM recebida** | Quando chega uma mensagem no Instagram Direct ou no Messenger da página conectada no Social Planner. Maiúsculas, acentos e a pontuação em volta não fazem diferença, e "Palavra inteira" não confunde "oi" com "boi". Se outra automação de palavra-chave também casar, só a de regra mais específica responde. Use `{{trigger.body}}` para a mensagem. |
+| **Resposta padrão no Direct e no Messenger** | Quando chega uma DM no Instagram ou no Messenger e nenhuma automação de palavra-chave pegou. Use para responder com um agente de IA ou avisar a equipe. |
 | **Mensagem de anúncio no WhatsApp** | Quando alguém manda mensagem pelo botão de um anúncio "Clique para o WhatsApp" do Facebook ou do Instagram. O anúncio vai para a atribuição do contato. Use `{{trigger.title}}` (título do anúncio), `{{trigger.adId}}` e `{{trigger.body}}`. |
 | **Formulário de cadastro do Facebook** | Quando alguém envia um formulário de cadastro (Lead Ads) no Facebook ou no Instagram, de uma página conectada no Social Planner. O contato é criado ou atualizado e as respostas viram nota. Use `{{trigger.form}}` e `{{trigger.campaign}}`. |
 | **Formulário de lead do Google Ads** | Quando alguém envia o formulário de lead de um anúncio do Google Ads com o webhook do Graao (URL e chave em Marketing → Rastreamento → Formulários). O contato é criado ou atualizado, o clique (gclid) fica na atribuição e as respostas viram nota. Use `{{trigger.form}}` e `{{trigger.campaign}}`. |

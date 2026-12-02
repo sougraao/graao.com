@@ -66,7 +66,7 @@ export const channels = [['', 'Qualquer canal'], ['WhatsApp', 'WhatsApp'], ['SMS
 const weekdays = [['1', 'Segunda'], ['2', 'Terça'], ['3', 'Quarta'], ['4', 'Quinta'], ['5', 'Sexta'], ['6', 'Sábado'], ['0', 'Domingo']];
 // Keyword triggers (Direct, Messenger, comments): how the words are compared, from the most specific to the least (keyword-match.mjs).
 const keywordMatchOptions = [['word', 'Palavra inteira'], ['equals', 'É igual a'], ['starts', 'Começa com'], ['contains', 'Contém em qualquer parte']];
-const keywordHelp = 'Maiúsculas, acentos e a pontuação em volta não fazem diferença, e "Palavra inteira" não confunde "oi" com "boi".';
+const keywordHelp = 'Maiúsculas, acentos e a pontuação em volta não fazem diferença, e "Palavra inteira" não confunde "oi" com "boi". Se outra automação de palavra-chave também casar, só a de regra mais específica responde.';
 const KEYWORD_TRIGGERS = ['social_dm_received', 'social_comment_received'];
 
 export const triggerCatalog = [
@@ -249,6 +249,9 @@ export const triggerCatalog = [
       f('keyword', 'Palavras-chave (separe por vírgula; vale qualquer uma)', 'text', { placeholder: 'Ex.: INFO, QUERO' }),
       f('match', 'Como comparar', 'select', { options: keywordMatchOptions }),
       f('exclude', 'Ignorar mensagens com (separe por vírgula)', 'text', { placeholder: 'Ex.: cancelar, spam' })
+    ] },
+    { type: 'social_default_reply', label: 'Resposta padrão no Direct e no Messenger', icon: 'send', description: 'Quando chega uma DM no Instagram ou no Messenger e nenhuma automação de palavra-chave pegou. Use para responder com um agente de IA ou avisar a equipe.', fields: [
+      f('network', 'Rede', 'select', { options: [['', 'Qualquer rede'], ['instagram', 'Instagram Direct'], ['facebook', 'Messenger']] })
     ] },
     { type: 'whatsapp_ad_click', label: 'Mensagem de anúncio no WhatsApp', icon: 'meg', description: 'Quando alguém manda mensagem pelo botão de um anúncio "Clique para o WhatsApp" do Facebook ou do Instagram. O anúncio vai para a atribuição do contato. Use {{trigger.title}} (título do anúncio), {{trigger.adId}} e {{trigger.body}}.', fields: [
       f('adId', 'ID do anúncio', 'text', { placeholder: 'Vazio = qualquer anúncio' }),
