@@ -320,5 +320,12 @@
     "titulo": "Usar ou desativar o guia de configuração da subconta",
     "fase": "extra",
     "status": "escrito"
+  },
+  {
+    "grupo": "ia",
+    "artigo": "pergunte-ao-graao",
+    "titulo": "Criar demandas e mencionar pessoas pelo Pergunte ao Graao",
+    "fase": "extra",
+    "status": "escrito"
   }
 ]
