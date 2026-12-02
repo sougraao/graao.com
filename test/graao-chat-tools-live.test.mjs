@@ -94,6 +94,8 @@ test('o Graao cria a demanda pela ferramenta e responde com as menções conferi
   assert.deepEqual(tools.map(e => e.data.state), ['start', 'done']);
   assert.equal(tools[1].data.ok, true);
   assert.equal(tools[0].data.label, `Criando demanda na @${handle}…`);
+  // Ao terminar, a linha diz o que aconteceu, ao lado do ícone de concluído.
+  assert.equal(tools[1].data.label, `Demanda criada na @${handle}`);
 
   assert.deepEqual(calls[0].tools.map(tool => tool.function.name), ['ver_producao_do_cliente', 'criar_demanda']);
   assert.ok(calls[1].messages.some(m => m.role === 'assistant' && m.tool_calls?.[0]?.function?.name === 'criar_demanda'));
@@ -133,8 +135,25 @@ test('no máximo 4 rodadas de ferramenta por resposta', async t => {
   assert.equal(calls.length, 5, 'quatro rodadas com ferramenta e uma última sem');
   assert.equal(calls[4].tools, undefined);
   assert.equal(answer.events.filter(e => e.event === 'tool' && e.data.state === 'start').length, 4);
+  assert.equal(answer.events.find(e => e.event === 'tool' && e.data.state === 'done').data.label, `Produção de @${handle} consultada`);
   assert.ok(answer.done, 'a resposta termina');
   assert.match(answer.done.message.content.parts[0], /\S/);
+});
+
+test('ferramenta recusada: a linha de andamento termina dizendo que não criou', async t => {
+  let round = 0;
+  const local = await start(t, async (_url, init) => {
+    const payload = JSON.parse(init.body);
+    if (!payload.stream) return titleReply();
+    round += 1;
+    if (round === 1) return callTool('call_1', 'criar_demanda', { cliente: 'Padaria', titulo: 'Banner', prazo: '2026-12-08' });
+    return say('Não achei a Padaria entre os clientes. Qual deles?');
+  });
+  const answer = await local.ask('Crie um banner para a Padaria');
+  const done = answer.events.find(e => e.event === 'tool' && e.data.state === 'done');
+  assert.equal(done.data.ok, false);
+  assert.equal(done.data.label, 'Demanda não criada na Padaria');
+  assert.equal((await local.store.load('demo')).demands?.length || 0, 0);
 });
 
 test('modelo que recusa ferramentas: o chat refaz sem elas e responde', async t => {

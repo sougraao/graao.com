@@ -750,13 +750,20 @@ ${s.description ? `*${s.description}*\n` : ''}${s.instructions}`).join('\n\n')}`
 }
 
 /** Linha de andamento da ferramenta (spec 4.3): "Criando demanda na @soci…". */
-function toolLabel(name, args, directory) {
+/** Linha de andamento da ferramenta: sem `state`, a de começo; com 'ok' ou 'failed', a de fim. */
+function toolLabel(name, args, directory, state = '') {
   const raw = String(args?.cliente ?? '').trim();
   const found = raw ? findOne(directory?.clients || [], raw, ['handle', 'id', 'name']).match : null;
   const client = found?.handle ? `@${found.handle}` : raw || 'subconta';
-  if (name === 'criar_demanda') return `Criando demanda na ${client}…`;
-  if (name === 'ver_producao_do_cliente') return `Vendo a produção de ${client}…`;
-  return 'Consultando…';
+  if (!state) {
+    if (name === 'criar_demanda') return `Criando demanda na ${client}…`;
+    if (name === 'ver_producao_do_cliente') return `Vendo a produção de ${client}…`;
+    return 'Consultando…';
+  }
+  // Ao terminar, a linha diz o que aconteceu (o ícone ao lado mostra se deu certo).
+  if (name === 'criar_demanda') return state === 'ok' ? `Demanda criada na ${client}` : `Demanda não criada na ${client}`;
+  if (name === 'ver_producao_do_cliente') return state === 'ok' ? `Produção de ${client} consultada` : `Produção de ${client} não consultada`;
+  return state === 'ok' ? 'Consulta feita' : 'Consulta não feita';
 }
 
 /** Confere as menções de um texto com o diretório de quem pergunta; sem diretório, o texto fica como veio. */
@@ -1050,7 +1057,8 @@ export function createAskHandler({ store, openAI, openAIRequest = fetch }) {
               ? await runChatTool(call.name, args, toolCtx)
               : { result: { ok: false, erro: 'Os argumentos da ferramenta vieram quebrados. Tente de novo.' } };
             if (out.action) actions.push(out.action);
-            emit('tool', { id: call.id, name: call.name, state: 'done', ok: out.result?.ok !== false, label });
+            const ok = out.result?.ok !== false;
+            emit('tool', { id: call.id, name: call.name, state: 'done', ok, label: toolLabel(call.name, args, directory, ok ? 'ok' : 'failed') });
             messages.push({ role: 'tool', tool_call_id: call.id, content: JSON.stringify(out.result) });
           }
         }
