@@ -64,6 +64,10 @@ const qualifiedField = f('qualified', 'Qualificação do lead', 'select', { opti
 const socialNetworks = [['facebook', 'Facebook'], ['instagram', 'Instagram'], ['linkedin', 'LinkedIn'], ['tiktok', 'TikTok'], ['youtube', 'YouTube'], ['pinterest', 'Pinterest'], ['threads', 'Threads'], ['x', 'X (Twitter)'], ['gbp', 'Google Business']];
 export const channels = [['', 'Qualquer canal'], ['WhatsApp', 'WhatsApp'], ['SMS', 'SMS'], ['Email', 'E-mail'], ['Live chat', 'Chat ao vivo']];
 const weekdays = [['1', 'Segunda'], ['2', 'Terça'], ['3', 'Quarta'], ['4', 'Quinta'], ['5', 'Sexta'], ['6', 'Sábado'], ['0', 'Domingo']];
+// Keyword triggers (Direct, Messenger, comments): how the words are compared, from the most specific to the least (keyword-match.mjs).
+const keywordMatchOptions = [['word', 'Palavra inteira'], ['equals', 'É igual a'], ['starts', 'Começa com'], ['contains', 'Contém em qualquer parte']];
+const keywordHelp = 'Maiúsculas, acentos e a pontuação em volta não fazem diferença, e "Palavra inteira" não confunde "oi" com "boi".';
+const KEYWORD_TRIGGERS = ['social_dm_received', 'social_comment_received'];
 
 export const triggerCatalog = [
   { group: 'Contato', items: [
@@ -232,16 +236,19 @@ export const triggerCatalog = [
     ] }
   ] },
   { group: 'Redes Sociais', items: [
-    { type: 'social_comment_received', label: 'Comentário em post social (ManyChat)', icon: 'chat', description: 'Quando alguém comenta num post do Instagram ou da página do Facebook conectada no Social Planner. Maiúsculas não fazem diferença e cada palavra vale em qualquer parte do comentário. Use {{trigger.body}} para o comentário.', fields: [
+    { type: 'social_comment_received', label: 'Comentário em post social (ManyChat)', icon: 'chat', description: `Quando alguém comenta num post do Instagram ou da página do Facebook conectada no Social Planner. ${keywordHelp} Use {{trigger.body}} para o comentário.`, fields: [
       f('network', 'Rede', 'select', { options: [['', 'Qualquer rede'], ['instagram', 'Instagram'], ['facebook', 'Facebook'], ['tiktok', 'TikTok']] }),
       f('post', 'Post', 'ref', { source: 'socialPosts', empty: 'Qualquer post' }),
       f('keyword', 'Palavras-chave (separe por vírgula; vale qualquer uma)', 'text', { placeholder: 'Ex.: QUERO, PREÇO, LINK' }),
+      f('match', 'Como comparar', 'select', { options: keywordMatchOptions }),
       f('exclude', 'Ignorar comentários com (separe por vírgula)', 'text', { placeholder: 'Ex.: golpe, spam' }),
       f('replies', 'Quais comentários', 'select', { options: [['', 'Comentários e respostas'], ['root', 'Só comentários principais']] })
     ] },
-    { type: 'social_dm_received', label: 'Mensagem direta / DM recebida', icon: 'send', fields: [
+    { type: 'social_dm_received', label: 'Mensagem direta / DM recebida', icon: 'send', description: `Quando chega uma mensagem no Instagram Direct ou no Messenger da página conectada no Social Planner. ${keywordHelp} Use {{trigger.body}} para a mensagem.`, fields: [
       f('network', 'Rede', 'select', { options: [['', 'Qualquer rede'], ['instagram', 'Instagram Direct'], ['facebook', 'Messenger']] }),
-      f('keyword', 'Contém a palavra', 'text', { placeholder: 'Ex.: INFO, QUERO' })
+      f('keyword', 'Palavras-chave (separe por vírgula; vale qualquer uma)', 'text', { placeholder: 'Ex.: INFO, QUERO' }),
+      f('match', 'Como comparar', 'select', { options: keywordMatchOptions }),
+      f('exclude', 'Ignorar mensagens com (separe por vírgula)', 'text', { placeholder: 'Ex.: cancelar, spam' })
     ] },
     { type: 'whatsapp_ad_click', label: 'Mensagem de anúncio no WhatsApp', icon: 'meg', description: 'Quando alguém manda mensagem pelo botão de um anúncio "Clique para o WhatsApp" do Facebook ou do Instagram. O anúncio vai para a atribuição do contato. Use {{trigger.title}} (título do anúncio), {{trigger.adId}} e {{trigger.body}}.', fields: [
       f('adId', 'ID do anúncio', 'text', { placeholder: 'Vazio = qualquer anúncio' }),
@@ -808,9 +815,15 @@ export const legacyTriggerType = name => legacyTrigger[name] || '';
 let seq = 0;
 export const stepId = () => `n${Date.now().toString(36)}${(seq++).toString(36)}${Math.random().toString(36).slice(2, 5)}`;
 
+// A keyword trigger saved before "Como comparar" existed keeps comparing by "contains"; new ones start with the editor's default.
+const keepsContains = trigger => KEYWORD_TRIGGERS.includes(trigger?.type) && !trigger.config?.match;
+
 export function upgradeWorkflow(row) {
   // A row in the new shape, unless an old client sent the legacy trigger/actions fields on top of it.
-  if (Array.isArray(row?.triggers) && Array.isArray(row?.steps) && !row.trigger && !Array.isArray(row.actions)) return row;
+  if (Array.isArray(row?.triggers) && Array.isArray(row?.steps) && !row.trigger && !Array.isArray(row.actions)) {
+    if (!row.triggers.some(keepsContains)) return row;
+    return { ...row, triggers: row.triggers.map(trigger => keepsContains(trigger) ? { ...trigger, config: { ...trigger.config, match: 'contains' } } : trigger) };
+  }
   const type = legacyTrigger[row?.trigger];
   const config = type === 'form_submitted' ? { formId: row.formId || '' } : type === 'pipeline_stage_changed' ? { stageId: row.stageId || '' }
     : type === 'trigger_link_clicked' ? { linkId: row.linkId || '' } : type === 'customer_replied' ? { channel: row.channel || '', keyword: row.keyword || '' } : {};

@@ -331,6 +331,40 @@ test('Comment trigger: any of the listed words, none of the ignored ones, and on
   assert.equal(runsOf(s, all).length, 1, 'without the option, replies still start the flow');
 });
 
+let dmSeq = 0;
+const metaDm = (s, network, body, extra = {}) => {
+  dmSeq++;
+  return execute(s, { type: 'social-interaction-trigger', data: { kind: 'dm', network, body, senderId: `9100${dmSeq}`, accountId: '17841400000000002', mid: `m_dm_${dmSeq}`, ...extra } });
+};
+
+test('The DM trigger matches a whole word and ignores the same letters inside another word', () => {
+  const s = blank('W');
+  const id = flow(s, { triggers: [{ type: 'social_dm_received', config: { network: 'instagram', keyword: 'oi', match: 'word' } }], steps: [{ type: 'add_tag', config: { tag: 'oi' } }] });
+  metaDm(s, 'instagram', 'Que boi bonito');
+  assert.equal(runsOf(s, id).length, 0, '"oi" inside "boi" is not the word');
+  metaDm(s, 'instagram', 'Oi!');
+  assert.equal(runsOf(s, id).length, 1);
+  const comment = flow(s, { triggers: [{ type: 'social_comment_received', config: { keyword: 'preço', match: 'equals', exclude: 'golpe' } }], steps: [{ type: 'add_tag', config: { tag: 'preco' } }] });
+  metaComment(s, 'instagram', 'qual o preço?');
+  assert.equal(runsOf(s, comment).length, 0, '"É igual a" needs the whole comment');
+  metaComment(s, 'instagram', ' Preco!! ');
+  assert.equal(runsOf(s, comment).length, 1, 'case, accents and the punctuation around it do not matter');
+});
+
+test('An old keyword trigger opened and saved again keeps matching by contains', () => {
+  const s = blank('W');
+  const dm = flow(s, { triggers: [{ type: 'social_dm_received', config: { network: 'instagram', keyword: 'oi' } }], steps: [{ type: 'add_tag', config: { tag: 'oi' } }] });
+  const comment = flow(s, { triggers: [{ type: 'social_comment_received', config: { keyword: 'oi' } }], steps: [{ type: 'add_tag', config: { tag: 'oi' } }] });
+  const config = id => s.workflows.find(row => row.id === id).triggers[0].config;
+  assert.equal(config(dm).match, 'contains');
+  assert.equal(config(comment).match, 'contains');
+  // The editor opens a flow through upgradeWorkflow: a trigger saved before keeps "contains" there too.
+  assert.equal(upgradeWorkflow({ triggers: [{ id: 'n0000000001', type: 'social_dm_received', config: { keyword: 'oi' } }], steps: [] }).triggers[0].config.match, 'contains');
+  metaDm(s, 'instagram', 'boi');
+  metaComment(s, 'instagram', 'boi');
+  assert.deepEqual([runsOf(s, dm).length, runsOf(s, comment).length], [1, 1]);
+});
+
 test('Comment trigger: the post picker lists what the Social Planner published on Instagram and Facebook, and only that post starts the flow', () => {
   const s = blank('W');
   s.socialAccounts.push({ id: 'acc-ig', provider: 'instagram', externalId: '17841400000000002', name: 'Clínica' }, { id: 'acc-fb', provider: 'facebook', externalId: '111', name: 'Página' },

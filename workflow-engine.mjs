@@ -7,6 +7,7 @@ import { scoreTriggerMatches } from './scoring-model.mjs';
 import { canMessage } from './preference-model.mjs';
 import { slaRecords } from './ui/conversation-sla.js';
 import { e164 } from './twilio.mjs';
+import { keywordMatch } from './keyword-match.mjs';
 import { connectorStep } from './ui/connectors-data.js';
 import { actionSpec, aiExtractFields, aiOptions, aiVariableName, allActions, allTriggers, eachStep, splitPercent, triggerSpec, upgradeWorkflow } from './ui/workflow-data.js';
 
@@ -355,13 +356,10 @@ export function createEngine({ add, now, preferencePath = null, makeAffiliate = 
     return true;
   };
 
-  // "Comentário em post social": any listed word, none of the ignored ones, the chosen post, and top-level comments only when asked.
-  // On Facebook a top-level comment comes with parent_id equal to the post; on Instagram, without parent_id.
-  const wordList = value => String(value || '').split(',').map(word => lower(word.trim())).filter(Boolean);
+  // "Comentário em post social": the keywords as the trigger compares them (keyword-match.mjs), the chosen post, and top-level
+  // comments only when asked. On Facebook a top-level comment comes with parent_id equal to the post; on Instagram, without parent_id.
   function commentMatches(c, ctx) {
-    const body = lower(ctx.body || ctx.comment), want = wordList(c.keyword), skip = wordList(c.exclude);
-    if (want.length && !want.some(word => body.includes(word))) return false;
-    if (skip.some(word => body.includes(word))) return false;
+    if (!keywordMatch(c, ctx.body || ctx.comment).matched) return false;
     if (c.replies === 'root' && ctx.parentId && ctx.parentId !== ctx.mediaId) return false;
     if (c.post && !String(c.post).split(',').includes(String(ctx.mediaId || ''))) return false;
     return true;
@@ -385,7 +383,7 @@ export function createEngine({ add, now, preferencePath = null, makeAffiliate = 
       case 'contact_dnd': return (c.state || 'on') === ctx.state;
       case 'customer_replied': return (!c.channel || c.channel === ctx.channel) && (!c.keyword || lower(ctx.body).includes(lower(c.keyword)));
       case 'social_comment_received': return (!c.network || c.network === ctx.network) && commentMatches(c, ctx);
-      case 'social_dm_received': return (!c.network || c.network === ctx.network) && (!c.keyword || lower(ctx.body).includes(lower(c.keyword)));
+      case 'social_dm_received': return (!c.network || c.network === ctx.network) && keywordMatch(c, ctx.body).matched;
       case 'site_page_viewed': return (!c.projectId || c.projectId === ctx.projectId) && (!c.page || lower(String(c.page).trim().replace(/^\/+|\/+$/g, '') || 'index') === lower(ctx.page));
       case 'external_tracking_event': return (!c.event || c.event === ctx.event) && (!c.url || lower(ctx.url).includes(lower(c.url)));
       case 'score_changed': return scoreTriggerMatches(c, ctx);
