@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import {
   agentDraft, agentIcons, agentLimits, agentResources, agentRevision, agentTemplate as templateById, changedAgentFields,
-  memoryKinds, scheduleOptions, triggerType
+  memoryKinds
 } from './ui/agents-data.js';
 import { keyOwner, validBases } from './ai-model.mjs';
 import { agentKnowledgeBase, kbLimits } from './ui/ai-data.js';
@@ -19,24 +19,6 @@ function optionalText(value, limit, label) {
   const result = text(value);
   if (result.length > limit) fail(`Use até ${limit.toLocaleString('pt-BR')} caracteres em ${label}.`);
   return result;
-}
-
-function validTriggers(list) {
-  if (!Array.isArray(list) || list.length > agentLimits.triggers) fail(`Adicione até ${agentLimits.triggers} gatilhos.`);
-  const seen = new Set();
-  return list.flatMap(trigger => {
-    const type = triggerType(trigger?.type);
-    if (!type) fail('Escolha um gatilho da lista.');
-    let value = '';
-    if (type.field) {
-      value = requiredText(trigger.value, agentLimits.triggerValue, `o campo ${type.field.label.toLowerCase()} do gatilho`);
-      if (type.field.options && !type.field.options.includes(value)) fail(`Escolha a frequência entre ${scheduleOptions.join(', ')}.`);
-    }
-    const key = `${type.id}:${value.toLowerCase()}`;
-    if (seen.has(key)) return [];
-    seen.add(key);
-    return [value ? { type: type.id, value } : { type: type.id }];
-  });
 }
 
 function validSubagents(list) {
@@ -63,7 +45,6 @@ function validDraft(draft) {
       text: requiredText(source?.text, agentLimits.sourceText, 'o conteúdo da fonte')
     })),
     bases: Array.isArray(draft.bases) ? [...new Set(draft.bases.filter(id => typeof id === 'string'))].slice(0, kbLimits.agentBases) : [],
-    triggers: validTriggers(draft.triggers ?? [{ type: 'chat' }]),
     subagents: validSubagents(draft.subagents ?? []),
     resources: Object.fromEntries(agentResources.map(([key]) => [key, resources[key] === true]))
   };
@@ -107,6 +88,8 @@ export function editAgent(state, operation, input) {
   switch (operation) {
     case 'save':
       Object.assign(agent, validDraft(input), { bases: validBases(state, input.bases) });
+      // Agents no longer have triggers: an automation calls them (the old field is dropped on the next save).
+      delete agent.triggers;
       delete agent.role;
       break;
     case 'publish':

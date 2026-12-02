@@ -3,8 +3,8 @@ import { approvalCard, loadingState, taskRows, thinkingState } from './beautiful
 import { promptBar, streamingText } from './beautiful-ui-more.js';
 import { h } from './screens.js';
 import {
-  agentDraft, agentFieldNames, agentIcons, agentLimits, agentResources, agentRevision, agentTemplates, changedAgentFields, needsReindex, needsRepublish,
-  memoryKinds, triggerGroups, triggerLabel, triggerType, triggerTypes
+  agentDraft, agentFieldNames, agentIcons, agentLimits, agentResources, agentRevision, agentTemplates, agentUsage, changedAgentFields, needsReindex,
+  memoryKinds
 } from './agents-data.js';
 import { agentHubScreen, hubTabs } from './agent-hub.js';
 import { kbLimits, retrievalLabels } from './ai-data.js';
@@ -46,18 +46,12 @@ const statusDot = agent => {
 };
 
 // Why the unchanged agent asks for one more publish.
-const republishTitle = agent => (needsRepublish(agent) ? 'Publique de novo para o agente responder sozinho nas conversas'
-  : 'Publique de novo para indexar as fontes coladas e o agente buscar nelas por significado');
+const republishTitle = 'Publique de novo para indexar as fontes coladas e o agente buscar nelas por significado';
 
 function when(iso) {
   if (!iso) return '';
   const date = new Date(iso);
   return dayFormat.format(date) === dayFormat.format(new Date()) ? timeFormat.format(date) : dayFormat.format(date);
-}
-
-function triggerChips(triggers, removable = false) {
-  return triggers.map((trigger, index) => `<span class="agent-chip">${icon(triggerType(trigger.type)?.icon || 'bolt', 13)}${h(triggerLabel(trigger))}${
-    removable ? `<button type="button" class="chip-remove" data-remove-trigger="${index}" aria-label="Remover gatilho ${h(triggerLabel(trigger))}">${icon('close', 12)}</button>` : ''}</span>`).join('');
 }
 
 function resourceChips(resources) {
@@ -113,12 +107,11 @@ function listPane(agents, selectedId) {
 }
 
 function templateCard(template) {
-  const triggers = template.triggers.slice(0, 1);
-  const extra = template.triggers.length - triggers.length + agentResources.filter(([key]) => template.resources?.[key]).length;
-  const first = agentResources.find(([key]) => template.resources?.[key]);
+  const used = agentResources.filter(([key]) => template.resources?.[key]);
+  const first = used[0];
   return `<button type="button" class="ags-template" data-agent-template="${h(template.id)}">
     ${avatar(template, 18)}<b>${h(template.name)}</b><span class="dim">${h(template.description)}</span>
-    <span class="ags-template-chips">${triggerChips(triggers)}${first ? resourceChips({ [first[0]]: true }) : ''}${extra - (first ? 1 : 0) > 0 ? `<span class="agent-chip quiet">+${extra - (first ? 1 : 0)}</span>` : ''}</span>
+    <span class="ags-template-chips">${first ? resourceChips({ [first[0]]: true }) : ''}${used.length > 1 ? `<span class="agent-chip quiet">+${used.length - 1}</span>` : ''}</span>
   </button>`;
 }
 
@@ -140,7 +133,7 @@ function homeMain(model, custom = []) {
     </div>
     <div class="ags-or"><span>ou</span></div>
     <h3 class="ags-section-title">Comece por um caso de uso</h3>
-    <p class="dim ags-section-text">Gatilhos e recursos já configurados. Edite o que quiser depois de escolher.</p>
+    <p class="dim ags-section-text">Instruções e recursos já configurados. Edite o que quiser depois de escolher.</p>
     ${custom.length ? `<h3 class="ags-section-title">Modelos da subconta</h3><div class="ags-templates">${custom.map(templateCard).join('')}</div>
     <h3 class="ags-section-title">Modelos do graao</h3>` : ''}
     <div class="ags-templates">${agentTemplates.map(templateCard).join('')}</div>
@@ -164,8 +157,6 @@ function chatMain(agent, model, chat) {
         ${avatar(agent, 22)}
         <span class="ags-name-pill">${h(draft.name)} ${statusDot(agent)}</span>
         ${draft.description ? `<p>${h(draft.description)}</p>` : ''}
-        <div class="ags-runs-when"><span class="ags-label">Executa quando</span>${triggerChips(draft.triggers)}
-          <a class="agent-chip add" href="${editLink(agent.id)}">${icon('plus', 13)} Adicionar gatilho</a></div>
       </div>
       ${bubbles}
     </div>
@@ -250,10 +241,11 @@ function memoryPanel(agent) {
   </div>`;
 }
 
-function sidePane(agent, runs) {
+// usage: the automations that call this agent (agentUsage).
+function sidePane(agent, runs, usage = []) {
   const draft = agentDraft(agent);
   const changes = changedAgentFields(agent);
-  const again = needsRepublish(agent) || needsReindex(agent);
+  const again = needsReindex(agent);
   const publishLabel = !agent.published ? 'Publicar' : changes.length ? 'Publicar alterações' : again ? 'Publicar de novo' : 'Publicado';
   const tabs = [['activity', 'Atividade', 'list'], ['approvals', 'Aprovações', 'check'], ['memory', 'Memória', 'book']];
   return `<aside class="ags-side" aria-label="Detalhes do agente">
@@ -262,7 +254,7 @@ function sidePane(agent, runs) {
       <h2>${h(draft.name)}</h2>
       <p class="ags-side-status">${statusDot(agent)} ${h(status(agent)[1])}</p>
       <div class="ags-side-actions">
-        <button class="primary" type="button" data-agent-action="publish" ${agent.published && !changes.length && !again ? 'disabled' : ''}${again ? ` title="${republishTitle(agent)}"` : ''}>${publishLabel}</button>
+        <button class="primary" type="button" data-agent-action="publish" ${agent.published && !changes.length && !again ? 'disabled' : ''}${again ? ` title="${republishTitle}"` : ''}>${publishLabel}</button>
         <div class="ags-menu">
           <button class="icon-btn" type="button" data-agent-menu aria-haspopup="menu" aria-expanded="false" aria-label="Mais ações">${icon('dots', 18)}</button>
           <div class="ags-menu-list" role="menu" hidden>
@@ -276,8 +268,10 @@ function sidePane(agent, runs) {
       <p class="form-status" role="alert" data-agent-side-status></p>
     </div>
     <div class="ags-side-block">
-      <div class="ags-side-row"><span class="ags-label">Executa quando</span><a class="text-link" href="${editLink(agent.id)}">Editar agente</a></div>
-      <div class="ags-chips">${triggerChips(draft.triggers)}</div>
+      <div class="ags-side-row"><span class="ags-label">Usado nas automações</span><a class="text-link" href="#automation">Automações</a></div>
+      ${usage.length ? `<ul class="ags-usage">${usage.map(flow => `<li><a class="text-link" href="#automation/builder/${encodeURIComponent(flow.id)}">${icon('flow', 13)} ${h(flow.name)}</a>${flow.active ? '' : ' <span class="dim">(inativa)</span>'}</li>`).join('')}</ul>`
+        : '<p class="dim">Nenhuma automação usa este agente ainda.</p>'}
+      <p class="dim">Para o agente agir, use o nó Agente de IA numa automação.</p>
       ${resourceChips(draft.resources) ? `<div class="ags-chips">${resourceChips(draft.resources)}</div>` : ''}
       ${agent.folder ? `<p class="dim ags-folder">${icon('folder', 14)} ${h(agent.folder)}</p>` : ''}
     </div>
@@ -312,7 +306,7 @@ function studioView(c, selected) {
   return `<div class="agent-studio ${selected ? 'has-agent' : ''}" data-agent-screen="studio" data-studio-agent="${h(selected?.id || '')}">
     ${listPane(agents, selected?.id)}
     <section class="ags-main" aria-label="${selected ? 'Conversa com o agente' : 'Criar agente'}">${main}</section>
-    ${selected ? sidePane(selected, c.s.agentRuns || []) : ''}
+    ${selected ? sidePane(selected, c.s.agentRuns || [], agentUsage(c.s, selected.id)) : ''}
     <datalist id="agent-folder-list">${folders.map(folder => `<option value="${h(folder)}">`).join('')}</datalist>
   </div>`;
 }
@@ -355,10 +349,8 @@ function configFields(agent) {
       </div>
     </div>
     <div class="editor-rows">
-      <div class="editor-row"><span class="editor-label">Gatilhos</span><div class="editor-value">
-        <div class="ags-chips" data-agent-triggers>${triggerChips(draft.triggers, true)}</div>
-        <button type="button" class="editor-add" data-agent-add-trigger>${icon('plus', 14)} Adicionar gatilho</button>
-        <small class="dim">Os gatilhos ficam registrados na configuração. Por enquanto, o agente conversa no chat do estúdio.</small></div></div>
+      <div class="editor-row"><span class="editor-label">Quando age</span><div class="editor-value">
+        <small class="dim">O agente não tem gatilhos: para ele agir, use o nó Agente de IA numa automação. A tela do agente mostra as automações que já o usam.</small></div></div>
       <div class="editor-row"><span class="editor-label">Subagentes</span><div class="editor-value">
         <div class="agent-subagents" data-agent-subagents>${draft.subagents.map(item => subagentFields(item)).join('')}</div>
         <button type="button" class="editor-add" data-agent-add-subagent>${icon('plus', 14)} Adicionar subagente</button></div></div>
@@ -386,7 +378,7 @@ function configFields(agent) {
 function builderEntries(log) {
   if (!log.length) return `<div class="builder-empty">${icon('chat', 20)}<b>Edite este agente pelo chat</b>
     <p>Descreva o que quer mudar e o construtor atualiza a configuração ao lado.</p>
-    <p class="dim">Experimente “Adicione um gatilho para formulários enviados” ou “Deixe o tom mais descontraído”.</p></div>`;
+    <p class="dim">Experimente “Peça o orçamento antes de passar para a equipe” ou “Deixe o tom mais descontraído”.</p></div>`;
   // Fio no estilo do ChatComposer (Beautiful UI): pedido à direita, resposta do construtor em seção.
   return log.map(entry => entry.role === 'user'
     ? `<div class="bui-chat-user"><div class="bui-chat-bubble">${h(entry.content)}</div></div>`
@@ -414,15 +406,6 @@ function editorView(agent, model, workspace) {
       </section>
       <form id="agent-draft" class="editor-config" novalidate>${configFields(agent)}</form>
     </div>
-    <dialog class="agent-dialog trigger-picker" data-trigger-picker aria-labelledby="trigger-picker-title">
-      <header><h2 id="trigger-picker-title">Adicionar gatilho</h2><button type="button" class="icon-btn" data-dialog-close aria-label="Fechar">${icon('close', 17)}</button></header>
-      <div class="picker-body">
-        <label class="search picker-search">${icon('search', 15)}<input type="search" data-trigger-query placeholder="Buscar gatilhos…" aria-label="Buscar gatilhos"></label>
-        <div class="picker-groups" role="group" aria-label="Categorias"><button type="button" data-trigger-group="" aria-pressed="true">Todos</button>${triggerGroups.map(([key, label]) => `<button type="button" data-trigger-group="${key}" aria-pressed="false">${label}</button>`).join('')}</div>
-        <div class="picker-list" data-trigger-list></div>
-        <form class="picker-value" data-trigger-value hidden></form>
-      </div>
-    </dialog>
   </div>`;
 }
 
@@ -775,16 +758,12 @@ function mountEditor({ root, workspace, model, agent, request, updateAgent }) {
   const form = get('#agent-draft');
   const saveStatus = get('[data-agent-save-status]');
   const publish = get('[data-agent-action="publish"]');
-  const picker = get('[data-trigger-picker]');
   const builder = get('[data-agent-build]');
   const builderLog = get('[data-builder-log]');
   const buildStatus = get('[data-agent-build-status]');
   const logKey = chatKey(workspace, agent.id);
-  dialogBackdropClose(picker);
   let timer, saving, actionPending = false, committing = false, conflict = false, building = false;
-  let triggers = agentDraft(agent).triggers;
   let baseline = JSON.stringify(agentDraft(agent));
-  let pickerGroup = '';
 
   const sources = () => get('[data-agent-sources]');
   function readDraft() {
@@ -797,7 +776,6 @@ function mountEditor({ root, workspace, model, agent, request, updateAgent }) {
         title: source.querySelector('input').value.trim(), text: source.querySelector('textarea').value.trim()
       })),
       bases: [...form.querySelectorAll('[name=kb]:checked')].map(input => input.value),
-      triggers: triggers.map(({ type, value }) => (value ? { type, value } : { type })),
       subagents: [...form.querySelectorAll('.agent-subagent')].map(item => ({
         name: item.querySelector('[name=subName]').value.trim(),
         when: item.querySelector('[name=subWhen]').value.trim(),
@@ -816,7 +794,6 @@ function mountEditor({ root, workspace, model, agent, request, updateAgent }) {
     get('[data-agent-source-count]').textContent = `${sources().childElementCount} de ${agentLimits.sources} fontes`;
     get('[data-agent-add-source]').disabled = sources().childElementCount >= agentLimits.sources;
     get('[data-agent-add-subagent]').disabled = form.querySelectorAll('.agent-subagent').length >= agentLimits.subagents;
-    get('[data-agent-add-trigger]').disabled = triggers.length >= agentLimits.triggers;
     const summary = form.querySelector('.icon-picker summary .agent-avatar');
     const chosen = form.querySelector('[name=icon]:checked')?.value;
     if (summary && chosen) summary.innerHTML = icon(chosen, 24);
@@ -827,16 +804,13 @@ function mountEditor({ root, workspace, model, agent, request, updateAgent }) {
   function refreshRelease() {
     const changes = changedAgentFields(agent).map(field => agentFieldNames[field]);
     if (agent.published && model && agent.published.model !== model) changes.push('Modelo');
-    const again = needsRepublish(agent) || needsReindex(agent);
+    const again = needsReindex(agent);
     publish.textContent = !agent.published ? 'Publicar' : changes.length || dirty() ? 'Publicar alterações' : again ? 'Publicar de novo' : 'Publicado';
     publish.disabled = Boolean(agent.published && !changes.length && !dirty() && !again) || conflict || actionPending;
     const reindex = get('[data-agent-reindex]');
     if (reindex) reindex.hidden = !needsReindex(agent);
-    publish.title = again ? republishTitle(agent)
+    publish.title = again ? republishTitle
       : agent.published ? `Versão ${agent.published.version} publicada em ${fullFormat.format(new Date(agent.published.at))}` : '';
-  }
-  function renderTriggers() {
-    get('[data-agent-triggers]').innerHTML = triggerChips(triggers, true) || '<span class="dim">Nenhum gatilho. O agente só roda quando chamado no chat.</span>';
   }
   function validDraft(report) {
     const invalid = [...form.elements].find(field => field.validity && (!field.validity.valid || (field.required && !field.value.trim())));
@@ -886,86 +860,10 @@ function mountEditor({ root, workspace, model, agent, request, updateAgent }) {
     timer = setTimeout(() => save(), 950);
   }
 
-  function pickerItems() {
-    const query = normalized(get('[data-trigger-query]').value.trim());
-    const matches = type => (!pickerGroup || type.group === pickerGroup) && (!query || normalized(`${type.label} ${type.text}`).includes(query));
-    const item = type => {
-      const added = !type.field && triggers.some(trigger => trigger.type === type.id);
-      return `<button type="button" class="picker-item" data-pick-trigger="${type.id}" ${added ? 'aria-disabled="true"' : ''}>
-        <span class="resource-icon">${icon(type.icon, 15)}</span><span><span class="picker-title"><b>${h(type.label)}</b>${added ? '<span class="badge green">Adicionado</span>' : ''}</span><small>${h(type.text)}</small></span>${icon('right', 15)}</button>`;
-    };
-    if (query || pickerGroup) {
-      const list = triggerTypes.filter(matches);
-      return list.length ? list.map(item).join('') : '<p class="dim picker-empty">Nenhum gatilho encontrado.</p>';
-    }
-    const sections = [['Populares', triggerTypes.filter(type => type.popular)], ...triggerGroups.map(([key, label]) => [label, triggerTypes.filter(type => type.group === key)])];
-    return sections.map(([label, list]) => `<h3 class="picker-heading">${h(label)}</h3>${list.map(item).join('')}`).join('');
-  }
-  function openPicker() {
-    get('[data-trigger-query]').value = '';
-    pickerGroup = '';
-    for (const button of picker.querySelectorAll('[data-trigger-group]')) button.setAttribute('aria-pressed', String(button.dataset.triggerGroup === ''));
-    get('[data-trigger-value]').hidden = true;
-    get('[data-trigger-list]').hidden = false;
-    get('[data-trigger-list]').innerHTML = pickerItems();
-    picker.showModal();
-    get('[data-trigger-query]').focus();
-  }
-  function addTrigger(trigger) {
-    if (!triggers.some(item => item.type === trigger.type && (item.value || '').toLowerCase() === (trigger.value || '').toLowerCase())) triggers = [...triggers, trigger];
-    picker.close();
-    renderTriggers();
-    scheduleSave();
-    get('[data-agent-add-trigger]').focus();
-  }
-  function askValue(type) {
-    const valueForm = get('[data-trigger-value]');
-    valueForm.innerHTML = `<p class="picker-value-title">${icon(type.icon, 15)} <b>${h(type.label)}</b></p>
-      <label>${h(type.field.label)}${type.field.options
-        ? `<select name="value" required>${type.field.options.map(option => `<option>${h(option)}</option>`).join('')}</select>`
-        : `<input name="value" required maxlength="${agentLimits.triggerValue}" placeholder="${h(type.field.placeholder || '')}">`}</label>
-      <div class="picker-value-actions"><button type="button" class="secondary" data-picker-back>Voltar</button><button class="primary">Adicionar gatilho</button></div>`;
-    valueForm.dataset.type = type.id;
-    valueForm.hidden = false;
-    get('[data-trigger-list]').hidden = true;
-    valueForm.elements.value.focus();
-  }
-  picker.addEventListener('input', event => {
-    if (event.target.matches('[data-trigger-query]')) get('[data-trigger-list]').innerHTML = pickerItems();
-  });
-  picker.addEventListener('click', event => {
-    const button = event.target.closest('button');
-    if (!button) return;
-    if (button.hasAttribute('data-dialog-close')) picker.close();
-    if (button.dataset.triggerGroup !== undefined) {
-      pickerGroup = button.dataset.triggerGroup;
-      for (const other of picker.querySelectorAll('[data-trigger-group]')) other.setAttribute('aria-pressed', String(other === button));
-      get('[data-trigger-list]').innerHTML = pickerItems();
-    }
-    if (button.hasAttribute('data-picker-back')) {
-      get('[data-trigger-value]').hidden = true;
-      get('[data-trigger-list]').hidden = false;
-    }
-    if (button.dataset.pickTrigger) {
-      if (button.getAttribute('aria-disabled') === 'true') return;
-      const type = triggerType(button.dataset.pickTrigger);
-      if (type.field) askValue(type);
-      else addTrigger({ type: type.id });
-    }
-  });
-  get('[data-trigger-value]').addEventListener('submit', event => {
-    event.preventDefault();
-    const valueForm = event.target;
-    const value = valueForm.elements.value.value.trim();
-    if (!value) return valueForm.elements.value.reportValidity();
-    addTrigger({ type: valueForm.dataset.type, value });
-  });
-
   function renderConfig() {
     const open = [...form.querySelectorAll('details.agent-subagent')].map(item => item.open);
     form.innerHTML = configFields(agent);
     form.querySelectorAll('details.agent-subagent').forEach((item, index) => { item.open = Boolean(open[index]); });
-    triggers = agentDraft(agent).triggers;
     baseline = JSON.stringify(agentDraft(agent));
     refreshCounters();
     refreshRelease();
@@ -980,15 +878,7 @@ function mountEditor({ root, workspace, model, agent, request, updateAgent }) {
   form.addEventListener('submit', event => { event.preventDefault(); void save(true); });
   root.addEventListener('click', async event => {
     const button = event.target.closest('button');
-    if (!button || picker.contains(button)) return;
-    if (button.hasAttribute('data-agent-add-trigger')) { openPicker(); return; }
-    if (button.dataset.removeTrigger) {
-      triggers = triggers.filter((_, index) => index !== Number(button.dataset.removeTrigger));
-      renderTriggers();
-      scheduleSave();
-      get('[data-agent-add-trigger]').focus();
-      return;
-    }
+    if (!button) return;
     if (button.hasAttribute('data-agent-add-source')) {
       sources().insertAdjacentHTML('beforeend', sourceFields());
       sources().lastElementChild.querySelector('input').focus();
@@ -1079,7 +969,6 @@ function mountEditor({ root, workspace, model, agent, request, updateAgent }) {
     }
   });
 
-  renderTriggers();
   refreshCounters();
   refreshRelease();
   builderLog.scrollTop = builderLog.scrollHeight;

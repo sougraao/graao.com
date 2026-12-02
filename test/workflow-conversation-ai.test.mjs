@@ -6,7 +6,7 @@ import { botDecision } from '../workflow-engine.mjs';
 import { upcomingSlots } from '../scheduling-model.mjs';
 import { actionSpec, triggerSpec } from '../ui/workflow-data.js';
 import { editAgent } from '../agent-model.mjs';
-import { needsRepublish } from '../ui/agents-data.js';
+import { agentUsage } from '../ui/agents-data.js';
 
 // T.1, Conversation AI: the bot of Conversas (a published AI agent) answers the client, suggests, books, hands off or ends.
 const save = (s, key, data, id) => execute(s, { type: 'save', key, id, data });
@@ -213,16 +213,21 @@ test('Publishing keeps the key of who published; an agent published before can b
   const key = { session: 'u1', user: 'u1', agency: 'agency-u1' };
   editAgent(s, 'publish', { id: agent.id, revision: agent.revision, model: 'm', aiKey: key });
   assert.deepEqual([agent.published.keyed, agent.published.aiKey, agent.version], [true, key, 1]);
-  assert.equal(needsRepublish(agent), false);
   editAgent(s, 'publish', { id: agent.id, revision: agent.revision, model: 'm', aiKey: { session: 'outro' } });
   assert.equal(agent.version, 1, 'nothing changed: same version, same key');
+});
 
-  // Published before this change: no key, so the editor offers "Publicar de novo" and it publishes.
-  delete agent.published.keyed; delete agent.published.aiKey;
-  assert.equal(needsRepublish(agent), true);
-  editAgent(s, 'publish', { id: agent.id, revision: agent.revision, model: 'm', aiKey: key });
-  assert.deepEqual([agent.version, agent.published.aiKey], [2, key]);
-  assert.equal(needsRepublish({ published: { triggers: [{ type: 'chat' }] } }), false, 'only agents that answer by themselves need it');
+test('agentUsage lists the automations that use the agent, in any branch, by name', () => {
+  const { s } = setup();
+  s.agents.push({ id: 'ag9', name: 'Outro', published: { version: 1 } });
+  const tag = { type: 'contact_tag', config: { change: 'added', tag: 'x' } };
+  const zeta = flow(s, 'Zeta', tag, [{ type: 'if_else', config: { match: 'all', conditions: [{ subject: 'tag', op: 'has', key: '', value: 'vip' }] },
+    yes: [{ type: 'conversation_ai', config: { agentId: 'ag1', mode: 'auto', channel: 'last', variable: 'resposta' } }], no: [] }]);
+  flow(s, 'Alfa', tag, [{ type: 'conversation_ai_status', config: { state: 'on', agentId: 'ag9' } }]);
+  const beta = flow(s, 'Beta', tag, [{ type: 'conversation_ai_status', config: { state: 'on', agentId: 'ag1' } }]);
+  s.workflows.find(row => row.id === beta).active = false;
+  assert.deepEqual(agentUsage(s, 'ag1'), [{ id: beta, name: 'Beta', active: false }, { id: zeta, name: 'Zeta', active: true }]);
+  assert.deepEqual(agentUsage(s, 'nenhum'), []);
 });
 
 test('With a service, the bot offers free times and books the one the client chose', () => {
@@ -299,6 +304,8 @@ test('Server: in a long conversation the agent still sees the newest message and
   let agent = (await call('/api/agents/create?workspace=demo', { template: 'support' })).body.agent;
   agent = (await call('/api/agents/save?workspace=demo', { ...agent, bases: [kb.id] })).body.agent;
   assert.equal((await call('/api/agents/publish?workspace=demo', { id: agent.id, revision: agent.revision })).status, 200);
+  await call('/api/action?workspace=demo', { type: 'save', key: 'workflows', data: { name: 'Atende', active: true, triggers: [{ type: 'customer_replied', config: { channel: 'WhatsApp' } }],
+    steps: [{ type: 'conversation_ai', config: { agentId: agent.id, mode: 'auto', channel: 'last', variable: 'resposta' } }] } });
   const bia = (await call('/api/action?workspace=demo', { type: 'save', key: 'contacts', data: { name: 'Bia', phone: '+5511999990000', tags: [], custom: {} } })).body.id;
   for (let i = 0; i < 10; i++) {
     await call('/api/action?workspace=demo', { type: 'message', data: { contactId: bia, channel: 'Email', direction: 'Inbound', body: `Histórico ${i}: ${'atendimento anterior sobre horários de sábado '.repeat(12)}` } });
@@ -311,7 +318,7 @@ test('Server: in a long conversation the agent still sees the newest message and
   assert.equal(request.retrieved[0]?.title, 'Clareamento dental', 'the base is searched with what the client asked now');
 });
 
-test('Server: a published agent with "Cliente respondeu" answers WhatsApp with no workflow at all', async t => {
+test('Server: a published agent called by a workflow answers WhatsApp', async t => {
   const { server, host } = makeServer({ dbPath: ':memory:', port: 0, auth: null, allowLocalAccess: true, socialScheduler: false, agentModel: 'gpt-4.1-mini',
     workflowAI: async () => ({ vars: {} }),
     generateAgentReply: async () => 'Olá! Como posso ajudar?' });
@@ -323,8 +330,10 @@ test('Server: a published agent with "Cliente respondeu" answers WhatsApp with n
     return { status: r.status, body: await r.json() };
   };
   const created = (await call('/api/agents/create?workspace=demo', { template: 'support' })).body.agent;
-  assert.deepEqual(created.triggers.map(row => row.type), ['customer-replied', 'chat']);
+  assert.equal(created.triggers, undefined);
   assert.equal((await call('/api/agents/publish?workspace=demo', { id: created.id, revision: created.revision })).status, 200);
+  assert.equal((await call('/api/action?workspace=demo', { type: 'save', key: 'workflows', data: { name: 'Atende', active: true, triggers: [{ type: 'customer_replied', config: { channel: 'WhatsApp' } }],
+    steps: [{ type: 'conversation_ai', config: { agentId: created.id, mode: 'auto', channel: 'last', variable: 'resposta' } }] } })).status, 200);
   const luiz = (await call('/api/action?workspace=demo', { type: 'save', key: 'contacts', data: { name: 'Luiz', phone: '+553185869015', tags: [], custom: {} } })).body.id;
   await call('/api/action?workspace=demo', { type: 'message', data: { contactId: luiz, channel: 'WhatsApp', direction: 'Inbound', body: 'Oi' } });
   let s;

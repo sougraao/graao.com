@@ -156,7 +156,7 @@ function templatesView(s) {
   const list = templates.length ? `<div class="kb-grid">${templates.map(template => `<article class="surface kb-card">
       <span class="kb-card-icon">${icon(template.icon || 'spark', 18)}</span>
       <b>${h(template.name)}</b><span class="dim">${h(template.description || 'Sem descrição')}</span>
-      <span class="kb-card-meta"><span>${template.triggers.length} ${template.triggers.length === 1 ? 'gatilho' : 'gatilhos'}</span><span>${template.subagents.length} subagentes</span><span>${(template.bases || []).length} bases</span></span>
+      <span class="kb-card-meta"><span>${template.subagents.length} subagentes</span><span>${(template.bases || []).length} bases</span></span>
       <small class="dim">Salvo em ${when(template.created)}</small>
       <div class="tpl-actions"><button class="secondary" type="button" data-tpl-use="${h(template.id)}">${icon('plus', 14)} Criar agente</button>
         <button class="icon-btn" type="button" data-tpl-delete="${h(template.id)}" aria-label="Excluir modelo ${h(template.name)}" title="Excluir modelo">${icon('trash', 15)}</button></div>

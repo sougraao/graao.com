@@ -10215,7 +10215,8 @@ export default {
   "Cadastra o contato como afiliado na campanha (precisa de e-mail).": "Registra al contacto como afiliado en la campaña (necesita correo).",
   "Coloca o contato numa sequência ativa (uma vez enquanto estiver nela).": "Pone al contacto en una secuencia activa (una vez mientras esté en ella).",
   "Soma ou subtrai pontos da pontuação do contato (use negativo para tirar).": "Suma o resta puntos de la puntuación del contacto (use un número negativo para restar).",
-  "Descreve ou responde uma pergunta sobre uma imagem pública (https).": "Describe o responde una pregunta sobre una imagen pública (https).",
+  "Descreve ou responde uma pergunta sobre uma imagem pública (https).": "Describe o responde una pregunta sobre una imagen pública (https)."
+,
   "O servidor não respondeu a tempo ou ficou fora do ar. Tente de novo em instantes.": "El servidor no respondió a tiempo o quedó fuera de línea. Inténtelo de nuevo en unos instantes.",
   "Desativar guia": "Desactivar guía",
   "Desativar o guia de configuração?": "¿Desactivar la guía de configuración?",
@@ -10228,5 +10229,13 @@ export default {
   "Mostrar o guia no menu": "Mostrar la guía en el menú",
   "Mostrar o guia de configuração no menu": "Mostrar la guía de configuración en el menú",
   "Desligado, o Launchpad sai do menu de todos os usuários desta subconta e ela passa a abrir no Painel de controle. O progresso das tarefas continua salvo.": "Apagado, el Launchpad sale del menú de todos los usuarios de esta subcuenta y ella pasa a abrir en el Panel de control. El progreso de las tareas sigue guardado.",
-  "Informe se o guia de configuração fica oculto.": "Indique si la guía de configuración queda oculta."
+  "Informe se o guia de configuração fica oculto.": "Indique si la guía de configuración queda oculta.",
+  "Instruções e recursos já configurados. Edite o que quiser depois de escolher.": "Instrucciones y recursos ya configurados. Edite lo que quiera después de elegir.",
+  "Experimente “Peça o orçamento antes de passar para a equipe” ou “Deixe o tom mais descontraído”.": "Pruebe “Pida el presupuesto antes de pasar al equipo” o “Haga el tono más relajado”.",
+  "Quando age": "Cuándo actúa",
+  "O agente não tem gatilhos: para ele agir, use o nó Agente de IA numa automação. A tela do agente mostra as automações que já o usam.": "El agente no tiene disparadores: para que actúe, use el nodo Agente de IA en una automatización. La pantalla del agente muestra las automatizaciones que ya lo usan.",
+  "Usado nas automações": "Usado en las automatizaciones",
+  "Nenhuma automação usa este agente ainda.": "Ninguna automatización usa este agente todavía.",
+  "Para o agente agir, use o nó Agente de IA numa automação.": "Para que el agente actúe, use el nodo Agente de IA en una automatización.",
+  "(inativa)": "(inactiva)"
 };
