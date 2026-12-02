@@ -10244,5 +10244,8 @@ export default {
   "Redes": "Redes",
   "Prazo": "Plazo",
   "Detalhes da menção": "Detalles de la mención",
-  "Demandas na vez": "Demandas en su turno"
+  "Demandas na vez": "Demandas en su turno",
+  "Sugestões de menção": "Sugerencias de mención",
+  "Tela": "Pantalla",
+  "Demanda": "Demanda"
 };

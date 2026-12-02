@@ -93,7 +93,7 @@ export function cardHtml(ref, data) {
   if (!c) return `<div class="mention-card"><p class="mention-card-title">${esc(data.label)}</p><p class="dim">${esc(tr('Carregando…'))}</p></div>`;
   const head = (title, sub) => `<p class="mention-card-title">${icon(iconFor(kind, ref), 15, 'mention-icon')}<span>${esc(title)}</span></p>${sub ? `<p class="mention-card-sub">${esc(sub)}</p>` : ''}`;
   if (c.kind === 'pessoa') {
-    return `<div class="mention-card mention-card-pessoa">${head(c.name, c.handle ? `@${c.handle}` : '')}<dl>${line('Função', c.role)}${line('Demandas na vez', String(c.turn ?? 0))}</dl>${link(c.teamUrl, 'Ver na Equipe')}</div>`;
+    return `<div class="mention-card mention-card-pessoa">${head(c.name, c.handle ? `@${c.handle}` : '')}<dl>${line('Função', tr(c.role || ''))}${line('Demandas na vez', String(c.turn ?? 0))}</dl>${link(c.teamUrl, 'Ver na Equipe')}</div>`;
   }
   if (c.kind === 'cliente') {
     return `<div class="mention-card mention-card-cliente">${head(c.name, c.handle ? `@${c.handle}` : '')}<dl>${line('Situação', tr(accountStatus[c.status] || c.status || ''))}${line('Plano', c.plan)}${line('Demandas abertas', c.open == null ? '' : String(c.open))}${line('Atrasadas', c.late == null ? '' : String(c.late))}</dl>${link(c.url, 'Abrir subconta')}</div>`;
