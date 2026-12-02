@@ -114,3 +114,21 @@ test('A migração cria a tabela, os índices e dá acesso à chave de servidor'
   const policies = readFileSync(new URL('../supabase/provision-storage.sql', import.meta.url), 'utf8');
   for (const name of ['go_production_read', 'go_production_insert', 'go_production_update', 'go_production_delete']) assert.match(policies, new RegExp(`create policy ${name} on public\\.go_production_index`));
 });
+
+test('rows lê linhas por key, abertas e fechadas, só da agência', async t => {
+  const store = createSqliteStore(':memory:'); t.after(() => store.close());
+  await store.productionUpsert([row('w1', 'a'), row('w1', 'b', { phase: 'done', closed_at: '2026-12-02T12:00:00.000Z' }), row('w2', 'c', { agency_id: 'outra' })]);
+  assert.deepEqual((await store.productionRows('agency', ['w1:a', 'w1:b', 'w2:c', 'w9:nada'])).map(r => r.key).sort(), ['w1:a', 'w1:b']);
+  assert.deepEqual(await store.productionRows('agency', []), []);
+});
+
+test('No Supabase: rows pede as keys da agência', async () => {
+  const { store, calls } = supabase(() => new Response(JSON.stringify([row('w1', 'a', { step_due: '2026-12-03T13:00:00+00:00' })]), { status: 200 }));
+  const rows = await store.productionRows('agency', ['w1:a', 'w1:"b"']);
+  const q = calls[0].url.searchParams;
+  assert.equal(q.get('agency_id'), 'eq.agency');
+  assert.equal(q.get('key'), 'in.("w1:a","w1:\\"b\\"")');
+  assert.equal(rows[0].step_due, '2026-12-03T13:00:00.000Z');
+  assert.deepEqual(await store.productionRows('agency', []), []);
+  assert.equal(calls.length, 1);
+});

@@ -38,6 +38,8 @@ test('no chat, Bia não menciona cliente que não abre nem subconta na lixeira',
   const { agency, workspaces } = fixture();
   const dir = chat(agency, as(agency, 'u-bia'), workspaces);
   assert.deepEqual(dir.clients.map(c => c.id), ['w1']);
+  assert.ok(dir.screens.every(s => s.scope === 'account'), 'funÃ§Ã£o de conta nÃ£o cita telas da agÃªncia');
+  assert.equal((await check('#minhas-demandas', dir)).text, '#minhas-demandas');
   assert.equal((await check('@lumiere', dir)).text, '@lumiere');
   assert.equal((await check('@[x](cliente:w3)', dir)).text, 'x');
   assert.equal((await check('@[x](cliente:w3)', chat(agency, owner(agency), workspaces))).text, 'x');

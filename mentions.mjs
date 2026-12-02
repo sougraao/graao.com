@@ -1,9 +1,10 @@
 // Menções (spec 5.6): o diretório de quem escreve e a conferência do texto antes de salvar.
 // O diretório sai só do documento da agência (e, no comentário, do estado da subconta que já está aberto).
-import { inTrash } from './agency-model.mjs';
+import { accountLifecycle, inTrash } from './agency-model.mjs';
 import { effectiveAccess, hasModule } from './authorization.mjs';
-import { productionPeople } from './production-access.mjs';
+import { productionPeople, productionWorkspaceIds } from './production-access.mjs';
 import { mentionScreens, mentionToken, parseMentions, refParts, shortMentions } from './ui/mention-format.js';
+import { dueBucket } from './ui/production-data.js';
 
 /** Subcontas com registros conferidas por mensagem do chat. */
 export const RECORD_SPACES_LIMIT = 5;
@@ -23,7 +24,7 @@ export function openClients(agency, who, workspaces) {
   return (workspaces || []).filter(w => !inTrash(agency, w.id) && (!who.accounts || who.accounts.includes(w.id)));
 }
 
-export function mentionDirectory({ agency, who, workspaces = [], scope, state }) {
+export function mentionDirectory({ agency, who, workspaces = [], scope, state = null }) {
   const handleOf = id => id === 'owner' ? agency.profile?.handle || '' : agency.users?.find(u => u.id === id)?.handle || '';
   if (scope === 'agency') {
     const people = [{ id: 'owner', handle: handleOf('owner'), name: agency.profile?.name || personName(agency.profile) || 'Dono da agência', role: 'Agency Owner' },
@@ -31,7 +32,7 @@ export function mentionDirectory({ agency, who, workspaces = [], scope, state })
     const clients = openClients(agency, who, workspaces).map(w => ({
       id: w.id, handle: agency.accounts?.[w.id]?.handle || '', name: agency.accounts?.[w.id]?.name || w.name || w.id, screens: screensIn(agency, who, w.id)
     }));
-    return { scope, people, clients, screens: mentionScreens.map(screenView) };
+    return { scope, people, clients, screens: mentionScreens.filter(s => s.scope === 'account' || who.agency).map(screenView) };
   }
   const allowed = new Set(screensIn(agency, who, scope));
   const people = productionPeople(agency, scope).map(p => ({ id: p.id, handle: handleOf(p.id), name: p.name, role: p.role }));
@@ -120,4 +121,102 @@ export async function checkMentions(text, { directory, recordLabel }) {
   const refs = [...new Set(marks.filter((_, i) => found[i]).map(m => m.ref))];
   const mentioned = [...new Set(found.filter(f => f?.person).map(f => f.person))];
   return { text: out, refs, people: mentioned };
+}
+
+/** Menções por pedido de cartões (spec 5.4). */
+export const CARDS_LIMIT = 30;
+const COUNT_MOST = 999;
+const ownerPerson = agency => ({ id: 'owner', handle: agency.profile?.handle || '', name: agency.profile?.name || personName(agency.profile) || 'Dono da agência', role: 'Agency Owner' });
+const personById = (agency, id) => id === 'owner' ? ownerPerson(agency)
+  : (u => u && { id: u.id, handle: u.handle || '', name: personName(u) || u.email || u.id, role: u.role })(agency.users?.find(user => user.id === id));
+const countOf = page => page.next ? `${COUNT_MOST}+` : page.rows.length;
+
+/**
+ * Rótulo atual e, com `detail`, o cartão de cada menção, ou null quando quem pede não acessa (spec 5.3 e 5.4).
+ * `refs` é [{ ref, label }], com o rótulo da marca pedida. Só o cartão de post com `detail` abre o estado da subconta.
+ */
+export async function mentionCards({ refs, detail = false, agency, who, workspaces = [], store, zone = 'America/Sao_Paulo', now = Date.now() }) {
+  const clients = new Map(openClients(agency, who, workspaces).map(w => [w.id, w]));
+  const clientName = id => agency.accounts?.[id]?.name || clients.get(id)?.name || id;
+  const active = workspaces.filter(w => accountLifecycle(agency, w.id).status === 'Active');
+  const production = productionWorkspaceIds(agency, who, active);
+  const modules = new Map();
+  const canUse = (ws, module) => {
+    if (!clients.has(ws)) return false;
+    if (!modules.has(ws)) modules.set(ws, effectiveAccess(agency, who, ws));
+    return hasModule(modules.get(ws), module);
+  };
+  const parsed = refs.map(({ ref, label }) => ({ ref, label, parts: refParts(ref) }));
+  const demandKeys = parsed.filter(r => r.parts?.kind === 'demanda' && production.open.has(r.parts.workspace)).map(r => `${r.parts.workspace}:${r.parts.id}`);
+  const rows = new Map((demandKeys.length ? await store.productionRows(who.agencyId, demandKeys) : []).map(row => [row.key, row]));
+  const states = new Map();
+  const stateOf = async ws => {
+    if (!states.has(ws)) states.set(ws, Promise.resolve(store.load(ws)));
+    return states.get(ws);
+  };
+  const openRows = async query => {
+    const page = await store.productionList({ agencyId: who.agencyId, open: true, limit: COUNT_MOST, ...query });
+    return { ...page, rows: page.rows.filter(row => production.open.has(row.workspace_id)) };
+  };
+
+  const resolve = async ({ label, parts }) => {
+    if (!parts) return null;
+    if (parts.kind === 'pessoa') {
+      const person = personById(agency, parts.id);
+      if (!person) return null;
+      const out = { label: person.handle || person.name };
+      if (detail) {
+        out.card = { kind: 'pessoa', name: person.name, handle: person.handle, role: person.role,
+          turn: countOf(await openRows({ workspaceIds: production.ids, personId: person.id })) };
+        if (who.settings) out.card.teamUrl = '/app#agency/settings/users';
+      }
+      return out;
+    }
+    if (parts.kind === 'cliente') {
+      if (!clients.has(parts.id)) return null;
+      const meta = agency.accounts?.[parts.id] || {};
+      const out = { label: meta.handle || clientName(parts.id) };
+      if (detail) {
+        out.card = { kind: 'cliente', name: clientName(parts.id), handle: meta.handle || '', status: accountLifecycle(agency, parts.id).status,
+          plan: agency.plans?.find(p => p.id === meta.plan)?.name || '', url: `/app?workspace=${parts.id}#dashboard` };
+        if (production.open.has(parts.id)) {
+          const page = await openRows({ workspaceIds: [parts.id] });
+          Object.assign(out.card, { open: countOf(page), late: page.rows.filter(row => dueBucket(row.step_due || row.due, now, zone) === 'late').length });
+        }
+      }
+      return out;
+    }
+    if (parts.kind === 'tela') {
+      const screen = mentionScreens.find(s => s.key === parts.key);
+      if (!screen) return null;
+      const allowed = parts.workspace ? screen.scope === 'account' && canUse(parts.workspace, screen.module) : screen.scope === 'agency' && Boolean(who.agency);
+      if (!allowed) return null;
+      const out = { label: screen.name };
+      if (detail) out.card = { kind: 'tela', name: screen.name, desc: screen.desc, icon: screen.icon,
+        ...(parts.workspace && { client: clientName(parts.workspace) }),
+        url: parts.workspace ? `/app?workspace=${parts.workspace}#${screen.route}` : `/app#${screen.route}` };
+      return out;
+    }
+    if (parts.kind === 'demanda') {
+      if (!production.open.has(parts.workspace)) return null;
+      const row = rows.get(`${parts.workspace}:${parts.id}`);
+      if (!row) return { label: label || 'Demanda excluída', deleted: true };
+      const out = { label: `${row.code} ${row.title}` };
+      if (detail) out.card = { kind: 'demanda', code: row.code, title: row.title, client: clientName(parts.workspace), step: row.step_name, phase: row.phase,
+        person: row.person_id ? personById(agency, row.person_id)?.name || '' : '', due: row.step_due || row.due,
+        url: `/app?workspace=${parts.workspace}#production/${parts.id}` };
+      return out;
+    }
+    if (!canUse(parts.workspace, 'marketing')) return null;
+    if (!detail) return { label: label || 'Post' };
+    const state = await stateOf(parts.workspace);
+    const post = state?.socialPosts?.find(item => item.id === parts.id);
+    if (!post) return { label: label || 'Post', deleted: true };
+    const networks = [...new Set((state.socialAccounts || []).filter(a => post.accountIds?.includes(a.id)).map(a => a.provider))];
+    return { label: label || String(post.summary || 'Post').slice(0, 60), card: { kind: 'post', text: String(post.summary || '').slice(0, 160), status: post.status || '',
+      date: post.scheduleDate || '', networks, client: clientName(parts.workspace), url: `/app?workspace=${parts.workspace}#marketing/social/${parts.id}` } };
+  };
+  const out = {};
+  for (const item of parsed) out[item.ref] = await resolve(item);
+  return out;
 }

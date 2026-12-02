@@ -57,6 +57,7 @@ import { createPhoneRoutes, createTwilioWebhookRoutes } from './routes/phone.mjs
 import { createAuthRoutes } from './routes/auth.mjs';
 import { createPushRoutes } from './routes/push.mjs';
 import { createProductionRoutes } from './routes/production.mjs';
+import { createMentionRoutes } from './routes/mentions.mjs';
 import { NEXT_ROUTE } from './routes/next-route.mjs';
 import { createServer } from 'node:http';
 import { checkEmailAddress } from './email-verify.mjs';
@@ -2612,6 +2613,7 @@ if (window.opener) { window.opener.postMessage(m, ${JSON.stringify(base)}); wind
   const authRoute = createAuthRoutes({ auth, ready, error, payload, accessContext, store, platformOrigin, hosting, relay: platformEnv.GO_AUTH_RELAY === '1' });
   const pushRoute = createPushRoutes({ error, spaceId, privateSpace, change, payload, pushEnv, access, loadAgency, workspaceAccess });
   const productionRoute = createProductionRoutes({ error, spaceId, privateSpace, access, payload, loadAgency, changeAgency, workspaceAccess, listWorkspaces, store, ensureFlows, productionFlush, recordAudit, inBackground, uid });
+  const mentionRoute = createMentionRoutes({ error, spaceId, access, workspaceAccess, loadAgency, listWorkspaces, handlesReady, store });
   const phoneRoute = createPhoneRoutes({ error, spaceId, privateSpace, phone, payload, workspaceAccess });
   const inboxRoute = createInboxRoutes({ store, error, spaceId, privateSpace, workspaceAccess });
   const whatsappRoute = createWhatsappRoutes({ messageMedia, error, spaceId, whatsapp, waha, payload, publicBase, listWorkspaces, requireActiveAccount, webhookBlockReason, access, workspaceAccess });
@@ -2758,6 +2760,8 @@ if (window.opener) { window.opener.postMessage(m, ${JSON.stringify(base)}); wind
       if (pushRouteHandled !== NEXT_ROUTE) return pushRouteHandled;
       const productionRouteHandled = await productionRoute({ req, res, p, method, url, id, json });
       if (productionRouteHandled !== NEXT_ROUTE) return productionRouteHandled;
+      const mentionRouteHandled = await mentionRoute({ req, res, p, method, url, json });
+      if (mentionRouteHandled !== NEXT_ROUTE) return mentionRouteHandled;
       const phoneRouteHandled = await phoneRoute({ req, res, p, method, url, id, json });
       if (phoneRouteHandled !== NEXT_ROUTE) return phoneRouteHandled;
       const inboxRouteHandled = await inboxRoute({ req, res, p, method, url, id, json });

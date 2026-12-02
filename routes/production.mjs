@@ -3,7 +3,7 @@
 // agência, sem abrir os estados das subcontas. Recebe do servidor o que vive no fechamento de makeServer (deps).
 import { accountLifecycle, productionPushAdd } from '../agency-model.mjs';
 import { requireCapability } from '../authorization.mjs';
-import { canProduce, isProductionAdmin, personOf, productionPeople } from '../production-access.mjs';
+import { isProductionAdmin, personOf, productionPeople, productionWorkspaceIds } from '../production-access.mjs';
 import { dueBucket } from '../ui/production-data.js';
 import { pushSubscription } from '../web-push.mjs';
 import { NEXT_ROUTE } from './next-route.mjs';
@@ -17,12 +17,9 @@ export function createProductionRoutes(deps) {
 
   /** As subcontas em que a pessoa tem a Produção (spec 7.4): ativas, e para funções de conta só as de `accounts`. */
   async function allowedWorkspaces(who) {
-    const agency = await loadAgency(who.agencyId), me = personOf(who);
+    const agency = await loadAgency(who.agencyId);
     const active = (await listWorkspaces(who.agencyId)).filter(w => accountLifecycle(agency, w.id).status === 'Active');
-    const names = new Map(active.map(w => [w.id, w.name || '']));
-    if (who.agency) return { names, ids: who.production ? null : [], open: new Set(who.production ? active.map(w => w.id) : []) };
-    const ids = active.filter(w => (who.accounts || []).includes(w.id) && canProduce(agency, me, w.id)).map(w => w.id);
-    return { names, ids, open: new Set(ids) };
+    return { names: new Map(active.map(w => [w.id, w.name || ''])), ...productionWorkspaceIds(agency, who, active) };
   }
 
   /** Todas as linhas abertas da pessoa (até 3.000), já filtradas pelo acesso. */
