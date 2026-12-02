@@ -127,24 +127,6 @@ async function refreshConnectors(){
   catch(e){ if(c.workspace===ws) c.connectorStatus={error:e.message,workspace:ws}; }
   if(c.workspace===ws&&c.mode!=='agency'&&c.view==='settings'&&c.tab==='connectors') render();
 }
-// Telefonia: the sub-account's Twilio numbers (Configurações → Telefonia).
-async function refreshPhone(){
-  const ws=c.workspace;
-  try{ const live=await api(url('/api/phone/status')); if(c.workspace===ws) c.phoneSetup={...live,workspace:ws}; }
-  catch(e){ if(c.workspace===ws) c.phoneSetup={error:e.message,workspace:ws}; }
-  if(c.workspace===ws&&c.mode!=='agency'&&c.view==='settings'&&c.tab==='phone') render();
-}
-// Conversas → Discador: while a session is open, the screen follows the current call (unless a form is being filled).
-let dialerPoll=null;
-function followDialer(){
-  if(dialerPoll) return;
-  dialerPoll=setInterval(async()=>{
-    const open=(c.s?.dialer?.sessions||[]).some(row=>row.status!=='ended');
-    if(c.mode==='agency'||c.view!=='conversations'||c.tab!=='dialer'||!open){ clearInterval(dialerPoll); dialerPoll=null; return; }
-    if(document.activeElement?.closest?.('form[data-form="dialer-disposition"]')) return;
-    try{ await load(); render(); }catch{}
-  },4000);
-}
 // Serviços de e-mail: the sub-account's sending domain and its DNS records (re-checked with Resend while pending).
 async function refreshEmail(){
   const ws=c.workspace;
@@ -328,9 +310,7 @@ function route(){ const [key,tab,project]=location.hash.slice(1).split('/');
   if(view==='payments'&&!nextTab||view==='settings'&&nextTab==='abacatepay'||view==='payments'&&nextTab==='document'&&!c.pay){ render(); void refreshPay(); return; }
   if(view==='dashboard'&&c.google?.workspace!==c.workspace||view==='settings'&&nextTab==='google'){ render(); void refreshGoogle(); return; }
   if(view==='settings'&&nextTab==='email'){ if(c.emailDomain?.workspace!==c.workspace) c.emailDomain=null; render(); void refreshEmail(); return; }
-  if(view==='conversations'&&nextTab==='dialer'){ render(); followDialer(); return; }
   if(view==='settings'&&nextTab==='connectors'){ if(c.connectorStatus?.workspace!==c.workspace) c.connectorStatus=null; render(); void refreshConnectors(); return; }
-  if(view==='settings'&&nextTab==='phone'){ if(c.phoneSetup?.workspace!==c.workspace){ c.phoneSetup=null; c.phoneSearch=null; } render(); void refreshPhone(); return; }
   render(); }
 const iconBtn=(name,label,attributes='',cls='icon-btn')=>`<button class="${cls}" aria-label="${tr(label)}" title="${tr(label)}" ${attributes}>${i(name,17)}</button>`;
 const navItem=([id,pt,ico])=>({href:`#${id}`,label:tr(pt),icon:ico,current:c.view===id});
@@ -903,7 +883,6 @@ document.addEventListener('click',async ev=>{
       case 'account':await accounts.toggle(b);break;
       case 'new-workspace':dialog('Criar workspace',input('Nome do workspace','name','',true),{form:'workspace',buttons:'<button class="secondary" type="button" data-act="close">Cancelar</button><button class="primary">Criar workspace</button>'});break;
       case 'search':dialog('Buscar no workspace','<div id="search-results" class="bui-search-host"></div>');mountGlobalSearch();break;
-      case 'dialer':dialog('Discador','<p>O discador não está conectado. Chamadas de voz exigem a configuração de um provedor de telefonia autorizado.</p>');break;
       case 'updates':dialog('Novidades','<p>O graao está rodando localmente com tudo atualizado.</p>');break;
       case 'notifications':{
         // O sino conta também as demandas na vez da pessoa neste cliente (spec 9), com o atalho para Minhas demandas.
@@ -951,44 +930,11 @@ document.addEventListener('click',async ev=>{
       case 'abacate-refresh': c.pay=null; render(); await refreshPay(); break;
       case 'abacate-hooks': c.pay=await api(url('/api/abacatepay/workspace/refresh-webhook'),{}); render(); flash('Avisos do AbacatePay atualizados.'); break;
       case 'google-refresh': c.google=null; render(); await refreshGoogle(); break;
-      case 'dialer-next': {
-        const next=await api(url('/api/phone/dialer/next'),{});
-        await load(); render(); flash(next.done?tr('A fila acabou.'):tr('Chamando o próximo contato.')); followDialer();
-        break;
-      }
-      case 'dialer-hangup': await api(url('/api/phone/dialer/hangup'),{}); flash(tr('Ligação encerrada.')); setTimeout(async()=>{ await load(); render(); },1500); break;
-      case 'dialer-stop': await api(url('/api/phone/dialer/stop'),{}); await load(); render(); flash(tr('Discador encerrado.')); break;
-      case 'dialer-remove': await mutate({type:'dialer-queue-remove',data:{contactId:d.dialerContact}}); render(); break;
-      case 'dialer-clear': if(!await ask('Tirar todos os contatos pendentes da fila?', { ok: 'Esvaziar fila' })) break; await mutate({type:'dialer-queue-remove',data:{all:true}}); render(); break;
       case 'connectors-refresh': c.connectorStatus=null; render(); await refreshConnectors(); break;
       case 'connector-copy': await navigator.clipboard.writeText(d.connectorValue).then(()=>flash(tr('URL copiada.')),()=>flash(tr('Selecione a URL e copie.'),true)); break;
       case 'connector-disconnect': {
         if(!await ask('Desconectar este app?', { text: 'Os fluxos que usam os gatilhos e ações dele param de funcionar.', ok: 'Desconectar' })) break;
         c.connectorStatus={...await api(url('/api/connectors/disconnect'),{id:d.connectorId}),workspace:c.workspace}; await load(); render(); flash(tr('App desconectado.'));
-        break;
-      }
-      case 'phone-refresh': c.phoneSetup=null; render(); await refreshPhone(); break;
-      case 'phone-buy': {
-        const number=d.phoneNumber;
-        if(!await ask('Comprar este número?', { text: 'A Twilio cobra a mensalidade do número na conta da plataforma.', ok: 'Comprar', danger: false })) break;
-        c.phoneSetup={...c.phoneSetup,...await api(url('/api/phone/buy'),{number,name:''}),workspace:c.workspace}; c.phoneSearch=null;
-        await load(); render(); flash(tr('Número comprado. Escolha onde as ligações tocam.'));
-        break;
-      }
-      case 'phone-release': {
-        if(!await ask('Liberar este número?', { text: 'Ele volta para a Twilio e pode não ser recuperado.', ok: 'Liberar' })) break;
-        c.phoneSetup={...c.phoneSetup,...await api(url('/api/phone/release'),{id:d.phoneId}),workspace:c.workspace};
-        await load(); render(); flash(tr('Número liberado.'));
-        break;
-      }
-      case 'phone-call': {
-        let agentPhone='';
-        try{ agentPhone=localStorage.getItem('graao-agent-phone')||''; }catch{}
-        agentPhone=await askText('Qual é o seu telefone?',{text:'O Graao liga primeiro para o seu telefone e, quando você atender, completa a ligação com o contato.',value:agentPhone,type:'tel',ok:'Ligar agora'});
-        if(!agentPhone) break;
-        try{ localStorage.setItem('graao-agent-phone',agentPhone); }catch{}
-        await api(url('/api/phone/call'),{contactId:c.thread,agentPhone});
-        await load(); render(); flash(tr('Ligando para você. Atenda para falar com o contato.'));
         break;
       }
       case 'email-refresh': c.emailDomain=null; render(); await refreshEmail(); break;
@@ -1223,30 +1169,6 @@ document.addEventListener('submit',async ev=>{
       const {connectorId,...fields}=data;
       c.connectorStatus={...await api(url('/api/connectors/connect'),{id:connectorId,fields}),workspace:c.workspace};
       await load(); render(); flash(tr('App conectado. Os gatilhos e as ações dele já aparecem no editor de fluxos.')); return;
-    }
-    else if(name==='dialer-start'){
-      c.dialerAgent=data.agentPhone||'';
-      await api(url('/api/phone/dialer/start'),{numberId:data.numberId||'',agentPhone:data.agentPhone||''});
-      await load(); render(); flash(tr('Ligando para você. Atenda para abrir o discador.')); followDialer(); return;
-    }
-    else if(name==='dialer-add-tag'){
-      const added=await mutate({type:'dialer-queue-add',data:{tag:data.tag||''}});
-      render(); flash(`${tr('Contatos adicionados à fila')}: ${Number(added)||0}`); return;
-    }
-    else if(name==='dialer-disposition'){
-      await mutate({type:'dialer-disposition',data:{callId:data.callId,disposition:data.disposition,note:data.note||''}});
-      if(data.next==='1'){ const next=await api(url('/api/phone/dialer/next'),{}); await load(); render(); flash(next.done?tr('Resultado salvo. A fila acabou.'):tr('Resultado salvo. Chamando o próximo contato.')); return; }
-      await load(); render(); flash(tr('Resultado salvo.')); return;
-    }
-    else if(name==='phone-search'){
-      c.phoneSearchArea=data.areaCode||'';
-      c.phoneSearch=(await api(url('/api/phone/search'),{areaCode:data.areaCode||'',contains:data.contains||''})).numbers;
-      render(); return;
-    }
-    else if(name==='phone-number'){
-      await mutate({type:'phone-number-save',data:{id:data.id,name:data.name||'',forward:data.forward||'',timeout:Number(data.timeout)||20,record:data.record==='on',voicemail:data.voicemail==='on',greeting:data.greeting||'',mode:data.mode||'forward',
-        voiceAgentId:data.voiceAgentId||'',voiceWelcome:data.voiceWelcome||'',voice:data.voice||'',voiceTransfer:data.voiceTransfer||'',voiceServiceId:data.voiceServiceId||'',voiceMaxMinutes:Number(data.voiceMaxMinutes)||10}});
-      await refreshPhone(); flash(tr('Número salvo.')); return;
     }
     else if(name==='email-domain-add'){
       c.emailDomain={...await api(url('/api/email/workspace/add'),{domain:data.domain,localPart:data.localPart}),workspace:c.workspace};

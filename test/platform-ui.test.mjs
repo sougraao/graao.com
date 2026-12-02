@@ -63,7 +63,7 @@ test('e-mail salvo sem envio configurado no servidor explica o que falta', () =>
 });
 
 test('tudo que vem do servidor é escapado', () => {
-  const html = platformPage(view([{ service: 'twilio', name: 'Twilio', status: 'error', error: '<script>x</script>', plan: '', link: '', metrics: [] }]), { h, tr });
+  const html = platformPage(view([{ service: 'resend', name: 'Resend', status: 'error', error: '<script>x</script>', plan: '', link: '', metrics: [] }]), { h, tr });
   assert.doesNotMatch(html, /<script>/);
   assert.match(html, /&lt;script&gt;/);
 });

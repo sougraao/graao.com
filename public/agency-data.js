@@ -133,7 +133,6 @@ export const integrationCatalog = [
   ['abacatepay', 'AbacatePay', 'pay', 'Payments', 'Collect invoices, store orders and SaaS subscriptions by Pix or card.'],
   ['google', 'Google Workspace', 'cal', 'Calendars', 'Calendar sync and Business Profile reviews.'],
   ['meta', 'Meta', 'send', 'Social', 'Facebook and Instagram messages, leads and posts.'],
-  ['twilio', 'Twilio', 'chat', 'Phone', 'SMS and voice through your own carrier account.'],
   ['mailgun', 'Mailgun', 'mail', 'Email', 'Transactional and campaign email delivery.'],
   ['quickbooks', 'QuickBooks', 'chart', 'Accounting', 'Sync invoices and payments to accounting.'],
   ['slack', 'Slack', 'chat', 'Team', 'Send workflow notifications to channels.'],
