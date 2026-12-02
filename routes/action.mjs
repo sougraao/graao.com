@@ -6,7 +6,7 @@ import { requireWorkspaceCommand, workspaceView } from '../authorization.mjs';
 import { inboundAddress } from '../email-inbound.mjs';
 import { r2KeysOf } from '../media-model.mjs';
 import { mediaMessageIds } from '../message-media.mjs';
-import { isProductionAdmin, personOf } from '../production-access.mjs';
+import { isProductionAdmin, personOf, productionPeople } from '../production-access.mjs';
 import { checkMentions, mentionDirectory, recordLabelOf } from '../mentions.mjs';
 import { eachStep } from '../ui/workflow-data.js';
 import { NEXT_ROUTE } from './next-route.mjs';
@@ -32,7 +32,12 @@ export function createCommandRunner(deps) {
   async function checkComment(who, id, command) {
     const data = command.data && typeof command.data === 'object' && !Array.isArray(command.data) ? command.data : {};
     const state = await store.load(id);
-    const directory = mentionDirectory({ agency: await loadAgency(who.agencyId || 'agency'), who, scope: id, state });
+    const agency = await loadAgency(who.agencyId || 'agency');
+    const directory = mentionDirectory({ agency, who, scope: id, state });
+    // O aviso de menção diz quem comentou com o mesmo nome que o comentário mostra (o do perfil), não o do login,
+    // que no dono pode ser só o e-mail.
+    const shown = productionPeople(agency, id).find(person => person.id === command.person?.id)?.name;
+    if (shown && command.person) command.person = { ...command.person, name: shown };
     const recordLabel = async (kind, workspace, recordId) => (workspace === id ? recordLabelOf(state, kind, recordId) : null);
     const checked = await checkMentions(typeof data.text === 'string' ? data.text : '', { directory, recordLabel });
     command.data = { ...data, text: checked.text, mentions: checked.people };
