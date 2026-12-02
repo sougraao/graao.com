@@ -10247,5 +10247,6 @@ export default {
   "Demandas na vez": "Demandas en su turno",
   "Sugestões de menção": "Sugerencias de mención",
   "Tela": "Pantalla",
-  "Demanda": "Demanda"
+  "Demanda": "Demanda",
+  "Escreva um comentário. Use @ para mencionar.": "Escriba un comentario. Use @ para mencionar."
 };

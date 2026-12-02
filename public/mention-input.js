@@ -103,15 +103,20 @@ const COPY = ['fontFamily', 'fontSize', 'fontWeight', 'fontStyle', 'fontVariant'
   'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft', 'borderTopWidth', 'borderRightWidth', 'borderBottomWidth', 'borderLeftWidth'];
 const PASS_KEYS = new Set(['ArrowUp', 'ArrowDown', 'Enter', 'Tab', 'Escape', 'Shift', 'Control', 'Alt', 'Meta']);
 let seq = 0;
+const attached = new WeakMap();
 
 /**
  * Liga as sugestões a um <textarea>. `loadDirectory()` devolve o diretório (ou uma promessa dele); é chamado uma vez,
  * no primeiro foco. A lista é um popover (fica por cima de tudo) e abre acima do campo no celular ou sem espaço embaixo.
+ * @param {HTMLTextAreaElement} textarea
+ * @param {{ loadDirectory: () => any }} options
  */
 export function attachMentionInput(textarea, { loadDirectory }) {
-  if (!textarea || textarea.__mentionInput) return textarea?.__mentionInput;
+  if (!textarea) return undefined;
+  if (attached.has(textarea)) return attached.get(textarea);
   const id = `mention-list-${++seq}`;
-  let directory = null, loading = null, items = [], active = 0, query = null, blurTimer = 0;
+  let directory = null, loading = null, items = [], active = 0, query = null;
+  /** @type {ReturnType<typeof setTimeout> | undefined} */ let blurTimer;
 
   const mirror = document.createElement('div');
   mirror.className = 'mention-mirror';
@@ -131,7 +136,7 @@ export function attachMentionInput(textarea, { loadDirectory }) {
   textarea.setAttribute('aria-autocomplete', 'list');
   textarea.setAttribute('aria-controls', id);
 
-  const load = () => (loading ??= Promise.resolve().then(loadDirectory).then(d => { directory = d || null; fit(); paint(); return directory; }).catch(() => { loading = null; return null; }));
+  const load = () => (loading ??= Promise.resolve().then(() => loadDirectory()).then(d => { directory = d || null; fit(); paint(); return directory; }).catch(() => { loading = null; return null; }));
 
   function fit() {
     if (!textarea.isConnected) return;
@@ -276,9 +281,9 @@ export function attachMentionInput(textarea, { loadDirectory }) {
       delete textarea.value;
       mirror.remove();
       if (positioned) parent.style.position = '';
-      delete textarea.__mentionInput;
+      attached.delete(textarea);
     }
   };
-  textarea.__mentionInput = api;
+  attached.set(textarea, api);
   return api;
 }

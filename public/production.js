@@ -4,6 +4,8 @@
 import { icon } from './icons.js';
 import { h, pageShell } from './screens.js';
 import { ask as askUser } from './ask.js';
+import { attachMentionInput } from './mention-input.js';
+import { installMentions, mentionHtml } from './mentions.js';
 import { network, statusLabel, statusTone, zonedIso, zonedParts } from './social-data.js';
 import { planPreview, productionMarkers, productionPhases, stepDeadlines, stepOf, turnOf } from './production-data.js';
 
@@ -199,8 +201,8 @@ export function demandPanelHtml(demand, flow, post, people, nowMs = Date.now(), 
           <button class="secondary">Adicionar</button><p class="form-status" role="alert"></p></form>
       </section>
       <section class="pd-section pd-comments"><h3>Comentários</h3>
-        <ul>${(demand.comments || []).map(cm => `<li><p><b>${h(nameOf(people, cm.by))}</b> <small class="dim">${dateTime(cm.at, zone)}</small>${cm.source === 'client' ? ` ${badgeHtml('Cliente', 'amber')}` : ''}</p><p class="pd-text">${h(cm.text)}</p></li>`).join('') || '<li class="dim">Nenhum comentário.</li>'}</ul>
-        <form data-pd-comment="${h(demand.id)}"><label class="sr-only" for="pd-comment-text">Comentário</label><textarea id="pd-comment-text" name="text" rows="2" required maxlength="2000" placeholder="Escreva um comentário"></textarea>
+        <ul>${(demand.comments || []).map(cm => `<li><p><b>${h(nameOf(people, cm.by))}</b> <small class="dim">${dateTime(cm.at, zone)}</small>${cm.source === 'client' ? ` ${badgeHtml('Cliente', 'amber')}` : ''}</p><p class="pd-text">${cm.source === 'client' ? h(cm.text) : mentionHtml(cm.text)}</p></li>`).join('') || '<li class="dim">Nenhum comentário.</li>'}</ul>
+        <form data-pd-comment="${h(demand.id)}"><label class="sr-only" for="pd-comment-text">Comentário</label><textarea id="pd-comment-text" name="text" rows="2" required maxlength="2000" placeholder="Escreva um comentário. Use @ para mencionar."></textarea>
           <button class="secondary">Comentar</button><p class="form-status" role="alert"></p></form>
       </section>
       <section class="pd-section pd-history"><h3>Histórico</h3>
@@ -374,6 +376,23 @@ export function installProduction({ c, api, url, mutate, flash, dialog, close, r
     catch (error) { await fail(error); if (error.status !== 409) render(); }
   };
   const demandOf = id => (c.s.demands || []).find(d => d.id === id);
+  // Menções (spec 5.2 e 5.3): pílulas conferidas e com cartão em toda a página; sugestões no campo de comentário,
+  // ligadas no primeiro foco (o painel é redesenhado a cada render). O diretório da subconta vale 1 minuto.
+  installMentions(document.body, { request: path => api(path) });
+  const directories = new Map();
+  const directoryOf = workspace => {
+    const hit = directories.get(workspace);
+    if (hit && Date.now() - hit.at < 60_000) return hit.data;
+    const data = api(`/api/mentions/directory?scope=${encodeURIComponent(workspace)}`).catch(error => { directories.delete(workspace); throw error; });
+    directories.set(workspace, { at: Date.now(), data });
+    return data;
+  };
+  document.addEventListener('focusin', event => {
+    const field = event.target;
+    if (!here() || !(field instanceof HTMLTextAreaElement) || field.id !== 'pd-comment-text') return;
+    const workspace = c.workspace;
+    attachMentionInput(field, { loadDirectory: () => directoryOf(workspace) });
+  });
   const fileRefs = files => files.map(f => (f.fileId ? { fileId: f.fileId } : { url: f.url, name: f.name, type: f.type }));
 
   document.addEventListener('click', async event => {

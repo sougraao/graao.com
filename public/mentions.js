@@ -149,7 +149,9 @@ function applyLabel(pill, data) {
  */
 export function installMentions(root, { request }) {
   if (!root || root.__mentions) return root?.__mentions;
-  let openFor = null, timer = 0, closer = 0, lastPointer = 'mouse';
+  let openFor = null, lastPointer = 'mouse';
+  /** @type {ReturnType<typeof setTimeout> | undefined} */ let timer;
+  /** @type {ReturnType<typeof setTimeout> | undefined} */ let closer;
   const pop = document.createElement('div');
   pop.className = 'mention-pop';
   pop.setAttribute('role', 'dialog');
@@ -244,7 +246,7 @@ export function installMentions(root, { request }) {
   pop.addEventListener('pointerleave', () => later(() => close()));
   pop.addEventListener('pointerenter', () => clearTimeout(closer));
   document.addEventListener('pointerdown', onDocDown, true);
-  let queued = 0;
+  /** @type {ReturnType<typeof setTimeout> | undefined} */ let queued;
   const observer = new MutationObserver(() => { clearTimeout(queued); queued = setTimeout(() => refresh(), 60); });
   observer.observe(root, { childList: true, subtree: true });
   refresh();
