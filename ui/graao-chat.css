@@ -1205,6 +1205,75 @@
   50% { transform: scale(1); opacity: 1; }
 }
 
+/* Linha de andamento das ferramentas do Graao: "Criando demanda na @soci…" (spec 4.3). */
+.sc-tools {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.sc-tools:empty {
+  display: none;
+}
+
+.sc-tools:not(:empty) + .sc-markdown:not(:empty) {
+  margin-top: 10px;
+}
+
+.sc-tool {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 24px;
+  font-size: 13.5px;
+  font-weight: 550;
+  color: var(--sc-muted);
+}
+
+.sc-tool .sc-icon {
+  width: 15px;
+  height: 15px;
+}
+
+.sc-tool.is-done .sc-icon {
+  color: var(--g-success-text, #228c57);
+}
+
+.sc-tool.is-failed .sc-icon {
+  color: var(--sc-danger);
+}
+
+.sc-tool-spin {
+  width: 13px;
+  height: 13px;
+  margin: 1px;
+  flex-shrink: 0;
+  border: 2px solid var(--sc-border-2);
+  border-top-color: var(--g-brand, #b8460b);
+  border-radius: 50%;
+  animation: sc-spin 0.8s linear infinite;
+}
+
+@keyframes sc-spin {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sc-tool-spin { animation-duration: 2.4s; }
+}
+
+/* Cartões das demandas criadas nesta resposta, abaixo do texto (spec 4.3 e 5.8). */
+.sc-created {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.sc-created:empty {
+  display: none;
+}
+
 .sc-app .hljs-keyword, .sc-app .hljs-selector-tag, .sc-app .hljs-doctag, .sc-app .hljs-meta .hljs-keyword { color: var(--sc-hl-keyword); }
 .sc-app .hljs-string, .sc-app .hljs-regexp, .sc-app .hljs-meta .hljs-string { color: var(--sc-hl-string); }
 .sc-app .hljs-number, .sc-app .hljs-literal, .sc-app .hljs-symbol, .sc-app .hljs-variable.language_ { color: var(--sc-hl-number); }
