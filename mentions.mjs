@@ -20,6 +20,13 @@ export function screensIn(agency, who, workspaceId) {
 }
 
 /** Subcontas que `who` abre, fora da lixeira, na ordem de `workspaces`. */
+/** Rótulo atual de uma demanda ou de um post no estado da subconta, ou null se não existe mais. */
+export function recordLabelOf(state, kind, id) {
+  if (kind === 'demanda') { const d = state?.demands?.find(row => row.id === id); return d ? `${d.code} ${d.title}` : null; }
+  const post = state?.socialPosts?.find(row => row.id === id);
+  return post ? String(post.summary || 'Post').slice(0, 60) : null;
+}
+
 export function openClients(agency, who, workspaces) {
   return (workspaces || []).filter(w => !inTrash(agency, w.id) && (!who.accounts || who.accounts.includes(w.id)));
 }

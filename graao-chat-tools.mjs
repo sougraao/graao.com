@@ -203,7 +203,7 @@ async function createDemand(args, ctx) {
         }
       }
     },
-    action: { type: 'demand', workspace: client.id, id: demand.id, code: demand.code, title: demand.title, client: client.handle || client.name, step: step?.name || '', turn: turn?.name || '', due: demand.due, url }
+    action: { type: 'demand', workspace: client.id, id: demand.id, code: demand.code, title: demand.title, client: client.handle || client.name, step: step?.name || '', turn: turn?.name || '', turnHandle: turn?.handle || '', due: demand.due, url }
   };
 }
 

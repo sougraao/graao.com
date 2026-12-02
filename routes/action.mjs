@@ -7,7 +7,7 @@ import { inboundAddress } from '../email-inbound.mjs';
 import { r2KeysOf } from '../media-model.mjs';
 import { mediaMessageIds } from '../message-media.mjs';
 import { isProductionAdmin, personOf } from '../production-access.mjs';
-import { checkMentions, mentionDirectory } from '../mentions.mjs';
+import { checkMentions, mentionDirectory, recordLabelOf } from '../mentions.mjs';
 import { eachStep } from '../ui/workflow-data.js';
 import { NEXT_ROUTE } from './next-route.mjs';
 
@@ -33,12 +33,7 @@ export function createCommandRunner(deps) {
     const data = command.data && typeof command.data === 'object' && !Array.isArray(command.data) ? command.data : {};
     const state = await store.load(id);
     const directory = mentionDirectory({ agency: await loadAgency(who.agencyId || 'agency'), who, scope: id, state });
-    const recordLabel = async (kind, workspace, recordId) => {
-      if (workspace !== id) return null;
-      if (kind === 'demanda') { const d = state.demands?.find(row => row.id === recordId); return d ? `${d.code} ${d.title}` : null; }
-      const post = state.socialPosts?.find(row => row.id === recordId);
-      return post ? String(post.summary || 'Post').slice(0, 60) : null;
-    };
+    const recordLabel = async (kind, workspace, recordId) => (workspace === id ? recordLabelOf(state, kind, recordId) : null);
     const checked = await checkMentions(typeof data.text === 'string' ? data.text : '', { directory, recordLabel });
     command.data = { ...data, text: checked.text, mentions: checked.people };
   }
