@@ -19,3 +19,10 @@ test('handleFieldHtml escapa o valor', () => {
   assert.doesNotMatch(html, /<script>/);
   assert.match(html, /&quot;&gt;&lt;script&gt;/);
 });
+
+test('a dica do Identificador não estica o campo vizinho da mesma linha', async () => {
+  // label é grid: sem align-content, a linha mais alta (com a dica) estica o input do lado (visto no print de Criar subconta).
+  const { readFileSync } = await import('node:fs');
+  const css = readFileSync(new URL('../ui/style.css', import.meta.url), 'utf8');
+  assert.match(css, /\.field-grid>label\{align-content:start\}/);
+});
