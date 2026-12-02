@@ -147,6 +147,13 @@
     "status": "escrito"
   },
   {
+    "grupo": "automacoes",
+    "artigo": "comentario-vira-direct",
+    "titulo": "Responder no Direct quem comentou",
+    "fase": "extra",
+    "status": "escrito"
+  },
+  {
     "grupo": "agendas",
     "artigo": "pagina-de-agendamento",
     "titulo": "Página de agendamento",

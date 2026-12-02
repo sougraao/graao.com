@@ -49,8 +49,8 @@ A ação é o que o workflow faz depois do gatilho: enviar uma mensagem, mudar u
 | **Enviar arquivo no WhatsApp** | Manda uma imagem, vídeo, documento (PDF) ou áudio por um endereço https público. O arquivo fica registrado em Conversas. Disponível com o WhatsApp conectado por QR Code. |
 | **Enviar mensagem interativa no WhatsApp** | Manda botões de resposta (até 3), uma lista (até 10 opções) ou uma enquete (até 12), pelo WhatsApp conectado por QR Code. A escolha do contato chega como mensagem em Conversas e serve para o gatilho Cliente respondeu ou um Se / Senão. |
 | **Mostrar "digitando…" no WhatsApp** | Mostra "digitando…" para o contato por alguns segundos, antes da próxima mensagem do fluxo, para a conversa parecer natural. Disponível com o WhatsApp conectado por QR Code. |
-| **Enviar Direct no Instagram** | Manda uma mensagem privada pela conta profissional do Instagram conectada no Social Planner, para quem já escreveu no Direct. A Meta só aceita a resposta até 24 horas depois da última mensagem do contato. Os botões viram respostas rápidas. |
-| **Enviar mensagem no Messenger** | Manda uma mensagem pelo Messenger da página do Facebook conectada no Social Planner, para quem já escreveu para a página. A Meta só aceita a resposta até 24 horas depois da última mensagem do contato. Os botões viram respostas rápidas. |
+| **Enviar Direct no Instagram** | Manda uma mensagem privada pela conta profissional do Instagram conectada no Social Planner, para quem já escreveu no Direct. A Meta só aceita a resposta até 24 horas depois da última mensagem do contato. Os botões viram respostas rápidas. Num fluxo que começa por um comentário, a primeira mensagem vai como resposta privada a esse comentário, mesmo para quem nunca escreveu no Direct: a Meta aceita uma por comentário, em até 7 dias, só com o texto (sem os botões). |
+| **Enviar mensagem no Messenger** | Manda uma mensagem pelo Messenger da página do Facebook conectada no Social Planner, para quem já escreveu para a página. A Meta só aceita a resposta até 24 horas depois da última mensagem do contato. Os botões viram respostas rápidas. Num fluxo que começa por um comentário, a primeira mensagem vai como resposta privada a esse comentário, mesmo para quem nunca escreveu para a página: a Meta aceita uma por comentário, em até 7 dias, só com o texto (sem os botões). |
 | **Dar ou tirar pontos de fidelidade** | Soma (ou subtrai, com número negativo) pontos no programa de fidelidade. |
 | **Inscrever em sequência de e-mail** | Coloca o contato numa sequência ativa (uma vez enquanto estiver nela). |
 | **Tirar de sequência de e-mail** | Para os próximos e-mails da sequência para este contato. |
@@ -71,7 +71,7 @@ A ação é o que o workflow faz depois do gatilho: enviar uma mensagem, mudar u
 | **Remover acesso a comunidade** | Tira o contato da comunidade. Membros banidos continuam banidos. |
 | **Ajustar pontuação do lead** | Soma ou subtrai pontos da pontuação do contato (use negativo para tirar). |
 | **Criar post social** | Cria um post no Social Planner como rascunho ou agendado. Sem conta escolhida, usa as contas da fila da categoria ou todas as conectadas. |
-| **Responder comentário público** |  |
+| **Responder comentário público** | Responde no post, embaixo do comentário que começou o fluxo. Com outras versões, o graao sorteia uma a cada comentário, para a mesma frase não se repetir em todos. |
 | **Enviar mensagem no chat do site** | Responde no chat do site em que o contato está conversando. Os botões aparecem embaixo da mensagem e, quando o visitante toca num, ele vai como resposta dele. |
 | **Registrar ligação** | Registra uma ligação feita ou recebida fora do Graao (no celular, por exemplo) no histórico de ligações e em Conversas. |
 | **Notificação interna** |  |

@@ -111,17 +111,21 @@ export function metaFailure(error) {
   return 'provider_error';
 }
 
-/** Sends one text (with optional quick replies) to a Messenger or Instagram user through the page. */
-export async function sendMetaMessage({ token, pageId, recipientId, text, buttons = [] }, request = fetch) {
+/**
+ * Sends one text (with optional quick replies) to a Messenger or Instagram user through the page. With `commentId` it is
+ * the private reply to that comment: Meta takes one per comment, within 7 days, and documents it with the text only.
+ */
+export async function sendMetaMessage({ token, pageId, recipientId, commentId, text, buttons = [] }, request = fetch) {
   if (!token || !pageId) return { sent: false, reason: 'not_connected' };
-  if (!recipientId) return { sent: false, reason: 'no_recipient' };
+  if (!recipientId && !commentId) return { sent: false, reason: 'no_recipient' };
   const message = { text: str(text, 2000) };
-  if (buttons.length) message.quick_replies = buttons;
+  if (buttons.length && !commentId) message.quick_replies = buttons;
+  const payload = commentId ? { recipient: { comment_id: commentId }, message } : { recipient: { id: recipientId }, messaging_type: 'RESPONSE', message };
   let response;
   try {
     response = await request(`https://graph.facebook.com/${graphVersion()}/${encodeURIComponent(pageId)}/messages?access_token=${encodeURIComponent(token)}`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ recipient: { id: recipientId }, messaging_type: 'RESPONSE', message }), signal: AbortSignal.timeout(15000)
+      body: JSON.stringify(payload), signal: AbortSignal.timeout(15000)
     });
   } catch { return { sent: false, reason: 'provider_error' }; }
   const data = await response.json().catch(() => ({}));
