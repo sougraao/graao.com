@@ -20,6 +20,10 @@ test('a resposta em andamento esconde a marca incompleta do fim', () => {
   assert.match(body('onDelta'), /hidePartialMention\(stream\.text\)/);
 });
 
+test('ao parar a resposta, a mensagem guardada na tela também esconde a marca incompleta', () => {
+  assert.match(body('partialMessage'), /parts: \[hidePartialMention\(stream\.text\)\]/);
+});
+
 test('o evento tool desenha a linha de andamento', () => {
   assert.match(js, /event === 'tool'\) onTool\(stream, data\)/);
   assert.match(body('onTool'), /data\.label/);

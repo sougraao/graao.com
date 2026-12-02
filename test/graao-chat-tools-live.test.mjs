@@ -192,7 +192,7 @@ test('no turno seguinte o modelo recebe a linha das demandas já criadas', async
   assert.equal((await local.store.load('demo')).demands.length, 1, 'não cria de novo');
 });
 
-test('resposta interrompida é salva já conferida (marca de registro inexistente vira texto)', async t => {
+test('resposta interrompida é salva já conferida e sem a marca incompleta do fim', async t => {
   const local = await start(t, async (_url, init) => {
     const payload = JSON.parse(init.body);
     if (!payload.stream) return titleReply();
@@ -226,7 +226,8 @@ test('resposta interrompida é salva já conferida (marca de registro inexistent
   }
   assert.ok(assistant, 'a resposta interrompida foi salva');
   assert.equal(assistant.metadata.finish_details.type, 'interrupted');
-  assert.equal(assistant.content.parts[0], 'Criei a D-0009 Falsa e #[D-0001 Ba');
+  // A marca de registro inexistente vira texto; a que parou no meio some, como na tela durante a resposta.
+  assert.equal(assistant.content.parts[0], 'Criei a D-0009 Falsa e ');
 });
 
 test('Assistente local: pedido de criar demanda pede para conectar a OpenAI e não cria nada', async t => {

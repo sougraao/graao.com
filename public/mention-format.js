@@ -132,6 +132,11 @@ export function shortMentions(text) {
   return out;
 }
 
+// Fim de uma resposta interrompida no meio de uma marca: `#[D-0012 Ban` ou `#[D-0012 Banner](demanda:w1/d`.
+const PARTIAL = /[@#]\[(?:[^\]\n]{0,80}|[^\]\n]{1,80}\](?:\([a-z]*(?::[A-Za-z0-9_./@-]{0,160})?)?)$/;
+/** Tira a marca começada e não fechada do fim do texto (na tela durante a resposta e ao salvar a interrompida). */
+export const hidePartialMention = text => String(text ?? '').replace(PARTIAL, '');
+
 export function mentionToken({ kind, target }, label) {
   const sigil = kindsBySigil['@'].includes(kind) ? '@' : '#';
   const clean = String(label ?? '').replace(/[\]\n\r]+/g, ' ').trim().slice(0, 80) || String(target);

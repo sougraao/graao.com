@@ -1019,7 +1019,7 @@ export function createGraaoChat({ api, flash, onOpenOpenAISettings, getHeaders }
     return {
       id: stream.assistantId || uuid(),
       author: { role: 'assistant' },
-      content: { content_type: 'text', parts: [stream.text] },
+      content: { content_type: 'text', parts: [hidePartialMention(stream.text)] },
       create_time: Date.now() / 1000,
       metadata: {
         model_slug: state.model,

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   HANDLE, reservedHandles, normalizeHandle, handleProblem, suggestHandle, mentionScreens,
-  parseMentions, shortMentions, mentionToken, refParts, plainText
+  parseMentions, shortMentions, mentionToken, refParts, plainText, hidePartialMention
 } from '../ui/mention-format.js';
 
 test('normalizeHandle tira acento, arroba, espaço e símbolo', () => {
@@ -84,4 +84,12 @@ test('parseMentions deixa marca dentro de código como texto', () => {
   assert.deepEqual(parseMentions('veja `@[luiz](pessoa:u1)`'), []);
   assert.deepEqual(parseMentions('```\n#[D-1](demanda:w1/d1)\n```\n@[luiz](pessoa:u1)').map(m => m.ref), ['pessoa:u1']);
   assert.equal(plainText('`@[luiz](pessoa:u1)`'), '`@[luiz](pessoa:u1)`');
+});
+
+// Review Focus 5: o servidor e o navegador escondem a mesma marca incompleta do fim de uma resposta interrompida.
+test('hidePartialMention vem do formato compartilhado e só tira a marca aberta do fim', () => {
+  assert.equal(hidePartialMention('Criei a #[D-0012 Banner](demanda:w1/d'), 'Criei a ');
+  assert.equal(hidePartialMention('Para @[Bia'), 'Para ');
+  assert.equal(hidePartialMention('ok @[a](pessoa:u1)'), 'ok @[a](pessoa:u1)');
+  assert.equal(hidePartialMention('#[D-0012 Banner](demanda:w1/d) no meio'), '#[D-0012 Banner](demanda:w1/d) no meio');
 });

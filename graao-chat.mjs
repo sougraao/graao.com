@@ -3,7 +3,7 @@
 import { randomUUID } from 'node:crypto';
 import { chatToolDefs, findOne, runChatTool } from './graao-chat-tools.mjs';
 import { checkMentions } from './mentions.mjs';
-import { plainText } from './ui/mention-format.js';
+import { hidePartialMention, plainText } from './ui/mention-format.js';
 
 export const DEFAULT_TITLE = 'Novo chat';
 const OPENAI_URL = 'https://api.openai.com/v1';
@@ -1067,7 +1067,9 @@ export function createAskHandler({ store, openAI, openAIRequest = fetch }) {
         else failure = err;
       }
 
-      // O texto salvo passa pela conferência (spec 5.6), inclusive o interrompido: marca que não vale vira texto.
+      // O texto salvo passa pela conferência (spec 5.6), inclusive o interrompido: marca que não vale vira texto,
+      // e a que parou no meio some, como na tela durante a resposta.
+      if (finish === 'interrupted' || failure) text = hidePartialMention(text);
       text = await check(text);
       let assistant = null;
       if (text || reasoning || actions.length) {

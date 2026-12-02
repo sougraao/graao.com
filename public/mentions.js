@@ -2,12 +2,11 @@
 // o cartão de cada tipo e a parte de DOM que confere rótulos e abre o cartão ao passar o mouse ou focar.
 import { icon } from './icons.js';
 import { tr } from './i18n.js';
-import { mentionScreens, parseMentions, refParts } from './mention-format.js';
+import { hidePartialMention, mentionScreens, parseMentions, refParts } from './mention-format.js';
 import { floatNear, pageZoom } from './mention-input.js';
 
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const TOKEN = /^([@#])\[([^\]\n]{1,80})\]\((pessoa|cliente|tela|demanda|post):([A-Za-z0-9_./@-]{1,160})\)/;
-const PARTIAL = /[@#]\[(?:[^\]\n]{0,80}|[^\]\n]{1,80}\](?:\([a-z]*(?::[A-Za-z0-9_./@-]{0,160})?)?)$/;
 const sigilKinds = { '@': ['pessoa', 'cliente'], '#': ['tela', 'demanda', 'post'] };
 const kindIcons = { pessoa: 'contacts', cliente: 'users', demanda: 'check', post: 'send' };
 const accountStatus = { Active: 'Ativa', Paused: 'Pausada', Closed: 'Encerrada' };
@@ -78,7 +77,7 @@ export function mentionHtml(text) {
 }
 
 /** Durante a resposta em andamento, uma marca começada e não fechada no fim fica escondida. */
-export const hidePartialMention = text => String(text ?? '').replace(PARTIAL, '');
+export { hidePartialMention };
 
 const link = (url, text) => url ? `<a class="mention-card-link" href="${esc(url)}">${esc(tr(text))}</a>` : '';
 const line = (label, value) => value === '' || value == null ? '' : `<div><dt>${esc(tr(label))}</dt><dd>${esc(value)}</dd></div>`;
