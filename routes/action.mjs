@@ -6,7 +6,8 @@ import { requireWorkspaceCommand, workspaceView } from '../authorization.mjs';
 import { inboundAddress } from '../email-inbound.mjs';
 import { r2KeysOf } from '../media-model.mjs';
 import { mediaMessageIds } from '../message-media.mjs';
-import { isProductionAdmin, personOf } from '../production-access.mjs';
+import { isProductionAdmin, personOf, productionPeople } from '../production-access.mjs';
+import { checkMentions, mentionDirectory, recordLabelOf } from '../mentions.mjs';
 import { eachStep } from '../ui/workflow-data.js';
 import { NEXT_ROUTE } from './next-route.mjs';
 
@@ -25,8 +26,22 @@ export function createActionRoutes({ error, spaceId, privateSpace, payload, work
 // cleanup, audit and queues. The screens (/api/action) and the MCP server both write through here.
 export function createCommandRunner(deps) {
   const {
-    store, r2, messageMedia, clearVideoChunks, documentMail, error, privateSpace, mailSent, deliveryFailure, accountIsActive, change, deliverMetaMessage, emailLater, eventSendsLater, flushLater, listWorkspaces, publicBase, recordAudit, sendingAddress, whatsapp, workspaceAccess, ensureFlows
+    store, r2, messageMedia, clearVideoChunks, documentMail, error, privateSpace, mailSent, deliveryFailure, accountIsActive, change, deliverMetaMessage, emailLater, eventSendsLater, flushLater, listWorkspaces, publicBase, recordAudit, sendingAddress, whatsapp, workspaceAccess, ensureFlows, loadAgency
   } = deps;
+  // Comentário de demanda (spec 5.6 e 5.7): o texto chega conferido e as pessoas mencionadas saem daqui, nunca do navegador.
+  async function checkComment(who, id, command) {
+    const data = command.data && typeof command.data === 'object' && !Array.isArray(command.data) ? command.data : {};
+    const state = await store.load(id);
+    const agency = await loadAgency(who.agencyId || 'agency');
+    const directory = mentionDirectory({ agency, who, scope: id, state });
+    // O aviso de menção diz quem comentou com o mesmo nome que o comentário mostra (o do perfil), não o do login,
+    // que no dono pode ser só o e-mail.
+    const shown = productionPeople(agency, id).find(person => person.id === command.person?.id)?.name;
+    if (shown && command.person) command.person = { ...command.person, name: shown };
+    const recordLabel = async (kind, workspace, recordId) => (workspace === id ? recordLabelOf(state, kind, recordId) : null);
+    const checked = await checkMentions(typeof data.text === 'string' ? data.text : '', { directory, recordLabel });
+    command.data = { ...data, text: checked.text, mentions: checked.people };
+  }
   return async function runCommand({ req, res, who, id, command }) {
     requireWorkspaceCommand(who, command);
     command.actor = who.name;
@@ -35,6 +50,7 @@ export function createCommandRunner(deps) {
       command.person = { id: personOf(who), name: who.name, admin: isProductionAdmin(who) };
       // Subconta criada antes da Produção (ou que perdeu uma cópia) recebe os fluxos da agência antes do comando.
       await ensureFlows?.(who.agencyId || 'agency', id);
+      if (command.type === 'demand-comment') await checkComment(who, id, command);
     }
     // Whose OpenAI key the workflow's AI steps use: always the saving user, never a value from the client.
     if (command.type === 'save' && command.key === 'workflows' && command.data && typeof command.data === 'object') {

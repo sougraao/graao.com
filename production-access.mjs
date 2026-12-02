@@ -28,6 +28,18 @@ export function canProduce(agency, personId, workspaceId) {
   return Boolean(actor) && hasModule(effectiveAccess(agency, actor, workspaceId), 'production');
 }
 
+/**
+ * As subcontas em que `who` (quem faz a requisição) tem a Produção, dentre as ativas (spec 7.4).
+ * `ids` null quer dizer todas (agência com a Produção); `open` é o conjunto para filtrar linhas do índice.
+ */
+export function productionWorkspaceIds(agency, who, activeWorkspaces) {
+  const active = (activeWorkspaces || []).map(w => w.id);
+  if (who.agency) return { ids: who.production ? null : [], open: new Set(who.production ? active : []) };
+  const me = personOf(who);
+  const ids = active.filter(id => (who.accounts || []).includes(id) && canProduce(agency, me, id));
+  return { ids, open: new Set(ids) };
+}
+
 /** As pessoas da subconta, o dono primeiro: só quem tem a Produção ali. */
 export function productionPeople(agency, workspaceId) {
   const people = canProduce(agency, OWNER, workspaceId)

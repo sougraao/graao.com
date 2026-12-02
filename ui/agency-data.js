@@ -87,7 +87,7 @@ export const collections = {
     ['accounts', 'Subcontas (nenhuma selecionada = todas)', 'multi', false, '@accounts'], ['published', 'Publicado', 'check']
   ] },
   users: { label: 'Usuário', max: 100, fields: [
-    ['first', 'Nome', 'text', true], ['last', 'Sobrenome', 'text', true], ['email', 'E-mail', 'email', true], ['phone', 'Telefone', 'tel'],
+    ['first', 'Nome', 'text', true], ['last', 'Sobrenome', 'text', true], ['handle', 'Identificador', 'handle'], ['email', 'E-mail', 'email', true], ['phone', 'Telefone', 'tel'],
     ['role', 'Função', 'select', true, agencyRoles], ['accounts', 'Acesso a subcontas (funções de conta)', 'multi', false, '@accounts'],
     ['permissions', 'Permissões de módulos', 'multi', false, '@modules'],
     // Só vale para funções de conta: elas nunca recebem a Produção por herança (spec 11.1).

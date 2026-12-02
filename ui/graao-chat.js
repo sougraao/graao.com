@@ -5,6 +5,9 @@ import DOMPurify from '/vendor/purify.js';
 import { highlight } from '/highlight.js';
 import { icon as baseIcon, logo as graaoLogo } from './icons.js';
 import { loadingState, thinkingState } from './beautiful-ui.js';
+import { plainText } from './mention-format.js';
+import { attachMentionInput } from './mention-input.js';
+import { actionCardHtml, hidePartialMention, installMentions, mentionExtension, mentionHtml } from './mentions.js';
 
 const MAX_ATTACHMENTS = 10;
 const MAX_TEXT_FILE = 512 * 1024;
@@ -81,7 +84,9 @@ function isTouch() {
 }
 
 const marked = new Marked({ gfm: true, breaks: false });
+// Menções viram pílulas (spec 5.3); dentro de código o marked nem chega na extensão.
 marked.use({
+  extensions: [mentionExtension],
   renderer: {
     code({ text, lang }) {
       const cleanLang = (lang || '').trim().split(/\s+/)[0].toLowerCase();
@@ -102,7 +107,8 @@ function renderMarkdownInto(target, text) {
     table.replaceWith(wrap);
     wrap.append(table);
   }
-  for (const a of frag.querySelectorAll('a[href]')) {
+  // Links externos abrem em outra aba; a pílula de menção leva a uma tela do próprio graao.
+  for (const a of frag.querySelectorAll('a[href]:not(.mention)')) {
     a.target = '_blank';
     a.rel = 'noopener noreferrer';
   }
@@ -239,7 +245,7 @@ export function createGraaoChat({ api, flash, onOpenOpenAISettings, getHeaders }
                 </div>
               </div>
               <label class="sr-only" for="sc-prompt">Pergunte ao Graao</label>
-              <textarea id="sc-prompt" class="sc-text" data-sc="prompt" rows="1" placeholder="Pergunte ao Graao sobre subcontas, receita, setups, equipe…" aria-label="Pergunte ao Graao"></textarea>
+              <textarea id="sc-prompt" class="sc-text" data-sc="prompt" rows="1" placeholder="Pergunte ao Graao. Use @ para pessoas e clientes, # para telas." aria-label="Pergunte ao Graao"></textarea>
               <button type="button" class="sc-icon-btn sc-mic" data-sc="dictate-btn" aria-label="Iniciar ditado" title="Ditar">${icon('mic', 18)}</button>
               <button type="submit" class="sc-send" data-sc="send-btn" aria-label="Enviar mensagem"></button>
             </div>
@@ -616,7 +622,11 @@ export function createGraaoChat({ api, flash, onOpenOpenAISettings, getHeaders }
       turn.append(wrap);
     }
     const text = messageText(msg);
-    if (text) turn.append(el('div', 'sc-bubble', text));
+    if (text) {
+      const bubble = el('div', 'sc-bubble');
+      bubble.innerHTML = mentionHtml(text);
+      turn.append(bubble);
+    }
     const actions = el('div', 'sc-actions');
     const nav = branchNav(node);
     actions.append(iconButton('copy', 'Copiar', 'copy-msg', '', 16));
@@ -629,7 +639,8 @@ export function createGraaoChat({ api, flash, onOpenOpenAISettings, getHeaders }
   function editBox(node) {
     const box = el('div', 'sc-edit-box');
     const ta = el('textarea');
-    ta.value = messageText(node.message);
+    // Edita na forma curta (@soci): o servidor confere e converte de novo ao enviar.
+    ta.value = plainText(messageText(node.message));
     ta.setAttribute('aria-label', 'Editar mensagem');
     const fit = () => {
       ta.style.height = 'auto';
@@ -677,6 +688,12 @@ export function createGraaoChat({ api, flash, onOpenOpenAISettings, getHeaders }
     const md = el('div', 'sc-markdown');
     renderMarkdownInto(md, messageText(msg));
     body.append(md);
+    // Cada demanda criada nesta resposta, sempre com o dado do servidor (spec 4.3).
+    if (meta.actions?.length) {
+      const created = el('div', 'sc-created');
+      created.innerHTML = meta.actions.filter(a => a?.type === 'demand').map(actionCardHtml).join('');
+      body.append(created);
+    }
     if (meta.finish_details?.type === 'interrupted') body.append(el('div', 'sc-interrupted', 'Resposta interrompida'));
     row.append(av, body);
     turn.append(row);
@@ -864,10 +881,13 @@ export function createGraaoChat({ api, flash, onOpenOpenAISettings, getHeaders }
     const loader = loadingState({ label: 'Pensando' });
     loader.el.classList.add('sc-loading');
     const md = el('div', 'sc-markdown streaming');
-    body.append(loader.el, md);
+    const tools = el('div', 'sc-tools');
+    tools.setAttribute('role', 'status');
+    tools.setAttribute('aria-live', 'polite');
+    body.append(loader.el, tools, md);
     row.append(av, body);
     turn.append(row);
-    return { el: turn, body, thinking: loader.el, loader, md, trace: null, reasoningEl: null };
+    return { el: turn, body, thinking: loader.el, loader, md, tools, trace: null, reasoningEl: null };
   }
 
   async function runStream({ action, parentId, message }) {
@@ -914,6 +934,7 @@ export function createGraaoChat({ api, flash, onOpenOpenAISettings, getHeaders }
         if (event === 'meta') onMeta(stream, data);
         else if (event === 'reasoning') onReasoning(stream, data.v);
         else if (event === 'delta') onDelta(stream, data.v);
+        else if (event === 'tool') onTool(stream, data);
         else if (event === 'done') finishStream(stream, data.message);
         else if (event === 'error') finishStream(stream, data.assistant_message, data.message);
         else if (event === 'title') onTitle(data);
@@ -962,10 +983,30 @@ export function createGraaoChat({ api, flash, onOpenOpenAISettings, getHeaders }
     if (!stream.frame) {
       stream.frame = requestAnimationFrame(() => {
         stream.frame = 0;
-        renderMarkdownInto(stream.md, stream.text);
+        // Marca começada e ainda não fechada no fim não aparece pela metade.
+        renderMarkdownInto(stream.md, hidePartialMention(stream.text));
         followBottom();
       });
     }
+  }
+
+  // Linha de andamento da ferramenta (spec 4.3): "Criando demanda na @soci…", com ícone de concluído no fim.
+  function onTool(stream, data) {
+    if (!data?.id) return;
+    stream.thinking.hidden = true;
+    let line = [...stream.tools.children].find(child => child.dataset.tool === data.id);
+    if (!line) {
+      line = el('div', 'sc-tool');
+      line.dataset.tool = data.id;
+      stream.tools.append(line);
+    }
+    const done = data.state === 'done';
+    const failed = done && data.ok === false;
+    line.classList.toggle('is-done', done && !failed);
+    line.classList.toggle('is-failed', failed);
+    const mark = done ? icon(failed ? 'alert' : 'check', 15) : '<span class="sc-tool-spin" aria-hidden="true"></span>';
+    line.innerHTML = `${mark}<span>${escapeHtml(data.label || 'Consultando…')}</span>`;
+    followBottom();
   }
 
   function followBottom() {
@@ -978,7 +1019,7 @@ export function createGraaoChat({ api, flash, onOpenOpenAISettings, getHeaders }
     return {
       id: stream.assistantId || uuid(),
       author: { role: 'assistant' },
-      content: { content_type: 'text', parts: [stream.text] },
+      content: { content_type: 'text', parts: [hidePartialMention(stream.text)] },
       create_time: Date.now() / 1000,
       metadata: {
         model_slug: state.model,
@@ -1008,7 +1049,9 @@ export function createGraaoChat({ api, flash, onOpenOpenAISettings, getHeaders }
       renderHistory();
     }
     if (voice.active) {
-      if (assistant && !errorMessage) speak(assistant.id, messageText(assistant), () => listenForVoice());
+      // Lê em voz alta a forma curta (@soci), sem as marcas das pílulas.
+      const spoken = assistant ? plainText(messageText(assistant)) : '';
+      if (assistant && !errorMessage) speak(assistant.id, spoken, () => listenForVoice());
       else listenForVoice();
     }
   }
@@ -1611,7 +1654,7 @@ export function createGraaoChat({ api, flash, onOpenOpenAISettings, getHeaders }
       case 'copy-msg': {
         const msg = state.conv.mapping[turnId].message;
         try {
-          await navigator.clipboard.writeText(messageText(msg));
+          await navigator.clipboard.writeText(plainText(messageText(msg)));
           flash(msg.author.role === 'user' ? 'Mensagem copiada.' : 'Resposta copiada.');
         } catch {
           flash('Não foi possível copiar.', true);
@@ -1639,7 +1682,10 @@ export function createGraaoChat({ api, flash, onOpenOpenAISettings, getHeaders }
         break;
       case 'read-aloud':
         if (state.speakingId === turnId) stopSpeaking();
-        else speak(turnId, messageText(state.conv.mapping[turnId].message));
+        else {
+          const spoken = plainText(messageText(state.conv.mapping[turnId].message));
+          speak(turnId, spoken);
+        }
         break;
       case 'regenerate':
         regenerate(state.conv.mapping[turnId].parent);
@@ -1759,6 +1805,10 @@ export function createGraaoChat({ api, flash, onOpenOpenAISettings, getHeaders }
     else if (mode === 'send') submitPrompt();
     else if (mode === 'voice') (voice.active ? stopVoice() : startVoice());
   });
+
+  // Menções (spec 5.2 e 5.3): sugestões no campo e pílulas conferidas, com cartão, na conversa.
+  attachMentionInput(els.prompt, { loadDirectory: () => api('/api/mentions/directory?scope=agency') });
+  installMentions(document.body, { request: path => api(path) });
 
   els.prompt.addEventListener('input', () => {
     autosize();
