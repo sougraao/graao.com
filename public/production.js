@@ -166,6 +166,29 @@ function checklistSection(demand) {
   </section>`;
 }
 
+/** Briefing em modo leitura. "Editar" troca por uma área de texto com o rascunho guardado em view.panel. */
+function briefingHtml(demand, panel = {}) {
+  if (panel.briefingEdit) return `<section class="pd-section pd-briefing"><h3>Briefing</h3>
+    <form class="pd-briefing-form" data-pd-briefing="${h(demand.id)}"><label class="sr-only" for="pd-briefing-text">Briefing</label>
+      <textarea id="pd-briefing-text" name="briefing" rows="8" maxlength="5000">${h(panel.briefingDraft ?? '')}</textarea>
+      <div class="inline-gap"><button class="secondary">Salvar</button><button type="button" class="secondary" data-pd-act="briefing-cancel">Cancelar</button></div>
+      <p class="form-status" role="alert"></p></form></section>`;
+  const text = demand.briefing || '';
+  return `<section class="pd-section pd-briefing"><div class="pd-section-head"><h3>Briefing</h3>${text ? '<button type="button" class="secondary" data-pd-act="briefing-edit">Editar</button>' : ''}</div>
+    ${text ? `<p class="pd-text">${h(text)}</p>` : '<p class="dim">Sem briefing ainda.</p><div><button type="button" class="secondary" data-pd-act="briefing-edit">Escrever briefing</button></div>'}</section>`;
+}
+
+/** As etapas do fluxo em linha: as feitas com ✓, a atual em destaque (aria-current), as seguintes apagadas. Só mostra. */
+function stepsHtml(flow, demand) {
+  const steps = flow?.steps || [], at = steps.findIndex(s => s.id === demand.stepId);
+  if (!steps.length) return '';
+  return `<ol class="pd-steps" aria-label="Etapas do fluxo">${steps.map((s, i) => {
+    if (i === at) return `<li class="is-current" aria-current="step"><span>${h(s.name)}</span></li>`;
+    return i < at ? `<li class="is-done">${icon('check', 13)}<span>${h(s.name)}</span></li>` : `<li><span>${h(s.name)}</span></li>`;
+  }).join('')}</ol>`;
+}
+
+/** Voltar, Mover para (compacto) e Avançar, o único botão primário do painel. */
 function movesHtml(demand, flow) {
   const steps = flow?.steps || [], at = steps.findIndex(s => s.id === demand.stepId), step = steps[at];
   if (!step) return '<p class="pd-alert">A etapa desta demanda não existe mais no fluxo.</p>';
@@ -175,62 +198,95 @@ function movesHtml(demand, flow) {
   const others = steps.filter(s => s.id !== step.id && s.marker !== 'published');
   return `<div class="pd-moves">
     ${back ? `<button type="button" class="secondary" ${from} data-to="${h(back.id)}">Voltar</button>` : ''}
+    ${others.length > 1 ? `<select class="pd-move-to" data-pd-move-to data-from="${h(step.id)}" aria-label="Mover para outra etapa">${option('', 'Mover para…', true)}${others.map(s => option(s.id, s.name, false)).join('')}</select>` : ''}
     ${next && next.marker !== 'published' ? `<button type="button" class="primary" ${from} data-to="${h(next.id)}">Avançar para ${h(next.name)}</button>` : ''}
     ${next?.marker === 'published' ? '<span class="dim">Fecha sozinha quando o post for publicado.</span>' : ''}
-    ${others.length > 1 ? `<label class="pd-move-to">Mover para<select data-pd-move-to data-from="${h(step.id)}">${option('', 'Escolha a etapa', true)}${others.map(s => option(s.id, s.name, false)).join('')}</select></label>` : ''}
   </div>`;
 }
 
+/** De quem é a vez ("Sua vez" para quem está vendo), o prazo da etapa e os movimentos: o que decide o próximo passo. */
+function actionBarHtml(demand, flow, people, nowMs, zone, me) {
+  const step = stepOf(flow, demand.stepId), who = turnPerson(demand, flow, people), late = isLate(demand, flow, nowMs, zone);
+  const turn = !who ? '' : who === me ? '<b>Sua vez</b>' : `<span>Vez de <b>${h(nameOf(people, who))}</b></span>`;
+  const due = step && step.phase !== 'done' ? `<span>Prazo da etapa ${dateTime(stepDue(demand, flow, zone), zone)}</span>` : '';
+  return `<div class="pd-actionbar"><p class="pd-turn">${turn}${due}${late ? badgeHtml('Atrasada', 'red') : ''}</p>${movesHtml(demand, flow)}</div>`;
+}
+
+const FEED_LIMIT = 20;
+/** Comentários e histórico numa linha do tempo só, do mais novo para o mais antigo, com o campo de comentário no topo. */
+function activityHtml(demand, flow, people, zone, panel = {}) {
+  const stepName = id => h(stepOf(flow, id)?.name || id || '');
+  const rows = [
+    ...(demand.comments || []).map(cm => ({ at: cm.at, html: `<li class="pd-feed-comment"><p><b>${h(nameOf(people, cm.by))}</b> <small class="dim">${dateTime(cm.at, zone)}</small>${cm.source === 'client' ? ` ${badgeHtml('Cliente', 'amber')}` : ''}</p><p class="pd-text">${cm.source === 'client' ? h(cm.text) : mentionHtml(cm.text)}</p></li>` })),
+    ...(demand.history || []).map(row => ({ at: row.at, html: `<li class="pd-feed-event"><span>${h(nameOf(people, row.by))} · ${row.from && row.from !== row.to ? `${stepName(row.from)} → ` : ''}${stepName(row.to)}${row.note ? ` · ${h(row.note)}` : ''}</span> <small>${dateTime(row.at, zone)}</small></li>` })),
+  ].sort((a, b) => String(b.at).localeCompare(String(a.at)));
+  const shown = panel.activityAll ? rows : rows.slice(0, FEED_LIMIT);
+  return `<section class="pd-section pd-activity"><h3>Atividade</h3>
+    <form class="pd-comment-form" data-pd-comment="${h(demand.id)}"><label class="sr-only" for="pd-comment-text">Comentário</label>
+      <textarea id="pd-comment-text" name="text" rows="2" required maxlength="2000" placeholder="Escreva um comentário. Use @ para mencionar.">${h(panel.commentDraft || '')}</textarea>
+      <div><button class="secondary">Comentar</button></div><p class="form-status" role="alert"></p></form>
+    <ol class="pd-feed">${shown.map(row => row.html).join('') || '<li class="dim">Nenhuma atividade.</li>'}</ol>
+    ${rows.length > shown.length ? `<div><button type="button" class="secondary" data-pd-act="activity-all">Ver tudo (${rows.length})</button></div>` : ''}
+  </section>`;
+}
+
+/** O "Salvo" de um campo, por uns 2 segundos depois de salvar (view.panel.saved). */
+const savedHtml = (field, panel) => `<span class="pd-saved" aria-live="polite" data-pd-saved="${field}">${panel?.saved === field ? 'Salvo' : ''}</span>`;
+
 /**
- * O painel lateral da demanda (tela cheia no celular). `opts`: { admin, me, accounts, files, canEditPost }.
- * Trocar o dono só pelo dono atual ou por um administrador, como no servidor.
+ * Propriedades da demanda, cada uma salva sozinha (data-pd-prop): data, dono e pessoa por etapa. Trocar o dono só
+ * pelo dono atual ou por um administrador, como no servidor; para os outros o dono aparece como texto.
+ */
+function propsHtml(demand, flow, people, zone, o) {
+  const canOwner = o.admin || (o.me && o.me === demand.owner);
+  const deadlines = flow && demand.due ? stepDeadlines(flow, demand.due, zone) : {};
+  const saved = field => savedHtml(field, o.panel);
+  const head =(text, field, id) => `<div class="pd-prop-label">${id ? `<label for="${id}">${text}</label>` : `<span>${text}</span>`}${saved(field)}</div>`;
+  const ownerOptions = `${people.map(p => option(p.id, p.name, p.id === demand.owner)).join('')}${people.some(p => p.id === demand.owner) ? '' : option(demand.owner, nameOf(people, demand.owner), true)}`;
+  return `<aside class="pd-props" aria-label="Propriedades">
+    <div class="pd-prop">${head(flow?.kind === 'post' ? 'Publicação' : 'Entrega', 'due', 'pd-prop-due')}
+      <input id="pd-prop-due" type="datetime-local" data-pd-prop="due" data-saved="${wallValue(demand.due, zone)}" value="${wallValue(demand.due, zone)}" required></div>
+    <div class="pd-prop">${canOwner ? `${head('Dono', 'owner', 'pd-prop-owner')}<select id="pd-prop-owner" data-pd-prop="owner">${ownerOptions}</select>`
+      : `${head('Dono', 'owner')}<p class="pd-prop-text" title="Só o dono ou um administrador troca">${h(nameOf(people, demand.owner))}</p>`}</div>
+    <div class="pd-prop pd-prop-people">${head('Pessoa por etapa', 'people')}
+      ${(flow?.steps || []).filter(s => s.phase !== 'done').map(s => `<label class="pd-person${s.id === demand.stepId ? ' is-current' : ''}"><span>${h(s.name)} <small>prazo ${dayMonth(deadlines[s.id], zone)}</small></span>
+        <select data-pd-prop="people" name="person:${h(s.id)}">${peopleOptions(people, demand.people?.[s.id], 'O dono')}</select></label>`).join('')}</div>
+    ${canOwner ? `<div class="pd-props-foot"><button type="button" class="danger plain" data-pd-act="delete" data-id="${h(demand.id)}">Excluir demanda</button></div>` : ''}
+  </aside>`;
+}
+
+/**
+ * O painel lateral da demanda (tela cheia no celular). `opts`: { admin, me, accounts, files, canEditPost, panel }.
+ * `panel` é o estado da tela enquanto o painel está aberto (rascunhos, edição do briefing, "Salvo"): ver view.panel.
  */
 export function demandPanelHtml(demand, flow, post, people, nowMs = Date.now(), zone = 'America/Sao_Paulo', opts = {}) {
-  const o = { ...opts, zone }, step = stepOf(flow, demand.stepId), late = isLate(demand, flow, nowMs, zone);
-  const deadlines = flow && demand.due ? stepDeadlines(flow, demand.due, zone) : {};
-  const canOwner = o.admin || (o.me && o.me === demand.owner), canDelete = canOwner;
+  const o = { ...opts, zone };
   const files = demand.files || [];
   const mediaFiles = (o.files || []).filter(f => !f.trashedAt).slice(-50).reverse();
   return `<div class="pd-backdrop" data-pd-close></div>
-  <aside class="pd-panel" role="dialog" aria-modal="true" aria-labelledby="pd-panel-title" data-pd-panel="${h(demand.id)}">
-    <header class="pd-panel-head"><div><small>${h(demand.code)} · ${h(flow?.name || 'Fluxo removido')}</small><h2 id="pd-panel-title">${h(demand.title)}</h2>
-      <p>${badgeHtml(phaseName[step?.phase] || 'A fazer')} <b>${h(step?.name || '—')}</b>${late ? ` ${badgeHtml('Atrasada', 'red')}` : ''}</p></div>
-      <button type="button" class="icon-btn" data-pd-close aria-label="Fechar">${icon('close', 17)}</button></header>
-    <div class="pd-panel-body">
-      ${movesHtml(demand, flow)}
-      <dl class="pd-facts"><div><dt>Vez de</dt><dd>${h(nameOf(people, turnPerson(demand, flow, people)))}</dd></div>
-        <div><dt>Prazo da etapa</dt><dd>${dateTime(deadlines[demand.stepId] || demand.due, zone)}</dd></div>
-        <div><dt>${flow?.kind === 'post' ? 'Publicação' : 'Entrega'}</dt><dd>${dateTime(demand.due, zone)}</dd></div></dl>
+  <aside class="pd-panel" role="dialog" aria-modal="true" aria-label="${h(demand.title)}" data-pd-panel="${h(demand.id)}">
+    <header class="pd-panel-head">
+      <div class="pd-head-top"><p class="pd-head-meta"><small>${h(demand.code)} · ${h(flow?.name || 'Fluxo removido')}</small>${savedHtml('title', o.panel)}</p>
+        <button type="button" class="icon-btn" data-pd-close aria-label="Fechar">${icon('close', 17)}</button></div>
+      <textarea class="pd-title-input" rows="1" data-pd-prop="title" data-saved="${h(demand.title)}" aria-label="Título da demanda" maxlength="200" required autocomplete="off">${h(demand.title)}</textarea>
+      ${stepsHtml(flow, demand)}
+      ${actionBarHtml(demand, flow, people, nowMs, zone, o.me)}
+    </header>
+    <div class="pd-panel-body"><div class="pd-panel-grid"><div class="pd-work">
+      ${briefingHtml(demand, o.panel)}
       ${flow?.kind === 'post' ? postSection(demand, post, o) : ''}
       ${checklistSection(demand)}
-      <form class="pd-section pd-edit" data-pd-edit="${h(demand.id)}"><h3>Dados da demanda</h3>
-        <label>Título<input name="title" required maxlength="200" value="${h(demand.title)}"></label>
-        <label>${flow?.kind === 'post' ? 'Data e hora de publicação' : 'Data e hora de entrega'}<input type="datetime-local" name="due" required value="${wallValue(demand.due, zone)}"></label>
-        <label>Dono<select name="owner"${canOwner ? '' : ' disabled'}>${people.map(p => option(p.id, p.name, p.id === demand.owner)).join('')}${people.some(p => p.id === demand.owner) ? '' : option(demand.owner, nameOf(people, demand.owner), true)}</select></label>
-        <fieldset class="pd-people"><legend>Pessoa por etapa</legend>
-          ${(flow?.steps || []).filter(s => s.phase !== 'done').map(s => `<label><span>${h(s.name)} <small class="dim">prazo ${dayMonth(deadlines[s.id], zone)}</small></span><select name="person:${h(s.id)}">${peopleOptions(people, demand.people?.[s.id], 'O dono')}</select></label>`).join('')}
-        </fieldset>
-        <label>Briefing<textarea name="briefing" rows="5" maxlength="5000">${h(demand.briefing || '')}</textarea></label>
-        <div class="inline-gap"><button class="primary">Salvar alterações</button></div><p class="form-status" role="alert"></p>
-      </form>
       <section class="pd-section pd-files"><h3>Arquivos</h3>
         <ul>${files.map((file, index) => `<li>${file.url ? `<a href="${h(file.url)}" target="_blank" rel="noopener">${h(file.name)}</a>` : `<span>${h(file.name)}</span> <small class="dim">na Mídia</small>`}
           <button type="button" class="icon-btn" data-pd-act="file-remove" data-index="${index}" aria-label="Tirar ${h(file.name)}">${icon('close', 14)}</button></li>`).join('') || '<li class="dim">Nenhum arquivo.</li>'}</ul>
+        <details class="pd-attach"><summary>Anexar arquivo</summary>
         <form class="pd-file-form" data-pd-file="${h(demand.id)}">
           ${mediaFiles.length ? `<label>Da Mídia<select name="fileId">${option('', 'Escolha um arquivo', true)}${mediaFiles.map(f => option(f.id, f.name || 'arquivo', false)).join('')}</select></label>` : ''}
           <label>Ou um link<input name="url" type="url" placeholder="https://"></label><label>Nome<input name="name" maxlength="120"></label>
-          <button class="secondary">Adicionar</button><p class="form-status" role="alert"></p></form>
+          <button class="secondary">Adicionar</button><p class="form-status" role="alert"></p></form></details>
       </section>
-      <section class="pd-section pd-comments"><h3>Comentários</h3>
-        <ul>${(demand.comments || []).map(cm => `<li><p><b>${h(nameOf(people, cm.by))}</b> <small class="dim">${dateTime(cm.at, zone)}</small>${cm.source === 'client' ? ` ${badgeHtml('Cliente', 'amber')}` : ''}</p><p class="pd-text">${cm.source === 'client' ? h(cm.text) : mentionHtml(cm.text)}</p></li>`).join('') || '<li class="dim">Nenhum comentário.</li>'}</ul>
-        <form data-pd-comment="${h(demand.id)}"><label class="sr-only" for="pd-comment-text">Comentário</label><textarea id="pd-comment-text" name="text" rows="2" required maxlength="2000" placeholder="Escreva um comentário. Use @ para mencionar."></textarea>
-          <button class="secondary">Comentar</button><p class="form-status" role="alert"></p></form>
-      </section>
-      <section class="pd-section pd-history"><h3>Histórico</h3>
-        <ol>${[...(demand.history || [])].reverse().map(row => `<li><small class="dim">${dateTime(row.at, zone)}</small> ${h(nameOf(people, row.by))} · ${row.from && row.from !== row.to ? `${h(stepOf(flow, row.from)?.name || row.from)} → ` : ''}${h(stepOf(flow, row.to)?.name || row.to || '')}${row.note ? ` · ${h(row.note)}` : ''}</li>`).join('') || '<li class="dim">Sem histórico.</li>'}</ol>
-      </section>
-      ${canDelete ? `<div class="pd-danger"><button type="button" class="danger" data-pd-act="delete" data-id="${h(demand.id)}">Excluir demanda</button></div>` : ''}
-    </div>
+      ${activityHtml(demand, flow, people, zone, o.panel)}
+    </div>${propsHtml(demand, flow, people, zone, o)}</div></div>
   </aside>`;
 }
 
@@ -294,7 +350,10 @@ export const myDemandsHref = access => (access?.agency ? '#agency/my-demands' : 
 
 // ---- Tela -----------------------------------------------------------------------------------------
 
-const view = { flow: '', filters: { person: '', flow: '', late: false }, last: 'board', plan: null, workspace: '', scroll: { key: '', left: 0 } };
+// Estado do painel aberto: o que a pessoa está digitando sobrevive aos redesenhos (checklist marcado, mudança de
+// outra pessoa). Volta ao zero ao abrir outra demanda ou fechar o painel.
+const freshPanel = id => ({ id, saved: '', briefingEdit: false, briefingDraft: '', commentDraft: '', activityAll: false });
+const view = { flow: '', filters: { person: '', flow: '', late: false }, last: 'board', plan: null, workspace: '', scroll: { key: '', left: 0 }, panel: freshPanel('') };
 
 /**
  * O quadro rola para o lado quando as colunas não cabem, e cada render do app troca o HTML inteiro (a rolagem voltaria
@@ -375,11 +434,12 @@ export function productionScreen(c) {
     if (flow) keepBoardScroll(`${c.workspace}:${flow.id}`);
     content = `<div class="pd-toolbar"><label>Fluxo<select data-pd-flow>${usable.map(f => option(f.id, f.archived ? `${f.name} (arquivado)` : f.name, f.id === flow?.id)).join('')}</select></label></div>${boardHtml(flow, demands, people, now, zone)}`;
   }
+  if (view.panel.id !== (c.demandId || '')) view.panel = freshPanel(c.demandId || '');
   let panel = '';
   if (c.demandId) {
     const demand = demands.find(d => d.id === c.demandId);
     panel = demand ? demandPanelHtml(demand, flowOf(flows, demand.flowId), (c.s.socialPosts || []).find(p => p.id === demand.postId), people, now, zone,
-      { admin: setup.admin, me: setup.me, accounts: c.s.socialAccounts || [], files: c.s.files || [], canEditPost: !c.access?.modules || c.access.modules.includes('marketing') })
+      { admin: setup.admin, me: setup.me, accounts: c.s.socialAccounts || [], files: c.s.files || [], canEditPost: !c.access?.modules || c.access.modules.includes('marketing'), panel: view.panel })
       : `<div class="pd-backdrop" data-pd-close></div><aside class="pd-panel" role="dialog" aria-modal="true" aria-label="Demanda"><header class="pd-panel-head"><div><h2>Demanda não encontrada</h2><p class="dim">Ela pode ter sido excluída.</p></div><button type="button" class="icon-btn" data-pd-close aria-label="Fechar">${icon('close', 17)}</button></header></aside>`;
   }
   return shell(c, tab, content) + panel;
@@ -444,6 +504,34 @@ export function installProduction({ c, api, url, mutate, flash, dialog, close, r
       return false;
     }
   };
+  // Uma propriedade por vez (data-pd-prop): só o campo que mudou vai no demand-save. A pessoa por etapa vai com o
+  // mapa inteiro, lido de todos os selects, porque o servidor troca o mapa todo. Recusado, a tela redesenha com o
+  // valor gravado e a mensagem fica no aviso.
+  const saveProp = async el => {
+    const field = el.dataset.pdProp, demand = demandOf(c.demandId);
+    if (!demand) return;
+    let data;
+    if (field === 'people') {
+      const people = {};
+      for (const select of el.closest('[data-pd-panel]')?.querySelectorAll('select[data-pd-prop="people"]') || []) if (select.value) people[select.name.slice(7)] = select.value;
+      data = { people };
+    } else {
+      if (el.dataset.saved !== undefined && el.value === el.dataset.saved) return;
+      data = { [field]: field === 'due' ? fromWall(el.value, zoneOf(c)) : el.value };
+    }
+    try {
+      await mutate({ type: 'demand-save', id: demand.id, data });
+      view.panel.saved = field;
+      render();
+      // O "Salvo" some sem redesenhar: um redesenho aqui tirava do lugar quem já estava em outro campo.
+      const timer = setTimeout(() => {
+        if (view.panel.saved !== field) return;
+        view.panel.saved = '';
+        if (here()) for (const mark of document.querySelectorAll(`[data-pd-saved="${field}"]`)) mark.textContent = '';
+      }, 2000);
+      timer?.unref?.();
+    } catch (error) { await fail(error); if (error.status !== 409) render(); }
+  };
 
   // A rolagem não sobe pela árvore: só na captura dá para ouvir a do quadro.
   document.addEventListener('scroll', event => {
@@ -480,6 +568,12 @@ export function installProduction({ c, api, url, mutate, flash, dialog, close, r
       if (act === 'retry') { setup.error = ''; setup.loaded = false; void loadSetup(c); render(); }
       if (act === 'new') dialog('Nova demanda', newDemandForm(c));
       if (act === 'check-remove') { el.disabled = true; await checklist({ op: 'remove', itemId: el.dataset.item }); }
+      if (act === 'briefing-edit') {
+        Object.assign(view.panel, { briefingEdit: true, briefingDraft: demandOf(c.demandId)?.briefing || '' });
+        render(); document.getElementById('pd-briefing-text')?.focus();
+      }
+      if (act === 'briefing-cancel') { Object.assign(view.panel, { briefingEdit: false, briefingDraft: '' }); render(); }
+      if (act === 'activity-all') { view.panel.activityAll = true; render(); }
       if (act === 'recreate-post') { el.disabled = true; await mutate({ type: 'demand-save', id: el.dataset.id, data: { recreatePost: true } }); render(); flash('Post criado de novo, em rascunho.'); }
       if (act === 'file-remove') {
         const demand = demandOf(c.demandId), files = [...(demand?.files || [])];
@@ -517,6 +611,8 @@ export function installProduction({ c, api, url, mutate, flash, dialog, close, r
     const el = event.target;
     if (el.matches('[data-pd-flow]')) { view.flow = el.value; render(); return; }
     if (el.matches('[data-pd-filter]')) { view.filters[el.dataset.pdFilter] = el.type === 'checkbox' ? el.checked : el.value; render(); return; }
+    // A data salva ao sair do campo (focusout): o change do datetime-local dispara a cada parte digitada.
+    if (el.matches('[data-pd-prop]')) return el.dataset.pdProp === 'due' ? undefined : saveProp(el);
     if (el.matches('[data-pd-move-to]') && el.value) { el.disabled = true; void move(c.demandId, el.dataset.from, el.value); return; }
     if (el.matches('[data-pd-check]')) { el.disabled = true; void checklist({ op: 'toggle', itemId: el.dataset.pdCheck, done: el.checked }); return; }
     const form = el.closest('[data-pd-plan]');
@@ -533,7 +629,11 @@ export function installProduction({ c, api, url, mutate, flash, dialog, close, r
   });
   document.addEventListener('input', event => {
     const el = event.target;
-    if (!here() || !/^title-\d+$/.test(el.name || '') || !el.closest('[data-pd-plan]')) return;
+    if (!here()) return;
+    // O que está sendo digitado fica em view.panel: um redesenho no meio (checklist, outra pessoa) não apaga.
+    if (el.id === 'pd-briefing-text') { view.panel.briefingDraft = el.value; return; }
+    if (el.id === 'pd-comment-text') { view.panel.commentDraft = el.value; return; }
+    if (!/^title-\d+$/.test(el.name || '') || !el.closest('[data-pd-plan]')) return;
     planValues(c).titles[Number(el.name.slice(6))] = el.value;
   });
 
@@ -579,13 +679,24 @@ export function installProduction({ c, api, url, mutate, flash, dialog, close, r
     if (col.dataset.pdDrop === from) return;
     await move(id, from, col.dataset.pdDrop);
   });
+  document.addEventListener('focusout', event => {
+    const el = event.target;
+    if (here() && el?.matches?.('[data-pd-prop]') && el.dataset.pdProp === 'due') return saveProp(el);
+  });
   document.addEventListener('keydown', event => {
-    if (event.key === 'Escape' && here() && c.demandId && !document.querySelector('#dialog[open]')) closePanel();
+    const el = event.target;
+    // Enter no título ou na data confirma: sair do campo dispara o salvamento (change ou focusout).
+    if (event.key === 'Enter' && here() && el?.matches?.('[data-pd-prop]') && ['due', 'title'].includes(el.dataset.pdProp)) { event.preventDefault(); el.blur(); return; }
+    if (event.key !== 'Escape' || !here()) return;
+    // Esc no título ou no briefing em edição cancela só aquela edição; em qualquer outro lugar, fecha o painel.
+    if (el?.matches?.('[data-pd-prop]') && el.dataset.pdProp === 'title') { el.value = el.dataset.saved; el.blur(); return; }
+    if (el?.closest?.('[data-pd-briefing]')) { Object.assign(view.panel, { briefingEdit: false, briefingDraft: '' }); render(); return; }
+    if (c.demandId && !document.querySelector('#dialog[open]')) closePanel();
   });
 
   document.addEventListener('submit', async event => {
     const form = event.target;
-    if (!here() || !form.matches('[data-pd-new],[data-pd-edit],[data-pd-comment],[data-pd-checklist],[data-pd-file],[data-pd-team],[data-pd-plan]')) return;
+    if (!here() || !form.matches('[data-pd-new],[data-pd-briefing],[data-pd-comment],[data-pd-checklist],[data-pd-file],[data-pd-team],[data-pd-plan]')) return;
     event.preventDefault();
     if (form.matches('[data-pd-plan]')) return;
     if (form.matches('[data-pd-checklist]')) {
@@ -606,17 +717,15 @@ export function installProduction({ c, api, url, mutate, flash, dialog, close, r
         close(); location.hash = `#production/${id}`; flash('Demanda criada.');
         return;
       }
-      if (form.matches('[data-pd-edit]')) {
-        const people = {};
-        for (const el of form.querySelectorAll('select[name^="person:"]')) if (el.value) people[el.name.slice(7)] = el.value;
-        const data = { title: get('title'), due: fromWall(get('due'), zone), briefing: get('briefing'), people };
-        if (!form.elements.owner.disabled) data.owner = get('owner');
-        await mutate({ type: 'demand-save', id: form.dataset.pdEdit, data });
-        render(); flash('Demanda salva.');
+      if (form.matches('[data-pd-briefing]')) {
+        await mutate({ type: 'demand-save', id: form.dataset.pdBriefing, data: { briefing: get('briefing') } });
+        Object.assign(view.panel, { briefingEdit: false, briefingDraft: '' });
+        render();
         return;
       }
       if (form.matches('[data-pd-comment]')) {
         await mutate({ type: 'demand-comment', id: form.dataset.pdComment, data: { text: get('text') } });
+        view.panel.commentDraft = '';
         render();
         return;
       }
@@ -640,4 +749,55 @@ export function installProduction({ c, api, url, mutate, flash, dialog, close, r
       }
     } catch (error) { if (button) button.disabled = false; await fail(error, status); }
   });
+}
+
+// ---- Redesenhar sem tirar a pessoa do lugar --------------------------------------------------------
+// O app redesenha a tela inteira (innerHTML). No painel isso tirava o foco do campo, zerava a rolagem e trocava o
+// título ou a data que a pessoa estava digitando pelo valor gravado. O app chama panelSpot antes de redesenhar e
+// restorePanelSpot depois.
+
+/** Chave de um campo do painel que sobrevive ao redesenho: id, nome ou a propriedade (o título só tem esta). */
+const spotKey = el => el?.id || el?.name || el?.dataset?.pdProp || '';
+
+/** Onde a pessoa está no painel: o campo com foco (texto não salvo e cursor), a rolagem e o "Anexar arquivo" aberto. */
+export function panelSpot(doc) {
+  const panel = doc.querySelector('[data-pd-panel]');
+  if (!panel) return null;
+  let active = doc.activeElement;
+  // No select do app (g-select) o foco fica num botão; a chave é a do select ao lado dele.
+  const wrap = active?.closest?.('.g-select');
+  if (wrap) active = wrap.querySelector('select') || active;
+  const field = active && panel.contains(active) && spotKey(active)
+    ? { key: spotKey(active), value: active.value, saved: active.dataset?.saved, start: active.selectionStart, end: active.selectionEnd } : null;
+  return { id: panel.dataset.pdPanel, field, scroll: panel.querySelector('.pd-panel-body')?.scrollTop || 0, attach: !!panel.querySelector('.pd-attach')?.open };
+}
+
+/** Devolve a pessoa ao lugar guardado (se é a mesma demanda) e põe a etapa atual no meio da fileira de etapas. */
+export function restorePanelSpot(doc, spot) {
+  const panel = doc.querySelector('[data-pd-panel]');
+  if (!panel) return;
+  const steps = panel.querySelector('.pd-steps'), current = steps?.querySelector('[aria-current="step"]');
+  // O app rola com scroll-behavior: smooth; aqui a volta é instantânea, sem a tela correr do topo até o lugar.
+  if (current) {
+    const row = steps.getBoundingClientRect(), chip = current.getBoundingClientRect();
+    steps.scrollTo({ left: Math.max(0, steps.scrollLeft + chip.left - row.left - (row.width - chip.width) / 2), behavior: 'instant' });
+  }
+  if (!spot || spot.id !== panel.dataset.pdPanel) return;
+  panel.querySelector('.pd-panel-body')?.scrollTo({ top: spot.scroll, behavior: 'instant' });
+  if (spot.attach) { const attach = panel.querySelector('.pd-attach'); if (attach) attach.open = true; }
+  const el = spot.field && [...panel.querySelectorAll('input, textarea, select')].find(x => spotKey(x) === spot.field.key);
+  if (!el) return;
+  // Título e data não têm rascunho: o que estava digitado e ainda não foi salvo volta para o campo.
+  if (spot.field.saved !== undefined && spot.field.value !== spot.field.saved) el.value = spot.field.value;
+  const focus = () => (el.closest?.('.g-select')?.querySelector('.g-select-trigger') || el).focus({ preventScroll: true });
+  // O select do app só vira g-select (com o botão que recebe o foco) no quadro seguinte ao desenho: o foco espera,
+  // a não ser que a pessoa já tenha ido para outro lugar.
+  if (el.tagName === 'SELECT' && !el.closest?.('.g-select')) {
+    requestAnimationFrame(() => requestAnimationFrame(() => { if (el.isConnected && (!doc.activeElement || doc.activeElement === doc.body)) focus(); }));
+    return;
+  }
+  focus();
+  if (spot.field.start != null && typeof el.setSelectionRange === 'function') {
+    try { el.setSelectionRange(spot.field.start, spot.field.end); } catch { /* data e select não têm cursor */ }
+  }
 }
