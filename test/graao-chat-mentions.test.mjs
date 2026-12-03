@@ -4,12 +4,15 @@ import { readFileSync } from 'node:fs';
 
 // Spec 4.3 e 5.8: o chat na tela desenha pílulas, a linha de andamento da ferramenta e o cartão da demanda criada.
 // ui/graao-chat.js depende do DOM e do marked do navegador: o teste lê o código-fonte, como o chat-topo.
-const js = readFileSync(new URL('../ui/graao-chat.js', import.meta.url), 'utf8');
+// Fim de linha normalizado: o checkout no Windows (CRLF) e o do CI (LF) cortam as funções no mesmo lugar.
+const js = readFileSync(new URL('../ui/graao-chat.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 const css = readFileSync(new URL('../ui/graao-chat.css', import.meta.url), 'utf8');
+// O corpo vai até a chave que fecha a função, na indentação da linha em que ela começa (método ou função solta).
 const body = name => {
   const start = js.indexOf(`function ${name}(`);
   assert.ok(start >= 0, `função ${name}`);
-  return js.slice(start, js.indexOf('\n  }\n', start));
+  const indent = js.slice(js.lastIndexOf('\n', start) + 1, start).match(/^\s*/)[0];
+  return js.slice(start, js.indexOf(`\n${indent}}\n`, start));
 };
 
 test('o marked do chat usa a extensão das menções', () => {
