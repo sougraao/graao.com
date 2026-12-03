@@ -1275,7 +1275,14 @@ export function makeServer({
     // White Label: o domínio das subcontas está na hospedagem e o DNS já aponta para cá?
     if (op === 'domain-status') {
       requireCapability(who, 'settings', 'Seu usuário não pode ver as configurações da agência.');
-      return hosting.status((await loadAgency(who.agencyId)).company?.domain || '');
+      const domain = (await loadAgency(who.agencyId)).company?.domain || '';
+      const status = await hosting.status(domain);
+      // Saved while the hosting connection was off, or its add failed: saving the same address again changes nothing,
+      // so checking it is what puts it on the project.
+      if (!domain || !status.hosting || status.added) return status;
+      // The hosting's own reason goes back to the screen: a domain in another Vercel account is fixed there, not by waiting.
+      const problem = await hosting.add(domain).then(() => '', problem => { console.error('white-label domain:', domain, problem.message); return problem.message; });
+      return { ...await hosting.status(domain), ...problem ? { problem } : {} };
     }
     // Central de IA: usage over a period, and the agency's limit and switch for each sub-account.
     if (op === 'ai-usage') {
