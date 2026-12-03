@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { presetFlows } from '../ui/production-data.js';
-import { boardHtml, demandPanelHtml, installProduction, listHtml, panelSpot, planFormHtml, restorePanelSpot, teamHtml } from '../ui/production.js';
+import { boardHtml, demandPanelHtml, demandToFetch, installProduction, listHtml, missingDemandHtml, panelSpot, planFormHtml, restorePanelSpot, teamHtml } from '../ui/production.js';
 
 // Spec 11.2: quadro, lista, equipe, painel da demanda e Planejar o mês. Só as funções puras, sem DOM.
 const [postFlow, generalFlow] = presetFlows();
@@ -439,3 +439,23 @@ function fakePanelDom({ id = 'd1', scroll = 0, attachOpen = false, steps } = {})
   };
   return { doc, body, attach, steps: row, field, focus: el => { doc.activeElement = el; } };
 }
+
+// O Abrir de uma demanda criada pelo chat na mesma subconta só troca o #: o estado carregado é de antes dela, e o painel
+// dizia "Demanda não encontrada" (3/12/2026). Antes disso a subconta é lida de novo, uma vez por demanda.
+test('demanda fora do estado carregado: lê a subconta de novo uma vez antes de dizer que não existe', () => {
+  const c = { demandId: 'd9', s: { demands: [demand()] } };
+  assert.equal(demandToFetch(c), true, 'd9 não está no estado: vale reler');
+  assert.equal(demandToFetch({ ...c, demandFetched: 'd9' }), false, 'já releu para d9: não relê de novo');
+  assert.equal(demandToFetch({ ...c, demandId: 'd1' }), false, 'd1 está no estado');
+  assert.equal(demandToFetch({ ...c, demandId: '' }), false, 'sem demanda aberta');
+  assert.equal(demandToFetch({ demandId: 'd9', s: {} }), true, 'subconta sem demandas ainda');
+
+  const loading = missingDemandHtml(true);
+  assert.match(loading, /Abrindo a demanda…/);
+  assert.match(loading, /aria-busy="true"/);
+  assert.doesNotMatch(loading, /não encontrada/);
+  const missing = missingDemandHtml(false);
+  assert.match(missing, /Demanda não encontrada/);
+  assert.match(missing, /Ela pode ter sido excluída\./);
+  for (const html of [loading, missing]) assert.match(html, /data-pd-close/, 'dá para fechar o painel');
+});

@@ -415,6 +415,19 @@ function shell(c, tab, content) {
     content });
 }
 
+/**
+ * O Abrir de uma demanda que acabou de ser criada (pelo chat, por outra pessoa) na mesma subconta só troca o #: o
+ * estado carregado é de antes dela. Diz se vale ler a subconta de novo antes de dizer que a demanda não existe, uma
+ * vez por demanda (`c.demandFetched`).
+ */
+export const demandToFetch = c => Boolean(c.demandId) && !(c.s?.demands || []).some(d => d.id === c.demandId) && c.demandFetched !== c.demandId;
+
+/** O painel da demanda que não está no estado: "Abrindo" enquanto a subconta é lida de novo; depois, "não encontrada". */
+export function missingDemandHtml(loading) {
+  const [title, note] = loading ? ['Abrindo a demanda…', 'Buscando a versão mais recente da Produção.'] : ['Demanda não encontrada', 'Ela pode ter sido excluída.'];
+  return `<div class="pd-backdrop" data-pd-close></div><aside class="pd-panel" role="dialog" aria-modal="true" aria-label="Demanda"${loading ? ' aria-busy="true"' : ''}><header class="pd-panel-head"><div><h2>${title}</h2><p class="dim">${note}</p></div><button type="button" class="icon-btn" data-pd-close aria-label="Fechar">${icon('close', 17)}</button></header></aside>`;
+}
+
 export function productionScreen(c) {
   if (setup.workspace !== c.workspace || (!setup.loaded && !setup.loading && !setup.error)) void loadSetup(c);
   const tab = c.demandId ? view.last : productionTabs.includes(c.tab) ? c.tab : 'board';
@@ -440,7 +453,7 @@ export function productionScreen(c) {
     const demand = demands.find(d => d.id === c.demandId);
     panel = demand ? demandPanelHtml(demand, flowOf(flows, demand.flowId), (c.s.socialPosts || []).find(p => p.id === demand.postId), people, now, zone,
       { admin: setup.admin, me: setup.me, accounts: c.s.socialAccounts || [], files: c.s.files || [], canEditPost: !c.access?.modules || c.access.modules.includes('marketing'), panel: view.panel })
-      : `<div class="pd-backdrop" data-pd-close></div><aside class="pd-panel" role="dialog" aria-modal="true" aria-label="Demanda"><header class="pd-panel-head"><div><h2>Demanda não encontrada</h2><p class="dim">Ela pode ter sido excluída.</p></div><button type="button" class="icon-btn" data-pd-close aria-label="Fechar">${icon('close', 17)}</button></header></aside>`;
+      : missingDemandHtml(c.demandLoading === c.demandId);
   }
   return shell(c, tab, content) + panel;
 }
