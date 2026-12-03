@@ -129,20 +129,43 @@ export function parseSkillMd(raw) {
 
 // ---------- Persistência via store do Graao ----------
 
-function createChatStore(store) {
-  const tempByAgency = new Map();
+// Onde as conversas moram. Agência: { row: 'chat-<agência>' }, uma linha da agência inteira (o Pergunte ao Graao).
+// Subconta: { row: 'ask-<subconta>', person }, uma linha por subconta com as conversas de cada pessoa em people[person]:
+// quem pergunta tem módulos próprios, então ninguém vê a conversa do outro. `max` limita as conversas guardadas.
+const agencyScope = agencyId => ({ row: chatRowId(agencyId), label: 'Pergunte ao Graao' });
+const scopeKey = scope => `${scope.row}|${scope.person || ''}`;
 
-  function tempMap(agencyId) {
-    let map = tempByAgency.get(agencyId);
+function normalizeBucket(bucket) {
+  if (typeof bucket.instructions !== 'string') bucket.instructions = '';
+  if (!Array.isArray(bucket.conversations)) bucket.conversations = [];
+  if (!Array.isArray(bucket.skills)) bucket.skills = [];
+  return bucket;
+}
+
+function bucketOf(row, scope, create) {
+  if (!row.profile?.name) row.profile = { name: scope.label || 'Pergunte ao Graao', ...(row.profile || {}) };
+  if (!scope.person) return normalizeBucket(row);
+  if (!row.people || typeof row.people !== 'object' || Array.isArray(row.people)) row.people = {};
+  const bucket = row.people[scope.person] || {};
+  if (create) row.people[scope.person] = bucket;
+  return normalizeBucket(bucket);
+}
+
+function createChatStore(store) {
+  const tempByScope = new Map();
+
+  function tempMap(scope) {
+    const key = scopeKey(scope);
+    let map = tempByScope.get(key);
     if (!map) {
       map = new Map();
-      tempByAgency.set(agencyId, map);
+      tempByScope.set(key, map);
     }
     return map;
   }
 
-  function rememberTemp(agencyId, conv) {
-    const map = tempMap(agencyId);
+  function rememberTemp(scope, conv) {
+    const map = tempMap(scope);
     map.set(conv.id, conv);
     if (map.size > MAX_TEMP_CONVS) {
       const oldest = map.keys().next().value;
@@ -150,39 +173,28 @@ function createChatStore(store) {
     }
   }
 
-  async function ensureRow(agencyId) {
-    const id = chatRowId(agencyId);
+  async function ensureRow(scope) {
     try {
-      const row = await store.load(id);
-      if (!row.profile?.name) row.profile = { name: 'Pergunte ao Graao', ...(row.profile || {}) };
-      if (typeof row.instructions !== 'string') row.instructions = '';
-      if (!Array.isArray(row.conversations)) row.conversations = [];
-      if (!Array.isArray(row.skills)) row.skills = [];
-      return row;
+      return bucketOf(await store.load(scope.row), scope, false);
     } catch (err) {
       if (err.status !== 404) throw err;
-      await store.insert(id, {
-        profile: { name: 'Pergunte ao Graao' },
-        instructions: '',
-        conversations: [],
-        skills: []
-      });
-      return store.load(id);
+      const initial = scope.person ? { profile: { name: scope.label }, people: {} }
+        : { profile: { name: scope.label || 'Pergunte ao Graao' }, instructions: '', conversations: [], skills: [] };
+      await store.insert(scope.row, initial);
+      return bucketOf(await store.load(scope.row), scope, false);
     }
   }
 
-  async function changeRow(agencyId, mutate) {
-    await ensureRow(agencyId);
-    return store.change(chatRowId(agencyId), row => {
-      if (!row.profile?.name) row.profile = { name: 'Pergunte ao Graao', ...(row.profile || {}) };
-      if (typeof row.instructions !== 'string') row.instructions = '';
-      if (!Array.isArray(row.conversations)) row.conversations = [];
-      if (!Array.isArray(row.skills)) row.skills = [];
+  async function changeRow(scope, mutate) {
+    await ensureRow(scope);
+    return store.change(scope.row, row => {
       // O conector externo de busca saiu; tokens antigos guardados aqui são apagados na próxima gravação.
       delete row.connectors;
-      return mutate(row);
+      return mutate(bucketOf(row, scope, true));
     });
   }
+
+  const maxConvs = scope => scope.max || MAX_STORED_CONVS;
 
   function summarizeList(conversations) {
     return conversations
@@ -192,31 +204,31 @@ function createChatStore(store) {
   }
 
   return {
-    async list(agencyId) {
-      const row = await ensureRow(agencyId);
+    async list(scope) {
+      const row = await ensureRow(scope);
       return summarizeList(row.conversations);
     },
 
-    async getInstructions(agencyId) {
-      const row = await ensureRow(agencyId);
+    async getInstructions(scope) {
+      const row = await ensureRow(scope);
       return row.instructions || '';
     },
 
-    async setInstructions(agencyId, instructions) {
+    async setInstructions(scope, instructions) {
       const clean = typeof instructions === 'string' ? instructions.trim().slice(0, 4000) : '';
-      return changeRow(agencyId, row => {
+      return changeRow(scope, row => {
         row.instructions = clean;
         return { instructions: row.instructions };
       });
     },
 
-    async getSkills(agencyId) {
-      const row = await ensureRow(agencyId);
+    async getSkills(scope) {
+      const row = await ensureRow(scope);
       return Array.isArray(row.skills) ? row.skills : [];
     },
 
-    async saveSkill(agencyId, skillData) {
-      return changeRow(agencyId, row => {
+    async saveSkill(scope, skillData) {
+      return changeRow(scope, row => {
         row.skills = Array.isArray(row.skills) ? row.skills : [];
         const id = skillData.id || randomUUID();
         const existingIdx = row.skills.findIndex(s => s.id === id);
@@ -237,46 +249,46 @@ function createChatStore(store) {
       });
     },
 
-    async deleteSkill(agencyId, skillId) {
-      return changeRow(agencyId, row => {
+    async deleteSkill(scope, skillId) {
+      return changeRow(scope, row => {
         row.skills = (Array.isArray(row.skills) ? row.skills : []).filter(s => s.id !== skillId);
         return row.skills;
       });
     },
 
-    async get(agencyId, id) {
-      const temp = tempMap(agencyId).get(id);
+    async get(scope, id) {
+      const temp = tempMap(scope).get(id);
       if (temp) return temp;
-      const row = await ensureRow(agencyId);
+      const row = await ensureRow(scope);
       return row.conversations.find(c => c.id === id) || null;
     },
 
-    async save(agencyId, conv) {
+    async save(scope, conv) {
       if (conv.temporary) {
-        rememberTemp(agencyId, conv);
+        rememberTemp(scope, conv);
         return conv;
       }
-      await changeRow(agencyId, row => {
+      await changeRow(scope, row => {
         const idx = row.conversations.findIndex(c => c.id === conv.id);
         if (idx >= 0) row.conversations[idx] = conv;
         else row.conversations.unshift(conv);
-        if (row.conversations.length > MAX_STORED_CONVS) {
+        if (row.conversations.length > maxConvs(scope)) {
           row.conversations.sort((a, b) => (b.update_time || 0) - (a.update_time || 0));
-          row.conversations.length = MAX_STORED_CONVS;
+          row.conversations.length = maxConvs(scope);
         }
       });
       return conv;
     },
 
-    async rename(agencyId, id, title) {
+    async rename(scope, id, title) {
       const clean = String(title || '').trim().slice(0, 200) || DEFAULT_TITLE;
-      const temp = tempMap(agencyId).get(id);
+      const temp = tempMap(scope).get(id);
       if (temp) {
         temp.title = clean;
         temp.update_time = nowSec();
         return { id: temp.id, title: temp.title, current_node: temp.current_node };
       }
-      return changeRow(agencyId, row => {
+      return changeRow(scope, row => {
         const conv = row.conversations.find(c => c.id === id);
         if (!conv) throw fail('Conversa não encontrada.', 404);
         conv.title = clean;
@@ -285,14 +297,14 @@ function createChatStore(store) {
       });
     },
 
-    async setBranch(agencyId, id, currentNode) {
-      const temp = tempMap(agencyId).get(id);
+    async setBranch(scope, id, currentNode) {
+      const temp = tempMap(scope).get(id);
       if (temp) {
         if (!temp.mapping[currentNode]) throw fail('Mensagem não encontrada.', 400);
         temp.current_node = currentNode;
         return { id: temp.id, title: temp.title, current_node: temp.current_node };
       }
-      return changeRow(agencyId, row => {
+      return changeRow(scope, row => {
         const conv = row.conversations.find(c => c.id === id);
         if (!conv) throw fail('Conversa não encontrada.', 404);
         if (!conv.mapping[currentNode]) throw fail('Mensagem não encontrada.', 400);
@@ -301,16 +313,16 @@ function createChatStore(store) {
       });
     },
 
-    async setFeedback(agencyId, id, messageId, rating) {
+    async setFeedback(scope, id, messageId, rating) {
       const clean = rating === 'up' || rating === 'down' ? rating : null;
-      const temp = tempMap(agencyId).get(id);
+      const temp = tempMap(scope).get(id);
       if (temp) {
         const msg = temp.mapping[messageId]?.message;
         if (!msg) throw fail('Mensagem não encontrada.', 404);
         msg.metadata = { ...msg.metadata, feedback: clean || undefined };
         return { ok: true, rating: clean };
       }
-      return changeRow(agencyId, row => {
+      return changeRow(scope, row => {
         const conv = row.conversations.find(c => c.id === id);
         if (!conv) throw fail('Conversa não encontrada.', 404);
         const msg = conv.mapping[messageId]?.message;
@@ -320,9 +332,9 @@ function createChatStore(store) {
       });
     },
 
-    async remove(agencyId, id) {
-      tempMap(agencyId).delete(id);
-      return changeRow(agencyId, row => {
+    async remove(scope, id) {
+      tempMap(scope).delete(id);
+      return changeRow(scope, row => {
         const before = row.conversations.length;
         row.conversations = row.conversations.filter(c => c.id !== id);
         if (row.conversations.length === before) throw fail('Conversa não encontrada.', 404);
@@ -330,14 +342,14 @@ function createChatStore(store) {
       });
     },
 
-    async removeAll(agencyId) {
-      tempMap(agencyId).clear();
-      await changeRow(agencyId, row => { row.conversations = []; });
+    async removeAll(scope) {
+      tempMap(scope).clear();
+      await changeRow(scope, row => { row.conversations = []; });
       return { ok: true };
     },
 
-    async search(agencyId, query, limit = 30) {
-      const row = await ensureRow(agencyId);
+    async search(scope, query, limit = 30) {
+      const row = await ensureRow(scope);
       const q = String(query || '').trim().toLowerCase();
       if (!q) return summarizeList(row.conversations).slice(0, limit);
       const results = [];
@@ -361,14 +373,14 @@ function createChatStore(store) {
       return results.sort((a, b) => (b.update_time || 0) - (a.update_time || 0)).slice(0, limit);
     },
 
-    async exportAll(agencyId) {
-      const row = await ensureRow(agencyId);
+    async exportAll(scope) {
+      const row = await ensureRow(scope);
       return row.conversations.filter(hasMessages);
     },
 
-    async importList(agencyId, list) {
+    async importList(scope, list) {
       if (!Array.isArray(list)) throw fail('O arquivo deve conter uma lista de conversas.', 400);
-      return changeRow(agencyId, row => {
+      return changeRow(scope, row => {
         const existing = new Set(row.conversations.map(c => c.id));
         let imported = 0;
         for (const item of list.slice(0, 100)) {
@@ -400,9 +412,9 @@ function createChatStore(store) {
           existing.add(id);
           imported += 1;
         }
-        if (row.conversations.length > MAX_STORED_CONVS) {
+        if (row.conversations.length > maxConvs(scope)) {
           row.conversations.sort((a, b) => (b.update_time || 0) - (a.update_time || 0));
-          row.conversations.length = MAX_STORED_CONVS;
+          row.conversations.length = maxConvs(scope);
         }
         return imported;
       });
@@ -543,18 +555,24 @@ export async function localAgencyReply({ prompt, agency, overview, attachments =
 
 // Só a OpenAI, com a chave que o próprio usuário conectou (Configurações → OpenAI). Sem chave, o Assistente local
 // responde com os dados da agência e oferece conectar a OpenAI; o graao não tem chave de IA própria.
-async function resolveProvider({ openAI, session, request = fetch }) {
-  const userConn = await openAI.optionalConnection(session);
+// Na subconta a chave é a do dono da agência (keySession) e cada chamada é medida (onUsage), para o consumo entrar no
+// limite e no medidor de IA da subconta.
+async function resolveProvider({ openAI, session, request = fetch, onUsage }) {
+  const userConn = session ? await openAI.optionalConnection(session) : null;
   if (!userConn) return createLocalProvider();
   return createOpenAIProvider({
     apiKey: userConn.apiKey,
     defaultModel: userConn.model || 'gpt-4.1-mini',
     request: userConn.request || request,
-    source: 'openai-account'
+    source: 'openai-account',
+    onUsage
   });
 }
 
-function createOpenAIProvider({ apiKey, defaultModel, request, source }) {
+// O formato de uso do chat/completions (prompt_tokens) no formato do medidor (input_tokens).
+const usageOf = usage => ({ input_tokens: Number(usage?.prompt_tokens) || 0, output_tokens: Number(usage?.completion_tokens) || 0 });
+
+function createOpenAIProvider({ apiKey, defaultModel, request, source, onUsage }) {
   const headers = () => ({
     'Content-Type': 'application/json',
     ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {})
@@ -580,49 +598,69 @@ function createOpenAIProvider({ apiKey, defaultModel, request, source }) {
     return [defaultModel, ...DEFAULT_OPENAI_MODELS.filter(m => m !== defaultModel)];
   }
 
+  // Medido: a chamada entra no medidor mesmo quando falha (sem tokens), como as outras IAs da subconta.
+  async function metered(chosen, run) {
+    const started = Date.now();
+    let usage = null;
+    try {
+      const result = await run(value => { usage = value; });
+      await onUsage?.({ model: chosen, usage: usageOf(usage), ms: Date.now() - started });
+      return result;
+    } catch (err) {
+      await onUsage?.({ model: chosen, usage: usageOf(usage), ms: Date.now() - started, error: err.name === 'AbortError' ? 'interrompida' : err.message });
+      throw err;
+    }
+  }
+
   async function stream({ model, messages, tools, signal, onDelta, onReasoning }) {
     const chosen = model && model !== 'local' ? model : defaultModel;
-    const res = await apiFetch('/chat/completions', {
-      method: 'POST',
-      body: JSON.stringify({ model: chosen, messages, stream: true, ...(tools?.length ? { tools } : {}) }),
-      signal
-    });
-    let finish = 'stop';
-    // Chamadas de ferramenta chegam em pedaços: o nome e os argumentos de cada uma se juntam pelo índice.
-    const toolCalls = [];
-    for await (const event of readSSELines(res.body)) {
-      if (event === '[DONE]') break;
-      let json;
-      try { json = JSON.parse(event); } catch { continue; }
-      if (json.error) throw new Error(json.error.message || 'Erro no stream da API');
-      const choice = json.choices?.[0];
-      if (!choice) continue;
-      const delta = choice.delta || {};
-      const reasoning = delta.reasoning_content ?? delta.reasoning;
-      if (typeof reasoning === 'string' && reasoning) onReasoning?.(reasoning);
-      if (typeof delta.content === 'string' && delta.content) onDelta(delta.content);
-      for (const piece of Array.isArray(delta.tool_calls) ? delta.tool_calls : []) {
-        const at = Number.isInteger(piece.index) ? piece.index : toolCalls.length;
-        toolCalls[at] ||= { id: '', name: '', arguments: '' };
-        const slot = toolCalls[at];
-        if (piece.id) slot.id = piece.id;
-        if (piece.function?.name) slot.name += piece.function.name;
-        if (piece.function?.arguments) slot.arguments += piece.function.arguments;
+    return metered(chosen, async setUsage => {
+      const res = await apiFetch('/chat/completions', {
+        method: 'POST',
+        body: JSON.stringify({ model: chosen, messages, stream: true, ...(tools?.length ? { tools } : {}), ...(onUsage && { stream_options: { include_usage: true } }) }),
+        signal
+      });
+      let finish = 'stop';
+      // Chamadas de ferramenta chegam em pedaços: o nome e os argumentos de cada uma se juntam pelo índice.
+      const toolCalls = [];
+      for await (const event of readSSELines(res.body)) {
+        if (event === '[DONE]') break;
+        let json;
+        try { json = JSON.parse(event); } catch { continue; }
+        if (json.error) throw new Error(json.error.message || 'Erro no stream da API');
+        if (json.usage) setUsage(json.usage);
+        const choice = json.choices?.[0];
+        if (!choice) continue;
+        const delta = choice.delta || {};
+        const reasoning = delta.reasoning_content ?? delta.reasoning;
+        if (typeof reasoning === 'string' && reasoning) onReasoning?.(reasoning);
+        if (typeof delta.content === 'string' && delta.content) onDelta(delta.content);
+        for (const piece of Array.isArray(delta.tool_calls) ? delta.tool_calls : []) {
+          const at = Number.isInteger(piece.index) ? piece.index : toolCalls.length;
+          toolCalls[at] ||= { id: '', name: '', arguments: '' };
+          const slot = toolCalls[at];
+          if (piece.id) slot.id = piece.id;
+          if (piece.function?.name) slot.name += piece.function.name;
+          if (piece.function?.arguments) slot.arguments += piece.function.arguments;
+        }
+        if (choice.finish_reason) finish = choice.finish_reason;
       }
-      if (choice.finish_reason) finish = choice.finish_reason;
-    }
-    return { finish, model: chosen, toolCalls: toolCalls.filter(call => call?.name).map((call, i) => ({ ...call, id: call.id || `call_${i}` })) };
+      return { finish, model: chosen, toolCalls: toolCalls.filter(call => call?.name).map((call, i) => ({ ...call, id: call.id || `call_${i}` })) };
+    });
   }
 
   async function complete({ model, messages, signal }) {
     const chosen = model && model !== 'local' ? model : defaultModel;
-    const res = await apiFetch('/chat/completions', {
-      method: 'POST',
-      body: JSON.stringify({ model: chosen, messages }),
-      signal
+    return metered(chosen, async setUsage => {
+      const res = await apiFetch('/chat/completions', {
+        method: 'POST',
+        body: JSON.stringify({ model: chosen, messages }),
+        signal
+      });
+      const json = await res.json();
+      if (json.usage) setUsage(json.usage);
+      return json.choices?.[0]?.message?.content || '';
     });
-    const json = await res.json();
-    return json.choices?.[0]?.message?.content || '';
   }
 
   return { mode: 'live', source, defaultModel, listModels, stream, complete };
@@ -642,8 +680,8 @@ function createLocalProvider() {
     source: 'local',
     defaultModel: 'local',
     listModels: async () => ['local'],
-    async stream({ agency, overview, userText, attachments, signal, onDelta }) {
-      const reply = await localAgencyReply({ prompt: userText, agency, overview, attachments });
+    async stream({ assistant, context, userText, attachments, signal, onDelta }) {
+      const reply = await assistant.local({ prompt: userText, attachments, context });
       await sleep(160, signal);
       const chunks = reply.match(/\S+\s*|\s+/g) || [reply];
       for (const piece of chunks) {
@@ -698,23 +736,35 @@ export function actionsLine(actions) {
   return items.length ? `[Ações feitas nesta resposta: ${items.join('; ')}]` : '';
 }
 
-function buildLLMHistory({ conv, leafId, agency, overview, directory = null, customInstructions, skills }) {
-  const now = new Date();
-  const today = new Intl.DateTimeFormat('en-CA', { timeZone: ZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
+/** A data de hoje no fuso da plataforma, com o dia da semana: "2026-12-03 (quinta-feira)". */
+function todayLabel(now = new Date()) {
+  const day = new Intl.DateTimeFormat('en-CA', { timeZone: ZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
   const weekday = new Intl.DateTimeFormat('pt-BR', { timeZone: ZONE, weekday: 'long' }).format(now);
-  const agencyContext = buildAgencyContext({ agency, overview, directory });
+  return `${day} (${weekday})`;
+}
 
+// O Graao da agência: fala de si no masculino, com humor seco, enxerga os números de todas as subcontas
+// e cria demandas com as ferramentas.
+export const agencyAssistant = {
+  exportName: 'graao-conversas.json',
+  system: ({ context: { agency, overview, directory = null }, today }) => [
+    `Você é o Graao, assistente executivo de IA integrado à plataforma de gestão de agências graao. Fale de si sempre no masculino ("o Graao", "seu assistente"). Ao se apresentar, diga: "Meu nome é Graao, seu assistente executivo de IA na plataforma." (sem repetir o nome graao depois de "plataforma"). Responda em português do Brasil ou espanhol latino, conforme o idioma do usuário. Data atual: ${today}.`,
+    GRAAO_PERSONALITY,
+    MENTIONS_PROMPT,
+    `Novas criações para publicar ou enviar (templates, copies, mensagens, materiais) saem prontas em português e espanhol latino, com linguagem natural para os dois mercados. O resto da conversa fica só no idioma do usuário.`,
+    `Dados atuais desta agência (trate como base factual da operação):\n${buildAgencyContext({ agency, overview, directory })}`
+  ].join('\n\n'),
+  local: ({ prompt, attachments, context: { agency, overview } }) => localAgencyReply({ prompt, agency, overview, attachments })
+};
+
+function buildLLMHistory({ conv, leafId, system: base, customInstructions, skills }) {
   const activeSkills = (skills || []).filter(s => s.enabled !== false);
-  const skillsSection = activeSkills.length > 0 ? `Habilidades especializadas ativas nesta agência (padrão agentskills.io):
+  const skillsSection = activeSkills.length > 0 ? `Habilidades especializadas ativas neste chat (padrão agentskills.io):
 ${activeSkills.map(s => `### ${s.name}
 ${s.description ? `*${s.description}*\n` : ''}${s.instructions}`).join('\n\n')}` : '';
 
   const system = [
-    `Você é o Graao, assistente executivo de IA integrado à plataforma de gestão de agências graao. Fale de si sempre no masculino ("o Graao", "seu assistente"). Ao se apresentar, diga: "Meu nome é Graao, seu assistente executivo de IA na plataforma." (sem repetir o nome graao depois de "plataforma"). Responda em português do Brasil ou espanhol latino, conforme o idioma do usuário. Data atual: ${today} (${weekday}).`,
-    GRAAO_PERSONALITY,
-    MENTIONS_PROMPT,
-    `Novas criações para publicar ou enviar (templates, copies, mensagens, materiais) saem prontas em português e espanhol latino, com linguagem natural para os dois mercados. O resto da conversa fica só no idioma do usuário.`,
-    `Dados atuais desta agência (trate como base factual da operação):\n${agencyContext}`,
+    base,
     skillsSection,
     typeof customInstructions === 'string' && customInstructions.trim()
       ? `Instruções personalizadas do usuário:\n${customInstructions.trim().slice(0, 4000)}`
@@ -832,25 +882,31 @@ function openSSE(res) {
   };
 }
 
-// ---------- Router principal para /api/ask/* ----------
+// ---------- Router principal para /api/ask/* e /api/account-ask/* ----------
 
+// Quem chama escolhe o chat:
+// - prefix: o começo da rota ('/api/ask/' na agência, '/api/account-ask/' na subconta);
+// - scope: onde as conversas moram (veja createChatStore); sem ele, a linha da agência de `who`;
+// - assistant: { system, local, exportName }, quem responde e com que dados (agencyAssistant por padrão);
+// - keySession: de quem é a chave da OpenAI (padrão: quem pergunta);
+// - usage: { check(), record(calls) } na subconta: confere o limite de IA antes e grava o consumo depois.
 export function createAskHandler({ store, openAI, openAIRequest = fetch }) {
   const chatStore = createChatStore(store);
 
-  return async function handleAsk({ req, res, url, method, who, loadContext, json }) {
+  return async function handleAsk({ req, res, url, method, who, loadContext, json, prefix = '/api/ask/', scope: given, assistant = agencyAssistant, keySession = who.session, usage = null }) {
     let rawPath = url.searchParams.get('__path') || url.pathname;
     if (!rawPath.startsWith('/')) rawPath = '/' + rawPath;
     rawPath = rawPath.replace(/\/+/g, '/');
-    const op = rawPath.slice('/api/ask/'.length).replace(/\/+$/, '');
-    const agencyId = who.agencyId;
+    const op = rawPath.slice(prefix.length).replace(/\/+$/, '');
+    const scope = given || agencyScope(who.agencyId);
 
     if (op === 'state' && method === 'GET') {
-      const provider = await resolveProvider({ openAI, session: who.session, request: openAIRequest });
+      const provider = await resolveProvider({ openAI, session: keySession, request: openAIRequest });
       const [models, items, instructions, skills] = await Promise.all([
         provider.listModels(),
-        chatStore.list(agencyId),
-        chatStore.getInstructions(agencyId),
-        chatStore.getSkills(agencyId)
+        chatStore.list(scope),
+        chatStore.getInstructions(scope),
+        chatStore.getSkills(scope)
       ]);
       return json({
         config: {
@@ -866,14 +922,14 @@ export function createAskHandler({ store, openAI, openAIRequest = fetch }) {
     }
 
     if (op === 'skills' && method === 'GET') {
-      return json({ skills: await chatStore.getSkills(agencyId) });
+      return json({ skills: await chatStore.getSkills(scope) });
     }
 
     if (op === 'skills' && method === 'POST') {
       const body = await readLargeJson(req);
       if (body.action === 'delete') {
         if (!body.id) throw fail('ID da habilidade não informado.', 400);
-        return json({ skills: await chatStore.deleteSkill(agencyId, body.id) });
+        return json({ skills: await chatStore.deleteSkill(scope, body.id) });
       }
       let skillData = body;
       if (body.rawMarkdown) {
@@ -885,38 +941,38 @@ export function createAskHandler({ store, openAI, openAIRequest = fetch }) {
           enabled: body.enabled !== false
         };
       }
-      const skills = await chatStore.saveSkill(agencyId, skillData);
+      const skills = await chatStore.saveSkill(scope, skillData);
       return json({ skills });
     }
 
     if (op === 'skills' && method === 'DELETE') {
       const id = url.searchParams.get('id');
       if (!id) throw fail('ID da habilidade não informado.', 400);
-      return json({ skills: await chatStore.deleteSkill(agencyId, id) });
+      return json({ skills: await chatStore.deleteSkill(scope, id) });
     }
 
     if (op === 'settings' && method === 'POST') {
       const body = await readLargeJson(req);
-      return json(await chatStore.setInstructions(agencyId, body.instructions));
+      return json(await chatStore.setInstructions(scope, body.instructions));
     }
 
     if (op === 'conversation' && method === 'GET') {
       const id = url.searchParams.get('id') || '';
-      const conv = await chatStore.get(agencyId, id);
+      const conv = await chatStore.get(scope, id);
       if (!conv) throw fail('Conversa não encontrada.', 404);
       return json(conv);
     }
 
     if (op === 'search' && method === 'GET') {
       const q = url.searchParams.get('q') || '';
-      return json({ items: await chatStore.search(agencyId, q) });
+      return json({ items: await chatStore.search(scope, q) });
     }
 
     if (op === 'export' && method === 'GET') {
-      const data = await chatStore.exportAll(agencyId);
+      const data = await chatStore.exportAll(scope);
       res.writeHead(200, {
         'Content-Type': 'application/json; charset=utf-8',
-        'Content-Disposition': 'attachment; filename="graao-conversas.json"',
+        'Content-Disposition': `attachment; filename="${assistant.exportName || 'conversas.json'}"`,
         'Cache-Control': 'no-store'
       });
       res.end(JSON.stringify(data));
@@ -925,43 +981,52 @@ export function createAskHandler({ store, openAI, openAIRequest = fetch }) {
 
     if (op === 'rename' && method === 'POST') {
       const body = await readLargeJson(req);
-      return json(await chatStore.rename(agencyId, String(body.id || ''), body.title));
+      return json(await chatStore.rename(scope, String(body.id || ''), body.title));
     }
 
     if (op === 'branch' && method === 'POST') {
       const body = await readLargeJson(req);
-      return json(await chatStore.setBranch(agencyId, String(body.id || ''), String(body.current_node || '')));
+      return json(await chatStore.setBranch(scope, String(body.id || ''), String(body.current_node || '')));
     }
 
     if (op === 'feedback' && method === 'POST') {
       const body = await readLargeJson(req);
-      return json(await chatStore.setFeedback(agencyId, String(body.id || ''), String(body.messageId || ''), body.rating));
+      return json(await chatStore.setFeedback(scope, String(body.id || ''), String(body.messageId || ''), body.rating));
     }
 
     if (op === 'delete' && method === 'POST') {
       const body = await readLargeJson(req);
-      return json(await chatStore.remove(agencyId, String(body.id || '')));
+      return json(await chatStore.remove(scope, String(body.id || '')));
     }
 
     if (op === 'delete-all' && method === 'POST') {
-      return json(await chatStore.removeAll(agencyId));
+      return json(await chatStore.removeAll(scope));
     }
 
     if (op === 'import' && method === 'POST') {
       const body = await readLargeJson(req);
       const list = Array.isArray(body) ? body : body?.conversations;
-      const imported = await chatStore.importList(agencyId, list);
+      const imported = await chatStore.importList(scope, list);
       return json({ imported });
     }
 
     if (op === 'conversation' && method === 'POST') {
       const body = await readLargeJson(req);
       const action = body.action === 'variant' ? 'variant' : 'next';
-      const provider = await resolveProvider({ openAI, session: who.session, request: openAIRequest });
+      // As chamadas desta resposta (a resposta e o título), gravadas no medidor da subconta em lotes.
+      const calls = [];
+      const provider = await resolveProvider({ openAI, session: keySession, request: openAIRequest, onUsage: usage ? call => { calls.push(call); } : undefined });
+      const live = provider.mode === 'live';
+      // Sem limite de IA ou sem crédito, a pergunta nem é gravada: o erro volta antes da conversa mudar.
+      if (live && usage) await usage.check();
+      const record = async () => {
+        if (!live || !usage || !calls.length) return;
+        await usage.record(calls.splice(0)).catch(err => console.error(`Uso de IA do chat: ${err.message}`));
+      };
 
       let conv;
       if (body.conversation_id) {
-        conv = await chatStore.get(agencyId, String(body.conversation_id));
+        conv = await chatStore.get(scope, String(body.conversation_id));
         if (!conv) throw fail('Conversa não encontrada.', 404);
       } else {
         conv = createConv({ temporary: Boolean(body.temporary) });
@@ -988,7 +1053,7 @@ export function createAskHandler({ store, openAI, openAIRequest = fetch }) {
         conv.current_node = parent.id;
       }
 
-      await chatStore.save(agencyId, conv);
+      await chatStore.save(scope, conv);
 
       const emit = openSSE(res);
       const assistantId = randomUUID();
@@ -1011,10 +1076,16 @@ export function createAskHandler({ store, openAI, openAIRequest = fetch }) {
 
       try {
         const [storedInstructions, skills] = await Promise.all([
-          typeof body.system_prompt === 'string' ? body.system_prompt : chatStore.getInstructions(agencyId),
-          chatStore.getSkills(agencyId)
+          typeof body.system_prompt === 'string' ? body.system_prompt : chatStore.getInstructions(scope),
+          chatStore.getSkills(scope)
         ]);
-        const history = buildLLMHistory({ conv, leafId: parent.id, agency, overview, directory, customInstructions: storedInstructions, skills });
+        const history = buildLLMHistory({
+          conv,
+          leafId: parent.id,
+          system: assistant.system({ context, today: todayLabel() }),
+          customInstructions: storedInstructions,
+          skills
+        });
         // Laço de ferramentas (spec 4.3): o modelo pede, o servidor roda como quem perguntou e devolve o resultado.
         const toolCtx = provider.mode === 'live' && context.tools ? { ...context.tools, created: { count: 0 } } : null;
         let messages = history;
@@ -1026,7 +1097,7 @@ export function createAskHandler({ store, openAI, openAIRequest = fetch }) {
           let result;
           try {
             result = await provider.stream({
-              model, messages, tools: offer ? chatToolDefs : undefined, agency, overview, userText, attachments, signal: controller.signal,
+              model, messages, tools: offer ? chatToolDefs : undefined, assistant, context, userText, attachments, signal: controller.signal,
               onDelta: v => { text += v; emit('delta', { v }); },
               onReasoning: v => { reasoning += v; emit('reasoning', { v }); }
             });
@@ -1071,9 +1142,9 @@ export function createAskHandler({ store, openAI, openAIRequest = fetch }) {
       // e a que parou no meio some, como na tela durante a resposta.
       if (finish === 'interrupted' || failure) text = hidePartialMention(text);
       text = await check(text);
-      let assistant = null;
+      let reply = null;
       if (text || reasoning || actions.length) {
-        assistant = {
+        reply = {
           id: assistantId,
           author: { role: 'assistant' },
           content: { content_type: 'text', parts: [text] },
@@ -1085,27 +1156,29 @@ export function createAskHandler({ store, openAI, openAIRequest = fetch }) {
             ...(actions.length ? { actions } : {})
           }
         };
-        addMessageToConv(conv, parent.id, assistant);
-        await chatStore.save(agencyId, conv);
+        addMessageToConv(conv, parent.id, reply);
+        await chatStore.save(scope, conv);
       }
+      await record();
 
       if (controller.signal.aborted) return;
 
       if (failure) {
-        emit('error', { message: failure.message || 'Não foi possível gerar uma resposta.', assistant_message: assistant });
+        emit('error', { message: failure.message || 'Não foi possível gerar uma resposta.', assistant_message: reply });
         res.end();
         return;
       }
 
-      emit('done', { message: assistant });
+      emit('done', { message: reply });
 
-      if (conv.title === DEFAULT_TITLE && assistant) {
+      if (conv.title === DEFAULT_TITLE && reply) {
         // Título sem marcas de menção (spec 5.8): a lista de conversas não desenha pílulas.
         const title = await generateTitle(provider, answeredBy, plainText(userText) || attachments[0]?.name || DEFAULT_TITLE, plainText(text));
         conv.title = title;
         conv.update_time = nowSec();
-        await chatStore.save(agencyId, conv);
+        await chatStore.save(scope, conv);
         emit('title', { conversation_id: conv.id, title: conv.title });
+        await record();
       }
       res.end();
       return;

@@ -431,7 +431,8 @@ function settings(c){
     content: body
   });
 }
-export const screens={launchpad,'ask-ai':dashboard,dashboard,conversations,calendars,contacts,opportunities,automation:automationScreen,payments,marketing,sites,memberships,media,reputation:reputationScreen,production:productionScreen,'my-demands':()=>pageShell({title:'Minhas demandas',desc:'As demandas de todos os seus clientes em que é a sua vez ou que são suas.',className:'md-page',content:myDemandsScreen()}),reporting,settings,studio,'ai-agents':agentsScreen,prancheta:()=>pageShell({title:'Prancheta',desc:'A ferramenta de prancheta foi movida para a visão da agência.',cta:'<a class="primary" href="#agency/prancheta">Ir para Prancheta da Agência</a>',content:empty('Ferramenta da Agência','A Prancheta Criativa agora está centralizada no menu da sua agência.','palette')})};
+// Pergunte ao <subconta>: o chat (ui/graao-chat.js) é montado pelo app.js depois do render.
+export const screens={launchpad,'ask-ai':dashboard,ask:()=>'<div class="sc-host" data-graao-chat-host></div>',dashboard,conversations,calendars,contacts,opportunities,automation:automationScreen,payments,marketing,sites,memberships,media,reputation:reputationScreen,production:productionScreen,'my-demands':()=>pageShell({title:'Minhas demandas',desc:'As demandas de todos os seus clientes em que é a sua vez ou que são suas.',className:'md-page',content:myDemandsScreen()}),reporting,settings,studio,'ai-agents':agentsScreen,prancheta:()=>pageShell({title:'Prancheta',desc:'A ferramenta de prancheta foi movida para a visão da agência.',cta:'<a class="primary" href="#agency/prancheta">Ir para Prancheta da Agência</a>',content:empty('Ferramenta da Agência','A Prancheta Criativa agora está centralizada no menu da sua agência.','palette')})};
 export { date, empty, name, primary, row, search, table };
 
 export function publicView(data,workspace){

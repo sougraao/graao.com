@@ -256,6 +256,8 @@ export const DYNAMIC_PATTERNS = [
   [/^criado em\s+(.+)$/i, 'creado el $1'],
   [/^agindo como\s+(.+)$/i, 'actuando como $1'],
   [/^subconta\s+(.+)$/i, 'subcuenta $1'],
+  // Pergunte ao <subconta>: o nome da subconta fica como está.
+  [/^pergunte ao\s+(.+)$/i, 'Pregunta a $1'],
   [/^(\d+)\s+de\s+(\d+)\s+aulas concluídas$/i, '$1 de $2 lecciones completadas'],
   [/^(\d+)\s+pausada(s)\s+·\s+(\d+)\s+encerrada(s)$/i, '$1 pausada(s) · $2 cerrada(s)'],
   [/^(\d+)\s+selecionada(s)$/i, '$1 seleccionada(s)'],

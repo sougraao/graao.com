@@ -91,7 +91,9 @@ export const collections = {
     ['role', 'Função', 'select', true, agencyRoles], ['accounts', 'Acesso a subcontas (funções de conta)', 'multi', false, '@accounts'],
     ['permissions', 'Permissões de módulos', 'multi', false, '@modules'],
     // Só vale para funções de conta: elas nunca recebem a Produção por herança (spec 11.1).
-    ['production', 'Acessa a Produção', 'check']
+    ['production', 'Acessa a Produção', 'check'],
+    // Pergunte ao <subconta>: só o dono da agência marca (a IA usa a chave da OpenAI dele).
+    ['askAi', 'Acessa o Chat com IA nas subcontas', 'check']
   ] },
   plans: { label: 'Plano SaaS', max: 20, fields: [
     ['name', 'Nome do plano', 'text', true], ['price', 'Preço mensal (R$)', 'number', true], ['trialDays', 'Dias de teste', 'number'],

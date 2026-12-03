@@ -1,0 +1,232 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { makeServer } from '../server.mjs';
+import { createSqliteStore } from '../storage.mjs';
+import { accountFacts, localAccountReply } from '../account-ask.mjs';
+import { satelliteRows } from '../account-purge.mjs';
+import { AGENCY_ID } from '../agency-model.mjs';
+import { askLabels, askPrompts, askTitle } from '../ui/account-ask-data.js';
+
+// Pergunte ao <subconta>: o Chat com IA dentro de cada subconta. Só o dono da agência libera quem usa; a IA vê só a
+// subconta aberta e, nela, só os módulos de quem pergunta; cada pessoa tem o próprio histórico.
+
+function readEvents(raw) {
+  const events = [];
+  for (const block of raw.split('\n\n')) {
+    let event = 'message';
+    const data = [];
+    for (const line of block.split('\n')) {
+      if (line.startsWith('event:')) event = line.slice(6).trim();
+      else if (line.startsWith('data:')) data.push(line.slice(5).trimStart());
+    }
+    if (data.length) events.push({ event, data: JSON.parse(data.join('\n')) });
+  }
+  return events;
+}
+
+async function serve(t, options) {
+  const { server, host } = makeServer({ port: 0, socialScheduler: false, ...options });
+  await new Promise((resolve, reject) => { server.on('error', reject); server.listen(0, host, resolve); });
+  t.after(() => new Promise(resolve => { server.close(resolve); server.closeAllConnections?.(); }));
+  const base = `http://${host}:${server.address().port}`;
+  const send = async (path, body, headers = {}) => {
+    const r = await fetch(base + path, body === undefined ? { headers }
+      : { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: base, ...headers }, body: JSON.stringify(body) });
+    return { status: r.status, body: await r.json().catch(() => null) };
+  };
+  const ask = async (workspace, text, headers = {}) => {
+    const r = await fetch(`${base}/api/account-ask/conversation?workspace=${workspace}`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', Origin: base, ...headers },
+      body: JSON.stringify({ action: 'next', model: 'modelo-teste', messages: [{ content: { content_type: 'text', parts: [text] } }] })
+    });
+    if (!r.headers.get('content-type')?.includes('text/event-stream')) return { status: r.status, body: await r.json(), events: [], text: '' };
+    const events = readEvents(await r.text());
+    return { status: r.status, events, text: events.filter(e => e.event === 'delta').map(e => e.data.v).join('') };
+  };
+  return { base, send, ask };
+}
+
+// Servidor local (sem login): "Agir como" pelo cabeçalho X-Go-User.
+async function local(t) {
+  const store = createSqliteStore(':memory:');
+  const s = await serve(t, { allowLocalAccess: true, auth: null, store, openAISecret: 'account-ask-seal-secret-for-tests-32' });
+  const user = async (data, headers = {}) => s.send('/api/agency/action', { type: 'save', key: 'users',
+    data: { last: 'Teste', email: `${data.first.toLowerCase()}@example.test`, ...data } }, headers);
+  return { ...s, store, user };
+}
+
+test('o título e as sugestões seguem o nome da subconta e os módulos da pessoa', () => {
+  assert.equal(askTitle('Pizzaria Bella'), 'Pergunte ao Pizzaria Bella');
+  assert.equal(askTitle('  '), 'Pergunte ao assistente');
+  assert.deepEqual(askPrompts(['contacts']), ['Quantos contatos entraram neste mês?', 'Faça um resumo desta subconta.']);
+  assert.equal(askPrompts(null).length, 4);
+  const labels = askLabels({ name: 'Pizzaria Bella', modules: [] });
+  assert.equal(labels.ask, 'Pergunte ao Pizzaria Bella');
+  assert.deepEqual(labels.prompts, ['Faça um resumo desta subconta.']);
+  assert.doesNotMatch(JSON.stringify(labels), /Graao/, 'na subconta (White Label) o chat não fala o nome da plataforma');
+});
+
+test('o contexto da IA leva só os módulos de quem pergunta, sem e-mail nem telefone de contato', () => {
+  const view = {
+    profile: { name: 'Loja', timezone: 'America/Sao_Paulo', currency: 'BRL' },
+    contacts: [{ id: 'c1', name: 'Ana Souza', email: 'ana@cliente.test', phone: '+5511999990000', tags: ['vip'], created: '2026-12-01T10:00:00Z' }],
+    invoices: [{ id: 'i1', title: 'Fatura Secreta', value: 500, due: '2026-11-01T00:00:00Z', status: 'Open', contactId: 'c1' }],
+    opportunities: [], stages: [], pipelines: [], tasks: []
+  };
+  const now = Date.parse('2026-12-02T12:00:00Z');
+  const onlyContacts = accountFacts({ view, access: { modules: ['contacts'] }, now }).lines.join('\n');
+  assert.match(onlyContacts, /Ana Souza/);
+  assert.doesNotMatch(onlyContacts, /Fatura Secreta|Faturas/);
+  assert.doesNotMatch(onlyContacts, /ana@cliente|99999/);
+  const everything = accountFacts({ view, access: { modules: null }, now }).lines.join('\n');
+  assert.match(everything, /Fatura Secreta/);
+  assert.match(everything, /vencida/);
+});
+
+test('Assistente local: responde com os dados da subconta e recusa módulo que a pessoa não tem', async () => {
+  const view = { profile: { name: 'Loja' }, contacts: [{ id: 'c1', name: 'Ana', created: '2026-12-01T10:00:00Z' }], tasks: [] };
+  const base = { name: 'Loja', view, metrics: {}, now: Date.parse('2026-12-02T12:00:00Z') };
+  assert.match(await localAccountReply({ ...base, prompt: 'Quantos contatos temos?', access: { modules: ['contacts'] } }), /\*\*1\*\* contato/);
+  assert.match(await localAccountReply({ ...base, prompt: 'Quanto recebemos de faturas?', access: { modules: ['contacts'] } }), /não tem acesso a \*\*Pagamentos\*\*/);
+  assert.match(await localAccountReply({ ...base, prompt: 'Oi', access: { modules: ['contacts'] } }), /Resumo de \*\*Loja\*\*/);
+});
+
+test('a exclusão definitiva da subconta apaga também as conversas do chat dela', () => {
+  assert.ok(satelliteRows('ws1', {}).includes('ask-ws1'));
+});
+
+test('só o dono libera o Chat com IA; quem não foi liberado recebe 403', async t => {
+  const app = await local(t);
+  const outra = (await app.send('/api/agency/accounts', { name: 'Outra Loja' })).body.result;
+  const lia = (await app.user({ first: 'Lia', role: 'Account User', accounts: ['demo'], permissionMode: 'restricted', permissions: ['contacts'] })).body.result;
+  const adm = (await app.user({ first: 'Adm', role: 'Agency Admin', permissionMode: 'inherit' })).body.result;
+  const asLia = { 'X-Go-User': lia }, asAdm = { 'X-Go-User': adm };
+
+  // O dono entra sem liberação; quem não foi liberado não.
+  assert.equal((await app.send('/api/account-ask/state?workspace=demo')).status, 200);
+  assert.equal((await app.send('/api/account-ask/state?workspace=demo', undefined, asLia)).status, 403);
+  assert.equal((await app.send('/api/account-ask/state?workspace=demo', undefined, asAdm)).status, 403);
+  assert.equal((await app.send('/api/state?workspace=demo', undefined, asLia)).body.access.ask, false);
+
+  // O admin não libera nem tira; editar a pessoa sem mexer no chat continua valendo.
+  const liaData = { first: 'Lia', last: 'Teste', email: 'lia@example.test', role: 'Account User', accounts: ['demo'], permissionMode: 'restricted', permissions: ['contacts'] };
+  const denied = await app.send('/api/agency/action', { type: 'save', key: 'users', id: lia, data: { ...liaData, askAi: true } }, asAdm);
+  assert.equal(denied.status, 403);
+  assert.match(denied.body.error, /Só o dono da agência/);
+  assert.equal((await app.send('/api/agency/action', { type: 'save', key: 'users', id: lia, data: { ...liaData, askAi: false } }, asAdm)).status, 200);
+
+  // O dono libera. Um admin que salva sem o campo (versão antiga da tela, API) não tira o acesso.
+  assert.equal((await app.send('/api/agency/action', { type: 'save', key: 'users', id: lia, data: { ...liaData, askAi: true } })).status, 200);
+  assert.equal((await app.send('/api/agency/action', { type: 'save', key: 'users', id: lia, data: { ...liaData, phone: '11 9999-0000' } }, asAdm)).status, 200);
+  const agency = (await app.send('/api/agency')).body.agency;
+  assert.equal(agency.users.find(user => user.id === lia).askAi, true);
+  assert.equal((await app.send('/api/state?workspace=demo', undefined, asLia)).body.access.ask, true);
+  assert.equal((await app.send('/api/account-ask/state?workspace=demo', undefined, asLia)).status, 200);
+
+  // Liberado, mas só nas subcontas a que já tem acesso.
+  assert.equal((await app.send(`/api/account-ask/state?workspace=${outra}`, undefined, asLia)).status, 403);
+  // O admin liberado pelo dono entra em qualquer subconta da agência.
+  assert.equal((await app.send('/api/agency/action', { type: 'save', key: 'users', id: adm, data: { first: 'Adm', last: 'Teste', email: 'adm@example.test', role: 'Agency Admin', permissionMode: 'inherit', askAi: true } })).status, 200);
+  assert.equal((await app.send(`/api/account-ask/state?workspace=${outra}`, undefined, asAdm)).status, 200);
+});
+
+test('a IA vê só a subconta aberta e os módulos da pessoa; cada pessoa tem o próprio histórico', async t => {
+  const app = await local(t);
+  const outra = (await app.send('/api/agency/accounts', { name: 'Outra Loja' })).body.result;
+  await app.send(`/api/action?workspace=${outra}`, { type: 'save', key: 'contacts', data: { name: 'Contato da Outra Loja' } });
+  const lia = (await app.user({ first: 'Lia', role: 'Account User', accounts: ['demo'], permissionMode: 'restricted', permissions: ['contacts'], askAi: true })).body.result;
+  const asLia = { 'X-Go-User': lia };
+  const contacts = (await app.send('/api/state?workspace=demo')).body.state.contacts.length;
+
+  const owner = await app.ask('demo', 'Quantos contatos temos?');
+  assert.equal(owner.status, 200);
+  assert.match(owner.text, new RegExp(`\\*\\*${contacts}\\*\\* contato`));
+  assert.doesNotMatch(owner.text, /Outra Loja/);
+
+  const noPayments = await app.ask('demo', 'Quanto recebemos de faturas neste mês?', asLia);
+  assert.match(noPayments.text, /não tem acesso a \*\*Pagamentos\*\*/);
+
+  // Histórico por pessoa: a Lia não vê a conversa do dono, e a agência (Pergunte ao Graao) não vê nenhuma das duas.
+  const ownerList = (await app.send('/api/account-ask/state?workspace=demo')).body.items;
+  const liaList = (await app.send('/api/account-ask/state?workspace=demo', undefined, asLia)).body.items;
+  assert.equal(ownerList.length, 1);
+  assert.equal(liaList.length, 1);
+  assert.notEqual(ownerList[0].id, liaList[0].id);
+  assert.equal((await app.send(`/api/account-ask/conversation?workspace=demo&id=${ownerList[0].id}`, undefined, asLia)).status, 404);
+  assert.deepEqual((await app.send('/api/ask/state')).body.items, []);
+  // Cada subconta tem a sua linha.
+  assert.deepEqual((await app.send(`/api/account-ask/state?workspace=${outra}`)).body.items, []);
+  assert.ok(app.store.load('ask-demo').people.owner.conversations.length);
+});
+
+// Com login: a chave da OpenAI é a do dono, mesmo quando quem pergunta é outra pessoa; o consumo vai para a subconta.
+const AI_BASE = 'https://api.openai.com/v1';
+const OWNER_KEY = 'sk-chave-do-dono-da-agencia';
+
+async function live(t, reply) {
+  const store = createSqliteStore(':memory:');
+  const people = { owner: { id: 'dono-da-agencia', email: 'dono@agencia.test', name: 'Dono' }, bia: { id: 'sessao-da-bia', email: 'bia@agencia.test', name: 'Bia' } };
+  const auth = { user: async req => people[req.headers['x-test-user'] || 'owner'], hasSession: () => true, session: async req => people[req.headers['x-test-user'] || 'owner'] };
+  const calls = [];
+  const openAIRequest = async (url, init = {}) => {
+    if (url.startsWith(`${AI_BASE}/models/`)) return Response.json({ id: 'modelo-teste' });
+    const body = JSON.parse(init.body);
+    calls.push({ url, auth: init.headers.Authorization, body });
+    return reply(body);
+  };
+  const app = await serve(t, { allowLocalAccess: false, auth, agencyOwnerId: people.owner.id, store, openAIRequest, agentModel: 'modelo-teste',
+    openAISecret: 'account-ask-live-seal-secret-32ch!!' });
+  assert.equal((await app.send('/api/openai', { action: 'connect', apiKey: OWNER_KEY })).status, 200);
+  return { ...app, store, calls };
+}
+
+const sse = events => new Response(events.map(event => `data: ${typeof event === 'string' ? event : JSON.stringify(event)}\n\n`).join(''),
+  { status: 200, headers: { 'Content-Type': 'text/event-stream' } });
+
+test('modelo ao vivo: a chave é a do dono, o prompt tem só a subconta e os módulos da pessoa, e o uso entra no medidor', async t => {
+  const app = await live(t, body => body.stream
+    ? sse([{ choices: [{ delta: { content: 'Vocês têm 1 contato novo.' }, finish_reason: 'stop' }] }, { choices: [], usage: { prompt_tokens: 1200, completion_tokens: 30 } }, '[DONE]'])
+    : Response.json({ choices: [{ message: { content: 'Contatos do mês' } }], usage: { prompt_tokens: 80, completion_tokens: 5 } }));
+  await app.send('/api/action?workspace=demo', { type: 'save', key: 'contacts', data: { name: 'Cliente Exclusivo Demo', email: 'exclusivo@cliente.test' } });
+  const contact = (await app.send('/api/state?workspace=demo')).body.state.contacts.find(row => row.name === 'Cliente Exclusivo Demo');
+  await app.send('/api/action?workspace=demo', { type: 'save', key: 'invoices', data: { title: 'Fatura Secreta', contactId: contact.id, value: 500, due: '2027-01-10T12:00:00.000Z', status: 'Open' } });
+  const outra = (await app.send('/api/agency/accounts', { name: 'Outra Loja' })).body.result;
+  await app.send(`/api/action?workspace=${outra}`, { type: 'save', key: 'contacts', data: { name: 'Contato da Outra Loja' } });
+
+  // A Bia (Agency User só com Contatos) entra pelo convite e o dono libera o chat para ela.
+  const bia = (await app.send('/api/agency/action', { type: 'save', key: 'users', data: { first: 'Bia', last: 'Lima', email: 'bia@agencia.test', role: 'Agency User', permissionMode: 'restricted', permissions: ['contacts'], askAi: true } })).body.result;
+  await app.store.change(AGENCY_ID, agency => { delete agency.users.find(user => user.id === bia).invitePending; });
+  const asBia = { 'x-test-user': 'bia' };
+
+  const state = await app.send('/api/account-ask/state?workspace=demo', undefined, asBia);
+  assert.equal(state.status, 200, JSON.stringify(state.body));
+  assert.equal(state.body.config.mode, 'live', 'a Bia não conectou chave: vale a do dono');
+
+  const answer = await app.ask('demo', 'Quantos contatos novos?', asBia);
+  assert.equal(answer.status, 200);
+  assert.match(answer.text, /1 contato novo/);
+  assert.ok(answer.events.some(e => e.event === 'title' && e.data.title === 'Contatos do mês'));
+
+  const chat = app.calls.find(call => call.body.stream);
+  assert.equal(chat.auth, `Bearer ${OWNER_KEY}`);
+  assert.deepEqual(chat.body.stream_options, { include_usage: true });
+  const system = chat.body.messages[0].content;
+  assert.match(system, /Cliente Exclusivo Demo/);
+  assert.doesNotMatch(system, /exclusivo@cliente\.test/, 'sem e-mail de contato no prompt');
+  assert.doesNotMatch(system, /Contato da Outra Loja|Outra Loja/, 'outra subconta fica de fora');
+  assert.doesNotMatch(system, /Fatura Secreta/, 'a Bia não tem Pagamentos');
+  assert.doesNotMatch(system, /graao/i, 'White Label: o prompt da subconta não fala o nome da plataforma');
+
+  const ledger = app.store.load('demo').ai.ledger.filter(entry => entry.kind === 'ask');
+  assert.equal(ledger.length, 2, 'a resposta e o título');
+  assert.deepEqual(ledger.map(entry => entry.inputTokens).sort((a, b) => a - b), [80, 1200]);
+});
+
+test('modelo ao vivo: com a IA da subconta desligada, a pergunta é recusada antes de ser gravada', async t => {
+  const app = await live(t, () => assert.fail('não deveria chamar a OpenAI'));
+  await app.store.change('demo', state => { state.ai = { ...state.ai, disabled: true }; });
+  const answer = await app.ask('demo', 'Oi');
+  assert.equal(answer.status, 403);
+  assert.match(answer.body.error, /IA desta subconta foi desligada/);
+  assert.deepEqual((await app.send('/api/account-ask/state?workspace=demo')).body.items, []);
+});

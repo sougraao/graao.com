@@ -478,6 +478,22 @@
   display: block;
 }
 
+/* Pergunte ao <subconta>: com White Label, o logo da agência no lugar do gato (inteiro, sem recorte). */
+.sc-home-badge .sc-brand-logo {
+  max-width: 120px;
+  max-height: 48px;
+  object-fit: contain;
+  display: block;
+}
+
+.sc-avatar .sc-brand-logo {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  border-radius: 6px;
+  display: block;
+}
+
 .sc-home h1 {
   margin: 0 0 24px;
   font-size: clamp(24px, 3vw, 30px);

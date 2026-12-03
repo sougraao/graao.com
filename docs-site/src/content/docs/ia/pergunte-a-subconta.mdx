@@ -1,0 +1,70 @@
+---
+title: Conversar com a IA dentro da subconta
+description: Libere para quem você escolher o chat com IA de cada subconta, que leva o nome dela e só enxerga os dados daquela subconta e dos módulos que a pessoa acessa.
+modulo: ia
+sidebar:
+  order: 5
+  badge: { text: Novo, variant: tip }
+---
+
+import { Steps, Aside, CardGrid, LinkCard } from '@astrojs/starlight/components';
+import Print from '../../../components/Print.astro';
+import Requisitos from '../../../components/Requisitos.astro';
+
+Cada subconta tem um chat com IA próprio, com o nome dela: na Clínica Sorriso Leve, ele se chama **Pergunte ao Clínica Sorriso Leve**. A IA responde só com os dados daquela subconta e dos módulos que a pessoa abre. Uma atendente que só vê Conversas e Contatos não recebe resposta sobre pagamentos, por exemplo. O chat não fala no graao: ele usa o nome da subconta e, se a agência tiver um **Logotipo** em **Empresa e marca**, mostra esse logo.
+
+Quem usa o chat é escolha do dono da agência, pessoa por pessoa.
+
+<Requisitos permissao="Dono da agência, para liberar o chat; quem conversa precisa da opção Acessa o Chat com IA nas subcontas e de acesso à subconta" integracoes={['Chave da OpenAI do dono da agência, para as respostas da IA (sem ela, responde o Assistente local)']} />
+
+## Passo a passo
+
+<Steps>
+
+1. No painel da agência, abra **Configurações** e vá para a aba **Equipe**. Clique em **Editar** na pessoa (ou em **Adicionar usuário**), marque as subcontas em **Acesso a subcontas** e marque **Acessa o Chat com IA nas subcontas**. Clique em **Salvar alterações** (ou **Criar**).
+
+   <Print src="docs/ia/pergunte-a-subconta/01-liberar-o-chat.d96685f3.webp" alt="Janela Novo usuário com acesso à Clínica Sorriso Leve e a opção Acessa o Chat com IA nas subcontas marcada." />
+
+2. Na subconta, a pessoa abre **Pergunte ao** seguido do nome da subconta, logo abaixo do **Painel** no menu. A tela inicial sugere perguntas dos módulos que ela acessa.
+
+   <Print src="docs/ia/pergunte-a-subconta/02-menu-da-subconta.b78345b6.webp" alt="Tela Pergunte ao Clínica Sorriso Leve com o item do menu em destaque e as sugestões de perguntas." />
+
+3. Ela escreve a pergunta, ou clica numa sugestão, e a IA responde com os números da subconta: contatos, tarefas, oportunidades, agenda, faturas, mensagens sem leitura e avaliações, conforme os módulos liberados. As conversas ficam em **Recentes**, e só a própria pessoa as vê.
+
+   <Print src="docs/ia/pergunte-a-subconta/03-resposta.3b6d0204.webp" alt="Resposta do chat com o resumo da Clínica Sorriso Leve: contatos, tarefas, oportunidades, compromissos, faturas, mensagens e avaliações." />
+
+</Steps>
+
+<Aside type="tip">
+Use **Agir como** na aba **Equipe** para ver o chat exatamente como a pessoa vê, com os módulos dela.
+</Aside>
+
+## Quem paga a IA
+
+O chat usa a chave da OpenAI que o dono da agência conectou em **Visão da agência**, **Configurações**, aba **OpenAI**. O consumo é cobrado pela OpenAI nessa chave e também conta no medidor de IA da subconta, na **Central de IA**, como **Chat com IA nas subcontas**. Se a agência desligou a IA da subconta ou o limite mensal dela acabou, o chat avisa e não responde até a agência religar ou aumentar o limite.
+
+Sem chave conectada, responde o **Assistente local**: um resumo dos dados da subconta, sem conversa livre.
+
+## Perguntas frequentes
+
+**Um admin da agência pode liberar o chat para alguém?**
+Não. Só o dono da agência marca ou desmarca **Acessa o Chat com IA nas subcontas**. O admin continua editando o resto do usuário, e a opção fica como estava.
+
+**O dono da agência precisa marcar a opção para ele mesmo?**
+Não. O dono da agência sempre tem o chat em todas as subcontas.
+
+**A IA faz alterações na subconta?**
+Não. Ela só lê e responde. Para criar ou mudar algo, a pessoa usa os módulos da subconta.
+
+**A IA vê e-mail e telefone dos contatos?**
+Não. Ela recebe números e nomes para responder, sem e-mail nem telefone dos contatos.
+
+**Uma pessoa vê as conversas da outra?**
+Não. Cada pessoa tem o próprio histórico em cada subconta, e o histórico de uma subconta não aparece em outra.
+
+## Veja também
+
+<CardGrid>
+  <LinkCard title="Adicionar usuários e definir permissões" href="/configuracoes/usuarios-e-permissoes/" description="Papéis, subcontas e módulos de cada pessoa da equipe." />
+  <LinkCard title="Criar um agente de IA" href="/ia/agent-studio/" description="Agentes que trabalham sozinhos dentro da subconta." />
+</CardGrid>

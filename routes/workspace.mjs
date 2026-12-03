@@ -28,7 +28,7 @@ export function createWorkspaceRoutes(deps) {
         agency:agencyForWorkspace(isPersonal ? blankAgency() : agency,id,who.settings),
         ...(who.support && { account: { ...who.account, support: true, statusHistory: agency.accounts[id]?.statusHistory || [],
           ignoredWebhooks: agency.accounts[id]?.ignoredWebhooks || {} } }),
-        access:{agency:who.agency,modules:who.modules,name:who.name,session:who.session,production:who.production===true,person:personOf(who)}});
+        access:{agency:who.agency,modules:who.modules,name:who.name,session:who.session,production:who.production===true,ask:who.ask===true,person:personOf(who)}});
     }
     // Dry run of a workflow draft for one contact, on a copy of the workspace: nothing is saved or sent.
     if (p==='/api/workflow-test' && method==='POST') {

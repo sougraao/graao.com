@@ -1,4 +1,5 @@
 import {tabAccountId} from './account-guard.js';
+import {askLabels, askTitle} from './account-ask-data.js';
 import {rodapeHtml} from './rodape.js';
 import {icon as i, logo, brandName, bootScreen, domainBrand} from './icons.js';
 import {nav,h,avatar,screens,publicView,money,fitLogo} from './screens.js';
@@ -222,7 +223,8 @@ async function load(){
 const launchpadOff = () => c.s?.launchpad?.hidden === true;
 const homeHash = () => allowedView('launchpad') ? '#launchpad' : '#dashboard';
 // A Produção não segue a lista de módulos (spec 11.1): vale o `production` que o servidor calculou.
-const allowedView = id => id === 'production' ? c.access?.production === true : id === 'my-demands' ? c.access?.agency !== true : id === 'launchpad' && launchpadOff() ? false : id === 'launchpad' || id === 'home' ? !c.access?.modules || c.access.modules.length > 0 : !c.access?.modules || c.access.modules.includes(id) || (id === 'prancheta' && (!c.access?.modules || c.access.modules.includes('marketing') || c.access.modules.includes('prancheta')));
+// O Chat com IA (Pergunte ao <subconta>) também não: vale o `ask` que o dono da agência liberou para a pessoa.
+const allowedView = id => id === 'ask' ? c.access?.ask === true : id === 'production' ? c.access?.production === true : id === 'my-demands' ? c.access?.agency !== true : id === 'launchpad' && launchpadOff() ? false : id === 'launchpad' || id === 'home' ? !c.access?.modules || c.access.modules.length > 0 : !c.access?.modules || c.access.modules.includes(id) || (id === 'prancheta' && (!c.access?.modules || c.access.modules.includes('marketing') || c.access.modules.includes('prancheta')));
 // The agency's installed app (mobile-shell.js); outside it nothing changes.
 let mobileShell = { active: () => false, start: () => '', header: () => '', paint() {} };
 let agencyUI, agencyEnv, agencyLoading, openingWorkspace;
@@ -231,6 +233,32 @@ let agencyUI, agencyEnv, agencyLoading, openingWorkspace;
 const loadAgency = () => agencyLoading ??= import('./agency.js')
   .then(({ startAgency }) => (agencyUI = startAgency(agencyEnv)))
   .catch(error => { agencyLoading = null; throw error; });
+// Pergunte ao <subconta>: o componente de chat do Pergunte ao Graao (graao-chat.js), baixado na primeira vez que a
+// tela abre. Uma instância só; ao trocar de subconta ela recomeça, porque as conversas são de cada subconta e pessoa.
+let accountChat = null, accountChatLoading = null, accountChatWorkspace = '';
+async function mountAccountChat(host) {
+  const workspace = c.workspace;
+  if (!accountChat) {
+    const { createGraaoChat } = await (accountChatLoading ??= import('./graao-chat.js').catch(error => { accountChatLoading = null; throw error; }));
+    accountChat ??= createGraaoChat({
+      api, flash,
+      base: '/api/account-ask',
+      params: () => ({ workspace: c.workspace }),
+      hashBase: '#ask',
+      storageKey: 'graao.ask.account.settings',
+      labels: () => askLabels({ name: c.s?.profile?.name, modules: c.access?.modules }),
+      avatar: () => c.agency?.logo ? `<img class="sc-brand-logo" src="${h(c.agency.logo)}" alt="">` : logo,
+      // A IA usa a chave da OpenAI do dono da agência: só ele vê o atalho para conectá-la.
+      onOpenOpenAISettings: c.access?.person === 'owner' && c.access?.agency ? () => { location.hash = '#agency/settings/openai'; } : null,
+      getHeaders: () => c.access?.session ? {} : { 'X-Go-User': actingUser() }
+    });
+  }
+  if (!host.isConnected || workspace !== c.workspace || c.view !== 'ask') return;
+  // Trocou de subconta com uma conversa aberta: a conversa era da outra, então começa um chat novo.
+  const switched = accountChatWorkspace && accountChatWorkspace !== c.workspace;
+  if (accountChatWorkspace !== c.workspace) { accountChat.reset(); accountChatWorkspace = c.workspace; }
+  accountChat.mount(host, { conversationId: switched ? '' : c.tab });
+}
 const sessionDismissed=new Set();
 const inboxContext=()=>({c,mutate,render,flash,dialog,close});
 async function mutate(command){ const workspace=c.workspace;const d=await api(url('/api/action'),command);if(workspace===c.workspace){c.s=d.state;c.m=d.metrics;}return d.id; }
@@ -309,7 +337,7 @@ function route(){ const [key,tab,project]=location.hash.slice(1).split('/');
     app.innerHTML = `<main class="boot boot-error"><h1>Nenhum módulo disponível</h1><p>Seu acesso a esta subconta está ativo. Solicite as permissões necessárias à sua agência.</p><div class="inline-gap"><button class="secondary" data-act="workspaces">Trocar de workspace</button>${c.access?.agency ? '<a class="secondary" href="#agency/dashboard">Visão da agência</a>' : ''}</div></main>`;
     return;
   }
-  const nextTab=view==='link'?tab||'':view==='reporting'?(validTabs.reporting.includes(tab)?tab:'reports'):validTabs[view]?.includes(tab)?tab:'';
+  const nextTab=view==='link'?tab||'':view==='ask'?(/^[\w-]{4,80}$/.test(tab||'')?tab:''):view==='reporting'?(validTabs.reporting.includes(tab)?tab:'reports'):validTabs[view]?.includes(tab)?tab:'';
   const automationId = view === 'automation' ? project || '' : '';
   const opportunityViews = ['', 'pipeline', 'list'];
   const switchingOpportunityView = c.view === 'opportunities' && view === c.view &&
@@ -334,18 +362,26 @@ function route(){ const [key,tab,project]=location.hash.slice(1).split('/');
   render(); }
 const iconBtn=(name,label,attributes='',cls='icon-btn')=>`<button class="${cls}" aria-label="${tr(label)}" title="${tr(label)}" ${attributes}>${i(name,17)}</button>`;
 const navItem=([id,pt,ico])=>({href:`#${id}`,label:tr(pt),icon:ico,current:c.view===id});
+// Pergunte ao <subconta> entra logo depois do Painel, para quem o dono da agência liberou o Chat com IA.
+const askName=()=>askTitle(c.s?.profile?.name);
+const withAsk=list=>{
+  if(!allowedView('ask')) return list;
+  const item={href:'#ask',label:tr(askName()),icon:'spark',current:c.view==='ask'};
+  const at=list.findIndex(row=>row.href==='#dashboard');
+  return at<0?[item,...list]:[...list.slice(0,at+1),item,...list.slice(at+1)];
+};
 function appSidebar(brand){
   const items=nav.slice(0,-1).map((n,k)=>[n,k]).filter(([n])=>allowedView(n[0]));
   const links=(c.agency?.menuLinks||[]).map(l=>l.openIn==='Inside the app'?{href:`#link/${l.id}`,label:tr(l.title),icon:l.icon,current:c.view==='link'&&c.tab===l.id}:{href:l.url,label:tr(l.title),icon:l.icon,external:true});
   return sidebar({label:tr('Navegação'),home:c.access?.agency?'#agency/dashboard':homeHash(),brand,mark:c.agency?.logo?`<img class="ag-logo" src="${h(c.agency.logo)}" alt="">`:logo,show:sideBrand(brand!==brandName(c.agency?.brand)||c.agency?.logo?c.agency:null),
     account:{name:c.s.profile.name,caption:tr('Subconta · trocar'),attr:'data-act="workspaces"',tip:tr('Trocar de workspace')},
     toggle:'data-act="nav"',open:c.navOpen,
-    groups:[{title:tr('Principal'),items:items.filter(([,k])=>k<7).map(([n])=>navItem(n))},{title:tr('Crescimento'),items:items.filter(([,k])=>k>=7).map(([n])=>navItem(n))},{title:tr('Atalhos'),items:links}],
+    groups:[{title:tr('Principal'),items:withAsk(items.filter(([,k])=>k<7).map(([n])=>navItem(n)))},{title:tr('Crescimento'),items:items.filter(([,k])=>k>=7).map(([n])=>navItem(n))},{title:tr('Atalhos'),items:links}],
     footer:[...(c.access?.agency?[{href:'#agency/dashboard',label:tr('Visão da agência'),icon:'users'}]:[]),...(allowedView('settings')?[navItem(nav.at(-1))]:[])]});
 }
 function appTopbar(){
   const session = c.access?.session;
-  const active=nav.find(x=>x[0]===c.view), page=c.view==='link'?c.agency?.menuLinks.find(l=>l.id===c.tab)?.title||'Link':c.view==='my-demands'?tr('Minhas demandas'):tr(active?.[1]);
+  const active=nav.find(x=>x[0]===c.view), page=c.view==='link'?c.agency?.menuLinks.find(l=>l.id===c.tab)?.title||'Link':c.view==='my-demands'?tr('Minhas demandas'):c.view==='ask'?tr(askName()):tr(active?.[1]);
   const profileLabel = session?.name || tr('Perfil do workspace');
   const profileText = session?.name?.slice(0, 2).toUpperCase() || 'gr';
   return topbar({crumbs:[{label:c.s.profile.name,href:homeHash()},{label:page}],search:'data-act="search"',
@@ -389,10 +425,12 @@ function render(){
   else applyBrandColor(c.agency?.primary, c.agency?.secondary, c.agency?.accent);
   const notices=(c.agency?.announcements||[]).filter(a=>!sessionDismissed.has(a.id)).map(a=>`<div class="ag-banner ${a.tone==='Warning'?'warn':a.tone==='Success'?'ok':''}" role="status"><b>${h(a.title)}</b><span>${h(a.body)}</span><button class="icon-btn" data-dismiss-notice="${h(a.id)}" aria-label="Dispensar aviso">${i('close',15)}</button></div>`).join('');
   const screenHtml=c.view==='link'?(customLink?`<div class="ag-frame"><iframe src="${h(customLink.url)}" title="${h(customLink.title)}" referrerpolicy="no-referrer" sandbox="allow-scripts allow-forms allow-same-origin allow-popups"></iframe><p class="dim">Se a página ficar em branco, o site não permite incorporação. <a class="text-link" href="${h(customLink.url)}" target="_blank" rel="noopener">Abrir em nova aba</a></p></div>`:'<div class="page"><p>Este link não está mais disponível.</p></div>'):screens[c.view](c);
-  app.innerHTML=`<div class="shell ${c.navOpen?'wide':''}">${mobileShell.active()?'':appSidebar(brand)}<div class="workspace">${mobileShell.active()?mobileShell.header():appTopbar()}${c.access?.name&&!c.access.session&&actingUser()?`<div class="ag-banner acting" role="status"><b>Agindo como ${h(c.access.name)}</b><span>Módulos e subcontas seguem as permissões deste usuário.</span><button class="secondary" data-act="stop-acting">Parar</button></div>`:''}${notices}${c.launchpadReturn && c.view!=='launchpad' && allowedView('launchpad') ?`<div class="lp-return"><a href="#launchpad/${h(c.launchpadReturn)}">${i('left',14)} Voltar ao guia</a><span>Continue a configuração. Seu progresso será reconhecido ao voltar.</span><button class="icon-btn" aria-label="Fechar lembrete do guia" data-act="launchpad-dismiss">${i('close',14)}</button></div>` : ''}<main id="screen" class="screen">${c.billingNotice==='past_due'?`<div class="page-notice"><p class="surface padded ag-warn" role="status">${h(tr('O pagamento do plano desta subconta foi recusado. Confira o cartão ou fale com a sua agência para não perder o acesso.'))}</p></div>`:''}${screenHtml}${rodapeHtml(brand)}</main></div></div>`;
+  app.innerHTML=`<div class="shell ${c.navOpen?'wide':''}">${mobileShell.active()?'':appSidebar(brand)}<div class="workspace">${mobileShell.active()?mobileShell.header():appTopbar()}${c.access?.name&&!c.access.session&&actingUser()?`<div class="ag-banner acting" role="status"><b>Agindo como ${h(c.access.name)}</b><span>Módulos e subcontas seguem as permissões deste usuário.</span><button class="secondary" data-act="stop-acting">Parar</button></div>`:''}${notices}${c.launchpadReturn && c.view!=='launchpad' && allowedView('launchpad') ?`<div class="lp-return"><a href="#launchpad/${h(c.launchpadReturn)}">${i('left',14)} Voltar ao guia</a><span>Continue a configuração. Seu progresso será reconhecido ao voltar.</span><button class="icon-btn" aria-label="Fechar lembrete do guia" data-act="launchpad-dismiss">${i('close',14)}</button></div>` : ''}<main id="screen" class="screen${c.view==='ask'?' screen-ask-chat':''}">${c.billingNotice==='past_due'?`<div class="page-notice"><p class="surface padded ag-warn" role="status">${h(tr('O pagamento do plano desta subconta foi recusado. Confira o cartão ou fale com a sua agência para não perder o acesso.'))}</p></div>`:''}${screenHtml}${rodapeHtml(brand)}</main></div></div>`;
   mobileShell.paint();
   if (getLanguage() === 'es') translateDom(app);
   mountBeautifulUI(G('#screen'), c, { render });
+  const chatHost = G('[data-graao-chat-host]');
+  if (chatHost) void mountAccountChat(chatHost); else accountChat?.unmount();
   if(c.view==='conversations'&&c.thread) {const area=G('.thread-messages');if(area)area.scrollTop=area.scrollHeight;}
   if(c.view==='dashboard') { G('#screen').scrollTop=previousScroll; }
   if(c.view==='marketing'&&c.tab==='events') placeTimeline(...(timelineAt||[]));
