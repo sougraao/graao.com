@@ -68,9 +68,18 @@ export function createAskRoutes(deps) {
           })
         },
         loadContext: async () => {
+          const act = who.act === true;
+          // A Produção de uma subconta antiga ganha os fluxos antes de a IA consultar ou propor uma demanda.
+          if (act) await ensureFlows?.(who.agencyId || 'agency', id);
           const state = await store.load(id);
           const { state: view, metrics } = workspaceView(who, state);
-          return { name: state.profile?.name || name, view, metrics, access: who };
+          // Ações pelo chat (askAct): leitura com o que a pessoa vê; escrita pelo caminho das telas, como ela.
+          const tools = act && runCommand ? {
+            who, agency, workspace: id,
+            loadView: async () => workspaceView(who, await store.load(id)).state,
+            runCommand: command => runCommand({ req, res, who, id, command })
+          } : null;
+          return { name: state.profile?.name || name, view, metrics, access: who, act, tools };
         }
       });
     }

@@ -13,6 +13,8 @@ const MAX_TEMP_CONVS = 40;
 const MAX_ASK_BODY = 16 * 1024 * 1024;
 // Rodadas com ferramenta por resposta (spec 4.3): depois disso o modelo responde sem elas.
 const MAX_TOOL_ROUNDS = 4;
+// A resposta que propõe ações sem dizer nada: a pessoa vê o cartão logo abaixo.
+const PROPOSAL_NOTE = 'Confira as ações abaixo e confirme para executar.';
 const ZONE = 'America/Sao_Paulo';
 
 const brl = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -754,8 +756,44 @@ export const agencyAssistant = {
     `Novas criações para publicar ou enviar (templates, copies, mensagens, materiais) saem prontas em português e espanhol latino, com linguagem natural para os dois mercados. O resto da conversa fica só no idioma do usuário.`,
     `Dados atuais desta agência (trate como base factual da operação):\n${buildAgencyContext({ agency, overview, directory })}`
   ].join('\n\n'),
-  local: ({ prompt, attachments, context: { agency, overview } }) => localAgencyReply({ prompt, agency, overview, attachments })
+  local: ({ prompt, attachments, context: { agency, overview } }) => localAgencyReply({ prompt, agency, overview, attachments }),
+  // As ferramentas da agência (spec 4.1 a 4.3): ver a produção e criar demandas na hora, até 4 voltas por resposta.
+  tools: context => {
+    if (!context.tools) return null;
+    const ctx = { ...context.tools, created: { count: 0 } };
+    return {
+      defs: chatToolDefs,
+      rounds: MAX_TOOL_ROUNDS,
+      label: (name, args, phase = '') => toolLabel(name, args, context.directory, phase),
+      run: (name, args) => runChatTool(name, args, ctx)
+    };
+  }
 };
+
+// Ações propostas no chat da subconta (metadata.proposal): a linha que o modelo recebe no turno seguinte.
+const proposalStatus = {
+  pending: 'esperando a confirmação', running: 'em execução', done: 'confirmadas e feitas', partial: 'confirmadas; só parte deu certo',
+  failed: 'confirmadas, mas nenhuma deu certo', canceled: 'canceladas pela pessoa', expired: 'expiradas sem confirmação'
+};
+export function proposalLine(proposal) {
+  const items = Array.isArray(proposal?.items) ? proposal.items : [];
+  if (!items.length) return '';
+  const results = Array.isArray(proposal.results) ? proposal.results : [];
+  const lines = items.map((item, index) => {
+    const result = results[index];
+    const outcome = !result ? '' : result.ok ? ' (feito)' : result.skipped ? ' (pulado)' : ` (falhou: ${result.error || 'erro'})`;
+    return `${item.line}${outcome}`;
+  });
+  return `[Ações propostas: ${lines.join('; ')}; situação: ${proposalStatus[proposal.status] || proposal.status}]`;
+}
+
+/** Uma mensagem nova, regenerar ou editar vence a proposta que ainda esperava a confirmação. */
+function expireProposals(conv) {
+  for (const node of Object.values(conv.mapping || {})) {
+    const proposal = node?.message?.metadata?.proposal;
+    if (proposal?.status === 'pending') Object.assign(proposal, { status: 'expired', decidedAt: new Date().toISOString() });
+  }
+}
 
 function buildLLMHistory({ conv, leafId, system: base, customInstructions, skills }) {
   const activeSkills = (skills || []).filter(s => s.enabled !== false);
@@ -782,7 +820,8 @@ ${s.description ? `*${s.description}*\n` : ''}${s.instructions}`).join('\n\n')}`
     const fullText = [
       text,
       ...files.map(f => `Arquivo anexado: ${f.name}\n\`\`\`\n${f.text}\n\`\`\``),
-      role === 'assistant' ? actionsLine(msg.metadata?.actions) : ''
+      role === 'assistant' ? actionsLine(msg.metadata?.actions) : '',
+      role === 'assistant' ? proposalLine(msg.metadata?.proposal) : ''
     ].filter(Boolean).join('\n\n');
     if (role === 'user' && images.length) {
       out.push({
@@ -1052,6 +1091,7 @@ export function createAskHandler({ store, openAI, openAIRequest = fetch }) {
         if (parent?.author?.role !== 'user') throw fail('Mensagem a regenerar não encontrada.', 400);
         conv.current_node = parent.id;
       }
+      expireProposals(conv);
 
       await chatStore.save(scope, conv);
 
@@ -1070,6 +1110,8 @@ export function createAskHandler({ store, openAI, openAIRequest = fetch }) {
       let failure = null;
       let answeredBy = model;
       const actions = [];
+      // Itens de escrita propostos nesta resposta (chat da subconta): viram metadata.proposal.
+      const items = [];
       const started = Date.now();
       const userText = messageText(parent);
       const attachments = parent.metadata?.attachments || [];
@@ -1082,22 +1124,26 @@ export function createAskHandler({ store, openAI, openAIRequest = fetch }) {
         const history = buildLLMHistory({
           conv,
           leafId: parent.id,
-          system: assistant.system({ context, today: todayLabel() }),
+          system: assistant.system({ context, today: todayLabel(), temporary: conv.temporary === true }),
           customInstructions: storedInstructions,
           skills
         });
         // Laço de ferramentas (spec 4.3): o modelo pede, o servidor roda como quem perguntou e devolve o resultado.
-        const toolCtx = provider.mode === 'live' && context.tools ? { ...context.tools, created: { count: 0 } } : null;
+        // As ferramentas são do assistente: na agência criam na hora; na subconta a escrita vira proposta (items) e
+        // a resposta termina na volta em que ela aparece, sem executar nada.
+        const toolset = live ? assistant.tools?.(context, { temporary: conv.temporary === true }) || null : null;
         let messages = history;
         let rounds = 0;
-        let toolsOff = !toolCtx;
+        let toolsOff = !toolset;
         for (;;) {
-          const offer = !toolsOff && rounds < MAX_TOOL_ROUNDS;
+          // Cada volta depois da primeira confere de novo o limite de IA da subconta.
+          if (rounds > 0) await usage?.check();
+          const offer = !toolsOff && rounds < toolset.rounds;
           const before = text.length;
           let result;
           try {
             result = await provider.stream({
-              model, messages, tools: offer ? chatToolDefs : undefined, assistant, context, userText, attachments, signal: controller.signal,
+              model, messages, tools: offer ? toolset.defs : undefined, assistant, context, userText, attachments, signal: controller.signal,
               onDelta: v => { text += v; emit('delta', { v }); },
               onReasoning: v => { reasoning += v; emit('reasoning', { v }); }
             });
@@ -1122,15 +1168,21 @@ export function createAskHandler({ store, openAI, openAIRequest = fetch }) {
           for (const call of calls) {
             let args = null;
             try { args = JSON.parse(call.arguments || '{}'); } catch { /* argumentos quebrados: vira erro para o modelo */ }
-            const label = toolLabel(call.name, args, directory);
-            emit('tool', { id: call.id, name: call.name, state: 'start', label });
+            emit('tool', { id: call.id, name: call.name, state: 'start', label: toolset.label(call.name, args, '') });
             const out = args && typeof args === 'object'
-              ? await runChatTool(call.name, args, toolCtx)
+              ? await toolset.run(call.name, args, items)
               : { result: { ok: false, erro: 'Os argumentos da ferramenta vieram quebrados. Tente de novo.' } };
             if (out.action) actions.push(out.action);
+            if (out.proposal) items.push(out.proposal);
             const ok = out.result?.ok !== false;
-            emit('tool', { id: call.id, name: call.name, state: 'done', ok, label: toolLabel(call.name, args, directory, ok ? 'ok' : 'failed') });
+            emit('tool', { id: call.id, name: call.name, state: 'done', ok, label: toolset.label(call.name, args, ok ? 'ok' : 'failed') });
             messages.push({ role: 'tool', tool_call_id: call.id, content: JSON.stringify(out.result) });
+          }
+          if (items.length) {
+            // A proposta encerra a resposta: a pessoa confirma no cartão, e nada roda antes disso.
+            if (!text.trim()) { text += PROPOSAL_NOTE; emit('delta', { v: PROPOSAL_NOTE }); }
+            finish = 'stop';
+            break;
           }
         }
       } catch (err) {
@@ -1142,8 +1194,11 @@ export function createAskHandler({ store, openAI, openAIRequest = fetch }) {
       // e a que parou no meio some, como na tela durante a resposta.
       if (finish === 'interrupted' || failure) text = hidePartialMention(text);
       text = await check(text);
+      // A proposta só vale numa resposta inteira: interrompida ou com erro, nada fica para confirmar.
+      const proposal = items.length && !failure && finish !== 'interrupted'
+        ? { id: randomUUID(), status: 'pending', items, createdAt: new Date().toISOString(), decidedAt: '', results: [] } : null;
       let reply = null;
-      if (text || reasoning || actions.length) {
+      if (text || reasoning || actions.length || proposal) {
         reply = {
           id: assistantId,
           author: { role: 'assistant' },
@@ -1153,7 +1208,8 @@ export function createAskHandler({ store, openAI, openAIRequest = fetch }) {
             model_slug: answeredBy,
             finish_details: { type: finish },
             ...(reasoning ? { reasoning, reasoning_ms: Date.now() - started } : {}),
-            ...(actions.length ? { actions } : {})
+            ...(actions.length ? { actions } : {}),
+            ...(proposal ? { proposal } : {})
           }
         };
         addMessageToConv(conv, parent.id, reply);
@@ -1169,6 +1225,7 @@ export function createAskHandler({ store, openAI, openAIRequest = fetch }) {
         return;
       }
 
+      if (proposal) emit('proposal', proposal);
       emit('done', { message: reply });
 
       if (conv.title === DEFAULT_TITLE && reply) {
