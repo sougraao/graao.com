@@ -21,7 +21,7 @@ test('WhatsApp, conectores, telefone e push devolvem NEXT_ROUTE para caminhos de
     [createConnectorHookRoutes, [[`/api/connectors/hook/demo/slack/${'a'.repeat(24)}`], [`/api/connectors/hook/demo/slack/${'a'.repeat(10)}`, 'POST'], ['/api/connectors/status']]],
     [createConnectorRoutes, [[`/api/connectors/hook/demo/slack/${'a'.repeat(24)}`, 'POST'], ['/api/connector/status']]],
     [createPhoneRoutes, [['/api/phones'], ['/api/phonex/calls']]],
-    [createPushRoutes, [['/api/push/key', 'POST'], ['/api/push/subscribe'], ['/api/mobile-app/package', 'POST'], ['/api/push/outro', 'POST']]],
+    [createPushRoutes, [['/api/push/key', 'POST'], ['/api/push/subscribe'], ['/api/push/outro', 'POST']]],
   ];
   for (const [factory, paths] of cases) {
     const route = factory(spy(touched));

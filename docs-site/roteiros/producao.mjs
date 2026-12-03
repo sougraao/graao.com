@@ -47,6 +47,7 @@ export default {
       await irPara(page, '#production/board');
       await page.locator('[data-pd-act="new"]').first().click();
       await page.locator('dialog[open] [name="title"]').fill('Carrossel: 5 mitos do clareamento');
+      await page.locator('dialog[open] [name="briefing"]').fill('Um mito por cartão, com a resposta da dentista. Tom leve e confiável.\nFechar com o convite para agendar a avaliação.');
     }, destacar: 'dialog[open] form' },
     { nome: 'planejar-o-mes', acao: async page => {
       await page.locator('dialog[open] button.primary').click();
@@ -75,7 +76,7 @@ export default {
     { nome: 'painel-da-demanda', acao: async page => {
       await page.locator('[data-pd-col="post-redacao"] [data-pd-open]').first().click();
       await page.locator('.pd-panel').waitFor();
-    }, destacar: '.pd-panel .pd-moves', espera: 800 },
+    }, destacar: '.pd-panel .pd-actionbar', espera: 800 },
     { nome: 'checklist', acao: async page => {
       for (const item of ['Separar as 5 fotos do consultório', 'Revisar os mitos com a dentista', 'Conferir as cores da marca']) {
         await page.locator('#pd-check-text').fill(item);

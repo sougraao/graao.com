@@ -715,7 +715,7 @@ export function startAgency(env) {
 
   // Lazy: the helpers it uses are declared further down.
   let mobileCreator;
-  pages['mobile-app'] = () => (mobileCreator ??= createMobileCreator({ getApp: () => D().mobileApp, agencyId: () => A.data.access?.agencyId || 'agency', origin: location.origin, head, act, flash, download, rerender: render })).page();
+  pages['mobile-app'] = () => (mobileCreator ??= createMobileCreator({ getApp: () => D().mobileApp, agencyId: () => A.data.access?.agencyId || 'agency', origin: location.origin, head, act, flash, rerender: render })).page();
 
   pages['desktop-app'] = () => desktopPage(D(), location.origin, A.data.access?.agencyId || 'agency');
 
