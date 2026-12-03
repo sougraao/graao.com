@@ -1,0 +1,74 @@
+---
+title: Responder no Direct quem comentou
+description: Quando alguém comenta num post do Instagram ou da página do Facebook, o fluxo manda a mensagem no Direct ou no Messenger, mesmo para quem nunca escreveu para a conta.
+modulo: automacoes
+sidebar:
+  order: 4
+  badge: { text: Novo, variant: tip }
+---
+
+import { Steps, Aside, CardGrid, LinkCard } from '@astrojs/starlight/components';
+import Requisitos from '../../../components/Requisitos.astro';
+import Automacao from '../../../components/Automacao.astro';
+
+Alguém comenta "QUERO" num post e recebe o link na mensagem privada, sem a equipe responder um por um. Num fluxo que começa por um comentário, a primeira mensagem do Direct (ou do Messenger) vai como **resposta privada** ao comentário. É o jeito que a Meta permite de escrever para quem só comentou e nunca mandou mensagem para a conta.
+
+<Requisitos permissao="Acesso ao módulo Automações na subconta" integracoes={['Instagram profissional ou página do Facebook conectada no Planejador social']} />
+
+## Passo a passo
+
+<Steps>
+
+1. No menu da subconta, abra **Automações**, clique em **Criar fluxo de trabalho** e escolha **Iniciar do zero**.
+
+2. Clique em **Adicionar gatilho** e escolha **Comentário em post social (ManyChat)**. Configure:
+   - **Rede**: **Instagram** ou **Facebook**.
+   - **Post**: um post que o Planejador social publicou, ou **Qualquer post**. O mesmo post publicado no Instagram e no Facebook vale nas duas redes.
+   - **Palavras-chave**: as palavras que a pessoa deve comentar, separadas por vírgula, por exemplo QUERO, PREÇO. Vale qualquer uma delas. Maiúsculas e minúsculas não fazem diferença, e cada palavra vale em qualquer parte do comentário. Em branco, vale qualquer comentário.
+   - **Ignorar comentários com**: palavras que tiram o comentário do fluxo, mesmo com a palavra-chave, por exemplo golpe, spam.
+   - **Quais comentários**: **Só comentários principais** deixa de fora as respostas a outros comentários.
+
+3. Clique em **Adicionar ação** e escolha **Enviar Direct no Instagram** (ou **Enviar mensagem no Messenger**, para a página do Facebook). Escreva a mensagem com o link, por exemplo "Oi, `{{contact.first_name}}`! Aqui está o link: https://…". Essa primeira mensagem vai como resposta privada ao comentário.
+
+4. Se quiser responder também no post, adicione a ação **Responder comentário público**, por exemplo "Enviamos no seu Direct!". Em **Outras versões**, escreva mais frases, uma por linha: o graao sorteia uma a cada comentário, para a mesma resposta não se repetir embaixo de todos.
+
+5. Clique em **Publicar**. Cada comentário com a palavra dispara o fluxo.
+
+</Steps>
+
+Para conferir o envio, abra o fluxo e a aba **Registros de execução**. Quando a Meta aceita, a linha diz **Meta: Direct: enviada como resposta privada ao comentário** (ou **Messenger**, no Facebook).
+
+<Aside type="caution">
+A Meta aceita **uma** resposta privada por comentário, até **7 dias** depois do comentário, e **só com o texto**: os botões de resposta rápida dessa primeira mensagem não vão. As mensagens seguintes do mesmo fluxo só chegam depois que a pessoa responder, porque aí abre a janela de 24 horas da conversa.
+</Aside>
+
+<Aside type="tip">
+Para continuar a conversa, termine a resposta privada com um pedido, como "Responda SIM para receber o cupom", e monte outro fluxo com o gatilho **Mensagem direta / DM recebida** e a palavra SIM.
+</Aside>
+
+## Automações ligadas
+
+<Automacao gatilhos={['Comentário em post social (ManyChat)', 'Mensagem direta / DM recebida']} acoes={['Enviar Direct no Instagram', 'Enviar mensagem no Messenger', 'Responder comentário público']} />
+
+## Perguntas frequentes
+
+**E se a pessoa já conversa com a conta no Direct?**
+A primeira mensagem vai do mesmo jeito como resposta privada ao comentário. A conversa continua a mesma no Instagram.
+
+**O que acontece se dois fluxos responderem ao mesmo comentário?**
+Só a primeira resposta privada é aceita. Na segunda, o graao tenta mandar na conversa normal; se a pessoa nunca escreveu para a conta, o registro mostra **não enviada (fora da janela de 24 horas)**. Use um fluxo só para cada palavra.
+
+**Os botões funcionam?**
+Não na resposta privada, que a Meta documenta só com texto. Nas mensagens depois que a pessoa responder, os botões viram respostas rápidas normalmente.
+
+**Posso escolher um post que não foi publicado pelo graao?**
+Ainda não. A lista de **Post** mostra os posts que o Planejador social publicou no Instagram ou no Facebook. Para outros posts, deixe **Qualquer post** e use uma palavra-chave própria da campanha.
+
+## Veja também
+
+<CardGrid>
+  <LinkCard title="Criar o primeiro fluxo de trabalho" href="/automacoes/primeiro-workflow/" />
+  <LinkCard title="Planejar e publicar posts nas redes sociais" href="/marketing/planejador-social/" />
+  <LinkCard title="Gatilhos" href="/automacoes/gatilhos/" />
+  <LinkCard title="Ações" href="/automacoes/acoes/" />
+</CardGrid>

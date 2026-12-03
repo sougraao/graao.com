@@ -34,6 +34,7 @@ const productionTimes = ['step_due', 'due', 'closed_at', 'updated_at'];
 const productionColumns = ['key', ...productionText, ...productionTimes];
 const productionValue = (row, column) => productionTimes.includes(column) ? (row[column] ? new Date(row[column]).toISOString() : null) : String(row[column] ?? (column === 'phase' ? 'todo' : ''));
 const productionRow = row => Object.fromEntries(productionColumns.map(column => [column, productionValue(row, column)]));
+const productionFromDb = row => Object.fromEntries(productionColumns.map(column => [column, productionTimes.includes(column) ? (row[column] ? new Date(row[column]).toISOString() : null) : row[column]]));
 const productionSchema = `CREATE TABLE IF NOT EXISTS go_production_index (key TEXT PRIMARY KEY, ${productionText.map(column => `${column} TEXT NOT NULL DEFAULT ''`).join(', ')},
   ${productionTimes.map(column => `${column} TEXT`).join(', ')}) STRICT;
   CREATE INDEX IF NOT EXISTS go_production_index_person ON go_production_index (agency_id, person_id, phase, step_due);
@@ -266,6 +267,12 @@ export function createSqliteStore(path) {
       if (after) { const c = readCursor(after); where.push('(step_due > ? OR (step_due = ? AND key > ?))'); values.push(c.at, c.at, c.key); }
       const rows = db.prepare(`SELECT ${productionColumns.join(', ')} FROM go_production_index WHERE ${where.join(' AND ')} ORDER BY step_due ASC, key ASC LIMIT ?`).all(...values, limit + 1);
       return productionPage(rows.map(row => ({ ...row })), limit);
+    },
+    /** Linhas do índice por key (cartões das menções), abertas e fechadas, só da agência. */
+    async productionRows(agencyId, keys) {
+      const wanted = [...new Set((keys || []).map(String))].slice(0, 100);
+      if (!wanted.length) return [];
+      return db.prepare(`SELECT ${productionColumns.join(', ')} FROM go_production_index WHERE agency_id = ? AND key IN (${wanted.map(() => '?').join(', ')})`).all(String(agencyId), ...wanted).map(row => ({ ...row }));
     },
     close: () => db.close()
   };
@@ -594,7 +601,13 @@ export function createSupabaseStore({ projectUrl, publishableKey, storageKey, re
       if (open) query.phase = 'neq.done';
       if (after) { const c = readCursor(after); query.or = `(step_due.gt.${c.at},and(step_due.eq.${c.at},key.gt.${quoted(String(c.key))}))`; }
       const rows = await (await production('go_production_index', query, {})).json();
-      return productionPage(rows.map(row => Object.fromEntries(productionColumns.map(column => [column, productionTimes.includes(column) ? (row[column] ? new Date(row[column]).toISOString() : null) : row[column]]))), limit);
+      return productionPage(rows.map(productionFromDb), limit);
+    },
+    async productionRows(agencyId, keys) {
+      const wanted = [...new Set((keys || []).map(String))].slice(0, 100);
+      if (!wanted.length) return [];
+      const rows = await (await production('go_production_index', { select: productionColumns.join(','), agency_id: `eq.${agencyId}`, key: `in.(${wanted.map(quoted).join(',')})` }, {})).json();
+      return rows.map(productionFromDb);
     },
     close() {}
   };

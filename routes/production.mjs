@@ -3,7 +3,7 @@
 // agência, sem abrir os estados das subcontas. Recebe do servidor o que vive no fechamento de makeServer (deps).
 import { accountLifecycle, productionPushAdd } from '../agency-model.mjs';
 import { requireCapability } from '../authorization.mjs';
-import { canProduce, isProductionAdmin, personOf, productionPeople } from '../production-access.mjs';
+import { isProductionAdmin, personOf, productionPeople, productionWorkspaceIds } from '../production-access.mjs';
 import { dueBucket } from '../ui/production-data.js';
 import { pushSubscription } from '../web-push.mjs';
 import { NEXT_ROUTE } from './next-route.mjs';
@@ -17,12 +17,9 @@ export function createProductionRoutes(deps) {
 
   /** As subcontas em que a pessoa tem a Produção (spec 7.4): ativas, e para funções de conta só as de `accounts`. */
   async function allowedWorkspaces(who) {
-    const agency = await loadAgency(who.agencyId), me = personOf(who);
+    const agency = await loadAgency(who.agencyId);
     const active = (await listWorkspaces(who.agencyId)).filter(w => accountLifecycle(agency, w.id).status === 'Active');
-    const names = new Map(active.map(w => [w.id, w.name || '']));
-    if (who.agency) return { names, ids: who.production ? null : [], open: new Set(who.production ? active.map(w => w.id) : []) };
-    const ids = active.filter(w => (who.accounts || []).includes(w.id) && canProduce(agency, me, w.id)).map(w => w.id);
-    return { names, ids, open: new Set(ids) };
+    return { names: new Map(active.map(w => [w.id, w.name || ''])), ...productionWorkspaceIds(agency, who, active) };
   }
 
   /** Todas as linhas abertas da pessoa (até 3.000), já filtradas pelo acesso. */
@@ -33,7 +30,11 @@ export function createProductionRoutes(deps) {
     if (Array.isArray(workspaceIds) && !workspaceIds.length) return { rows, names };
     const query = { agencyId: who.agencyId, workspaceIds, open: true, limit: 999, ...(tab === 'owner' ? { ownerId: personOf(who) } : { personId: personOf(who) }) };
     for (let after = ''; rows.length < MOST;) {
-      const page = await store.productionList({ ...query, after });
+      const page = await store.productionList({ ...query, after }).catch(problem => {
+        // Banco sem a migração go_production_index: a fila espera nas subcontas (production-flush.mjs), e a tela diz o que falta.
+        if (problem?.code === 'production_unavailable') throw error('Minhas demandas ainda não está disponível: falta criar o índice de produção no banco de dados.', 503);
+        throw problem;
+      });
       rows.push(...page.rows.filter(row => open.has(row.workspace_id)));
       if (!page.next) break;
       after = page.next;

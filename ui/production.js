@@ -4,6 +4,8 @@
 import { icon } from './icons.js';
 import { h, pageShell } from './screens.js';
 import { ask as askUser } from './ask.js';
+import { attachMentionInput } from './mention-input.js';
+import { installMentions, mentionHtml } from './mentions.js';
 import { network, statusLabel, statusTone, zonedIso, zonedParts } from './social-data.js';
 import { planPreview, productionMarkers, productionPhases, stepDeadlines, stepOf, turnOf } from './production-data.js';
 
@@ -215,13 +217,13 @@ const FEED_LIMIT = 20;
 function activityHtml(demand, flow, people, zone, panel = {}) {
   const stepName = id => h(stepOf(flow, id)?.name || id || '');
   const rows = [
-    ...(demand.comments || []).map(cm => ({ at: cm.at, html: `<li class="pd-feed-comment"><p><b>${h(nameOf(people, cm.by))}</b> <small class="dim">${dateTime(cm.at, zone)}</small>${cm.source === 'client' ? ` ${badgeHtml('Cliente', 'amber')}` : ''}</p><p class="pd-text">${h(cm.text)}</p></li>` })),
+    ...(demand.comments || []).map(cm => ({ at: cm.at, html: `<li class="pd-feed-comment"><p><b>${h(nameOf(people, cm.by))}</b> <small class="dim">${dateTime(cm.at, zone)}</small>${cm.source === 'client' ? ` ${badgeHtml('Cliente', 'amber')}` : ''}</p><p class="pd-text">${cm.source === 'client' ? h(cm.text) : mentionHtml(cm.text)}</p></li>` })),
     ...(demand.history || []).map(row => ({ at: row.at, html: `<li class="pd-feed-event"><span>${h(nameOf(people, row.by))} · ${row.from && row.from !== row.to ? `${stepName(row.from)} → ` : ''}${stepName(row.to)}${row.note ? ` · ${h(row.note)}` : ''}</span> <small>${dateTime(row.at, zone)}</small></li>` })),
   ].sort((a, b) => String(b.at).localeCompare(String(a.at)));
   const shown = panel.activityAll ? rows : rows.slice(0, FEED_LIMIT);
   return `<section class="pd-section pd-activity"><h3>Atividade</h3>
     <form class="pd-comment-form" data-pd-comment="${h(demand.id)}"><label class="sr-only" for="pd-comment-text">Comentário</label>
-      <textarea id="pd-comment-text" name="text" rows="2" required maxlength="2000" placeholder="Escreva um comentário">${h(panel.commentDraft || '')}</textarea>
+      <textarea id="pd-comment-text" name="text" rows="2" required maxlength="2000" placeholder="Escreva um comentário. Use @ para mencionar.">${h(panel.commentDraft || '')}</textarea>
       <div><button class="secondary">Comentar</button></div><p class="form-status" role="alert"></p></form>
     <ol class="pd-feed">${shown.map(row => row.html).join('') || '<li class="dim">Nenhuma atividade.</li>'}</ol>
     ${rows.length > shown.length ? `<div><button type="button" class="secondary" data-pd-act="activity-all">Ver tudo (${rows.length})</button></div>` : ''}
@@ -474,6 +476,23 @@ export function installProduction({ c, api, url, mutate, flash, dialog, close, r
     catch (error) { await fail(error); if (error.status !== 409) render(); }
   };
   const demandOf = id => (c.s.demands || []).find(d => d.id === id);
+  // Menções (spec 5.2 e 5.3): pílulas conferidas e com cartão em toda a página; sugestões no campo de comentário,
+  // ligadas no primeiro foco (o painel é redesenhado a cada render). O diretório da subconta vale 1 minuto.
+  installMentions(document.body, { request: path => api(path) });
+  const directories = new Map();
+  const directoryOf = workspace => {
+    const hit = directories.get(workspace);
+    if (hit && Date.now() - hit.at < 60_000) return hit.data;
+    const data = api(`/api/mentions/directory?scope=${encodeURIComponent(workspace)}`).catch(error => { directories.delete(workspace); throw error; });
+    directories.set(workspace, { at: Date.now(), data });
+    return data;
+  };
+  document.addEventListener('focusin', event => {
+    const field = event.target;
+    if (!here() || !(field instanceof HTMLTextAreaElement) || field.id !== 'pd-comment-text') return;
+    const workspace = c.workspace;
+    attachMentionInput(field, { loadDirectory: () => directoryOf(workspace) });
+  });
   const fileRefs = files => files.map(f => (f.fileId ? { fileId: f.fileId } : { url: f.url, name: f.name, type: f.type }));
   // Uma operação por item do checklist. Item que outra pessoa tirou (404) traz o estado novo. Marcar recusado volta a
   // caixa ao que vale; adicionar recusado (com `status`) deixa o texto no campo e a mensagem ao lado.

@@ -483,10 +483,19 @@ function moveDemand(s, demand, d, ctx) {
 }
 
 // Sem entrada no histórico, de propósito (decisão R10): o próprio comentário já guarda quem e quando.
-function commentDemand(s, demand, d, { now, uid, person }) {
+/** Avisos de menção por comentário (spec 5.7). */
+export const MENTION_NOTICES = 10;
+
+function commentDemand(s, demand, d, { now, uid, person, workspace }) {
   const text = str(d.text, max.comment) || fail('Escreva o comentário.');
-  const at = now();
-  demand.comments.push({ id: uid(), by: person.id, at, text, source: 'team' });
+  const at = now(), id = uid();
+  demand.comments.push({ id, by: person.id, at, text, source: 'team' });
+  // `mentions` vem só do servidor (routes/action.mjs), já conferida; quem comentou não se avisa.
+  const mentioned = [...new Set((Array.isArray(d.mentions) ? d.mentions : []).filter(personId => typeof personId === 'string' && personId && personId !== person.id))];
+  const flow = flowOf(s, demand.flowId);
+  for (const personId of mentioned.slice(0, MENTION_NOTICES)) {
+    notice(s, { personId, title: `${person.name || 'Alguém'} mencionou você: ${demand.title}`, body: stepLine(s, demand, flow), url: demandUrl(workspace, demand.id), tag: `mention-${id}` });
+  }
   touch(s, demand, at);
   return demand.id;
 }

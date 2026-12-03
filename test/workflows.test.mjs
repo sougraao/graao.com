@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { makeServer } from '../server.mjs';
 import { blank, execute } from '../model.mjs';
 import { deliverWebhook, privateAddress } from '../workflow-delivery.mjs';
-import { allActions, allTriggers, upgradeWorkflow } from '../ui/workflow-data.js';
+import { allActions, allTriggers, refSources, upgradeWorkflow } from '../ui/workflow-data.js';
 
 const save = (s, key, data, id) => execute(s, { type: 'save', key, id, data });
 const flow = (s, data) => save(s, 'workflows', { name: 'Fluxo', active: true, ...data });
@@ -281,6 +281,78 @@ test('Social engagement automation: comment trigger with keyword executes Instag
     'the public reply waits in the outbox to be sent to Meta');
 });
 
+test('Social engagement automation: the first Direct of a run started by a comment is the private reply to it', () => {
+  const s = blank('W');
+  const id = flow(s, {
+    triggers: [{ type: 'social_comment_received', config: { network: 'instagram' } }],
+    steps: [
+      { type: 'send_instagram_dm', config: { body: 'Oi! O link: https://graao.app/oferta', buttons: 'Quero' } },
+      { type: 'send_instagram_dm', config: { body: 'Ainda quer o desconto?' } }
+    ]
+  });
+  // Quem só comentou nunca escreveu no Direct: o webhook traz só o comentário.
+  execute(s, { type: 'social-interaction-trigger', data: { kind: 'comment', network: 'instagram', body: 'QUERO', comment: 'QUERO',
+    senderId: '17841400000000009', accountId: '17841400000000002', commentId: '17900000000000004', mid: '17900000000000004', authorName: 'Bia' } });
+  const [run] = runsOf(s, id);
+  const [first, second] = s.workflowOutbox.filter(item => item.kind === 'meta-message' && item.runId === run.id);
+  assert.deepEqual([first.commentId, first.accountId], ['17900000000000004', '17841400000000002'], 'the first message answers the comment in private');
+  assert.deepEqual(first.buttons, [], 'Meta documents the private reply with the text only');
+  assert.match(run.results[0], /resposta privada ao comentário/);
+  assert.equal(second.commentId, undefined, 'Meta takes one private reply per comment: the next ones wait for the person to answer');
+
+  const dmFlow = flow(s, { triggers: [{ type: 'social_dm_received', config: { network: 'instagram' } }], steps: [{ type: 'send_instagram_dm', config: { body: 'Oi!' } }] });
+  execute(s, { type: 'social-interaction-trigger', data: { kind: 'dm', network: 'instagram', body: 'Olá', senderId: '17841400000000009', accountId: '17841400000000002', mid: 'm_dm_1' } });
+  const [dmRun] = runsOf(s, dmFlow);
+  assert.equal(s.workflowOutbox.find(item => item.runId === dmRun.id).commentId, undefined, 'a direct message is answered in the conversation');
+});
+
+// Um comentário como o webhook da Meta entrega (routes/meta.mjs), cada um de uma pessoa diferente.
+let commentSeq = 0;
+const metaComment = (s, network, body, extra = {}) => {
+  commentSeq++;
+  return execute(s, { type: 'social-interaction-trigger', data: { kind: 'comment', network, body, comment: body, senderId: `1784140000000${1000 + commentSeq}`,
+    accountId: '17841400000000002', commentId: `1790000000000${1000 + commentSeq}`, mid: `1790000000000${1000 + commentSeq}`, mediaId: '444', parentId: '', ...extra } });
+};
+
+test('Comment trigger: any of the listed words, none of the ignored ones, and only top-level comments when asked', () => {
+  const s = blank('W');
+  const id = flow(s, { triggers: [{ type: 'social_comment_received', config: { keyword: 'QUERO, preço', exclude: 'golpe', replies: 'root' } }], steps: [{ type: 'add_tag', config: { tag: 'lead' } }] });
+  const started = (network, body, extra) => { const before = runsOf(s, id).length; metaComment(s, network, body, extra); return runsOf(s, id).length > before; };
+  assert.equal(started('instagram', 'Qual o PREÇO?'), true, 'any word of the list starts it');
+  assert.equal(started('instagram', 'Adorei a foto'), false);
+  assert.equal(started('instagram', 'Quero, mas isso é GOLPE?'), false, 'an ignored word wins over the keyword');
+  assert.equal(started('instagram', 'quero também', { parentId: '17900000000009999' }), false, 'an Instagram reply to another comment is left out');
+  // No Facebook, o comentário principal chega com parent_id igual ao post; a resposta, com o id do comentário de cima.
+  assert.equal(started('facebook', 'Quero!', { mediaId: '111_222', parentId: '111_222' }), true, 'a top-level Facebook comment counts');
+  assert.equal(started('facebook', 'Quero!', { mediaId: '111_222', parentId: '111_333' }), false, 'a Facebook reply is left out');
+
+  const all = flow(s, { triggers: [{ type: 'social_comment_received', config: { keyword: 'quero' } }], steps: [{ type: 'add_tag', config: { tag: 'todos' } }] });
+  metaComment(s, 'instagram', 'quero também', { parentId: '17900000000009998' });
+  assert.equal(runsOf(s, all).length, 1, 'without the option, replies still start the flow');
+});
+
+test('Comment trigger: the post picker lists what the Social Planner published on Instagram and Facebook, and only that post starts the flow', () => {
+  const s = blank('W');
+  s.socialAccounts.push({ id: 'acc-ig', provider: 'instagram', externalId: '17841400000000002', name: 'Clínica' }, { id: 'acc-fb', provider: 'facebook', externalId: '111', name: 'Página' },
+    { id: 'acc-li', provider: 'linkedin', externalId: 'li-1', name: 'LinkedIn' });
+  s.socialPosts.push(
+    { id: 'p1', summary: 'Promoção de dezembro: comente QUERO', status: 'published', publishedAt: '2026-12-01T12:00:00.000Z',
+      results: [{ accountId: 'acc-ig', ok: true, externalId: '444' }, { accountId: 'acc-fb', ok: true, externalId: '111_222' }, { accountId: 'acc-li', ok: true, externalId: 'urn:li:1' }] },
+    { id: 'p2', summary: 'Rascunho', status: 'draft', results: [] },
+    { id: 'p3', summary: 'Só no LinkedIn', status: 'published', results: [{ accountId: 'acc-li', ok: true, externalId: 'urn:li:2' }] },
+    { id: 'p4', summary: 'Falhou no Instagram', status: 'failed', results: [{ accountId: 'acc-ig', ok: false, externalId: '', error: 'token' }] });
+  const options = refSources.socialPosts(s);
+  assert.deepEqual(options.map(([key]) => key), ['444,111_222'], 'only Meta posts that went out, with every network id of the post');
+  assert.match(options[0][1], /^Promoção de dezembro/);
+
+  const id = flow(s, { triggers: [{ type: 'social_comment_received', config: { post: '444,111_222' } }], steps: [{ type: 'add_tag', config: { tag: 'promo' } }] });
+  metaComment(s, 'instagram', 'QUERO', { mediaId: '555' });
+  assert.equal(runsOf(s, id).length, 0, 'a comment on another post is left out');
+  metaComment(s, 'instagram', 'QUERO', { mediaId: '444' });
+  metaComment(s, 'facebook', 'QUERO', { mediaId: '111_222', parentId: '111_222' });
+  assert.equal(runsOf(s, id).length, 2, 'the same post on Instagram and on Facebook');
+});
+
 test('Social engagement automation: replying to a comment needs a comment received from Meta', () => {
   const s = blank('W');
   const id = flow(s, {
@@ -293,4 +365,18 @@ test('Social engagement automation: replying to a comment needs a comment receiv
   assert.equal(run.trace.at(-1).result, 'erro: esta ação exige um comentário recebido pela Meta');
   assert.ok(!s.messages.some(m => m.publicComment || m.body.includes('Obrigado!')), 'nothing is answered without the Meta comment');
   assert.ok(!(s.workflowOutbox || []).some(item => item.kind === 'meta-comment-reply'));
+});
+
+test('The public reply draws one of its versions, so the same text is not repeated under every comment', t => {
+  const s = blank('W');
+  flow(s, { triggers: [{ type: 'social_comment_received', config: { network: 'instagram' } }],
+    steps: [{ type: 'reply_social_comment', config: { body: 'Enviamos no seu Direct!', variants: 'Olha o Direct 📩\n\nTe mandei o link em privado' } }] });
+  const drawn = [];
+  for (const roll of [0, 0.5, 0.99]) {
+    t.mock.method(Math, 'random', () => roll);
+    metaComment(s, 'instagram', 'QUERO');
+    t.mock.restoreAll();
+    drawn.push(s.workflowOutbox.filter(item => item.kind === 'meta-comment-reply').at(-1).body);
+  }
+  assert.deepEqual(drawn, ['Enviamos no seu Direct!', 'Olha o Direct 📩', 'Te mandei o link em privado'], 'the main text and each non-empty line are drawn evenly');
 });

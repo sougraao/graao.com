@@ -47,6 +47,16 @@ test('Título com <script> sai escapado no quadro e no painel', () => {
   assert.doesNotMatch(panel, /<i>nota<\/i>/);
 });
 
+test('Comentário da equipe mostra a menção como pílula; o do cliente fica texto', () => {
+  const team = demandPanelHtml(demand({ comments: [{ id: 'c1', by: 'u1', at: due, text: '@[bia](pessoa:u1) ok', source: 'team' }] }), postFlow, post, people, now, zone);
+  assert.match(team, /data-mention="pessoa:u1"/);
+  assert.match(team, /class="mention mention-pessoa"/);
+  const client = demandPanelHtml(demand({ comments: [{ id: 'c1', by: 'u1', at: due, text: '@[bia](pessoa:u1) ok', source: 'client' }] }), postFlow, post, people, now, zone);
+  assert.match(client, /@\[bia\]\(pessoa:u1\) ok/);
+  assert.doesNotMatch(client, /data-mention=/);
+  assert.match(team, /placeholder="Escreva um comentário\. Use @ para mencionar\."/);
+});
+
 test('Painel: botões levam data-from da etapa atual; post mostra Editar post', () => {
   const html = demandPanelHtml(demand(), postFlow, post, people, now, zone);
   assert.match(html, /D-0001/);
