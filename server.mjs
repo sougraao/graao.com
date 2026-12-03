@@ -209,7 +209,7 @@ export const staticFiles = new Map([
   ['/agency.js','text/javascript; charset=utf-8'], ['/agency-data.js','text/javascript; charset=utf-8'], ['/platform.js','text/javascript; charset=utf-8'], ['/ghl-import-view.js','text/javascript; charset=utf-8'], ['/agency-charts.js','text/javascript; charset=utf-8'], ['/fluid-chart.js','text/javascript; charset=utf-8'], ['/platform-format.js','text/javascript; charset=utf-8'], ['/setup-art.js','text/javascript; charset=utf-8'], ['/agency.css','text/css; charset=utf-8'],
   ['/deck-model.js','text/javascript; charset=utf-8'], ['/deck-render.js','text/javascript; charset=utf-8'], ['/deck-editor.js','text/javascript; charset=utf-8'], ['/deck.css','text/css; charset=utf-8'],
   ['/presentations.js','text/javascript; charset=utf-8'], ['/presentation-data.js','text/javascript; charset=utf-8'], ['/presentations.css','text/css; charset=utf-8'],
-  ['/graao-chat.js','text/javascript; charset=utf-8'], ['/graao-chat.css','text/css; charset=utf-8'], ['/mention-format.js','text/javascript; charset=utf-8'], ['/handle-field.js','text/javascript; charset=utf-8'], ['/mentions.js','text/javascript; charset=utf-8'], ['/mentions.css','text/css; charset=utf-8'], ['/mention-input.js','text/javascript; charset=utf-8'],
+  ['/graao-chat.js','text/javascript; charset=utf-8'], ['/graao-chat.css','text/css; charset=utf-8'], ['/mention-format.js','text/javascript; charset=utf-8'], ['/handle-field.js','text/javascript; charset=utf-8'], ['/mentions.js','text/javascript; charset=utf-8'], ['/mentions.css','text/css; charset=utf-8'], ['/mention-input.js','text/javascript; charset=utf-8'], ['/account-ask-data.js','text/javascript; charset=utf-8'], ['/proposal-card.js','text/javascript; charset=utf-8'],
   ['/beautiful-ui.js','text/javascript; charset=utf-8'], ['/beautiful-ui.css','text/css; charset=utf-8'],
   ['/beautiful-ui-more.js','text/javascript; charset=utf-8'], ['/beautiful-ui.html','text/html; charset=utf-8'], ['/bui-mounts.js','text/javascript; charset=utf-8'],
   ['/highlight.js','text/javascript; charset=utf-8'], ['/toast.js','text/javascript; charset=utf-8'], ['/toast.css','text/css; charset=utf-8'], ['/rodape.js','text/javascript; charset=utf-8'], ['/rodape.css','text/css; charset=utf-8'], ['/ask.js','text/javascript; charset=utf-8'], ['/ask.css','text/css; charset=utf-8'], ['/accounts.js','text/javascript; charset=utf-8'], ['/accounts.css','text/css; charset=utf-8'], ['/account-guard.js','text/javascript; charset=utf-8'], ['/scope.css','text/css; charset=utf-8'],
@@ -2640,8 +2640,11 @@ if (window.opener) { window.opener.postMessage(m, ${JSON.stringify(base)}); wind
   const reputationRoute = createReputationRoutes({ store, ready, error, workspaceSegment, allowSign, change, clientPortal, flushLater, moveVideoToR2, payload, publicAccountPolicy, publicBase, sendVideo });
   const inviteRoute = createInviteRoutes({ store, accessContext, verifiedUser, changeAgency, error });
   const verifyRoute = createVerifyRoutes({ store, accessContext, verifiedUser, changeAgency, loadFresh, whatsapp, phoneVerify, payload, error, publicBase });
+  // A sessão do dono de uma agência, para ler a chave da OpenAI dele (o Pergunte ao <subconta> usa a chave do dono).
+  const ownerKeySession = agencyId => agencyId === AGENCY_ID ? (agencyOwnerId ? { id: agencyOwnerId } : null)
+    : String(agencyId).startsWith('agency-') ? { id: String(agencyId).slice('agency-'.length) } : null;
   const askRoute = createAskRoutes({ accessContext, verifiedUser, handleAsk, listWorkspaces, ensureAccounts, agencyWorkspaceViews, publicAgency, abacate,
-    handlesReady, requireWorkspaceAccess, ensureFlows, runCommand, store });
+    handlesReady, requireWorkspaceAccess, ensureFlows, runCommand, store, error, spaceId, privateSpace, ownerKeySession });
   const brandAIRoute = createBrandAIRoutes({ store, error, spaceId, privateSpace, workspaceAccess, payload, brandFetch, brandResolve, localAccess, contentAI, openAI, meteredAI, content });
   const conversationAIRoute = createConversationAIRoutes({ store, error, spaceId, privateSpace, workspaceAccess, payload, change, flushLater, localAccess, contentAI, openAI, meteredAI, content });
   const seoRoute = createSeoRoutes({ store, error, spaceId, privateSpace, workspaceAccess, payload, change, flushLater, stamp, prospectAudit, socialRow, searchCache, localAccess, contentAI, openAI, meteredAI, content });
@@ -2784,7 +2787,7 @@ if (window.opener) { window.opener.postMessage(m, ${JSON.stringify(base)}); wind
       if (inboxRouteHandled !== NEXT_ROUTE) return inboxRouteHandled;
       const whatsappRouteHandled = await whatsappRoute({ req, res, p, method, url, id, json });
       if (whatsappRouteHandled !== NEXT_ROUTE) return whatsappRouteHandled;
-      const askRouteHandled = await askRoute({ req, res, p, method, url, json });
+      const askRouteHandled = await askRoute({ req, res, p, method, url, id, json });
       if (askRouteHandled !== NEXT_ROUTE) return askRouteHandled;
       const gbpRouteHandled = await gbpRoute({ req, res, p, method, url, id, json });
       if (gbpRouteHandled !== NEXT_ROUTE) return gbpRouteHandled;

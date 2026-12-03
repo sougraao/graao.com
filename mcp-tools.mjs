@@ -245,8 +245,116 @@ async function note({ args, act }) {
   return { success: true, messageId: id };
 }
 
+// ---- Card lines (Pergunte ao <subconta>) ---------------------------------------------------
+// The chat proposes writes and a person confirms them on a card. Each line says what will happen in plain
+// Portuguese, from the arguments and the state (names, dates in the sub-account's time zone), never from text the
+// model wrote about the action. `refs`: Map "$n" → { kind, title } for what an earlier item of the same proposal
+// creates. `creates`: what the tool makes; its result carries `${creates}Id`.
+const createdAbove = { contact: 'o contato criado acima', task: 'a tarefa criada acima', opportunity: 'a oportunidade criada acima', appointment: 'o compromisso criado acima', post: 'o post criado acima' };
+const shortText = (value, size = 160) => {
+  const clean = String(value ?? '').replace(/\s+/g, ' ').trim();
+  return clean.length > size ? `${clean.slice(0, size - 1)}…` : clean;
+};
+const quoted = (value, size) => `"${shortText(value, size)}"`;
+const zoneOf = state => state.profile?.timezone || 'America/Sao_Paulo';
+function clock(state, value, name, parts) {
+  const at = moment(value, name);
+  let format;
+  try { format = new Intl.DateTimeFormat('pt-BR', { ...parts, hourCycle: 'h23', timeZone: zoneOf(state) }); } catch { format = new Intl.DateTimeFormat('pt-BR', { ...parts, hourCycle: 'h23', timeZone: 'America/Sao_Paulo' }); }
+  return format.format(new Date(at)).replace(', ', ' ');
+}
+const when = (state, value, name) => clock(state, value, name, { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+const hour = (state, value, name) => clock(state, value, name, { hour: '2-digit', minute: '2-digit' });
+const day = (state, value, name) => clock(state, value, name, { day: '2-digit', month: '2-digit' });
+function money(state, value) {
+  try { return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: state.profile?.currency || 'BRL' }).format(value); }
+  catch { return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(value); }
+}
+const createdLine = ref => `${createdAbove[ref.kind] || 'o item criado acima'}${ref.title ? ` (${shortText(ref.title, 60)})` : ''}`;
+const contactLine = (state, refs, id) => (refs?.has(id) ? createdLine(refs.get(id)) : rowOf(state, 'contacts', id, 'Contato').name || 'Sem nome');
+const postLine = (state, refs, id) => (refs?.has(id) ? createdLine(refs.get(id)) : `o post ${quoted(rowOf(state, 'socialPosts', id, 'Post').summary, 80)}`);
+const stageLine = (state, id) => (state.stages.find(row => row.id === id) || fail('Etapa não encontrada.', 404)).name;
+const opportunityLine = (state, refs, id) => (refs?.has(id) ? createdLine(refs.get(id)) : `a oportunidade ${quoted(rowOf(state, 'opportunities', id, 'Oportunidade').title, 80)}`);
+const statusName = { Open: 'aberta', Won: 'ganha', Lost: 'perdida', Abandoned: 'abandonada' };
+const channelName = { WhatsApp: 'WhatsApp', Email: 'e-mail', Instagram: 'Instagram', Facebook: 'Facebook' };
+
+const cards = {
+  create_social_post: {
+    creates: 'post',
+    describe: ({ args, state }) => {
+      const accounts = args.accountIds.map(id => (state.socialAccounts.find(row => row.id === id) || fail('Rede social não encontrada.', 404)).name);
+      const mode = args.mode || (args.scheduleDate ? 'schedule' : 'draft');
+      if (mode === 'schedule' && !args.scheduleDate) fail('Informe o campo "scheduleDate" para agendar.');
+      const verb = mode === 'now' ? 'Publicar agora' : mode === 'schedule' ? `Agendar para ${when(state, args.scheduleDate, 'scheduleDate')}` : 'Guardar como rascunho';
+      return `${verb} o post ${quoted(args.summary, 120)} em ${accounts.join(', ') || 'nenhuma rede'}${args.needsApproval ? ' · espera aprovação' : ''}`;
+    }
+  },
+  reschedule_social_post: { describe: ({ args, state, refs }) => `Reagendar ${postLine(state, refs, args.postId)} para ${when(state, args.scheduleDate, 'scheduleDate')}` },
+  review_social_post: {
+    describe: ({ args, state, refs }) => `${args.decision === 'approved' ? 'Aprovar' : 'Recusar'} ${postLine(state, refs, args.postId)}${args.note ? ` · comentário: ${quoted(args.note)}` : ''}`
+  },
+  create_contact: {
+    creates: 'contact',
+    describe: ({ args }) => [`Criar contato ${shortText(args.name, 80)}`, args.company && `empresa: ${shortText(args.company, 80)}`, args.email && `e-mail: ${args.email}`,
+      args.phone && `telefone: ${args.phone}`, args.tags?.length && `etiquetas: ${args.tags.join(', ')}`, args.notes && 'com observações'].filter(Boolean).join(' · ')
+  },
+  update_contact: {
+    describe: ({ args, state, refs }) => {
+      const tags = [...(args.addTags || []).map(tag => `+${tag}`), ...(args.removeTags || []).map(tag => `−${tag}`)];
+      const changes = [args.name && `nome: ${shortText(args.name, 80)}`, args.company && `empresa: ${shortText(args.company, 80)}`, args.email && `e-mail: ${args.email}`,
+        args.phone && `telefone: ${args.phone}`, args.notes !== undefined && 'observações novas', tags.length && `etiquetas: ${tags.join(' ')}`,
+        args.dnd !== undefined && `não perturbe: ${args.dnd ? 'ligado' : 'desligado'}`].filter(Boolean);
+      if (!changes.length) fail('Diga o que mudar no contato.');
+      return [`Atualizar ${refs?.has(args.contactId) ? createdLine(refs.get(args.contactId)) : `o contato ${contactLine(state, refs, args.contactId)}`}`, ...changes].join(' · ');
+    }
+  },
+  create_task: {
+    creates: 'task',
+    describe: ({ args, state, refs }) => [`Criar tarefa ${quoted(args.title, 120)}${args.contactId ? ` para ${contactLine(state, refs, args.contactId)}` : ''}`,
+      args.due && `vence ${when(state, args.due, 'due')}`, args.owner && `responsável: ${shortText(args.owner, 80)}`].filter(Boolean).join(' · ')
+  },
+  complete_task: { describe: ({ args, state, refs }) => `Concluir ${refs?.has(args.taskId) ? createdLine(refs.get(args.taskId)) : `a tarefa ${quoted(rowOf(state, 'tasks', args.taskId, 'Tarefa').title, 120)}`}` },
+  create_opportunity: {
+    creates: 'opportunity',
+    describe: ({ args, state, refs }) => [`Criar oportunidade ${quoted(args.title, 120)} para ${contactLine(state, refs, args.contactId)} na etapa ${stageLine(state, args.stageId)}`,
+      args.value !== undefined && `valor ${money(state, args.value)}`, args.closeDate && `previsão ${day(state, args.closeDate, 'closeDate')}`].filter(Boolean).join(' · ')
+  },
+  move_opportunity: { describe: ({ args, state, refs }) => `Mover ${opportunityLine(state, refs, args.opportunityId)} para a etapa ${stageLine(state, args.stageId)}` },
+  set_opportunity_status: {
+    describe: ({ args, state, refs }) => `Marcar ${opportunityLine(state, refs, args.opportunityId)} como ${statusName[args.status]}${args.lostReason ? ` · motivo: ${quoted(args.lostReason)}` : ''}`
+  },
+  create_appointment: {
+    creates: 'appointment',
+    describe: ({ args, state, refs }) => {
+      const end = day(state, args.end, 'end') === day(state, args.start, 'start') ? hour(state, args.end, 'end') : when(state, args.end, 'end');
+      return `Marcar ${quoted(args.title, 120)} em ${when(state, args.start, 'start')}–${end}${args.contactId ? ` com ${contactLine(state, refs, args.contactId)}` : ''}`;
+    }
+  },
+  cancel_appointment: {
+    describe: ({ args, state, refs }) => {
+      if (refs?.has(args.appointmentId)) return `Cancelar ${createdLine(refs.get(args.appointmentId))}`;
+      const row = rowOf(state, 'appointments', args.appointmentId, 'Compromisso');
+      return `Cancelar o compromisso ${quoted(row.title, 120)} de ${when(state, row.start, 'start')}`;
+    }
+  },
+  send_social_message: {
+    describe: ({ args, state, refs }) => {
+      const contact = contactLine(state, refs, args.contactId);
+      if (args.channel === 'Note') return `Anotar na conversa com ${contact}: ${quoted(args.body)}`;
+      if (!sendChannels.includes(args.channel)) fail(`O canal ${args.channel} não envia por aqui. Use: ${sendChannels.join(', ')}.`);
+      if (!refs?.has(args.contactId) && rowOf(state, 'contacts', args.contactId, 'Contato').dnd) fail('Este contato está em não perturbe.', 409);
+      return `Enviar ${channelName[args.channel]} para ${contact}: ${args.subject ? `${quoted(args.subject, 80)} · ` : ''}${quoted(args.body)}`;
+    }
+  },
+  add_contact_note: { describe: ({ args, state, refs }) => `Anotar na conversa com ${contactLine(state, refs, args.contactId)}: ${quoted(args.body)}` },
+  enroll_contact_in_workflow: {
+    describe: ({ args, state, refs }) => `Inscrever ${contactLine(state, refs, args.contactId)} no fluxo ${shortText(rowOf(state, 'workflows', args.workflowId, 'Fluxo').name, 80)}`
+  }
+};
+
 export const mcpTools = catalog.map(tool => ({
   ...tool,
+  ...cards[tool.name],
   scope: `${tool.module}.${tool.access === 'read' ? 'read' : 'write'}`,
   inputSchema: { type: 'object', properties: tool.properties, required: tool.required, additionalProperties: false }
 }));

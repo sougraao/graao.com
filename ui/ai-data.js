@@ -28,6 +28,7 @@ export const usageKinds = [
   ['visibility', 'Visibilidade na IA (perguntas com busca na web)'],
   ['conversations', 'Conversas (sugestões e resumos)'],
   ['kb-index', 'Bases de conhecimento (indexação)'],
+  ['ask', 'Chat com IA nas subcontas'],
   ['other', 'Outros usos de IA']
 ];
 

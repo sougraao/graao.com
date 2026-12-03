@@ -308,6 +308,10 @@ export function executeAgency(state, command, { accountIds = [], actor, sharedSn
       }
       // "Acessa a Produção" só vale para funções de conta; as de agência seguem as permissões de módulos (spec 11.1).
       if (key === 'users' && agencyLevel(clean.role)) Object.assign(clean, { accounts: [], production: false });
+      // Quem não manda o Chat com IA (API, versão antiga da tela) mantém o que o dono liberou.
+      if (key === 'users' && d.askAi === undefined) clean.askAi = id ? state.users.find(user => user.id === id)?.askAi === true : false;
+      // Idem para as ações pelo chat: só o dono libera, e salvar sem o campo não tira.
+      if (key === 'users' && d.askAct === undefined) clean.askAct = id ? state.users.find(user => user.id === id)?.askAct === true : false;
       if (key === 'users' && d.permissionMode !== undefined) {
         clean.permissionMode = one(d.permissionMode, ['', 'inherit', 'restricted', 'none'], 'permission mode');
       }
@@ -1184,7 +1188,7 @@ export function productionPushGone(agency, endpoints) {
 }
 
 export function userAccess(agency, userId) {
-  if (!userId) return { role: 'Agency Owner', agency: true, settings: true, accounts: null, modules: null, permissionMode: 'unspecified', name: agency.profile.name || 'Agency Owner', production: true };
+  if (!userId) return { role: 'Agency Owner', agency: true, settings: true, accounts: null, modules: null, permissionMode: 'unspecified', name: agency.profile.name || 'Agency Owner', production: true, ask: true, act: true };
   const user = agency.users.find(u => u.id === userId);
   if (!user) return null;
   const name = `${user.first} ${user.last}`;
@@ -1195,6 +1199,10 @@ export function userAccess(agency, userId) {
   const role = user.role;
   const agencyMember = ['Agency Owner', 'Agency Admin', 'Agency User'].includes(role);
   const production = agencyMember ? modules === null || modules.includes('production') : user.production === true;
+  // Chat com IA das subcontas (Pergunte ao <subconta>): o dono libera pessoa a pessoa; quem é dono já tem.
+  const ask = role === 'Agency Owner' || user.askAi === true;
+  // Ações pelo chat: também só o dono libera, e sem o Chat com IA a opção não vale.
+  const act = ask && (role === 'Agency Owner' || user.askAct === true);
   return { role, agency: agencyMember, settings: role === 'Agency Owner' || role === 'Agency Admin',
-    accounts: agencyMember ? null : Array.isArray(user.accounts) ? user.accounts : [], modules, permissionMode, name, production };
+    accounts: agencyMember ? null : Array.isArray(user.accounts) ? user.accounts : [], modules, permissionMode, name, production, ask, act };
 }
