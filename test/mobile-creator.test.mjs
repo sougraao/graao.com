@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { mobileDefaults, saveMobileLook } from '../agency-mobile.mjs';
-import { creatorDraft, draftConfig, draftTheme, lookChanges, sectionStatus, storeChanges, storeChecklist } from '../ui/agency-mobile.js';
+import { creatorDraft, draftConfig, draftTheme, iconChanges, lookChanges, sectionStatus } from '../ui/agency-mobile.js';
 import { themeFromColor } from '../ui/community-data.js';
 
 const ICON = 'data:image/png;base64,iVBORw0KGgo=';
@@ -11,7 +11,7 @@ const saved = (extra = {}) => ({ ...mobileDefaults(), appName: 'Agência Demo', 
 test('creator: an untouched draft changes nothing', () => {
   const app = saved(), draft = creatorDraft(app);
   assert.equal(lookChanges(creatorDraft(app), draft), null);
-  assert.equal(storeChanges(creatorDraft(app), draft), null);
+  assert.equal(iconChanges(creatorDraft(app), draft), null);
   draft.custom.push({ label: ' ', url: '' });
   assert.equal(lookChanges(creatorDraft(app), draft), null, 'an empty link row is not a change');
 });
@@ -50,12 +50,13 @@ test('creator: modules the app does not know are dropped and new ones go to the 
   assert.equal(draftConfig(draft).modules.some(row => row.key === 'contacts'), false);
 });
 
-test('creator: store data and the icon travel together', () => {
+test('creator: only a new or removed icon is sent', () => {
   const app = saved({ icon: ICON }), draft = creatorDraft(app);
-  draft.store.developer = 'Agência Demo Ltda';
-  assert.equal(storeChanges(creatorDraft(app), draft).developer, 'Agência Demo Ltda');
-  draft.icon = '';
-  assert.equal(storeChanges(creatorDraft(app), draft).icon, 'remove');
+  assert.equal(iconChanges(creatorDraft(app), draft), null);
+  draft.icons = { icon: ICON, icon512: ICON, icon192: ICON };
+  assert.deepEqual(iconChanges(creatorDraft(app), draft), draft.icons);
+  draft.icons = null; draft.icon = '';
+  assert.equal(iconChanges(creatorDraft(app), draft).icon, 'remove');
 });
 
 test('creator: each part says what is missing', () => {
@@ -71,8 +72,4 @@ test('creator: each part says what is missing', () => {
   draft.hidden = [...draft.order];
   draft.home = false;
   assert.equal(sectionStatus(app, draft).modules[1], false, 'an app with nothing to open is not ready');
-
-  const list = storeChecklist(app, draft);
-  assert.equal(list.find(row => row.field === 'icon').done, true);
-  assert.deepEqual(list.filter(row => !row.done).map(row => row.section), Array(7).fill('publish'));
 });

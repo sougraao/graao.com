@@ -3,7 +3,7 @@
 import { icon } from './icons.js';
 import { h } from './screens.js';
 import { FUNCTION_CATALOG, buildWorkflowContext, resolveTemplate } from './expressions.js';
-import { actionCatalog, actionSpec, conditionSubjects, eachStep, refSources, splitPercent, stepId, stepSummary, triggerCatalog, triggerSpec, triggerSummary, upgradeWorkflow, variables } from './workflow-data.js';
+import { actionCatalog, actionSpec, conditionSubjects, eachStep, refSources, removedSteps, splitPercent, stepId, stepLabel, stepSummary, triggerCatalog, triggerLabel, triggerSpec, triggerSummary, upgradeWorkflow, variables } from './workflow-data.js';
 
 const MAX_STEPS = 120;
 const opportunityStatuses = [['Open', 'Aberta'], ['Won', 'Ganha'], ['Lost', 'Perdida'], ['Abandoned', 'Abandonada']];
@@ -85,6 +85,9 @@ function card({ key, kind, label, detail, glyph, current, footer, trigger = fals
 // Layout: every card gets x/y coordinates, and the connections are SVG curves from the right port of one card to the
 // left port of the next. Branches (Se/Senão, Roteador) stack their paths vertically and merge back into the next step.
 const CARD_W = 232, CARD_H = 112, GAP_X = 96, GAP_Y = 40, PILL = 30;
+// Telephony left the graao (01/12/2026): old flows keep their call, IVR, dialer and Voice AI cards, marked "Removida".
+const GONE = 'As ligações saíram do graao';
+const removedCard = (type, extra) => card({ ...extra, kind: 'Removida', label: removedSteps[type], detail: 'Saiu do graao', glyph: 'phone', variant: 'wfb-removed' });
 
 function layoutFlow(c, editor) {
   const nodes = [], edges = [], pills = [], full = count(editor.row) >= MAX_STEPS;
@@ -95,7 +98,7 @@ function layoutFlow(c, editor) {
     steps.forEach((step, index) => {
       const spec = actionSpec(step.type), number = `${numbering}${index + 1}`;
       ports.forEach((port, i) => edges.push({ from: port, to: { x, y: y + mid }, label: port.label, tone: port.tone, add: i === 0 ? { key, index } : null }));
-      nodes.push({ x, y, html: card({ key: step.id, kind: spec?.group || 'Ação', label: spec?.label || step.type, detail: stepSummary(step, c.s), glyph: spec?.icon || 'flow',
+      nodes.push({ x, y, html: removedSteps[step.type] ? removedCard(step.type, { key: step.id, current: editor.node === step.id, footer: `#${number}` }) : card({ key: step.id, kind: spec?.group || 'Ação', label: spec?.label || step.type, detail: stepSummary(step, c.s), glyph: spec?.icon || 'flow',
         current: editor.node === step.id, footer: `#${number}`, ran: tested(editor, step.id)?.result || '',
         variant: spec?.branch ? 'wfb-branch-node' : step.type === 'goal' ? 'wfb-goal' : step.type === 'end' || step.type === 'goto' ? 'wfb-stop' : '' }) });
       const right = { x: x + CARD_W, y: y + mid };
@@ -128,7 +131,7 @@ function layoutFlow(c, editor) {
   const triggerPorts = [];
   triggers.forEach((trigger, index) => {
     const spec = triggerSpec(trigger.type), ty = index * (CARD_H + 20);
-    nodes.push({ x: triggerX, y: ty, html: card({ key: `t:${trigger.id}`, kind: 'Gatilho', label: spec?.label || trigger.type, detail: triggerSummary(trigger, c.s), glyph: spec?.icon || 'bolt',
+    nodes.push({ x: triggerX, y: ty, html: removedSteps[trigger.type] ? removedCard(trigger.type, { key: `t:${trigger.id}`, current: editor.node === `t:${trigger.id}`, footer: `Gatilho ${index + 1}`, trigger: true }) : card({ key: `t:${trigger.id}`, kind: 'Gatilho', label: spec?.label || trigger.type, detail: triggerSummary(trigger, c.s), glyph: spec?.icon || 'bolt',
       current: editor.node === `t:${trigger.id}`, footer: `Gatilho ${index + 1}`, trigger: true }) });
     triggerPorts.push({ x: triggerX + CARD_W, y: ty + mid });
   });
@@ -191,7 +194,7 @@ function fieldInput(c, editor, field, config, target) {
   }
   if (field.kind === 'step') {
     const entries = [];
-    eachStep(editor.row.steps, step => { if (step.id !== target) entries.push([step.id, `${actionSpec(step.type)?.label || step.type}${stepSummary(step, c.s) ? ` · ${stepSummary(step, c.s)}` : ''}`]); });
+    eachStep(editor.row.steps, step => { if (step.id !== target) entries.push([step.id, `${stepLabel(step.type)}${stepSummary(step, c.s) ? ` · ${stepSummary(step, c.s)}` : ''}`]); });
     return `<label>${label}<select ${attrs}>${opts([['', 'Escolha a etapa'], ...entries], value)}</select></label>`;
   }
   if (field.kind === 'textarea') {
@@ -241,6 +244,9 @@ function inspector(c, editor) {
   if (editor.node.startsWith('t:')) {
     const trigger = editor.row.triggers.find(item => `t:${item.id}` === editor.node);
     if (!trigger) return '';
+    if (removedSteps[trigger.type]) return `<div class="wf-inspector-head"><h2>${icon('phone', 18)} ${h(removedSteps[trigger.type])}</h2>${close}</div>
+      <div class="wfb-modal-cols one"><div class="wfb-config wfb-removed-note"><p class="wf-action-desc">${GONE}. Este gatilho não dispara mais. Remova-o ou troque por outro gatilho.</p>
+      <div class="wf-node-tools">${btn('trigger-delete', 'Remover gatilho', { cls: 'wf-text', glyph: 'trash', id: trigger.id })}</div></div></div>`;
     const spec = triggerSpec(trigger.type);
     const hook = trigger.type === 'inbound_webhook' ? (trigger.config.secret && editor.key
       ? `<label>Endereço do webhook (POST, JSON)<input readonly value="${h(`${location.origin}/hooks/${c.workspace}/${editor.key}/${trigger.id}?key=${trigger.config.secret}`)}" data-wf-copy></label>
@@ -257,6 +263,9 @@ function inspector(c, editor) {
   }
   const step = findStep(editor.row, editor.node);
   if (!step) return '';
+  if (removedSteps[step.type]) return `<div class="wf-inspector-head"><h2>${icon('phone', 18)} ${h(removedSteps[step.type])}</h2>${close}</div>
+    <div class="wfb-modal-cols one"><div class="wfb-config wfb-removed-note"><p class="wf-action-desc">${GONE}. ${step.config?.stopOnError ? 'Esta etapa está marcada com Erro interrompe o fluxo: quando um contato passa por ela, a execução para e fica como Falhou.' : 'Quando um contato passa por esta etapa, ela registra um erro e o fluxo segue para a próxima.'} Remova-a do fluxo.</p>
+    <div class="wf-node-tools">${btn('node-delete', 'Remover', { cls: 'wf-text', glyph: 'trash' })}</div></div></div>`;
   const spec = actionSpec(step.type), place = parentOf(editor.row, step.id);
   let body = fields(c, editor, spec, step.config, step.id);
   if (step.type === 'if_else') body += conditionEditor(c, step.config.conditions || [], step.config.match, step.id);
@@ -385,7 +394,7 @@ function entry(c, editor, target) {
 export function testReport(editor, s) {
   const result = editor.test;
   if (!result) return '';
-  const label = id => { const step = findStep(editor.row, id); return step ? actionSpec(step.type)?.label || step.type : 'Etapa'; };
+  const label = id => { const step = findStep(editor.row, id); return step ? stepLabel(step.type) : 'Etapa'; };
   const ch = result.changes || {};
   const list = (title, rows) => rows?.length ? `<li><b>${h(title)}</b> ${rows.map(row => h(typeof row === 'string' ? row : `${row.channel || row.kind}: ${row.body || row.url || row.phone || ''}`)).join(' · ')}</li>` : '';
   return `<div class="wfb-test-report"><p>${result.status === 'Completed' ? 'Execução concluída' : result.status === 'Failed' ? 'Execução interrompida por erro' : result.status} com <b>${h(result.contact || 'o contato')}</b>. Nada foi salvo nem enviado.</p>
@@ -558,6 +567,6 @@ export const nodeExists = (editor, key) => !key || (key.startsWith('t:') ? edito
 export function workflowTriggerText(row, s) {
   const tree = upgradeWorkflow(row);
   if (!tree.triggers.length) return 'Sem gatilho (entrada manual ou por outro fluxo)';
-  const first = tree.triggers[0], label = triggerSpec(first.type)?.label || first.type, detail = triggerSummary(first, s);
+  const first = tree.triggers[0], label = triggerLabel(first.type), detail = triggerSummary(first, s);
   return `${label}${detail ? ` · ${detail}` : ''}${tree.triggers.length > 1 ? ` + ${tree.triggers.length - 1}` : ''}`;
 }

@@ -90,16 +90,6 @@ O gatilho é o evento que inicia o workflow. A lista abaixo segue os grupos do e
 | **Afiliado entrou em campanha** | Quando um afiliado passa a participar de uma campanha (na tela de afiliados ou por automação). Dispara no contato do afiliado; use `{{trigger.campaign}}` para o nome da campanha. |
 | **Depoimento em vídeo recebido** |  |
 
-## Telefonia
-
-| Gatilho | Para que serve |
-| --- | --- |
-| **Ligação terminou** | Quando termina uma ligação feita ou recebida por um número do Graao (Configurações → Telefonia). Use `{{trigger.status}}`, `{{trigger.direction}}`, `{{trigger.duration}}` (segundos) e `{{trigger.recording}}`. |
-| **Resultado do discador** | Quando a equipe marca o resultado de uma ligação do discador (Conversas → Discador). Use `{{trigger.disposition}}` e `{{trigger.note}}`. |
-| **Ligação do Voice AI terminou** | Quando termina uma ligação atendida ou feita pelo Voice AI. Use `{{trigger.transcript}}` (a conversa inteira), `{{trigger.outcome}}` (end, transfer, book, timeout) e `{{trigger.duration}}`: por exemplo, resuma com IA, extraia dados para o contato ou avise a equipe. |
-| **Telefone validado** | Quando a ação Validar telefone consulta o número do contato. Use `{{trigger.valid}}` (sim ou não), `{{trigger.lineType}}` e `{{trigger.carrier}}`. |
-| **Início da URA** | Quando chega uma ligação num número com a URA ligada (Configurações → Telefonia). O fluxo atende com as etapas URA: falar ou tocar, coletar dígitos, transferir, gravar recado e desligar. Se nenhum fluxo atender, a ligação segue o encaminhamento do número. |
-
 ## Redes Sociais
 
 | Gatilho | Para que serve |

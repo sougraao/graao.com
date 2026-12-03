@@ -13,7 +13,6 @@ Na visão da agência, o menu **Visão geral → Plataforma** (`/app#agency/plat
 | Cloudflare R2 | Armazenamento (10 GB grátis), operações classe A (1 mi por mês) e classe B (10 mi por mês) |
 | Hostinger | Disco, memória e CPU da VPS do WuzAPI, e o vencimento quando a renovação automática está desligada |
 | WuzAPI (WhatsApp) | Se responde, quantas instâncias existem e quantas estão conectadas |
-| Twilio | Saldo da conta contra o mínimo definido na página (padrão US$ 10) |
 | Resend | Se o domínio do remetente (`PORTAL_EMAIL_FROM`) está verificado. Pendente gera aviso. Com chave só de envio (a de produção), o cartão diz isso e não confere o domínio |
 | Meta | Quanto do limite de chamadas por hora do app já foi usado (cabeçalho `X-App-Usage`) |
 
@@ -57,7 +56,7 @@ Sem esse passo, o cartão do Supabase mostra "Não consegui ler os dados".
 
 ### 2. Variáveis na Vercel (Production)
 
-Situação em 26/11/2026: em produção já estão `VERCEL_TEAM_ID`, `VERCEL_API_TOKEN`, `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `HOSTINGER_API_TOKEN`, `RESEND_API_KEY`, `PORTAL_EMAIL_FROM`, `WEB_PUSH_*`, `WUZAPI_*` (antes `EVOLUTION_*`, trocadas em 28/11/2026), `META_APP_ID`/`META_APP_SECRET`, `CRON_SECRET` e `GO_AGENCY_OWNER_ID`. Falta só `TWILIO_*` (se a telefonia for usada).
+Situação em 26/11/2026: em produção já estão `VERCEL_TEAM_ID`, `VERCEL_API_TOKEN`, `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `HOSTINGER_API_TOKEN`, `RESEND_API_KEY`, `PORTAL_EMAIL_FROM`, `WEB_PUSH_*`, `WUZAPI_*` (antes `EVOLUTION_*`, trocadas em 28/11/2026), `META_APP_ID`/`META_APP_SECRET`, `CRON_SECRET` e `GO_AGENCY_OWNER_ID`. A telefonia saiu do graao em 01/12/2026: `TWILIO_*` e `PHONE_PUBLIC_ORIGIN` não são mais lidas.
 
 **Leitura dos serviços**
 
@@ -68,7 +67,6 @@ Situação em 26/11/2026: em produção já estão `VERCEL_TEAM_ID`, `VERCEL_API
 | `CLOUDFLARE_API_TOKEN` | dash.cloudflare.com → My Profile → API Tokens → Custom token | Account → **Account Analytics: Read** e **Workers R2 Storage: Read**, só na conta do R2 |
 | `CLOUDFLARE_ACCOUNT_ID` | dash.cloudflare.com → R2 → Account ID (a mesma conta do R2 da doc) | Sem ela, a conta sai do próprio token, mas só se o token tiver permissão de listar contas; o token de produção não tem ("o token não vê nenhuma conta"). **Não use `R2_ACCOUNT_ID` para isso:** sozinha ela liga o armazenamento R2 do app, que exige bucket e chaves, e derruba o servidor |
 | `HOSTINGER_API_TOKEN` | hPanel → Perfil → API → Novo token | Token da conta, com validade definida |
-| `TWILIO_ACCOUNT_SID` e `TWILIO_AUTH_TOKEN` | console.twilio.com → Account Info | Só se o graao usar a telefonia; as mesmas variáveis ligam a compra de números |
 | `RESEND_API_KEY` | Já usada pelo app | Só de envio basta (é a de produção). Para o cartão conferir o domínio, ela precisaria de **Full access** |
 | `META_APP_ID` e `META_APP_SECRET` | Já usadas pelo app | — |
 

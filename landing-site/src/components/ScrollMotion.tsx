@@ -19,7 +19,8 @@ export const NARRATIVE_CHAPTERS: NarrativeChapter[] = [
   { id: 'ia-aplicada', num: '06', label: 'IA aplicada', act: 'Ato 04', navGroup: 'produto' },
   { id: 'simulador', num: '07', label: 'Simulador', act: 'Ato 04', navGroup: 'solucoes' },
   { id: 'segmentos', num: '08', label: 'Segmentos', act: 'Ato 04', navGroup: 'solucoes' },
-  { id: 'planos', num: '09', label: 'Planos & FAQ', act: 'Ato 05', navGroup: 'planos' },
+  { id: 'comparativo', num: '09', label: 'Comparativo', act: 'Ato 05', navGroup: 'planos' },
+  { id: 'planos', num: '10', label: 'Planos & FAQ', act: 'Ato 05', navGroup: 'planos' },
 ];
 
 export function useActiveChapter(enabled = true) {

@@ -670,7 +670,7 @@ export function startAgency(env) {
       <form class="surface settings-form set-form" data-ag-form="saas-rebilling"><section class="set-section"><header class="set-head"><h2>Preços de revenda</h2><p class="dim">Informe quanto a agência paga por unidade e o markup (1× repassa sem margem; até ${maxMarkup}×). O uso das subcontas com revenda ligada é descontado da carteira delas pelo preço final.</p></header><div class="set-body"><div class="table-shell"><table><thead><tr><th scope="col">Produto</th><th scope="col">Seu custo</th><th scope="col">Markup</th><th scope="col">Cliente paga</th></tr></thead><tbody>${prices}</tbody></table></div>
         ${others.map(([key]) => `<input type="hidden" name="${key}" value="${s.rebilling[key]}">`).join('')}
         <label>Avisar quando o saldo ficar abaixo de (R$)<input name="lowBalance" type="number" min="0" max="100000" step="1" value="${s.lowBalance ?? 20}"></label>
-        <p class="dim">Telefonia e Voice AI entram quando o provedor de telefonia for decidido (decisão D1). Com saldo zerado, a IA da subconta para; e-mails e WhatsApp continuam e o saldo fica negativo.</p></div></section><footer class="set-foot"><p class="form-status" role="alert"></p><button class="primary">Salvar preços</button></footer></form>
+        <p class="dim">Com saldo zerado, a IA da subconta para; e-mails e WhatsApp continuam e o saldo fica negativo.</p></div></section><footer class="set-foot"><p class="form-status" role="alert"></p><button class="primary">Salvar preços</button></footer></form>
       <section class="surface padded"><div class="page-head"><div><h2>Carteiras das subcontas</h2><p class="dim">${gateway ? 'Os clientes podem recarregar por Pix ou cartão em Configurações → Carteira; o valor cai na conta AbacatePay da agência.' : 'Conecte o AbacatePay da agência para os clientes recarregarem por Pix. Até lá, lance os créditos aqui.'}</p></div>${gateway ? badge('Recarga por Pix ativa', 'green') : `<a class="secondary" href="#agency/settings/abacatepay">Conectar AbacatePay</a>`}</div>
         <div class="toolbar">${search('Buscar subcontas…')}</div>
         ${table(['Subconta', ...walletProducts.map(([, label]) => label.split(' (')[0]), 'Saldo', 'Cobrado no mês', 'Lucro no mês', ''], list.map(a => {
@@ -733,7 +733,7 @@ export function startAgency(env) {
 
   // Lazy: the helpers it uses are declared further down.
   let mobileCreator;
-  pages['mobile-app'] = () => (mobileCreator ??= createMobileCreator({ getApp: () => D().mobileApp, agencyId: () => A.data.access?.agencyId || 'agency', origin: location.origin, head, act, flash, download, rerender: render })).page();
+  pages['mobile-app'] = () => (mobileCreator ??= createMobileCreator({ getApp: () => D().mobileApp, agencyId: () => A.data.access?.agencyId || 'agency', origin: location.origin, head, act, flash, rerender: render })).page();
 
   pages['desktop-app'] = () => desktopPage(D(), location.origin, A.data.access?.agencyId || 'agency');
 
@@ -2028,7 +2028,7 @@ Authorization: Bearer &lt;sua-chave&gt;</pre></div>`,
         case 'app-uninstall': await act('app-uninstall', { id }); msg = 'App desinstalado.'; break;
         case 'app-resell': await act('app-resell', { id, data }); msg = 'Preço de revenda salvo.'; break;
         case 'pf-settings':
-          A.pf = await api('/api/platform/settings', { alertEmail: data.alertEmail, twilioMinUsd: Number(data.twilioMinUsd), plans: { supabase: data.supabase, vercel: data.vercel } });
+          A.pf = await api('/api/platform/settings', { alertEmail: data.alertEmail, plans: { supabase: data.supabase, vercel: data.vercel } });
           msg = 'Configurações da Plataforma salvas.';
           break;
         default: throw Error('Formulário desconhecido.');

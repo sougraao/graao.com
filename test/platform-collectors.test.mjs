@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { collectAll, collectSupabase, collectVercel, collectCloudflare, collectHostinger, collectWuzapi, collectTwilio, collectResend, collectMeta } from '../platform-collectors.mjs';
+import { collectAll, collectSupabase, collectVercel, collectCloudflare, collectHostinger, collectWuzapi, collectResend, collectMeta } from '../platform-collectors.mjs';
 
 const NOW = Date.UTC(2026, 10, 25, 12);
 const MiB = 1024 * 1024;
-const settings = { plans: {}, twilioMinUsd: 10 };
+const settings = { plans: {} };
 const metric = (reading, key) => reading.metrics.find(m => m.key === key);
 
 /** request falso: responde pela primeira regra cujo trecho aparece na URL e guarda as chamadas. */
@@ -24,7 +24,7 @@ const never = () => new Promise(() => {});
 
 test('cada coletor sem as variáveis devolve "não configurado" sem chamar a rede', async () => {
   const request = fakeRequest([]);
-  for (const collect of [collectVercel, collectCloudflare, collectHostinger, collectWuzapi, collectTwilio, collectResend, collectMeta]) {
+  for (const collect of [collectVercel, collectCloudflare, collectHostinger, collectWuzapi, collectResend, collectMeta]) {
     const reading = await collect({ env: {}, request, store: {}, settings, now: NOW });
     assert.equal(reading.status, 'not-configured', reading.service);
   }
@@ -137,15 +137,6 @@ test('WuzAPI: conta as instâncias e as conectadas, e falha quando não responde
   assert.equal((await collectWuzapi({ env, request: down, store: {}, settings, now: NOW })).error, 'HTTP 502');
 });
 
-test('Twilio: saldo contra o mínimo definido na página', async () => {
-  const request = fakeRequest([['/Balance.json', { balance: '7.50', currency: 'USD' }]]);
-  const reading = await collectTwilio({ env: { TWILIO_ACCOUNT_SID: 'AC1', TWILIO_AUTH_TOKEN: 'secret' }, request, store: {}, settings: { ...settings, twilioMinUsd: 20 }, now: NOW });
-  assert.equal(metric(reading, 'balance').used, 7.5);
-  assert.equal(metric(reading, 'balance').limit, 20);
-  assert.equal(metric(reading, 'balance').kind, 'floor');
-  assert.match(request.calls[0].options.headers.Authorization, /^Basic /);
-});
-
 test('erro HTTP vira texto curto, sem token nem URL', async () => {
   const request = fakeRequest([['api.vercel.com', new Response('{"error":{"message":"token tok-123 invalid"}}', { status: 401 })]]);
   const reading = await collectVercel({ env: { VERCEL_API_TOKEN: 'tok-123', VERCEL_TEAM_ID: 'team_x' }, request, store: {}, settings, now: NOW });
@@ -155,19 +146,15 @@ test('erro HTTP vira texto curto, sem token nem URL', async () => {
 });
 
 test('collectAll: um serviço travado não segura os outros', async () => {
-  const request = fakeRequest([
-    ['/Balance.json', never],
-    ['/admin/users', { code: 200, success: true, data: [] }]
-  ]);
-  const env = { TWILIO_ACCOUNT_SID: 'AC1', TWILIO_AUTH_TOKEN: 's', WUZAPI_BASE_URL: 'http://wuz.test', WUZAPI_ADMIN_TOKEN: 'k' };
+  const request = fakeRequest([['/admin/users', never]]);
+  const env = { WUZAPI_BASE_URL: 'http://wuz.test', WUZAPI_ADMIN_TOKEN: 'k' };
   const store = { platformUsage: async () => ({ db_bytes: 1, storage_bytes: 0, mau: 0 }) };
   const started = Date.now();
   const readings = await collectAll({ env, request, store, settings, now: NOW, timeoutMs: 50 });
   assert.ok(Date.now() - started < 9000);
-  assert.deepEqual(readings.map(r => r.service), ['supabase', 'vercel', 'cloudflare', 'hostinger', 'wuzapi', 'twilio', 'resend', 'meta']);
+  assert.deepEqual(readings.map(r => r.service), ['supabase', 'vercel', 'cloudflare', 'hostinger', 'wuzapi', 'resend', 'meta']);
   const by = Object.fromEntries(readings.map(r => [r.service, r]));
-  assert.deepEqual([by.twilio.status, by.twilio.error], ['error', 'tempo esgotado']);
-  assert.equal(by.wuzapi.status, 'ok');
+  assert.deepEqual([by.wuzapi.status, by.wuzapi.error], ['error', 'tempo esgotado']);
   assert.equal(by.supabase.status, 'ok');
   assert.equal(by.vercel.status, 'not-configured');
 });

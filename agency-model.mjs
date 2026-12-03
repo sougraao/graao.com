@@ -2,7 +2,7 @@ import { AUDIT_IN_DOCUMENT } from './agency-audit.mjs';
 import { usageSummary } from './ui/ai-data.js';
 import { sanitizeFiscal } from './tax-id.mjs';
 import { desktopDefaults, desktopOf, publishDesktop, saveDesktop } from './agency-desktop.mjs';
-import { mobileDefaults, mobileOf, publishMobile, saveMobileLook, saveMobileStore } from './agency-mobile.mjs';
+import { mobileDefaults, mobileOf, publishMobile, saveMobileIcon, saveMobileLook } from './agency-mobile.mjs';
 import { createHash, randomBytes } from 'node:crypto';
 import { isAssetUrl } from './asset-store.mjs';
 import { defaults, metrics, uid, now } from './model.mjs';
@@ -671,9 +671,9 @@ export function executeAgency(state, command, { accountIds = [], actor, sharedSn
       log('Desktop app settings saved', state.desktopApp.appName);
       return 'desktop';
     }
-    case 'mobile-app-store': {
-      saveMobileStore(state, d);
-      log('Mobile app store data saved', state.mobileApp.appName);
+    case 'mobile-app-icon': {
+      saveMobileIcon(state, d);
+      log('Mobile app icon saved', state.mobileApp.appName);
       return 'mobile';
     }
     case 'mobile-app-publish': {
