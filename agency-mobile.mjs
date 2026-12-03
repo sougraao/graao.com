@@ -1,9 +1,7 @@
 // App mobile white-label (6.6, D2: included in the agency plan). Graao is a web platform, so the mobile app is a
 // branded installable app (PWA): Android and iOS add it to the home screen with the agency's name, icon and colors.
 // It opens the platform in "app mode": a bottom tab bar with the modules the agency chose (and its own URL modules)
-// and push notifications (Web Push). For the stores, the agency gets a package built from the same app — a Trusted
-// Web Activity for Google Play (Bubblewrap) and the PWABuilder project for the App Store — published with the
-// agency's own developer accounts.
+// and push notifications (Web Push). It is installed from the browser, by its link: there is no store version.
 import { mobileModules } from './ui/agency-data.js';
 import { cleanTheme, defaultTheme, themeFromColor } from './ui/community-data.js';
 import { androidSteps, appStyle, entryView, installSteps, iosSteps, mobileIcons, mobileLabels, mobileRoutes } from './ui/mobile-app-view.js';
@@ -27,7 +25,6 @@ const photo = (value, label, limit) => {
   return value;
 };
 const colorOf = value => /^#[0-9a-f]{6}$/i.test(value || '') ? value.toLowerCase() : fail('Escolha uma cor válida.');
-const httpsUrl = (value, label) => { const v = str(value, 300); if (v && !/^https:\/\/[^\s]+$/i.test(v)) fail(`${label}: use um endereço https://.`); return v; };
 const webUrl = value => {
   const v = str(value, 2000);
   if (!v) return '';
@@ -35,8 +32,6 @@ const webUrl = value => {
   try { url = new URL(v); } catch { fail('Use um endereço http ou https nos links próprios.'); }
   return ['http:', 'https:'].includes(url.protocol) ? url.href : fail('Use um endereço http ou https nos links próprios.');
 };
-const packageName = (value, label) => { const v = str(value, 120).toLowerCase(); if (v && !/^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*){1,}$/.test(v)) fail(`${label}: use o formato br.com.agencia.app.`); return v; };
-const fingerprint = value => { const v = String(value || '').trim().toUpperCase(); return /^([0-9A-F]{2}:){31}[0-9A-F]{2}$/.test(v) ? v : ''; };
 
 export { mobileIcons, mobileLabels, mobileRoutes };
 
@@ -44,15 +39,15 @@ export { mobileIcons, mobileLabels, mobileRoutes };
 export const mobileDefaults = () => ({ appName: 'Minha Agência', primary: defaultTheme().tokens.primary, accent: '#12b76a', loginTitle: 'Bem-vindo de volta', hidden: [],
   order: ['conversations', 'contacts', 'calendars', 'opportunities', 'payments', 'reputation', 'dashboard'], custom: [], theme: defaultTheme(), home: true, cover: '' });
 
-export const mobileStoreDefaults = () => ({ icon: '', icon192: '', icon512: '', status: 'draft', version: 0, publishedAt: '',
-  store: { developer: '', supportEmail: '', supportUrl: '', privacyUrl: '', androidPackage: '', iosBundle: '', fingerprints: [], domain: '' } });
+export const mobileReleaseDefaults = () => ({ icon: '', icon192: '', icon512: '', status: 'draft', version: 0, publishedAt: '' });
 
 /** Fills the fields older agencies do not have (they only had name, colors, login title and modules). */
 export function mobileOf(state) {
-  const prior = state.mobileApp || {}, base = mobileStoreDefaults();
   // An app saved before the themes keeps its color: without a theme, one is derived from it (mobileTheme).
-  state.mobileApp = { ...mobileDefaults(), ...(state.mobileApp ? { theme: null } : {}), ...base, ...prior, store: { ...base.store, ...(prior.store || {}) } };
+  state.mobileApp = { ...mobileDefaults(), ...(state.mobileApp ? { theme: null } : {}), ...mobileReleaseDefaults(), ...(state.mobileApp || {}) };
   const app = state.mobileApp;
+  // Os dados das lojas (Google Play e App Store) saíram: o app só se instala pelo navegador.
+  delete app.store;
   // The old defaults were in English; a draft nobody renamed starts in Portuguese.
   if (app.status !== 'published' && app.appName === 'My Agency') app.appName = 'Minha Agência';
   if (app.status !== 'published' && app.loginTitle === 'Welcome back') app.loginTitle = 'Bem-vindo de volta';
@@ -87,19 +82,11 @@ export function saveMobileLook(state, d) {
   return app;
 }
 
-/** 'mobile-app-store': icon and the data the stores ask for (developer, support, privacy, package ids, signing). */
-export function saveMobileStore(state, d) {
+/** 'mobile-app-icon': the app's icon in its three sizes ('remove' takes it off). */
+export function saveMobileIcon(state, d) {
   const app = mobileOf(state);
   const keep = (key, label, limit) => d[key] === undefined ? app[key] : d[key] === 'remove' ? '' : picture(d[key], label, limit);
-  const email = str(d.supportEmail ?? app.store.supportEmail, 120);
-  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) fail('E-mail de suporte inválido.');
   Object.assign(app, { icon: keep('icon', 'Ícone', 700000), icon512: keep('icon512', 'Ícone 512', 400000), icon192: keep('icon192', 'Ícone 192', 120000) });
-  app.store = {
-    developer: str(d.developer ?? app.store.developer, 80), supportEmail: email, supportUrl: httpsUrl(d.supportUrl ?? app.store.supportUrl, 'Site de suporte'),
-    privacyUrl: httpsUrl(d.privacyUrl ?? app.store.privacyUrl, 'Política de privacidade'), androidPackage: packageName(d.androidPackage ?? app.store.androidPackage, 'Pacote Android'),
-    iosBundle: packageName(d.iosBundle ?? app.store.iosBundle, 'Bundle ID do iOS'), domain: str(d.domain ?? app.store.domain, 200).toLowerCase().replace(/^https?:\/\//, '').replace(/\/.*$/, ''),
-    fingerprints: [...new Set((Array.isArray(d.fingerprints) ? d.fingerprints : String(d.fingerprints ?? app.store.fingerprints.join('\n')).split(/[\s,]+/)).map(fingerprint).filter(Boolean))].slice(0, 5)
-  };
   return app;
 }
 
@@ -159,47 +146,4 @@ self.addEventListener('push',function(e){var d={};try{d=e.data?e.data.json():{};
 e.waitUntil(self.registration.showNotification(d.title||'Nova notificação',{body:d.body||'',icon:'/mobile/${id}/icon-192.png',badge:'/mobile/${id}/icon-192.png',tag:d.tag||undefined,data:{url:d.url||'/app'}}));});
 self.addEventListener('notificationclick',function(e){e.notification.close();var url=(e.notification.data&&e.notification.data.url)||'/app';
 e.waitUntil(self.clients.matchAll({type:'window',includeUncontrolled:true}).then(function(list){for(var i=0;i<list.length;i++){if('focus' in list[i]){list[i].navigate(url);return list[i].focus();}}return self.clients.openWindow(url);}));});`;
-}
-
-/**
- * The store package: the Bubblewrap config (Google Play, Trusted Web Activity), the Digital Asset Links file the
- * agency's domain serves, and what the App Store and Google Play ask for. The agency builds and submits it with its
- * own developer accounts (D2).
- */
-export function storePackage(app, id, origin) {
-  const host = app.store.domain || new URL(origin).host, base = `https://${host}`;
-  const missing = [
-    !app.icon && 'ícone 1024 × 1024', app.status !== 'published' && 'publicar o app', !app.store.androidPackage && 'pacote Android', !app.store.iosBundle && 'Bundle ID do iOS',
-    !app.store.developer && 'nome do desenvolvedor', !app.store.supportEmail && 'e-mail de suporte', !app.store.privacyUrl && 'política de privacidade', !app.store.fingerprints.length && 'impressão SHA-256 da chave de assinatura Android'
-  ].filter(Boolean);
-  const twaManifest = {
-    packageId: app.store.androidPackage, host, name: app.appName, launcherName: app.appName.slice(0, 12), display: 'standalone', orientation: 'portrait',
-    themeColor: app.primary, navigationColor: app.primary, backgroundColor: '#FFFFFF', enableNotifications: true, startUrl: `/mobile/${id}/?source=app`,
-    iconUrl: `${base}/mobile/${id}/icon-512.png`, maskableIconUrl: `${base}/mobile/${id}/icon-512.png`, webManifestUrl: `${base}/mobile/${id}/manifest.webmanifest`,
-    appVersionName: `1.0.${app.version || 0}`, appVersionCode: Math.max(1, app.version || 0), signingKey: { path: './android.keystore', alias: 'android' }, generatorApp: 'graao'
-  };
-  const assetlinks = app.store.androidPackage && app.store.fingerprints.length
-    ? [{ relation: ['delegate_permission/common.handle_all_urls'], target: { namespace: 'android_app', package_name: app.store.androidPackage, sha256_cert_fingerprints: app.store.fingerprints } }] : [];
-  return {
-    ready: !missing.length, missing, host, twaManifest, assetlinks, assetlinksUrl: `${base}/.well-known/assetlinks.json`, manifestUrl: `${base}/mobile/${id}/manifest.webmanifest`,
-    listing: { name: app.appName, developer: app.store.developer, supportEmail: app.store.supportEmail, supportUrl: app.store.supportUrl, privacyUrl: app.store.privacyUrl, iosBundle: app.store.iosBundle },
-    steps: [
-      'Google Play: instale o Bubblewrap (npm i -g @bubblewrap/cli), salve twa-manifest.json numa pasta e rode "bubblewrap build". Envie o .aab no Play Console da agência.',
-      `Copie a impressão SHA-256 da chave de assinatura (Play Console → Integridade do app) para o Graao; o arquivo ${base}/.well-known/assetlinks.json passa a liberar o app em tela cheia.`,
-      `App Store: em pwabuilder.com, abra ${base}/mobile/${id}/ e baixe o pacote iOS com o Bundle ID ${app.store.iosBundle || '(defina)'}; abra no Xcode, assine com a conta Apple Developer da agência e envie pelo App Store Connect.`,
-      'Nas duas lojas, use o nome, o e-mail e os links de suporte e privacidade acima. Cada nova publicação no Graao atualiza o app sem novo envio (o conteúdo vem da web).'
-    ]
-  };
-}
-
-/** /.well-known/assetlinks.json: the published app of the agency whose domain is this host. */
-export function assetLinksFor(agencies, host) {
-  const clean = String(host || '').toLowerCase().split(':')[0];
-  for (const agency of agencies) {
-    const app = agency?.mobileApp;
-    if (app?.status === 'published' && app.store?.domain === clean && app.store.androidPackage && app.store.fingerprints?.length) {
-      return [{ relation: ['delegate_permission/common.handle_all_urls'], target: { namespace: 'android_app', package_name: app.store.androidPackage, sha256_cert_fingerprints: app.store.fingerprints } }];
-    }
-  }
-  return null;
 }
