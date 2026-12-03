@@ -1380,14 +1380,15 @@ Authorization: Bearer &lt;sua-chave&gt;</pre></div>`,
         const proof = s.verification || [];
         const ready = s.pointing && s.verified && !s.proxied;
         const message = !s.hosting ? 'A conexão automática com a hospedagem não está ativa: peça ao suporte do graao para adicionar o domínio.'
-          : !s.added ? 'O domínio ainda não foi adicionado à hospedagem. Salve de novo em alguns minutos.'
+          : !s.added && /already in use|already assigned|in use by/i.test(s.problem || '') ? 'Este domínio está em outro projeto ou em outra conta da Vercel. Remova ele de lá e clique em Verificar domínio de novo.'
+          : !s.added ? 'A hospedagem ainda não aceitou o domínio. Clique em Verificar domínio de novo em alguns minutos; se continuar, fale com o suporte do graao.'
           : ready ? 'Pronto: o domínio aponta para o graao.'
           : proof.length ? 'Falta provar que o domínio é seu: crie no DNS os registros abaixo e clique em Verificar domínio de novo.'
           : s.proxied ? 'O registro está passando pelo proxy da Cloudflare (nuvem laranja). Mude para “Somente DNS” (nuvem cinza): com o proxy, o endereço mostra erro 525.'
           : 'Aguardando o CNAME: a mudança de DNS pode levar algumas horas.';
         // Os registros que faltam no DNS da agência: o CNAME do endereço e, quando a hospedagem pede, o TXT de posse.
         const records = s.hosting && s.added && !ready ? (s.records || [{ type: 'CNAME', name: s.domain, value: s.cname }, ...proof]) : [];
-        out.innerHTML = `<span>${h(tr(message))}</span>${records.length && s.apex ? `<span>${h(tr(`No campo Nome, digite só o que está na coluna Nome: o painel do domínio completa com .${s.apex} sozinho. @ é o próprio ${s.apex}.`))}</span>` : ''}${s.proxied && proof.length ? `<span class="ag-hint">${h(tr('No Cloudflare, deixe o registro do endereço como “Somente DNS” (nuvem cinza).'))}</span>` : ''}${records.length ? `<span class="surface table-shell ag-gap"><table><thead><tr><th scope="col">${h(tr('Tipo'))}</th><th scope="col">${h(tr('Nome'))}</th><th scope="col">${h(tr('Valor'))}</th></tr></thead><tbody>${records.map(r => `<tr><td>${h(r.type)}</td><td><code>${h(r.name)}</code></td><td><code>${h(r.value)}</code></td></tr>`).join('')}</tbody></table></span>` : ''}`;
+        out.innerHTML = `<span>${h(tr(message))}</span>${!s.added && s.problem ? `<span class="ag-hint">${h(tr('Resposta da hospedagem:'))} ${h(s.problem)}</span>` : ''}${records.length && s.apex ? `<span>${h(tr(`No campo Nome, digite só o que está na coluna Nome: o painel do domínio completa com .${s.apex} sozinho. @ é o próprio ${s.apex}.`))}</span>` : ''}${s.proxied && proof.length ? `<span class="ag-hint">${h(tr('No Cloudflare, deixe o registro do endereço como “Somente DNS” (nuvem cinza).'))}</span>` : ''}${records.length ? `<span class="surface table-shell ag-gap"><table><thead><tr><th scope="col">${h(tr('Tipo'))}</th><th scope="col">${h(tr('Nome'))}</th><th scope="col">${h(tr('Valor'))}</th></tr></thead><tbody>${records.map(r => `<tr><td>${h(r.type)}</td><td><code>${h(r.name)}</code></td><td><code>${h(r.value)}</code></td></tr>`).join('')}</tbody></table></span>` : ''}`;
       } catch (problem) { out.textContent = problem.message; }
       domainCheck.disabled = false;
       return;

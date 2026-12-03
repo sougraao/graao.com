@@ -25,7 +25,7 @@ Com o domínio próprio, seus clientes entram no graao por um endereço da agên
 
 2. Clique em **Salvar dados da empresa**. O graao adiciona o domínio à hospedagem.
 
-3. Clique em **Verificar domínio**. Abaixo do botão aparece uma tabela com os registros que faltam no DNS: o **CNAME** do endereço (por exemplo, `app` apontando para `cname.vercel-dns.com`) e, quando a hospedagem pede, um **TXT** que prova que o domínio é seu. Cada linha traz o tipo, o nome e o valor exatos.
+3. Clique em **Verificar domínio**. Se o domínio ainda não estiver na hospedagem (por exemplo, porque foi salvo antes de a conexão automática ser ligada), o graao adiciona nessa hora. Abaixo do botão aparece uma tabela com os registros que faltam no DNS: o **CNAME** do endereço (por exemplo, `app` apontando para `cname.vercel-dns.com`) e, quando a hospedagem pede, um **TXT** que prova que o domínio é seu. Cada linha traz o tipo, o nome e o valor exatos.
 
 4. No painel do seu domínio, crie os registros da tabela. No campo **Nome**, digite só o que aparece na coluna Nome (`app`, `_vercel` ou `@`): o painel completa com o resto do domínio sozinho. Se digitar o nome inteiro, o registro vira `app.suaagencia.com.br.suaagencia.com.br` e não funciona. Se o domínio estiver na Cloudflare, deixe o registro do endereço como **Somente DNS** (nuvem cinza). Depois volte à **Empresa e marca** e clique em **Verificar domínio** de novo. A mudança de DNS pode levar algumas horas.
 
@@ -74,6 +74,9 @@ Usam. Com o domínio salvo aqui, o link de instalação dos dois aplicativos sai
 
 **Posso usar o domínio principal do site, sem o "app."?**
 Não é recomendado. O domínio principal costuma apontar para o site da agência, e mudá-lo tiraria o site do ar. Use um subdomínio só para o graao. Se mesmo assim usar o domínio principal, a tabela pede um registro **A** com o nome `@` no lugar do CNAME, porque o domínio principal não aceita CNAME.
+
+**A mensagem diz que o domínio está em outro projeto ou em outra conta da Vercel. O que fazer?**
+O domínio, ou o domínio principal dele, já foi ligado a um site seu ou de outra pessoa na Vercel. Entre nessa conta da Vercel, remova o domínio do projeto antigo e clique em **Verificar domínio** de novo. Abaixo da mensagem, o graao mostra a resposta exata da hospedagem.
 
 **Criei os registros e a verificação não passa. O que conferir?**
 Veja se o painel do domínio não juntou o nome duas vezes, como `_vercel.suaagencia.com.br.suaagencia.com.br`. Apague o registro e crie de novo só com o nome curto da tabela. Depois espere alguns minutos e clique em **Verificar domínio**.
