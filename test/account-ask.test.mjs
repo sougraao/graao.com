@@ -130,6 +130,39 @@ test('só o dono libera o Chat com IA; quem não foi liberado recebe 403', async
   assert.equal((await app.send(`/api/account-ask/state?workspace=${outra}`, undefined, asAdm)).status, 200);
 });
 
+test('só o dono libera ações pelo chat; sem o Chat com IA a opção não vale', async t => {
+  const app = await local(t);
+  const ana = (await app.user({ first: 'Ana', role: 'Agency Admin', permissionMode: 'inherit' })).body.result;
+  const asAna = { 'X-Go-User': ana };
+  const marinaData = { first: 'Marina', last: 'Teste', email: 'marina@example.test', role: 'Account User', accounts: ['demo'], permissionMode: 'restricted', permissions: ['contacts'] };
+  const marina = (await app.user({ ...marinaData, askAi: true })).body.result;
+  const asMarina = { 'X-Go-User': marina };
+  const access = async headers => (await app.send('/api/state?workspace=demo', undefined, headers)).body.access;
+
+  // Sem a liberação do dono, a pessoa tem o chat mas não as ações.
+  assert.equal((await access(asMarina)).act, false);
+  // O dono libera as ações; o chat de leitura já estava liberado.
+  assert.equal((await app.send('/api/agency/action', { type: 'save', key: 'users', id: marina, data: { ...marinaData, askAi: true, askAct: true } })).status, 200);
+  assert.equal((await access(asMarina)).act, true);
+  assert.equal((await access()).act, true);
+
+  // Admin da agência não libera as ações de ninguém.
+  const denied = await app.send('/api/agency/action', { type: 'save', key: 'users', id: marina, data: { ...marinaData, askAi: true, askAct: false } }, asAna);
+  assert.equal(denied.status, 403);
+  assert.equal(denied.body.error, 'Só o dono da agência libera ações pelo chat.');
+  const other = (await app.user({ ...marinaData, first: 'Outra', email: 'outra@example.test', askAi: true })).body.result;
+  assert.equal((await app.send('/api/agency/action', { type: 'save', key: 'users', id: other, data: { ...marinaData, first: 'Outra', email: 'outra@example.test', askAi: true, askAct: true } }, asAna)).status, 403);
+
+  // Salvar sem o campo (API, versão antiga da tela) mantém o que o dono liberou.
+  assert.equal((await app.send('/api/agency/action', { type: 'save', key: 'users', id: marina, data: { ...marinaData, askAi: true, phone: '11 9999-0000' } }, asAna)).status, 200);
+  assert.equal((await app.send('/api/agency')).body.agency.users.find(user => user.id === marina).askAct, true);
+  assert.equal((await access(asMarina)).act, true);
+
+  // Sem o Chat com IA, as ações não valem nada.
+  const pedro = (await app.user({ ...marinaData, first: 'Pedro', email: 'pedro@example.test', askAi: false, askAct: true })).body.result;
+  assert.equal((await access({ 'X-Go-User': pedro })).act, false);
+});
+
 test('a IA vê só a subconta aberta e os módulos da pessoa; cada pessoa tem o próprio histórico', async t => {
   const app = await local(t);
   const outra = (await app.send('/api/agency/accounts', { name: 'Outra Loja' })).body.result;
