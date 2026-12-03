@@ -122,6 +122,20 @@ export function requireAgencyCommand(actor, command, agency) {
       (command.data?.role === 'Agency Owner' || agency.users.find(user => user.id === command.id)?.role === 'Agency Owner')) {
     throw denies('Somente o proprietário pode conceder ou alterar o papel de proprietário.');
   }
+  // O Chat com IA das subcontas usa a chave da OpenAI do dono: só o dono libera ou tira.
+  if (command.type === 'save' && command.key === 'users' && actor.role !== 'Agency Owner' && command.data?.askAi !== undefined) {
+    const wanted = [true, 'on', 'true'].includes(command.data.askAi);
+    if (wanted !== (agency.users.find(user => user.id === command.id)?.askAi === true)) {
+      throw denies('Só o dono da agência libera o Chat com IA das subcontas.');
+    }
+  }
+  // As ações pelo chat também valem pela chave da OpenAI do dono: só ele libera ou tira.
+  if (command.type === 'save' && command.key === 'users' && actor.role !== 'Agency Owner' && command.data?.askAct !== undefined) {
+    const wanted = [true, 'on', 'true'].includes(command.data.askAct);
+    if (wanted !== (agency.users.find(user => user.id === command.id)?.askAct === true)) {
+      throw denies('Só o dono da agência libera ações pelo chat.');
+    }
+  }
 }
 
 export function requireWorkspaceCommand(access, command) {

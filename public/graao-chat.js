@@ -8,6 +8,7 @@ import { loadingState, thinkingState } from './beautiful-ui.js';
 import { plainText } from './mention-format.js';
 import { attachMentionInput } from './mention-input.js';
 import { actionCardHtml, hidePartialMention, installMentions, mentionExtension, mentionHtml } from './mentions.js';
+import { PROPOSAL_TEXTS, proposalCardHtml } from './proposal-card.js';
 
 const MAX_ATTACHMENTS = 10;
 const MAX_TEXT_FILE = 512 * 1024;
@@ -24,6 +25,24 @@ const QUICK_PROMPTS = [
   'Quais subcontas ainda não realizaram login?',
   'Quais são os próximos passos recomendados para a agência?'
 ];
+
+// Os textos do Pergunte ao Graao (agência). A subconta passa os dela em `labels` (Pergunte ao <subconta>).
+const GRAAO_LABELS = {
+  name: 'Graao',
+  ask: 'Pergunte ao Graao',
+  placeholder: 'Pergunte ao Graao. Use @ para pessoas e clientes, # para telas.',
+  prompts: QUICK_PROMPTS,
+  empty: 'Suas conversas com o Graao aparecem aqui.',
+  thread: 'Conversa com o Graao',
+  disclaimer: 'O Graao pode cometer erros. Confira informações importantes nos relatórios da agência.',
+  hint: 'Como o Graao deve responder ou o que deve considerar sobre a sua agência?',
+  local: 'Usando o Assistente local com os dados da agência. Conecte sua chave da OpenAI para liberar modelos generativos completos.',
+  deleteAll: 'Isso vai remover todas as conversas salvas desta agência.',
+  loadError: 'Não foi possível carregar o chat do Graao.',
+  skills: 'Habilidades permitem que o Graao execute tarefas avançadas sob demanda com prompts especializados ou arquivos',
+  example: 'Ex.: Responda de forma objetiva, sempre destacando oportunidades de aumento de MRR.',
+  exportName: 'graao-conversas.json'
+};
 
 const TEXT_EXT = /\.(txt|md|markdown|csv|tsv|json|jsonl|js|mjs|cjs|ts|tsx|jsx|py|rb|go|rs|java|kt|c|h|cc|cpp|hpp|cs|php|html?|css|scss|less|sql|sh|bash|ps1|bat|ya?ml|toml|ini|cfg|conf|xml|log|env|vue|svelte|swift|dart|lua|r|tex)$/i;
 
@@ -139,8 +158,22 @@ async function* readEvents(body) {
   }
 }
 
-export function createGraaoChat({ api, flash, onOpenOpenAISettings, getHeaders }) {
-  const settings = { instructions: '', ...readStorage(STORAGE_KEY, {}) };
+// O mesmo chat serve a agência (padrões abaixo) e a subconta, que passa:
+// - base e params: a rota ('/api/account-ask') e o que vai em toda chamada ({ workspace });
+// - hashBase: o endereço da tela ('#ask'), com /<conversa> no fim;
+// - labels(): os textos (veja GRAAO_LABELS); avatar(): o HTML do avatar do assistente;
+// - storageKey: onde ficam as instruções no navegador; sem onOpenOpenAISettings, os botões da OpenAI somem;
+// - mentions: @ e # no campo, com o diretório da agência (só no Pergunte ao Graao);
+// - proposals: o cartão "Confirmar ações" (só no chat da subconta): canAct() diz se a pessoa pode agir pelo chat e
+//   onDecided() roda depois de uma confirmação, para a tela ler os dados que as ações mudaram.
+export function createGraaoChat({ api, flash, onOpenOpenAISettings, getHeaders, base = '/api/ask', params = () => ({}), hashBase = '#agency/ask',
+  labels = () => ({}), avatar = () => graaoLogo, storageKey = STORAGE_KEY, mentions = base === '/api/ask', proposals = null }) {
+  const L = () => ({ ...GRAAO_LABELS, ...(labels() || {}) });
+  const askUrl = (op, extra = {}) => {
+    const search = new URLSearchParams({ ...params(), ...extra }).toString();
+    return `${base}/${op}${search ? `?${search}` : ''}`;
+  };
+  const settings = { instructions: '', ...readStorage(storageKey, {}) };
   const state = {
     loaded: false,
     config: { mode: 'local', source: 'local', defaultModel: 'local', models: ['local'] },
@@ -206,7 +239,7 @@ export function createGraaoChat({ api, flash, onOpenOpenAISettings, getHeaders }
           <button type="button" class="sc-icon-btn sc-mobile-only" data-sc-action="toggle-sidebar" aria-label="Abrir histórico">${icon('menu', 19)}</button>
           <div class="sc-model-picker">
             <button type="button" class="sc-model-btn" data-sc="model-btn" aria-haspopup="dialog" aria-expanded="false">
-              <span>Graao</span>
+              <span data-sc="assistant-name">Graao</span>
               <span class="sc-model-badge" data-sc="model-name">Assistente local</span>
               ${icon('chevronDown', 15)}
             </button>
@@ -229,7 +262,7 @@ export function createGraaoChat({ api, flash, onOpenOpenAISettings, getHeaders }
         <button type="button" class="sc-scroll-down" data-sc="scroll-down" aria-label="Rolar até o fim" hidden>${icon('arrowDown', 17)}</button>
 
         <section class="sc-home">
-          <div class="sc-home-badge" aria-hidden="true">${graaoLogo}</div>
+          <div class="sc-home-badge" data-sc="home-badge" aria-hidden="true">${graaoLogo}</div>
           <h1 data-sc="home-title">Por onde começamos?</h1>
           <p class="sc-home-sub" data-sc="home-sub" hidden>Este chat não vai aparecer no histórico nem ser salvo.</p>
         </section>
@@ -244,7 +277,7 @@ export function createGraaoChat({ api, flash, onOpenOpenAISettings, getHeaders }
                   <button type="button" class="sc-menu-item" data-sc-action="attach">${icon('paperclip', 17)}<span>Adicionar fotos e arquivos</span></button>
                 </div>
               </div>
-              <label class="sr-only" for="sc-prompt">Pergunte ao Graao</label>
+              <label class="sr-only" for="sc-prompt" data-sc="prompt-label">Pergunte ao Graao</label>
               <textarea id="sc-prompt" class="sc-text" data-sc="prompt" rows="1" placeholder="Pergunte ao Graao. Use @ para pessoas e clientes, # para telas." aria-label="Pergunte ao Graao"></textarea>
               <button type="button" class="sc-icon-btn sc-mic" data-sc="dictate-btn" aria-label="Iniciar ditado" title="Ditar">${icon('mic', 18)}</button>
               <button type="submit" class="sc-send" data-sc="send-btn" aria-label="Enviar mensagem"></button>
@@ -254,7 +287,8 @@ export function createGraaoChat({ api, flash, onOpenOpenAISettings, getHeaders }
           <div class="sc-suggestions" data-sc="suggestions">
             ${QUICK_PROMPTS.map(p => `<button type="button" class="sc-suggestion" data-sc-action="quick-prompt" data-q="${escapeHtml(p)}">${escapeHtml(p)}</button>`).join('')}
           </div>
-          <p class="sc-disclaimer">O Graao pode cometer erros. Confira informações importantes nos relatórios da agência.</p>
+          <p class="sc-temp-hint" data-sc="temp-hint" hidden></p>
+          <p class="sc-disclaimer" data-sc="disclaimer">O Graao pode cometer erros. Confira informações importantes nos relatórios da agência.</p>
         </div>
 
         <div class="sc-drop-overlay" data-sc="drop-overlay" hidden><div>Solte os arquivos aqui para anexar à conversa</div></div>
@@ -295,7 +329,7 @@ export function createGraaoChat({ api, flash, onOpenOpenAISettings, getHeaders }
         <div class="sc-tab-pane active" data-sc-pane="general">
           <div class="sc-setting-block">
             <label class="sc-setting-label" for="sc-instructions">Instruções personalizadas</label>
-            <p class="sc-setting-hint">Como o Graao deve responder ou o que deve considerar sobre a sua agência?</p>
+            <p class="sc-setting-hint" data-sc="instructions-hint">Como o Graao deve responder ou o que deve considerar sobre a sua agência?</p>
             <textarea id="sc-instructions" data-sc="instructions" rows="4" placeholder="Ex.: Responda de forma objetiva, sempre destacando oportunidades de aumento de MRR."></textarea>
             <div class="sc-setting-actions">
               <button type="button" class="primary" data-sc-action="save-instructions">Salvar instruções</button>
@@ -306,7 +340,7 @@ export function createGraaoChat({ api, flash, onOpenOpenAISettings, getHeaders }
               <div class="sc-setting-label">Provedor de IA</div>
               <p class="sc-setting-hint" data-sc="provider-info"></p>
             </div>
-            <button type="button" class="secondary" data-sc-action="open-openai">Configurar OpenAI</button>
+            <button type="button" class="secondary" data-sc-action="open-openai" data-sc="openai-btn">Configurar OpenAI</button>
           </div>
           <div class="sc-setting-row">
             <div>
@@ -318,7 +352,7 @@ export function createGraaoChat({ api, flash, onOpenOpenAISettings, getHeaders }
           </div>
           <div class="sc-setting-row">
             <div class="sc-setting-label">Exportar conversas</div>
-            <a class="secondary" href="/api/ask/export" download="graao-conversas.json">Exportar JSON</a>
+            <a class="secondary" href="/api/ask/export" download="graao-conversas.json" data-sc="export-link">Exportar JSON</a>
           </div>
           <div class="sc-setting-row">
             <div class="sc-setting-label">Excluir todos os chats</div>
@@ -430,13 +464,41 @@ export function createGraaoChat({ api, flash, onOpenOpenAISettings, getHeaders }
     confirmText: Q('confirm-text'),
     confirmOk: Q('confirm-ok'),
     voiceBanner: Q('voice-banner'),
-    voiceStatus: Q('voice-status')
+    voiceStatus: Q('voice-status'),
+    assistantName: Q('assistant-name'),
+    homeBadge: Q('home-badge'),
+    promptLabel: Q('prompt-label'),
+    suggestions: Q('suggestions'),
+    disclaimer: Q('disclaimer'),
+    tempHint: Q('temp-hint'),
+    instructionsHint: Q('instructions-hint'),
+    openAIBtn: Q('openai-btn'),
+    exportLink: Q('export-link')
   };
 
   if (!SpeechRec) els.dictateBtn.hidden = true;
 
+  // Os textos que mudam com a subconta aberta (o nome dela, os módulos de quem pergunta): a cada mount.
+  function applyLabels() {
+    const t = L();
+    els.assistantName.textContent = t.name;
+    els.homeBadge.innerHTML = avatar();
+    els.historyEmpty.textContent = t.empty;
+    els.thread.setAttribute('aria-label', t.thread);
+    els.promptLabel.textContent = t.ask;
+    els.prompt.placeholder = t.placeholder;
+    els.prompt.setAttribute('aria-label', t.ask);
+    els.suggestions.innerHTML = t.prompts.map(p => `<button type="button" class="sc-suggestion" data-sc-action="quick-prompt" data-q="${escapeHtml(p)}">${escapeHtml(p)}</button>`).join('');
+    els.disclaimer.textContent = t.disclaimer;
+    els.instructionsHint.textContent = t.hint;
+    els.instructions.placeholder = t.example;
+    els.openAIBtn.hidden = !onOpenOpenAISettings;
+    els.exportLink.href = askUrl('export');
+    els.exportLink.download = t.exportName;
+  }
+
   function syncHash(convId) {
-    const target = convId ? `#agency/ask/${convId}` : '#agency/ask';
+    const target = convId ? `${hashBase}/${convId}` : hashBase;
     if (location.hash !== target) history.replaceState(null, '', target);
   }
 
@@ -486,7 +548,7 @@ export function createGraaoChat({ api, flash, onOpenOpenAISettings, getHeaders }
     leaveCurrent();
     closeSidebarOnMobile();
     try {
-      const conv = await api(`/api/ask/conversation?id=${encodeURIComponent(id)}`);
+      const conv = await api(askUrl('conversation', { id }));
       state.conv = conv;
       state.temporary = Boolean(conv.temporary);
       if (updateHash && !conv.temporary) syncHash(id);
@@ -513,6 +575,9 @@ export function createGraaoChat({ api, flash, onOpenOpenAISettings, getHeaders }
     els.homeSub.hidden = !state.temporary;
     els.tempBtn.setAttribute('aria-pressed', String(state.temporary));
     els.tempBtn.title = state.temporary ? 'Desativar chat temporário' : 'Ativar chat temporário';
+    // No chat temporário a IA só consulta: quem pode agir pelo chat fica sabendo onde as ações funcionam.
+    els.tempHint.textContent = PROPOSAL_TEXTS.temporary;
+    els.tempHint.hidden = !(state.temporary && proposals?.canAct?.());
     renderModels();
     renderHistory();
     renderThread();
@@ -530,7 +595,7 @@ export function createGraaoChat({ api, flash, onOpenOpenAISettings, getHeaders }
       if (id === state.model) item.insertAdjacentHTML('beforeend', `<span class="sc-check">${icon('check', 16)}</span>`);
       els.modelList.append(item);
     }
-    if (state.config.mode === 'local') {
+    if (state.config.mode === 'local' && onOpenOpenAISettings) {
       els.modelList.append(el('div', 'sc-menu-sep'));
       const connect = el('button', 'sc-menu-item');
       connect.type = 'button';
@@ -563,7 +628,7 @@ export function createGraaoChat({ api, flash, onOpenOpenAISettings, getHeaders }
         requestAnimationFrame(() => { input.focus(); input.select(); });
       } else {
         const a = el('a', null, item.title || DEFAULT_TITLE);
-        a.href = `#agency/ask/${item.id}`;
+        a.href = `${hashBase}/${item.id}`;
         a.dataset.scAction = 'open-conv';
         a.title = item.title || DEFAULT_TITLE;
         li.append(a, iconButton('more', 'Opções da conversa', 'chat-more', 'sc-item-more', 16));
@@ -682,7 +747,7 @@ export function createGraaoChat({ api, flash, onOpenOpenAISettings, getHeaders }
     const row = el('div', 'sc-assistant-row');
     const av = el('div', 'sc-avatar');
     av.setAttribute('aria-hidden', 'true');
-    av.innerHTML = graaoLogo;
+    av.innerHTML = avatar();
     const body = el('div', 'sc-assistant-body');
     if (meta.reasoning) body.append(reasoningBlock(meta.reasoning, meta.reasoning_ms));
     const md = el('div', 'sc-markdown');
@@ -694,6 +759,8 @@ export function createGraaoChat({ api, flash, onOpenOpenAISettings, getHeaders }
       created.innerHTML = meta.actions.filter(a => a?.type === 'demand').map(actionCardHtml).join('');
       body.append(created);
     }
+    // As ações que a IA propôs nesta resposta (chat da subconta): só rodam depois do Confirmar da pessoa.
+    if (proposals && meta.proposal) body.insertAdjacentHTML('beforeend', proposalCardHtml(meta.proposal));
     if (meta.finish_details?.type === 'interrupted') body.append(el('div', 'sc-interrupted', 'Resposta interrompida'));
     row.append(av, body);
     turn.append(row);
@@ -871,12 +938,45 @@ export function createGraaoChat({ api, flash, onOpenOpenAISettings, getHeaders }
     runStream({ action: 'variant', parentId: userMessageId });
   }
 
+  // Uma resposta nova vence a proposta que ainda esperava a pessoa (o servidor faz o mesmo ao receber a mensagem).
+  function expirePending(conv) {
+    if (conv.temporary) return;
+    for (const node of Object.values(conv.mapping || {})) {
+      const proposal = node?.message?.metadata?.proposal;
+      if (proposal?.status === 'pending') proposal.status = 'expired';
+    }
+  }
+
+  // Confirmar ou Cancelar no cartão: o botão some na hora (clique duplo não conta duas vezes) e o servidor decide.
+  async function decideProposal(nodeId, decision) {
+    const conv = state.conv;
+    const proposal = conv?.mapping[nodeId]?.message?.metadata?.proposal;
+    if (!conv?.id || proposal?.status !== 'pending' || state.stream) return;
+    const before = { ...proposal };
+    proposal.status = decision === 'confirm' ? 'running' : 'canceled';
+    renderThread();
+    try {
+      const out = await api(askUrl('proposal'), { conversationId: conv.id, nodeId, proposalId: proposal.id, decision });
+      if (out?.proposal) Object.assign(proposal, out.proposal);
+      if (decision === 'confirm') proposals?.onDecided?.();
+    } catch (err) {
+      flash(err.message || 'Não foi possível concluir.', true);
+      // Já decidida ou expirada no servidor: a conversa salva diz como ficou.
+      if (err.status === 409) {
+        if (state.conv === conv && !state.stream) await openConversation(conv.id, { updateHash: false });
+        return;
+      }
+      Object.assign(proposal, before);
+    }
+    if (state.conv === conv) renderThread();
+  }
+
   function createStreamView() {
     const turn = el('div', 'sc-turn assistant');
     const row = el('div', 'sc-assistant-row');
     const av = el('div', 'sc-avatar');
     av.setAttribute('aria-hidden', 'true');
-    av.innerHTML = graaoLogo;
+    av.innerHTML = avatar();
     const body = el('div', 'sc-assistant-body');
     const loader = loadingState({ label: 'Pensando' });
     loader.el.classList.add('sc-loading');
@@ -893,6 +993,7 @@ export function createGraaoChat({ api, flash, onOpenOpenAISettings, getHeaders }
   async function runStream({ action, parentId, message }) {
     const conv = state.conv;
     state.error = null;
+    expirePending(conv);
     const stream = {
       conv,
       controller: new AbortController(),
@@ -920,7 +1021,7 @@ export function createGraaoChat({ api, flash, onOpenOpenAISettings, getHeaders }
     };
 
     try {
-      const res = await fetch('/api/ask/conversation', {
+      const res = await fetch(askUrl('conversation'), {
         method: 'POST',
         headers: { ...(getHeaders?.() || {}), 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
@@ -935,6 +1036,7 @@ export function createGraaoChat({ api, flash, onOpenOpenAISettings, getHeaders }
         else if (event === 'reasoning') onReasoning(stream, data.v);
         else if (event === 'delta') onDelta(stream, data.v);
         else if (event === 'tool') onTool(stream, data);
+        else if (event === 'proposal') stream.proposal = data;
         else if (event === 'done') finishStream(stream, data.message);
         else if (event === 'error') finishStream(stream, data.assistant_message, data.message);
         else if (event === 'title') onTitle(data);
@@ -1035,6 +1137,7 @@ export function createGraaoChat({ api, flash, onOpenOpenAISettings, getHeaders }
     stream.loader.destroy();
     state.stream = null;
     const conv = stream.conv;
+    if (assistant && stream.proposal && !assistant.metadata?.proposal) assistant.metadata = { ...assistant.metadata, proposal: stream.proposal };
     if (assistant && !conv.mapping[assistant.id]) {
       conv.mapping[assistant.id] = { id: assistant.id, message: assistant, parent: stream.parentId, children: [] };
       conv.mapping[stream.parentId]?.children.push(assistant.id);
@@ -1082,7 +1185,7 @@ export function createGraaoChat({ api, flash, onOpenOpenAISettings, getHeaders }
     conv.current_node = leaf.id;
     state.error = null;
     renderThread();
-    if (conv.id) api('/api/ask/branch', { id: conv.id, current_node: leaf.id }).catch(() => {});
+    if (conv.id) api(askUrl('branch'), { id: conv.id, current_node: leaf.id }).catch(() => {});
   }
 
   async function setFeedback(nodeId, rating) {
@@ -1094,7 +1197,7 @@ export function createGraaoChat({ api, flash, onOpenOpenAISettings, getHeaders }
     flash(next ? 'Obrigado pelo seu feedback.' : 'Feedback removido.');
     if (!conv.id) return;
     try {
-      await api('/api/ask/feedback', { id: conv.id, messageId: nodeId, rating: next });
+      await api(askUrl('feedback'), { id: conv.id, messageId: nodeId, rating: next });
     } catch {
       flash('Não foi possível salvar seu feedback.', true);
     }
@@ -1317,7 +1420,7 @@ export function createGraaoChat({ api, flash, onOpenOpenAISettings, getHeaders }
       item.title = title;
       if (state.conv?.id === item.id) state.conv.title = title;
       try {
-        await api('/api/ask/rename', { id: item.id, title });
+        await api(askUrl('rename'), { id: item.id, title });
       } catch (err) {
         flash(err.message || 'Não foi possível renomear.', true);
       }
@@ -1344,7 +1447,7 @@ export function createGraaoChat({ api, flash, onOpenOpenAISettings, getHeaders }
     const ok = await confirmDialog('Excluir chat?', `Isso vai excluir “${item?.title || DEFAULT_TITLE}”.`);
     if (!ok) return;
     try {
-      await api('/api/ask/delete', { id });
+      await api(askUrl('delete'), { id });
       state.list = state.list.filter(c => c.id !== id);
       if (state.conv?.id === id) showHome();
       else renderHistory();
@@ -1367,7 +1470,7 @@ export function createGraaoChat({ api, flash, onOpenOpenAISettings, getHeaders }
     const q = els.searchInput.value;
     let items = [];
     try {
-      items = (await api(`/api/ask/search?q=${encodeURIComponent(q)}`)).items || [];
+      items = (await api(askUrl('search', { q }))).items || [];
     } catch {}
     if (q !== els.searchInput.value) return;
     els.searchResults.textContent = '';
@@ -1418,7 +1521,7 @@ export function createGraaoChat({ api, flash, onOpenOpenAISettings, getHeaders }
       empty.innerHTML = `
         <div class="sc-empty-icon">🎯</div>
         <h4>Nenhuma habilidade adicionada</h4>
-        <p>Habilidades permitem que o Graao execute tarefas avançadas sob demanda com prompts especializados ou arquivos <code>SKILL.md</code>.</p>
+        <p>${escapeHtml(L().skills)} <code>SKILL.md</code>.</p>
         <button type="button" class="primary" data-sc-action="open-skill-form">+ Adicionar primeira habilidade</button>
       `;
       els.skillsList.append(empty);
@@ -1505,7 +1608,7 @@ export function createGraaoChat({ api, flash, onOpenOpenAISettings, getHeaders }
     }
 
     try {
-      const res = await api('/api/ask/skills', { id, name, description, instructions });
+      const res = await api(askUrl('skills'), { id, name, description, instructions });
       state.skills = res.skills;
       closeSkillForm();
       renderSkillsUI();
@@ -1520,7 +1623,7 @@ export function createGraaoChat({ api, flash, onOpenOpenAISettings, getHeaders }
     const ok = await confirmDialog('Excluir habilidade?', `Deseja realmente remover "${sk?.name || 'esta habilidade'}"?`, 'Excluir');
     if (!ok) return;
     try {
-      const res = await api('/api/ask/skills', { action: 'delete', id });
+      const res = await api(askUrl('skills'), { action: 'delete', id });
       state.skills = res.skills;
       renderSkillsUI();
       flash('Habilidade removida.');
@@ -1533,7 +1636,7 @@ export function createGraaoChat({ api, flash, onOpenOpenAISettings, getHeaders }
     const sk = (state.skills || []).find(s => s.id === id);
     if (!sk) return;
     try {
-      const res = await api('/api/ask/skills', { ...sk, enabled });
+      const res = await api(askUrl('skills'), { ...sk, enabled });
       state.skills = res.skills;
       renderSkillsUI();
       flash(enabled ? `Habilidade "${sk.name}" ativada.` : `Habilidade "${sk.name}" desativada.`);
@@ -1546,7 +1649,7 @@ export function createGraaoChat({ api, flash, onOpenOpenAISettings, getHeaders }
     if (!file) return;
     try {
       const rawMarkdown = await file.text();
-      const res = await api('/api/ask/skills', { rawMarkdown });
+      const res = await api(askUrl('skills'), { rawMarkdown });
       state.skills = res.skills;
       renderSkillsUI();
       flash(`Habilidade importada de "${file.name}".`);
@@ -1562,7 +1665,7 @@ export function createGraaoChat({ api, flash, onOpenOpenAISettings, getHeaders }
     els.instructions.value = settings.instructions;
     els.providerInfo.textContent = state.config.mode === 'live'
       ? `Conectado à IA generativa · modelo atual: ${modelLabel(state.model)}.`
-      : 'Usando o Assistente local com os dados da agência. Conecte sua chave da OpenAI para liberar modelos generativos completos.';
+      : L().local;
     renderSkillsUI();
     closeSkillForm();
     els.settingsModal.showModal();
@@ -1672,6 +1775,10 @@ export function createGraaoChat({ api, flash, onOpenOpenAISettings, getHeaders }
       case 'edit-send':
         submitEdit(turnId, target.closest('.sc-edit-box').querySelector('textarea').value);
         break;
+      case 'proposal-confirm':
+      case 'proposal-cancel':
+        void decideProposal(turnId, action === 'proposal-confirm' ? 'confirm' : 'cancel');
+        break;
       case 'branch-prev':
       case 'branch-next':
         switchBranch(turnId, action === 'branch-prev' ? -1 : 1);
@@ -1715,9 +1822,9 @@ export function createGraaoChat({ api, flash, onOpenOpenAISettings, getHeaders }
       case 'save-instructions': {
         const nextInstructions = els.instructions.value.trim();
         try {
-          const saved = await api('/api/ask/settings', { instructions: nextInstructions });
+          const saved = await api(askUrl('settings'), { instructions: nextInstructions });
           settings.instructions = saved.instructions ?? nextInstructions;
-          writeStorage(STORAGE_KEY, settings);
+          writeStorage(storageKey, settings);
           flash('Instruções personalizadas salvas.');
         } catch (err) {
           flash(err.message || 'Não foi possível salvar as instruções.', true);
@@ -1729,10 +1836,10 @@ export function createGraaoChat({ api, flash, onOpenOpenAISettings, getHeaders }
         break;
       case 'delete-all': {
         els.settingsModal.close();
-        const ok = await confirmDialog('Excluir todos os chats?', 'Isso vai remover todas as conversas salvas desta agência.', 'Excluir tudo');
+        const ok = await confirmDialog('Excluir todos os chats?', L().deleteAll, 'Excluir tudo');
         if (!ok) break;
         try {
-          await api('/api/ask/delete-all', {});
+          await api(askUrl('delete-all'), {});
           state.list = [];
           showHome();
           flash('Todas as conversas foram excluídas.');
@@ -1807,7 +1914,7 @@ export function createGraaoChat({ api, flash, onOpenOpenAISettings, getHeaders }
   });
 
   // Menções (spec 5.2 e 5.3): sugestões no campo e pílulas conferidas, com cartão, na conversa.
-  attachMentionInput(els.prompt, { loadDirectory: () => api('/api/mentions/directory?scope=agency') });
+  if (mentions) attachMentionInput(els.prompt, { loadDirectory: () => api('/api/mentions/directory?scope=agency') });
   installMentions(document.body, { request: path => api(path) });
 
   els.prompt.addEventListener('input', () => {
@@ -1882,8 +1989,8 @@ export function createGraaoChat({ api, flash, onOpenOpenAISettings, getHeaders }
     if (!file) return;
     try {
       const data = JSON.parse(await file.text());
-      const { imported } = await api('/api/ask/import', Array.isArray(data) ? { conversations: data } : data);
-      const refreshed = await api('/api/ask/state');
+      const { imported } = await api(askUrl('import'), Array.isArray(data) ? { conversations: data } : data);
+      const refreshed = await api(askUrl('state'));
       state.list = refreshed.items || [];
       renderHistory();
       flash(imported === 1 ? '1 conversa importada.' : `${imported} conversas importadas.`);
@@ -1928,7 +2035,7 @@ export function createGraaoChat({ api, flash, onOpenOpenAISettings, getHeaders }
 
   async function refreshState(targetConvId = '') {
     try {
-      const data = await api('/api/ask/state');
+      const data = await api(askUrl('state'));
       state.config = data.config || state.config;
       state.models = data.config?.models?.length ? data.config.models : ['local'];
       if (!state.model || !state.models.includes(state.model)) {
@@ -1937,7 +2044,7 @@ export function createGraaoChat({ api, flash, onOpenOpenAISettings, getHeaders }
       state.list = data.items || [];
       if (typeof data.instructions === 'string') {
         settings.instructions = data.instructions;
-        writeStorage(STORAGE_KEY, settings);
+        writeStorage(storageKey, settings);
       }
       if (Array.isArray(data.skills)) {
         state.skills = data.skills;
@@ -1948,7 +2055,7 @@ export function createGraaoChat({ api, flash, onOpenOpenAISettings, getHeaders }
         await openConversation(targetConvId, { updateHash: false });
       }
     } catch (err) {
-      flash(err.message || 'Não foi possível carregar o chat do Graao.', true);
+      flash(err.message || L().loadError, true);
     }
   }
 
@@ -1959,6 +2066,7 @@ export function createGraaoChat({ api, flash, onOpenOpenAISettings, getHeaders }
       host.textContent = '';
       host.append(root);
     }
+    applyLabels();
     updateComposer();
     if (!state.loaded) {
       render();

@@ -343,3 +343,6 @@ label.ag-sw{position:relative;display:inline-flex;width:38px;height:22px;flex:no
 .ag-logo-display .choice:has(input:focus-visible){outline:2px solid var(--g-brand);outline-offset:2px}
 .ag-logo-display small{grid-column:1/-1}
 @media (max-width:640px){.ag-logo-display{grid-template-columns:1fr}}
+/* Opção travada no usuário (ex.: Chat com IA, que só o dono libera): o aviso vai na linha de baixo. */
+label.check:has(.ag-check-note){display:grid;grid-template-columns:auto 1fr;column-gap:7px;row-gap:2px;align-items:center;cursor:not-allowed}
+.ag-check-note{grid-column:2;font-weight:500}
