@@ -32,3 +32,14 @@ test('finds and replaces image urls', () => {
   assert.match(swapped.html, /graao\.com\/asset\/h\.png/);
   assert.equal(swapped.nested[0], 'https://graao.com/asset/h.png');
 });
+
+test('o gatilho de ligação do GHL (call_status) não vira gatilho no graao e entra nas notas do que não foi importado', () => {
+  const source = structuredClone(fixture);
+  const workflow = source.dump.workflows[0];
+  source.triggers = { ...source.triggers, [workflow._id]: [{ id: 'Fx-call', type: 'call_status', active: true, workflow_id: workflow._id,
+    conditions: [{ field: 'call_status', operator: 'index-of-true', value: ['no-answer', 'voicemail'] }, { field: 'message.direction', operator: '==', value: 'inbound' }] }] };
+  const { assets, notes } = convert({ ...source, page: () => pageHtml }, { prefix: 'gi' });
+  const converted = assets.workflows.find(row => row.name === workflow.name);
+  assert.deepEqual(converted.triggers.filter(trigger => trigger.type === 'call_details'), []);
+  assert.ok(notes.some(text => /ligações não existem no graao/.test(text)), notes.join(' | '));
+});

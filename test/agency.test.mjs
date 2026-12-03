@@ -340,9 +340,9 @@ test('SaaS Configurator, sub-account feature switches, email domain and app rese
   const ws = (await local.call('/api/agency')).body.overview.accounts[0].id;
 
   assert.equal((await action(local, { type: 'saas-mode', data: { enabled: true } })).body.agency.saas.enabled, true);
-  assert.equal((await action(local, { type: 'saas-rebilling', data: { phone: 11 } })).status, 400);
-  const rebill = Object.fromEntries(['phone', 'email', 'automations', 'ai', 'whatsapp', 'voice-ai', 'enrichment', 'domains'].map(k => [k, 1]));
-  assert.equal((await action(local, { type: 'saas-rebilling', data: { ...rebill, phone: 1.5 } })).body.agency.saas.rebilling.phone, 1.5);
+  assert.equal((await action(local, { type: 'saas-rebilling', data: { email: 11 } })).status, 400);
+  const rebill = Object.fromEntries(['email', 'automations', 'ai', 'whatsapp', 'enrichment', 'domains'].map(k => [k, 1]));
+  assert.equal((await action(local, { type: 'saas-rebilling', data: { ...rebill, email: 1.5 } })).body.agency.saas.rebilling.email, 1.5);
   assert.deepEqual((await action(local, { type: 'saas-account', id: ws, data: { enabled: true } })).body.agency.saas.accounts, [ws]);
 
   // Number Intelligence starts off: rebilling it is refused until it is enabled; disabling clears rebilling.

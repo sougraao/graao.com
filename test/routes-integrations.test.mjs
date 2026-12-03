@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWhatsappRoutes, createWhatsappWebhookRoutes } from '../routes/whatsapp.mjs';
 import { createConnectorHookRoutes, createConnectorRoutes } from '../routes/connectors.mjs';
-import { createPhoneRoutes, createTwilioWebhookRoutes } from '../routes/phone.mjs';
+import { createPhoneRoutes } from '../routes/phone.mjs';
 import { createPushRoutes } from '../routes/push.mjs';
 import { NEXT_ROUTE } from '../routes/next-route.mjs';
 
@@ -20,7 +20,6 @@ test('WhatsApp, conectores, telefone e push devolvem NEXT_ROUTE para caminhos de
     [createWhatsappRoutes, [['/api/whatsapp/webhook/x', 'POST'], ['/api/whatsapp'], ['/api/wahax/test']]],
     [createConnectorHookRoutes, [[`/api/connectors/hook/demo/slack/${'a'.repeat(24)}`], [`/api/connectors/hook/demo/slack/${'a'.repeat(10)}`, 'POST'], ['/api/connectors/status']]],
     [createConnectorRoutes, [[`/api/connectors/hook/demo/slack/${'a'.repeat(24)}`, 'POST'], ['/api/connector/status']]],
-    [createTwilioWebhookRoutes, [['/api/phone/twilio/voice'], ['/api/phone/calls', 'POST']]],
     [createPhoneRoutes, [['/api/phones'], ['/api/phonex/calls']]],
     [createPushRoutes, [['/api/push/key', 'POST'], ['/api/push/subscribe'], ['/api/push/outro', 'POST']]],
   ];

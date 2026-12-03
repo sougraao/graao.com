@@ -551,10 +551,6 @@ const brandMarks = {
     highlight: '#4285f4',
     body: `<path fill="currentColor" d="M15.86 3.6a2.35 2.35 0 0 0-3.21.86L5.6 16.65a2.35 2.35 0 1 0 4.07 2.35l7.05-12.19a2.35 2.35 0 0 0-.86-3.21Z" opacity=".78"/><path fill="currentColor" d="M18.4 16.65 14.34 9.6l-2.35 4.07 2.34 4.07a2.35 2.35 0 0 0 4.07-1.09Z"/><circle cx="7.64" cy="17.83" r="2.35" fill="currentColor"/>`
   },
-  twilio: {
-    highlight: '#f22f46',
-    body: `<path fill="currentColor" fill-rule="evenodd" clip-rule="evenodd" d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm0 2.7a7.3 7.3 0 1 0 0 14.6 7.3 7.3 0 0 0 0-14.6Zm-2.6 2.8a1.9 1.9 0 1 0 0 3.8 1.9 1.9 0 0 0 0-3.8Zm5.2 0a1.9 1.9 0 1 0 0 3.8 1.9 1.9 0 0 0 0-3.8Zm-5.2 5.2a1.9 1.9 0 1 0 0 3.8 1.9 1.9 0 0 0 0-3.8Zm5.2 0a1.9 1.9 0 1 0 0 3.8 1.9 1.9 0 0 0 0-3.8Z"/>`
-  },
   'google-calendar': { highlight: '#4285f4', fallbackIcon: 'cal' },
   email: { highlight: 'var(--g-brand)', fallbackIcon: 'mail' }
 };
@@ -571,7 +567,6 @@ const brandAliases = {
   'Entrega de e-mail': 'email',
   'Provedor de e-mail': 'email',
   'AbacatePay': 'abacatepay',
-  'Twilio': 'twilio',
   'WhatsApp': 'whatsapp',
   'OpenAI': 'openai'
 };
