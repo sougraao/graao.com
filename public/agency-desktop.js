@@ -3,6 +3,7 @@
 // (publish, version, link to install). The server side is agency-desktop.mjs.
 import { icon } from './icons.js';
 import { colorPicker } from './color-picker.js';
+import { appOrigin } from './app-link.js';
 
 const h = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
 export const desktopPresets = [
@@ -28,7 +29,9 @@ function screen(app) {
 export function desktopPage(agency, origin, agencyId) {
   const app = { appName: 'Minha agência', title: '', subtitle: '', theme: { preset: 'graao', background: '#111111', text: '#f5f5f5', button: '#ff6b1a', buttonText: '#111111' }, status: 'draft', version: 0, ...agency.desktopApp };
   app.theme = { preset: 'graao', background: '#111111', text: '#f5f5f5', button: '#ff6b1a', buttonText: '#111111', ...(agency.desktopApp?.theme || {}) };
-  const link = `${origin}/desktop/${agencyId}/`;
+  // O link sai com o domínio White Label da agência; sem ele, com o endereço aberto (app-link.js).
+  const domain = agency.company?.domain || '';
+  const link = `${appOrigin(domain, origin)}/desktop/${agencyId}/`;
   const steps = [Boolean(app.icon), Boolean(app.appName && app.title && app.subtitle), app.status === 'published'];
   return `<div class="page"><header class="page-head"><div><h1>Aplicativo desktop</h1><p>O app da sua agência para Windows, macOS e Linux: janela própria, seu nome e seu ícone, abrindo direto na tela de entrada com a sua marca.</p></div></header>
     <div class="dk-progress" role="progressbar" aria-valuenow="${Math.round(steps.filter(Boolean).length / 3 * 100)}" aria-valuemin="0" aria-valuemax="100"><span style="width:${Math.round(steps.filter(Boolean).length / 3 * 100)}%"></span></div>
@@ -39,7 +42,9 @@ export function desktopPage(agency, origin, agencyId) {
       <div class="field-grid dk-colors">${tokens.map(([key, label]) => colorPicker(app.theme[key], { name: key, id: `dk-${key}-color`, label, fallback: '#111111' })).join('')}</div></div></section>
       <section class="set-section"><header class="set-head"><h2>Identidade</h2><p class="dim">O nome na barra de tarefas e os textos da tela de entrada.</p></header><div class="set-body">
       <div class="field-grid"><label>Nome do app *<input name="appName" required maxlength="50" value="${h(app.appName)}" placeholder="Ex.: Agência Norte"></label>
-        <label>Domínio (opcional)<input name="domain" maxlength="200" value="${h(app.domain || '')}" placeholder="app.suaagencia.com.br"></label></div>
+        <div class="dk-domain"><span class="dk-domain-label">Endereço do app</span>${domain
+          ? `<p><b>${h(domain)}</b> · <a class="text-link" href="#agency/settings/company">Trocar o domínio</a></p><small class="dim">O domínio White Label da agência.</small>`
+          : `<p><a class="text-link" href="#agency/settings/company">Configurar o domínio</a></p><small class="dim">Sem domínio White Label, o app usa o endereço do graao.</small>`}</div></div>
       <label>Título da tela de entrada *<input name="title" required maxlength="150" value="${h(app.title)}"></label>
       <label>Subtítulo *<input name="subtitle" required maxlength="200" value="${h(app.subtitle)}"></label></div></section>
       <section class="set-section"><header class="set-head"><h2>Imagens</h2><p class="dim">Só o ícone é obrigatório.</p></header><div class="set-body is-pairs">${images.map(([key, label, hint, accept]) => `<div class="dk-image"><label>${label}<input type="file" name="${key}File" accept="${accept}"></label>
@@ -95,7 +100,7 @@ const fitted = (dataUrl, maxWidth) => new Promise((resolve, reject) => {
 export async function readDesktop(form) {
   const f = form.elements, theme = { preset: form.querySelector('[name="preset"]:checked')?.value || 'custom' };
   for (const [key] of tokens) theme[key] = f[key].value;
-  const data = { appName: f.appName.value, title: f.title.value, subtitle: f.subtitle.value, domain: f.domain.value, theme };
+  const data = { appName: f.appName.value, title: f.title.value, subtitle: f.subtitle.value, theme };
   const iconFile = f.iconFile.files[0];
   if (iconFile) { const raw = await readFile(iconFile); data.icon = await squarePng(raw, 1024); data.icon512 = await squarePng(raw, 512); data.icon192 = await squarePng(raw, 192); }
   if (f.logoFile.files[0]) data.logo = await fitted(await readFile(f.logoFile.files[0]), 1024);
