@@ -1290,6 +1290,193 @@
   display: none;
 }
 
+/* O cartão "Confirmar ações" do chat da subconta: o que a IA propôs, antes e depois da decisão da pessoa. */
+.sc-proposal {
+  margin-top: 12px;
+  border: 1px solid var(--sc-border-2);
+  border-radius: var(--r-card);
+  background: var(--sc-panel);
+  overflow: hidden;
+}
+
+.sc-proposal-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--sc-border);
+  font-size: 13.5px;
+}
+
+.sc-proposal-head > svg {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  color: var(--g-brand-accent-text);
+}
+
+.sc-proposal-status {
+  margin-left: auto;
+  font-size: 12.5px;
+  font-weight: 550;
+  color: var(--sc-muted);
+}
+
+.sc-proposal.is-done .sc-proposal-status {
+  color: var(--g-success-text, #228c57);
+}
+
+.sc-proposal.is-failed .sc-proposal-status {
+  color: var(--sc-danger);
+}
+
+.sc-proposal-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sc-proposal-item {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+  padding: 9px 14px;
+}
+
+.sc-proposal-item + .sc-proposal-item {
+  border-top: 1px solid var(--sc-border);
+}
+
+.sc-proposal-num {
+  width: 20px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  margin-top: 1px;
+  border-radius: 50%;
+  background: var(--sc-hover);
+  color: var(--sc-muted);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.sc-proposal-mark {
+  width: 15px;
+  height: 15px;
+  margin: 3px 0 0 3px;
+}
+
+.sc-proposal-item.is-ok .sc-proposal-mark {
+  color: var(--g-success-text, #228c57);
+}
+
+.sc-proposal-item.is-failed .sc-proposal-mark {
+  color: var(--sc-danger);
+}
+
+.sc-proposal-item.is-skipped .sc-proposal-mark {
+  color: var(--sc-faint);
+}
+
+.sc-proposal-body {
+  min-width: 0;
+}
+
+.sc-proposal-body p {
+  margin: 0;
+}
+
+.sc-proposal-line {
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--sc-text);
+  overflow-wrap: anywhere;
+}
+
+.sc-proposal-body .sc-proposal-send {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 5px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--sc-active);
+  color: var(--g-brand-accent-text);
+  font-size: 12px;
+  font-weight: 550;
+}
+
+.sc-proposal-send svg {
+  width: 13px;
+  height: 13px;
+}
+
+.sc-proposal-body .sc-proposal-error {
+  margin-top: 3px;
+  font-size: 12.5px;
+  color: var(--sc-danger);
+}
+
+.sc-proposal-item.is-skipped .sc-proposal-error {
+  color: var(--sc-muted);
+}
+
+.sc-proposal-created .mention-action {
+  margin-top: 6px;
+}
+
+.sc-proposal-open {
+  display: inline-block;
+  margin-top: 3px;
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--g-brand-text);
+  text-decoration: none;
+}
+
+.sc-proposal-open:hover {
+  text-decoration: underline;
+}
+
+.sc-proposal-open:focus-visible {
+  outline: none;
+  border-radius: 4px;
+  box-shadow: var(--g-focus);
+}
+
+.sc-proposal-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 10px 14px;
+  border-top: 1px solid var(--sc-border);
+  /* O segundo clique de um clique duplo cai no rodapé já redesenhado: não seleciona a conversa. */
+  user-select: none;
+}
+
+.sc-proposal-actions.is-busy {
+  justify-content: flex-start;
+  color: var(--sc-muted);
+  font-size: 13.5px;
+  font-weight: 550;
+}
+
+.sc-proposal.is-faded {
+  opacity: 0.62;
+}
+
+/* No chat temporário a IA só consulta: a dica, para quem pode agir pelo chat. */
+.sc-temp-hint {
+  margin: 0;
+  padding: 8px 16px 0;
+  font-size: 12px;
+  line-height: 16px;
+  text-align: center;
+  color: var(--sc-muted);
+}
+
 .sc-app .hljs-keyword, .sc-app .hljs-selector-tag, .sc-app .hljs-doctag, .sc-app .hljs-meta .hljs-keyword { color: var(--sc-hl-keyword); }
 .sc-app .hljs-string, .sc-app .hljs-regexp, .sc-app .hljs-meta .hljs-string { color: var(--sc-hl-string); }
 .sc-app .hljs-number, .sc-app .hljs-literal, .sc-app .hljs-symbol, .sc-app .hljs-variable.language_ { color: var(--sc-hl-number); }

@@ -250,7 +250,10 @@ async function mountAccountChat(host) {
       avatar: () => c.agency?.logo ? `<img class="sc-brand-logo" src="${h(c.agency.logo)}" alt="">` : logo,
       // A IA usa a chave da OpenAI do dono da agência: só ele vê o atalho para conectá-la.
       onOpenOpenAISettings: c.access?.person === 'owner' && c.access?.agency ? () => { location.hash = '#agency/settings/openai'; } : null,
-      getHeaders: () => c.access?.session ? {} : { 'X-Go-User': actingUser() }
+      getHeaders: () => c.access?.session ? {} : { 'X-Go-User': actingUser() },
+      // Ações pelo chat (askAct): o cartão "Confirmar ações"; depois de confirmar, os dados da subconta são lidos de novo
+      // para o "Abrir" de cada item achar o que as ações criaram ou mudaram.
+      proposals: { canAct: () => c.access?.act === true, onDecided: () => { void load().catch(() => {}); } }
     });
   }
   if (!host.isConnected || workspace !== c.workspace || c.view !== 'ask') return;
