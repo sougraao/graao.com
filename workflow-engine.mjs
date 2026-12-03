@@ -919,7 +919,7 @@ export function createEngine({ add, now, preferencePath = null, makeAffiliate = 
         outbox(s, { kind: 'whatsapp-interactive', runId: run.id, phone: contact.phone, interactive: { kind, body, options, buttonText: kind === 'list' ? text(c.buttonText).trim().slice(0, 20) : '', footer: text(c.footer).trim().slice(0, 60) }, contactId: contact.id, messageId: row.id });
         return `${kind === 'buttons' ? 'botões' : kind === 'list' ? 'lista' : 'enquete'} na fila de envio`;
       }
-      case 'internal_notification': add(s, 'teamMessages', { author: 'Automação', body: `${run.name}: ${text(c.body)}`.slice(0, 2000) }); return 'enviada ao chat interno';
+      case 'internal_notification': add(s, 'teamMessages', { author: 'Automação', kind: 'automation', body: `${run.name}: ${text(c.body)}`.slice(0, 2000) }); return 'enviada ao chat interno';
       case 'create_task': {
         const due = new Date(Date.now() + (Number(c.dueDays) || 0) * 864e5).toISOString();
         const task = add(s, 'tasks', { title: text(c.title).slice(0, 240) || 'Tarefa do fluxo', contactId: contact?.id || '', due, done: false, owner: text(c.owner).slice(0, 80), notes: '' });
