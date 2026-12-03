@@ -199,7 +199,8 @@ const OWNER_KEY = 'sk-chave-do-dono-da-agencia';
 
 async function live(t, reply) {
   const store = createSqliteStore(':memory:');
-  const people = { owner: { id: 'dono-da-agencia', email: 'dono@agencia.test', name: 'Dono' }, bia: { id: 'sessao-da-bia', email: 'bia@agencia.test', name: 'Bia' } };
+  const people = { owner: { id: 'dono-da-agencia', email: 'dono@agencia.test', name: 'Dono' }, bia: { id: 'sessao-da-bia', email: 'bia@agencia.test', name: 'Bia' },
+    pedro: { id: 'sessao-do-pedro', email: 'pedro@agencia.test', name: 'Pedro' } };
   const auth = { user: async req => people[req.headers['x-test-user'] || 'owner'], hasSession: () => true, session: async req => people[req.headers['x-test-user'] || 'owner'] };
   const calls = [];
   const openAIRequest = async (url, init = {}) => {
@@ -287,7 +288,14 @@ async function acting(t, turn, { permissions = ['contacts', 'conversations', 'pr
   const asBia = { 'x-test-user': 'bia' };
   const conversation = async id => (await app.send(`/api/account-ask/conversation?workspace=demo&id=${id}`, undefined, asBia)).body;
   const replies = conv => Object.values(conv.mapping).map(node => node.message).filter(message => message?.author.role === 'assistant');
-  return { ...app, streams, asBia, conversation, replies };
+  /** Pergunta e devolve a referência da proposta da resposta: { conversationId, nodeId, proposalId }. */
+  const propose = async (text, headers = asBia, extra = {}) => {
+    const answer = await app.ask('demo', text, headers, extra);
+    const reply = answer.events.find(e => e.event === 'done').data.message;
+    return { answer, ref: { conversationId: answer.events.find(e => e.event === 'meta').data.conversation.id, nodeId: reply.id, proposalId: reply.metadata.proposal?.id } };
+  };
+  const decide = (ref, decision, headers = asBia) => app.send('/api/account-ask/proposal?workspace=demo', { ...ref, decision }, headers);
+  return { ...app, streams, asBia, bia, conversation, replies, propose, decide };
 }
 
 test('ações: a leitura roda sozinha e a escrita vira proposta, sem executar', async t => {
@@ -414,4 +422,157 @@ test('ações: mensagem nova expira a proposta pendente e o modelo sabe o que ho
   assert.ok(Date.parse(old.decidedAt));
   const history = app.streams[1].messages.find(m => m.role === 'assistant').content;
   assert.match(history, /\[Ações propostas: Criar demanda "Carrossel"[^\]]*situação: expiradas sem confirmação\]/);
+});
+
+// Confirmar ou cancelar: só a dona da conversa, uma vez só, como a própria pessoa e pelo caminho das telas.
+const proposing = calls => (body, n) => (calls[n - 1] ? callTool(`call_${n}`, calls[n - 1][0], calls[n - 1][1]) : say('Ok.'));
+
+test('confirmar: executa como a pessoa e grava o resultado', async t => {
+  const app = await acting(t, proposing([['criar_demanda', { titulo: 'Carrossel', prazo: '2026-12-15' }]]));
+  const { ref } = await app.propose('Cria a demanda Carrossel');
+  const confirmed = await app.decide(ref, 'confirm');
+  assert.equal(confirmed.status, 200, JSON.stringify(confirmed.body));
+  const { proposal } = confirmed.body;
+  assert.equal(proposal.status, 'done');
+  assert.ok(Date.parse(proposal.decidedAt));
+  const [demand] = (await app.store.load('demo')).demands;
+  assert.equal(proposal.results[0].id, demand.id);
+  assert.equal(proposal.results[0].kind, 'demand');
+  assert.equal(proposal.results[0].action.code, demand.code);
+  assert.equal(demand.createdBy, app.bia, 'a demanda é da Bia, não do dono da chave');
+  const saved = (await app.conversation(ref.conversationId)).mapping[ref.nodeId].message.metadata.proposal;
+  assert.equal(saved.status, 'done');
+  assert.equal(saved.results[0].id, demand.id);
+});
+
+test('confirmar: clique duplo executa uma vez só', async t => {
+  const app = await acting(t, proposing([['criar_demanda', { titulo: 'Carrossel', prazo: '2026-12-15' }]]));
+  const { ref } = await app.propose('Cria a demanda Carrossel');
+  const both = await Promise.all([app.decide(ref, 'confirm'), app.decide(ref, 'confirm')]);
+  assert.deepEqual(both.map(r => r.status).sort(), [200, 409]);
+  assert.equal((await app.store.load('demo')).demands.length, 1);
+});
+
+test('cancelar não executa nada, e uma proposta com mais de 24 horas expira', async t => {
+  const app = await acting(t, proposing([['criar_demanda', { titulo: 'Carrossel', prazo: '2026-12-15' }], ['criar_demanda', { titulo: 'Reels', prazo: '2026-12-16' }]]));
+  const first = await app.propose('Cria a demanda Carrossel');
+  const canceled = await app.decide(first.ref, 'cancel');
+  assert.equal(canceled.status, 200);
+  assert.equal(canceled.body.proposal.status, 'canceled');
+  assert.equal((await app.decide(first.ref, 'confirm')).status, 409);
+  assert.equal((await app.store.load('demo')).demands.length, 0);
+
+  const second = await app.propose('Cria a demanda Reels');
+  await app.store.change('ask-demo', row => {
+    const conv = row.people[app.bia].conversations.find(c => c.id === second.ref.conversationId);
+    conv.mapping[second.ref.nodeId].message.metadata.proposal.createdAt = new Date(Date.now() - 25 * 3600e3).toISOString();
+  });
+  const late = await app.decide(second.ref, 'confirm');
+  assert.equal(late.status, 409);
+  assert.match(late.body.error, /expirou/);
+  assert.equal((await app.conversation(second.ref.conversationId)).mapping[second.ref.nodeId].message.metadata.proposal.status, 'expired');
+  assert.equal((await app.store.load('demo')).demands.length, 0);
+});
+
+test('confirmar: sem askAct 403; conversa de outra pessoa 404; chat temporário 404; na agência 404', async t => {
+  const app = await acting(t, proposing([['criar_demanda', { titulo: 'Carrossel', prazo: '2026-12-15' }]]));
+  const { ref } = await app.propose('Cria a demanda Carrossel');
+  assert.equal((await app.decide(ref, 'confirm', {})).status, 404, 'o dono não confirma a proposta da Bia');
+  await app.send('/api/agency/action', { type: 'save', key: 'users', data: { first: 'Pedro', last: 'Lima', email: 'pedro@agencia.test', role: 'Agency User', permissionMode: 'inherit', askAi: true } });
+  const pedro = (await app.send('/api/agency')).body.agency.users.find(user => user.first === 'Pedro');
+  await app.store.change(AGENCY_ID, agency => { delete agency.users.find(user => user.id === pedro.id).invitePending; });
+  const denied = await app.decide(ref, 'confirm', { 'x-test-user': 'pedro' });
+  assert.equal(denied.status, 403, JSON.stringify(denied.body));
+  assert.equal(denied.body.error, 'Seu usuário não pode executar ações pelo chat. Peça ao dono da agência para liberar.');
+  const temporary = await app.ask('demo', 'Oi', app.asBia, { temporary: true });
+  const tempId = temporary.events.find(e => e.event === 'meta').data.conversation.id;
+  assert.equal((await app.decide({ ...ref, conversationId: tempId }, 'confirm')).status, 404);
+  assert.equal((await app.send('/api/ask/proposal', { ...ref, decision: 'confirm' })).status, 404);
+  assert.equal((await app.decide(ref, 'talvez')).status, 400);
+  assert.equal((await app.store.load('demo')).demands.length, 0);
+});
+
+/** Várias chamadas de ferramenta numa volta só, como o modelo faz quando propõe tudo de uma vez. */
+const callTools = calls => sse([
+  { choices: [{ delta: { tool_calls: calls.map(([name, args], index) => ({ index, id: `call_${index}`, type: 'function', function: { name, arguments: JSON.stringify(args) } })) }, finish_reason: 'tool_calls' }] },
+  '[DONE]'
+]);
+
+test('confirmar: item que falha vira partial e o dependente é pulado', async t => {
+  const app = await acting(t, (body, n) => (n === 1 ? callTools([
+    ['criar_demanda', { titulo: 'Carrossel', prazo: '2026-12-15', fluxo: 'Post para redes' }],
+    ['comentar_demanda', { demanda: '$1', texto: 'Usar a foto nova' }],
+    ['criar_demanda', { titulo: 'Folder', prazo: '2026-12-16' }]
+  ]) : say('Ok.')));
+  const { answer, ref } = await app.propose('Cria as demandas');
+  assert.equal(app.streams.length, 1);
+  assert.deepEqual(answer.events.find(e => e.event === 'proposal').data.items.map(item => item.line), [
+    'Criar demanda "Carrossel" no fluxo Post para redes · prazo 15/12 18:00',
+    'Comentar na demanda criada acima ("Carrossel"): "Usar a foto nova"',
+    'Criar demanda "Folder" no fluxo Demanda avulsa · prazo 16/12 18:00'
+  ]);
+  // Entre a proposta e o clique, o fluxo de post foi arquivado: o primeiro item falha e o comentário nele é pulado.
+  await app.store.change('demo', state => { state.productionFlows.find(flow => flow.id === 'flow-post').archived = true; });
+  const { body } = await app.decide(ref, 'confirm');
+  assert.equal(body.proposal.status, 'partial');
+  assert.equal(body.proposal.results[0].ok, false);
+  assert.match(body.proposal.results[0].error, /fluxo/);
+  assert.deepEqual(body.proposal.results[1], { ok: false, skipped: true });
+  assert.equal(body.proposal.results[2].ok, true);
+  assert.deepEqual((await app.store.load('demo')).demands.map(demand => demand.title), ['Folder']);
+});
+
+test('confirmar: quem perdeu o módulo antes do clique recebe o erro no item', async t => {
+  const app = await acting(t, proposing([['criar_demanda', { titulo: 'Carrossel', prazo: '2026-12-15' }]]));
+  const { ref } = await app.propose('Cria a demanda Carrossel');
+  await app.send('/api/agency/action', { type: 'save', key: 'users', id: app.bia, data: { first: 'Bia', last: 'Lima', email: 'bia@agencia.test', role: 'Agency User', permissionMode: 'restricted', permissions: ['contacts'], askAi: true, askAct: true } });
+  const { status, body } = await app.decide(ref, 'confirm');
+  assert.equal(status, 200);
+  assert.equal(body.proposal.status, 'failed');
+  assert.match(body.proposal.results[0].error, /permissão/);
+  assert.equal((await app.store.load('demo')).demands.length, 0);
+});
+
+test('confirmar enquanto o título ainda é gerado: o título salvo depois não volta a proposta para pendente', async t => {
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  const streams = [];
+  const app = await live(t, async body => {
+    if (!body.stream) { await gate; return Response.json({ choices: [{ message: { content: 'Título' } }] }); }
+    streams.push(body);
+    return streams.length === 1 ? callTool('call_1', 'criar_demanda', { titulo: 'Carrossel', prazo: '2026-12-15' }) : say('Ok.');
+  });
+  await app.store.change('demo', state => { state.productionFlows = presetFlows(); });
+  const pending = app.ask('demo', 'Cria a demanda Carrossel');
+  // A resposta já está gravada com a proposta; o título ainda espera a OpenAI.
+  let ref = null;
+  for (let i = 0; i < 200 && !ref; i++) {
+    const row = await Promise.resolve().then(() => app.store.load('ask-demo')).catch(() => null);
+    const conv = row?.people?.owner?.conversations?.[0];
+    const node = conv && Object.values(conv.mapping).find(item => item.message?.metadata?.proposal);
+    if (node) ref = { conversationId: conv.id, nodeId: node.id, proposalId: node.message.metadata.proposal.id };
+    else await new Promise(resolve => setTimeout(resolve, 10));
+  }
+  assert.ok(ref, 'a proposta foi gravada antes do título');
+  const confirmed = await app.send('/api/account-ask/proposal?workspace=demo', { ...ref, decision: 'confirm' });
+  assert.equal(confirmed.body.proposal.status, 'done');
+  release();
+  await pending;
+  const conv = (await app.send(`/api/account-ask/conversation?workspace=demo&id=${ref.conversationId}`)).body;
+  assert.equal(conv.title, 'Título');
+  assert.equal(conv.mapping[ref.nodeId].message.metadata.proposal.status, 'done');
+  assert.equal((await app.store.load('demo')).demands.length, 1);
+});
+
+test('importar conversas não traz proposta para confirmar', async t => {
+  const app = await acting(t, proposing([['criar_demanda', { titulo: 'Carrossel', prazo: '2026-12-15' }]]));
+  const { ref } = await app.propose('Cria a demanda Carrossel');
+  const exported = (await app.send('/api/account-ask/export?workspace=demo', undefined, app.asBia)).body;
+  const copy = structuredClone(exported[0]);
+  copy.id = 'conversa-importada';
+  await app.send('/api/account-ask/import?workspace=demo', { conversations: [copy] }, app.asBia);
+  const imported = (await app.conversation('conversa-importada')).mapping[ref.nodeId].message.metadata.proposal;
+  assert.equal(imported.status, 'expired');
+  assert.equal((await app.decide({ ...ref, conversationId: 'conversa-importada' }, 'confirm')).status, 409);
+  assert.equal((await app.store.load('demo')).demands.length, 0);
 });

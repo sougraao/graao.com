@@ -15,6 +15,8 @@ const MAX_ASK_BODY = 16 * 1024 * 1024;
 const MAX_TOOL_ROUNDS = 4;
 // A resposta que propõe ações sem dizer nada: a pessoa vê o cartão logo abaixo.
 const PROPOSAL_NOTE = 'Confira as ações abaixo e confirme para executar.';
+// Uma proposta vale por 24 horas (e só enquanto for a última da conversa: veja expireProposals).
+const PROPOSAL_TTL = 24 * 3600e3;
 const ZONE = 'America/Sao_Paulo';
 
 const brl = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -153,6 +155,26 @@ function bucketOf(row, scope, create) {
   return normalizeBucket(bucket);
 }
 
+/**
+ * A decisão sobre uma proposta já gravada vence a cópia antiga da conversa: quem grava a conversa inteira (o título,
+ * gerado depois da resposta) não pode voltar uma proposta confirmada ou cancelada para pendente.
+ */
+function keepDecisions(stored, incoming) {
+  for (const [id, node] of Object.entries(stored?.mapping || {})) {
+    const kept = node?.message?.metadata?.proposal;
+    const next = incoming.mapping?.[id]?.message;
+    if (kept && kept.status !== 'pending' && next?.metadata?.proposal?.id === kept.id) next.metadata.proposal = kept;
+  }
+}
+
+/** A proposta { conversationId, nodeId, proposalId } dentro das conversas guardadas da pessoa. */
+function storedProposal(row, { conversationId, nodeId, proposalId }) {
+  const conv = row.conversations.find(c => c.id === conversationId);
+  const proposal = conv?.mapping?.[nodeId]?.message?.metadata?.proposal;
+  if (!proposal || !proposalId || proposal.id !== proposalId) throw fail('Proposta não encontrada.', 404);
+  return proposal;
+}
+
 function createChatStore(store) {
   const tempByScope = new Map();
 
@@ -272,6 +294,7 @@ function createChatStore(store) {
       }
       await changeRow(scope, row => {
         const idx = row.conversations.findIndex(c => c.id === conv.id);
+        if (idx >= 0) keepDecisions(row.conversations[idx], conv);
         if (idx >= 0) row.conversations[idx] = conv;
         else row.conversations.unshift(conv);
         if (row.conversations.length > maxConvs(scope)) {
@@ -331,6 +354,36 @@ function createChatStore(store) {
         if (!msg) throw fail('Mensagem não encontrada.', 404);
         msg.metadata = { ...msg.metadata, feedback: clean || undefined };
         return { ok: true, rating: clean };
+      });
+    },
+
+    /**
+     * Troca atômica de pending para running (confirmar) ou canceled (cancelar). Só nas conversas guardadas da
+     * pessoa (o chat temporário não tem proposta). 404 sem a proposta; 409 se ela não está mais pendente ou
+     * passou de 24 horas (aí ela fica expired).
+     */
+    async claimProposal(scope, { conversationId, nodeId, proposalId, decision, now = Date.now() }) {
+      const out = await changeRow(scope, row => {
+        const proposal = storedProposal(row, { conversationId, nodeId, proposalId });
+        const at = new Date(now).toISOString();
+        if (proposal.status === 'pending' && !(now - Date.parse(proposal.createdAt) <= PROPOSAL_TTL)) Object.assign(proposal, { status: 'expired', decidedAt: at });
+        if (proposal.status !== 'pending') return { conflict: structuredClone(proposal) };
+        Object.assign(proposal, { status: decision === 'confirm' ? 'running' : 'canceled', decidedAt: at });
+        return { proposal: structuredClone(proposal) };
+      });
+      if (out.conflict) {
+        const message = out.conflict.status === 'expired' ? 'Esta proposta expirou. Peça de novo no chat.' : 'Esta proposta já foi decidida.';
+        throw Object.assign(fail(message, 409), { proposal: out.conflict });
+      }
+      return out.proposal;
+    },
+
+    /** Grava o fim da execução: done, partial ou failed, com o resultado de cada item. */
+    async finishProposal(scope, ref, { status, results, decidedAt }) {
+      return changeRow(scope, row => {
+        const proposal = storedProposal(row, ref);
+        Object.assign(proposal, { status, results, ...(decidedAt ? { decidedAt } : {}) });
+        return structuredClone(proposal);
       });
     },
 
@@ -398,6 +451,9 @@ function createChatStore(store) {
               parent: node.parent || null,
               children: Array.isArray(node.children) ? node.children : []
             };
+            // Proposta vinda de um arquivo não se confirma: o cartão não foi montado por este servidor.
+            const proposal = node.message?.metadata?.proposal;
+            if (proposal && typeof proposal === 'object' && ['pending', 'running'].includes(proposal.status)) proposal.status = 'expired';
           }
           const current = item.current_node && mapping[item.current_node] ? item.current_node : null;
           const conv = {
@@ -1047,6 +1103,24 @@ export function createAskHandler({ store, openAI, openAIRequest = fetch }) {
       const list = Array.isArray(body) ? body : body?.conversations;
       const imported = await chatStore.importList(scope, list);
       return json({ imported });
+    }
+
+    // Confirmar ou cancelar as ações propostas (só nos chats que propõem: o da subconta). Não chama a IA.
+    if (op === 'proposal' && method === 'POST') {
+      if (!assistant.proposals) throw fail('Rota não encontrada.', 404);
+      const body = await readLargeJson(req);
+      const decision = ['confirm', 'cancel'].includes(body.decision) ? body.decision : '';
+      if (!decision) throw fail('Diga se confirma ou cancela.', 400);
+      // O conjunto de ferramentas é o de quem clica, com os módulos de agora: sem a liberação do dono, nada roda.
+      const toolset = assistant.tools?.(await loadContext(), { temporary: false }) || null;
+      if (!toolset?.execute) throw fail('Seu usuário não pode executar ações pelo chat. Peça ao dono da agência para liberar.', 403);
+      const ref = { conversationId: String(body.conversationId || ''), nodeId: String(body.nodeId || ''), proposalId: String(body.proposalId || '') };
+      const claimed = await chatStore.claimProposal(scope, { ...ref, decision });
+      if (decision === 'cancel') return json({ proposal: claimed });
+      const results = await toolset.execute(claimed.items);
+      const done = results.filter(result => result.ok).length;
+      const status = done === results.length ? 'done' : done ? 'partial' : 'failed';
+      return json({ proposal: await chatStore.finishProposal(scope, ref, { status, results, decidedAt: claimed.decidedAt }) });
     }
 
     if (op === 'conversation' && method === 'POST') {
