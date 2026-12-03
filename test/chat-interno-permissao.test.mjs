@@ -2,7 +2,7 @@
 // exemplo) só o chat com os colegas, sem nenhuma conversa de cliente. Spec: docs/superpowers/specs/2026-12-03-chat-interno-separado-design.md
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { blankAgency, userAccess } from '../agency-model.mjs';
+import { blankAgency, hydrateAgency, userAccess } from '../agency-model.mjs';
 import { effectiveAccess, hasModule, requireWorkspaceCommand, workspaceView } from '../authorization.mjs';
 import { blank, execute } from '../model.mjs';
 import { makeServer } from '../server.mjs';
@@ -90,6 +90,27 @@ test('Aviso de automação grava kind automation', () => {
   assert.equal(last.kind, 'automation');
   assert.equal(last.body, 'Avisar: novo lead');
 });
+
+test('Quem tinha Conversas ganha o Chat interno uma vez só', () => {
+  const state = { ...blankAgency(), users: [
+    { id: 'a', role: 'Account User', permissionMode: 'restricted', permissions: ['conversations', 'contacts'] },
+    { id: 'b', role: 'Account User', permissionMode: 'inherit', permissions: ['conversations'] },
+    { id: 'c', role: 'Account User', permissionMode: 'restricted', permissions: ['contacts'] },
+    { id: 'd', role: 'Agency User' }
+  ] };
+  delete state.teamChatSplit; // agência de antes da mudança
+  hydrateAgency(state);
+  assert.deepEqual(state.users.map(u => u.permissions), [['conversations', 'contacts', 'team-chat'], ['conversations', 'team-chat'], ['contacts'], undefined]);
+  assert.equal(state.users[1].permissionMode, 'inherit', 'o modo de acesso não muda');
+  assert.equal(state.teamChatSplit, true);
+  hydrateAgency(state); // carregada de novo antes de salvar
+  assert.equal(state.users[0].permissions.filter(p => p === 'team-chat').length, 1);
+  state.users[0].permissions = ['conversations']; // o dono desmarcou o Chat interno depois
+  hydrateAgency(state);
+  assert.deepEqual(state.users[0].permissions, ['conversations']);
+});
+
+test('Agência nova já nasce com o Chat interno separado', () => assert.equal(blankAgency().teamChatSplit, true));
 
 test('A rota ao vivo aceita quem tem só o Chat interno e devolve só o chat', async t => {
   const people = {
