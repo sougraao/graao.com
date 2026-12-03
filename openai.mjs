@@ -6,9 +6,7 @@ const fail = (message, status) => Object.assign(new Error(message), { status });
 const connectMessage = 'Conecte sua chave da OpenAI em Visão da agência → Configurações → OpenAI.';
 const rowId = session => `openai-${session.id}`;
 
-// `gateway` (graao AI Gateway, ai-gateway/gateway.mjs): quando presente, toda chamada à Responses API passa por ele
-// (kill switch, circuit breaker, log de requisições). Sem ele (testes antigos), a chamada vai direto como antes.
-export function createOpenAI({ store, model, secret, request = fetch, gateway = null }) {
+export function createOpenAI({ store, model, secret, request = fetch }) {
   const key = secret && createHmac('sha256', secret).update('graao:openai:v1').digest();
 
   async function connection(session) {
@@ -27,37 +25,17 @@ export function createOpenAI({ store, model, secret, request = fetch, gateway = 
     } catch { return null; }
   }
 
-  function gatewayScope(session, scope) {
-    if (!gateway) return {};
-    return { gateway, gatewayContext: { org: String(scope.org || `user:${session?.id || 'local'}`), user: String(session?.id || ''), feature: scope.feature || 'legacy.openai' } };
-  }
-
   const status = apiKey => ({ configured: Boolean(apiKey), last4: apiKey?.slice(-4) || '', model });
-  // A IA gratuita do graao está liberada para quem não tem chave (o dono ligou a opção e há modelo grátis ativo).
-  const platformFree = async () => Boolean(gateway && await gateway.platformFreeAvailable().catch(() => false));
-  const platformConnection = (session, scope) => ({ apiKey: null, model, request, platform: true, ...gatewayScope(session, scope) });
   return {
     async status(session) { return status(await connection(session)); },
-    platformAvailable: platformFree,
-    /**
-     * A chave de quem salvou (fluxos, Voice AI). Sem chave: null, ou, com `scope.allowPlatform` e a IA gratuita da
-     * graao liberada, uma conexão sem chave que o gateway atende com modelos gratuitos (só texto).
-     */
-    async optionalConnection(session, scope = {}) {
+    async optionalConnection(session) {
       const apiKey = await connection(session);
-      if (apiKey) return { apiKey, model, request, ...gatewayScope(session, scope) };
-      return scope.allowPlatform && await platformFree() ? platformConnection(session, scope) : null;
+      return apiKey ? { apiKey, model, request } : null;
     },
-    /**
-     * A chave da agência (BYOK). `scope`: { org, feature, allowPlatform }. Sem chave, e só quando o dono da plataforma
-     * liberou "Agências sem chave usam a IA gratuita do graao" e a funcionalidade usa apenas texto (allowPlatform),
-     * devolve uma conexão sem chave que o gateway atende com modelos gratuitos.
-     */
-    async requireConnection(session, scope = {}) {
+    async requireConnection(session) {
       const apiKey = await connection(session);
-      if (apiKey) return { apiKey, model, request, ...gatewayScope(session, scope) };
-      if (scope.allowPlatform && await platformFree()) return platformConnection(session, scope);
-      throw fail(connectMessage, 503);
+      if (!apiKey) throw fail(connectMessage, 503);
+      return { apiKey, model, request };
     },
     async connect(session, input) {
       if (!key) throw fail('O armazenamento seguro de chaves está indisponível.', 503);
@@ -99,30 +77,45 @@ async function openAIRequest(path, { apiKey, request, body, timeout, problem }) 
   return result;
 }
 
-// Erros do gateway na chamada com a chave da agência mantêm as mensagens de antes (a tela e os testes dependem delas).
-function legacyError(error, problem, byok) {
-  if (!byok || error?.name !== 'GatewayError') return error;
-  if (error.providerStatus === 401) return fail('A OpenAI recusou a chave. Verifique a chave ou conecte uma nova.', 422);
-  if ([403, 404].includes(error.providerStatus)) return fail('O projeto da chave não tem acesso ao modelo ou à operação solicitada na OpenAI.', 422);
-  if (error.providerStatus === 429) return fail('Verifique o saldo e os limites de uso do seu projeto na OpenAI.', 429);
-  if (['disabled', 'cancelled', 'policy'].includes(error.kind)) return error;
-  return fail(problem, 502);
-}
-
 // `onUsage`, when the caller meters AI spend, receives the model and token counts of every call,
 // including failed ones (with zero tokens and the error message).
-// Com `gateway` na conexão (o normal no servidor), a chamada passa pelo graao AI Gateway: o corpo segue igual para a
-// OpenAI com a chave da agência, ou, sem chave e com a IA gratuita do graao liberada, vai a um modelo gratuito.
-export async function openAIResponse(body, { apiKey, request, timeout, problem, onUsage, gateway, gatewayContext }) {
+export async function openAIResponse(body, { apiKey, request, timeout, problem, onUsage }) {
   const started = Date.now();
   try {
-    const result = gateway
-      ? await gateway.responses(body, { ...gatewayContext, byok: apiKey ? { openai: apiKey } : {} }, { timeoutMs: timeout }).catch(error => { throw legacyError(error, problem, Boolean(apiKey)); })
-      : await openAIRequest('/responses', { apiKey, request, timeout, problem, body: { ...body, store: false } });
+    const result = await openAIRequest('/responses', { apiKey, request, timeout, problem, body: { ...body, store: false } });
     await onUsage?.({ model: result.model || body.model, usage: result.usage || {}, ms: Date.now() - started });
     return result;
   } catch (error) {
     await onUsage?.({ model: body.model, usage: {}, ms: Date.now() - started, error: error.message });
+    throw error;
+  }
+}
+
+export const embeddingModel = 'text-embedding-3-small';
+export const embeddingDimensions = 512;
+// The question of a live reply waits this long for its embedding before the search goes on by words.
+export const questionEmbedMs = 3000;
+const embeddingBatch = 100;
+const embeddingProblem = 'Não foi possível indexar a base agora. Tente novamente.';
+
+// Embeds up to 100 texts in one call; vectors come back in the order of `inputs`.
+// `onUsage` follows the same contract as openAIResponse (also called on failure). `timeout` is 30 s for indexing
+// in the background; the question of a live reply (phone, bot) passes a short one and falls back to words.
+export async function openAIEmbeddings(inputs, { apiKey, request, onUsage, timeout = 30000 }) {
+  if (!Array.isArray(inputs) || !inputs.length || inputs.length > embeddingBatch) {
+    throw fail(embeddingProblem, 400);
+  }
+  const started = Date.now();
+  try {
+    const result = await openAIRequest('/embeddings', { apiKey, request, timeout, problem: embeddingProblem,
+      body: { model: embeddingModel, input: inputs, dimensions: embeddingDimensions } });
+    const data = Array.isArray(result.data) ? [...result.data].sort((a, b) => a.index - b.index) : [];
+    if (data.length !== inputs.length || data.some(item => !Array.isArray(item.embedding))) throw fail(embeddingProblem, 502);
+    const tokens = Number(result.usage?.prompt_tokens) || 0;
+    await onUsage?.({ model: embeddingModel, usage: { input_tokens: tokens, output_tokens: 0 }, ms: Date.now() - started });
+    return { vectors: data.map(item => item.embedding), model: embeddingModel };
+  } catch (error) {
+    await onUsage?.({ model: embeddingModel, usage: {}, ms: Date.now() - started, error: error.message });
     throw error;
   }
 }

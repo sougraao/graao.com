@@ -1,6 +1,13 @@
 <!doctype html>
 <html lang="pt-BR">
 <head>
+  <!-- Tag do Google (GTM-MKF6SMWF): só nas páginas públicas do graao, nunca no app -->
+  <script async src="https://www.googletagmanager.com/gtm.js?id=GTM-MKF6SMWF"></script>
+  <script>
+    window.dataLayer = window.dataLayer || [];
+    function gtag(){dataLayer.push(arguments);}
+    gtag("js", new Date());
+  </script>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#111111">
@@ -51,7 +58,7 @@
 
   <main>
     <h1>Política de Privacidade</h1>
-    <p class="updated">Última atualização: 17 de novembro de 2026</p>
+    <p class="updated">Última atualização: 30 de novembro de 2026</p>
 
     <p>Esta política explica quais dados pessoais o <strong>graao</strong> (plataforma disponível em <a href="https://graao.com">graao.com</a>) coleta, para que os usa, com quem os compartilha e quais direitos você tem, conforme a Lei Geral de Proteção de Dados (Lei nº 13.709/2018, “LGPD”).</p>
 
@@ -73,7 +80,8 @@
     <h3>3.3 Contas de redes sociais conectadas</h3>
     <p>Se você conectar redes sociais (como Facebook, Instagram, Threads, LinkedIn, TikTok, YouTube, Google Business Profile, Pinterest ou X (Twitter)) para agendar publicações, guardamos os tokens de acesso concedidos por você, <strong>criptografados</strong> (AES-256-GCM), e os dados básicos do perfil conectado, usados apenas para publicar o que você agendar.</p>
     <h3>3.4 Dados técnicos</h3>
-    <p>Cookies de sessão estritamente necessários para manter você conectado (marcados como <em>HttpOnly</em> e <em>Secure</em>), além de registros técnicos de acesso gerados pela infraestrutura de hospedagem (endereço IP, data e hora, rota acessada), usados para segurança e diagnóstico. Não usamos cookies de publicidade nem ferramentas de rastreamento de terceiros.</p>
+    <p>Cookies de sessão estritamente necessários para manter você conectado (marcados como <em>HttpOnly</em> e <em>Secure</em>), além de registros técnicos de acesso gerados pela infraestrutura de hospedagem (endereço IP, data e hora, rota acessada), usados para segurança e diagnóstico. Não usamos cookies de publicidade.</p>
+    <p>Nas páginas públicas do site do graao (a página inicial e esta política), usamos o <strong>Google Analytics</strong>, carregado pelo Google Tag Manager, para medir visitas de forma agregada: páginas vistas, origem do acesso, tipo de aparelho e navegador. Essas ferramentas gravam cookies do Google no seu navegador. Elas não são carregadas dentro da plataforma (o app) nem nos domínios próprios das agências, e não recebem os dados que você insere no graao. Você pode bloquear esses cookies nas configurações do seu navegador sem perder acesso ao site.</p>
     <h3>3.5 Prospecção</h3>
     <p>O módulo de Prospecção consulta dados <strong>públicos de empresas</strong> no Google Maps (nome, endereço, telefone e site comerciais) a partir das buscas feitas por você.</p>
 
@@ -96,7 +104,7 @@
     <ul>
       <li><strong>Supabase</strong>: autenticação e banco de dados.</li>
       <li><strong>Vercel</strong>: hospedagem da aplicação.</li>
-      <li><strong>Google</strong>: login com Google e, no módulo de Prospecção, a busca de empresas no Google Maps.</li>
+      <li><strong>Google</strong>: login com Google, no módulo de Prospecção a busca de empresas no Google Maps e, nas páginas públicas do site, a medição de visitas com o Google Analytics.</li>
       <li><strong>OpenAI</strong>: quando você usa o AI Studio ou os Agentes de IA, o texto que você envia (descrições, instruções, mensagens de teste e conhecimento cadastrado) é processado pela OpenAI para gerar a resposta.</li>
       <li><strong>Redes sociais que você conectar</strong>: recebem o conteúdo que você mandar publicar.</li>
     </ul>

@@ -10,7 +10,7 @@ const view = (services, extra = {}) => ({
   checkedAt: Date.UTC(2026, 10, 25, 17, 2), services,
   settings: { alertEmail: 'dono@example.test', twilioMinUsd: 10, plans: {}, pushDevices: 0 },
   channels: { email: true, push: false },
-  unmonitored: [{ name: 'OpenAI', url: 'https://platform.openai.com/usage' }],
+  unmonitored: [{ name: 'AbacatePay', url: 'https://www.abacatepay.com/app' }],
   ...extra
 });
 const supabase = metrics => ({ service: 'supabase', name: 'Supabase', status: 'ok', plan: 'free', link: 'https://supabase.com/dashboard', metrics });
@@ -28,10 +28,25 @@ test('previsão segura e sem previsão', () => {
   assert.doesNotMatch(platformPage(view([supabase([db(20)])]), { h, tr }), /ritmo atual|não estoura/);
 });
 
-test('serviço não conectado mostra qual variável criar', () => {
-  const html = platformPage(view([{ service: 'vercel', name: 'Vercel', status: 'not-configured', plan: '', link: '', metrics: [] }]), { h, tr });
-  assert.match(html, /Não conectado/);
-  assert.match(html, /VERCEL_API_TOKEN/);
+test('serviço não conectado vira uma linha com a variável a criar, não um cartão vazio', () => {
+  const html = platformPage(view([
+    supabase([db(20)]),
+    { service: 'vercel', name: 'Vercel', status: 'not-configured', plan: '', link: 'https://vercel.com/dashboard', metrics: [] }
+  ]), { h, tr });
+  assert.match(html, /Ainda não conectados/);
+  assert.match(html, /<li data-service="vercel">.*VERCEL_API_TOKEN/s);
+  assert.doesNotMatch(html, /<article[^>]*data-service="vercel"/);
+  assert.match(html, /<article[^>]*data-service="supabase"/);
+});
+
+test('com tudo conectado a lista de pendentes some', () => {
+  assert.doesNotMatch(platformPage(view([supabase([db(20)])]), { h, tr }), /Ainda não conectados/);
+});
+
+test('nada conectado: sem grade vazia, só a lista', () => {
+  const html = platformPage(view([{ service: 'resend', name: 'Resend', status: 'not-configured', plan: '', link: '', metrics: [] }]), { h, tr });
+  assert.doesNotMatch(html, /pf-grid/);
+  assert.match(html, /RESEND_API_KEY com acesso total/);
 });
 
 test('sem e-mail nem push a página avisa que nenhum canal está ativo', () => {
@@ -86,7 +101,7 @@ test('formatAmount é o mesmo do servidor', () => {
 
 test('verificação aparece como OK ou Pendente, com o motivo', () => {
   const check = (used, note) => ({ key: 'domain', label: 'Domínio do remetente', used, limit: null, unit: 'check', cycle: 'now', kind: 'check', note, pct: null, level: used ? 'ok' : 'warn', projection: null });
-  const html = platformPage(view([{ service: 'resend', name: 'Resend', status: 'ok', plan: '', link: '', metrics: [check(1, 'graao.com verificado')] }, { service: 'openai', name: 'OpenAI', status: 'ok', plan: '', link: '', metrics: [check(0, 'chave recusada')] }]), { h, tr });
+  const html = platformPage(view([{ service: 'resend', name: 'Resend', status: 'ok', plan: '', link: '', metrics: [check(1, 'graao.com verificado')] }, { service: 'meta', name: 'Meta', status: 'ok', plan: '', link: '', metrics: [check(0, 'pendente')] }]), { h, tr });
   assert.match(html, />OK</);
   assert.match(html, /graao\.com verificado/);
   assert.match(html, /pf-level warn">Pendente</);

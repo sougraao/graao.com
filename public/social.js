@@ -326,10 +326,70 @@ export function socialPlanner(c, { pageShell, utabs, marketingTabs }) {
 }
 
 // ---- Composer ------------------------------------------------------------------------------------
+// TikTok Direct Post: nothing chosen for the creator. Privacy has no default; interactions and disclosure start off.
+const blankTiktok = () => ({ privacy: '', comments: false, duet: false, stitch: false, commercial: false, yourBrand: false, branded: false });
+const tiktokLabels = { PUBLIC_TO_EVERYONE: 'Todos', MUTUAL_FOLLOW_FRIENDS: 'Amigos (seguidores que você segue de volta)', FOLLOWER_OF_CREATOR: 'Seguidores', SELF_ONLY: 'Só eu' };
+// What TikTok says about each chosen account (creator_info), read again every time the composer opens.
+const tiktokInfo = new Map();
+function tiktokHtml(c, accounts, locked) {
+  const d = ui.draft, o = d.tiktok, hasVideo = d.media.some(m => mediaKind(m) === 'video');
+  const rows = accounts.map(a => ({ a, info: tiktokInfo.get(a.id) || { loading: true } }));
+  const ready = rows.map(r => r.info).filter(x => x.privacyOptions);
+  const allowed = ready.length ? Object.keys(tiktokLabels).filter(p => ready.every(x => x.privacyOptions.includes(p))) : [];
+  const off = key => ready.some(x => x[key]);
+  const dis = cond => cond || locked || !ready.length ? 'disabled' : '';
+  const box = (name, checked, label, blocked) => `<label class="check"><input type="checkbox" name="${name}" ${checked && !blocked ? 'checked' : ''} ${dis(blocked)}> ${label}</label>`;
+  const who = rows.map(({ a, info }) => info.error
+    ? `<p class="sp-note bad">${accountChip(a)} ${h(a.name)}: ${h(info.error)} <button type="button" class="text-link" data-sp-tiktok-retry>Tentar de novo</button></p>`
+    : `<p class="sp-tt-who">${accountChip(a)} ${info.loading ? '<span class="dim">Lendo a conta no TikTok…</span>' : `Publicando como <b>${h(info.nickname || a.name)}</b>${info.username ? ` <span class="dim">@${h(info.username)}</span>` : ''}`}</p>`).join('');
+  const music = '<a class="text-link" href="https://www.tiktok.com/legal/page/global/music-usage-confirmation/en" target="_blank" rel="noopener">Confirmação de Uso de Música</a>';
+  const bc = '<a class="text-link" href="https://www.tiktok.com/legal/page/global/bc-policy/en" target="_blank" rel="noopener">Política de Conteúdo de Marca</a>';
+  const longest = Math.min(...ready.map(x => x.maxVideoSeconds || Infinity));
+  return `<legend>${logo('tiktok', 16)} Opções do TikTok</legend>${who}
+    <label>Quem pode ver este post<select name="ttPrivacy" ${dis(false)}><option value="">Escolha…</option>${allowed.map(p => {
+      const blocked = p === 'SELF_ONLY' && o.commercial && o.branded;
+      return `<option value="${p}" ${o.privacy === p ? 'selected' : ''} ${blocked ? 'disabled' : ''}>${tiktokLabels[p]}${blocked ? ' (indisponível para conteúdo de marca)' : ''}</option>`;
+    }).join('')}</select></label>
+    <div class="sp-tt-allow" role="group" aria-label="Permitir que os usuários"><span>Permitir que os usuários</span>
+      ${box('ttComments', o.comments, 'Comentem', off('commentDisabled'))}${hasVideo ? box('ttDuet', o.duet, 'Façam Duet', off('duetDisabled')) + box('ttStitch', o.stitch, 'Façam Stitch', off('stitchDisabled')) : ''}</div>
+    ${['commentDisabled', ...(hasVideo ? ['duetDisabled', 'stitchDisabled'] : [])].some(off) ? '<p class="dim">O que aparece desativado foi desligado nas configurações da conta no TikTok.</p>' : ''}
+    ${box('ttCommercial', o.commercial, '<b>Divulgar conteúdo comercial</b>', false)}
+    <p class="dim">Ative se o post promove uma marca, um produto ou um serviço.</p>
+    ${o.commercial ? `<div class="sp-tt-brand">${box('ttYourBrand', o.yourBrand, 'Sua marca', false)}<p class="dim">Você promove o próprio negócio. O TikTok marca o post como “Conteúdo promocional”.</p>
+      ${box('ttBranded', o.branded, 'Conteúdo de marca', false)}<p class="dim">Você promove outra marca ou um terceiro. O TikTok marca o post como “Parceria paga”.</p></div>` : ''}
+    <p class="dim">Ao publicar, você concorda com a ${music}${o.commercial && o.branded ? ` e com a ${bc}` : ''} do TikTok.</p>
+    ${hasVideo && Number.isFinite(longest) ? `<p class="dim">Esta conta publica vídeos de até ${longest >= 60 ? `${Math.floor(longest / 60)} min` : `${longest} s`}.</p>` : ''}
+    <p class="dim">Depois de publicado, o TikTok pode levar alguns minutos para processar o post e mostrá-lo no perfil.</p>`;
+}
+function refreshTiktok(c, form) {
+  const d = ui.draft, box = form.querySelector('#sp-tiktok'); if (!box) return [];
+  const accounts = c.s.socialAccounts.filter(a => a.provider === 'tiktok' && d.accountIds.includes(a.id));
+  box.hidden = !accounts.length;
+  if (!accounts.length) { box.dataset.key = ''; return []; }
+  const missing = accounts.filter(a => !tiktokInfo.has(a.id)).map(a => a.id);
+  if (missing.length && ui.fetchTiktok) {
+    for (const id of missing) tiktokInfo.set(id, { loading: true });
+    ui.fetchTiktok(missing).then(r => {
+      for (const id of missing) tiktokInfo.set(id, (r.accounts || []).find(x => x.accountId === id) || { error: 'Conta não encontrada. Reconecte o TikTok.' });
+    }, e => { for (const id of missing) tiktokInfo.set(id, { error: e.message || 'Não foi possível ler a conta do TikTok.' }); })
+      .then(() => { if (ui.draft === d && form.isConnected) refreshComposer(c); });
+  }
+  const locked = d.status === 'published', hasVideo = d.media.some(m => mediaKind(m) === 'video');
+  const key = JSON.stringify([accounts.map(a => [a.id, tiktokInfo.get(a.id)]), d.tiktok, hasVideo, locked]);
+  if (box.dataset.key !== key) {
+    const focused = box.contains(document.activeElement) ? document.activeElement.name : '';
+    box.dataset.key = key; box.innerHTML = tiktokHtml(c, accounts, locked);
+    if (focused) form.elements[focused]?.focus();
+  }
+  // A privacy the account does not offer (anymore) is never swapped silently: the creator picks again.
+  const ready = accounts.map(a => tiktokInfo.get(a.id)).filter(x => x?.privacyOptions);
+  return d.tiktok.privacy && ready.some(x => !x.privacyOptions.includes(d.tiktok.privacy))
+    ? [`TikTok: a conta não permite publicar para “${tiktokLabels[d.tiktok.privacy]}”. Escolha outra opção.`] : [];
+}
 const blankDraft = (c, day) => {
   const connected = c.s.socialAccounts.filter(a => a.status === 'connected');
   return { id: '', type: 'post', summary: '', overrides: {}, accountIds: connected.length === 1 ? [connected[0].id] : [],
-    media: [], link: '', firstComment: '', location: '', userTags: '', categoryId: '', tags: [], needsApproval: false, recurrence: null, mode: connected.length ? 'schedule' : 'draft',
+    media: [], link: '', firstComment: '', location: '', userTags: '', categoryId: '', tags: [], needsApproval: false, recurrence: null, mode: connected.length ? 'schedule' : 'draft', tiktok: blankTiktok(),
     when: day ? `${day}T09:00` : wall(new Date(Date.now() + 3_600_000).toISOString(), zoneOf(c)), preview: '' };
 };
 function composerHtml(c) {
@@ -353,6 +413,7 @@ function composerHtml(c) {
       : `<label>Texto<textarea id="sp-summary" name="summary" rows="6" placeholder="O que você quer compartilhar?" ${locked ? 'readonly' : ''}>${h(d.summary)}</textarea></label>`}
     <div class="sp-tools">${c.s.socialHashtags.length ? `<select data-sp-hashtags aria-label="Inserir hashtags"><option value="">#  Inserir grupo de hashtags</option>${c.s.socialHashtags.map(g => `<option value="${g.id}">${h(g.name)}</option>`).join('')}</select>` : ''}<span id="sp-counters" class="sp-counters"></span></div>
     <details class="sp-block" ${Object.keys(d.overrides).length ? 'open' : ''}><summary>Personalizar texto por rede</summary><div id="sp-overrides"></div></details>
+    <fieldset class="sp-block sp-tiktok" id="sp-tiktok" hidden></fieldset>
     <fieldset class="sp-block"><legend>Mídia</legend><div id="sp-media" class="sp-media"></div>
       <div class="sp-media-actions" style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0;">
         <label class="secondary" style="cursor:pointer;display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border:1px solid var(--line);border-radius:7px;font-size:12.5px;font-weight:600;background:var(--g-surface,#fff);">
@@ -411,7 +472,8 @@ function refreshComposer(c) {
   }
   document.querySelector('#sp-media').innerHTML = d.media.map((m, n) => `<span class="sp-media-item">${mediaKind(m) === 'video' ? `<span class="sp-thumb vid">${i('play', 16)}</span>` : `<img src="${h(mediaSrc(c, m))}" alt="">`}<button type="button" class="icon-btn" data-sp-unmedia="${n}" aria-label="Remover mídia">${i('close', 13)}</button></span>`).join('') || '<p class="dim">Nenhuma mídia.</p>';
   document.querySelectorAll('[data-sp-file]').forEach(b => b.classList.toggle('on', d.media.some(m => m.fileId === b.dataset.spFile)));
-  const issues = d.mode === 'draft' ? [] : postIssues(d, c.s.socialAccounts);
+  const tiktokProblems = refreshTiktok(c, form);
+  const issues = d.mode === 'draft' ? [] : [...postIssues(d, c.s.socialAccounts), ...tiktokProblems];
   document.querySelector('#sp-issues').innerHTML = issues.map(x => `<li>${i('alert', 14)} ${h(x)}</li>`).join('');
   document.querySelector('#sp-preview').innerHTML = previewHtml(c);
   const best = document.querySelector('#sp-best');
@@ -441,6 +503,11 @@ function readComposer(c, form) {
   form.querySelector('[data-sp-days]').hidden = d.recurrence?.freq !== 'weekly';
   form.querySelectorAll('.sp-days label').forEach(l => l.classList.toggle('on', l.querySelector('input').checked));
   for (const n of networks) { const t = f[`override-${n.id}`]; if (t) { if (t.value.trim()) d.overrides[n.id] = t.value; else delete d.overrides[n.id]; } }
+  if (f.ttPrivacy && !f.ttPrivacy.disabled) {
+    const on = name => Boolean(f[name]?.checked && !f[name].disabled), commercial = on('ttCommercial');
+    d.tiktok = { privacy: f.ttPrivacy.value, comments: on('ttComments'), duet: on('ttDuet'), stitch: on('ttStitch'), commercial,
+      yourBrand: commercial && on('ttYourBrand'), branded: commercial && on('ttBranded') };
+  }
   form.querySelector('[data-sp-schedule]').hidden = d.mode !== 'schedule';
   form.querySelectorAll('[data-sp-rec]').forEach(x => { x.hidden = !d.recurrence; });
   form.querySelectorAll('.sp-when label').forEach(l => l.classList.toggle('on', l.querySelector('input').checked));
@@ -452,11 +519,19 @@ export function socialEvents({ c, G, api, url, mutate, render, flash, dialog, cl
   const withState = d => { c.s = d.state; c.m = d.metrics; };
   const user = () => { try { return localStorage.getItem('go.user') || ''; } catch { return ''; } };
   const wide = () => G('#dialog')?.classList.add('sp-dialog');
-  const openComposer = (id, day, recurring = false) => {
+  ui.fetchTiktok = accountIds => api(url('/api/social/tiktok-creator'), { accountIds });
+  document.addEventListener('click', ev => {
+    if (!ev.target.closest('[data-sp-tiktok-retry]') || !ui.draft) return;
+    for (const [id, info] of tiktokInfo) if (info.error) tiktokInfo.delete(id);
+    refreshComposer(c);
+  });
+  const openComposer =(id, day, recurring = false) => {
     const p = id ? c.s.socialPosts.find(x => x.id === id) : null;
     if (id && !p) return;
     ui.draft = p ? { ...structuredClone(p), mode: p.status === 'draft' ? 'draft' : 'schedule', when: wall(p.scheduleDate || new Date(Date.now() + 3_600_000).toISOString(), zoneOf(c)), preview: '' } : blankDraft(c, day);
     if (recurring) Object.assign(ui.draft, { mode: 'schedule', recurrence: { freq: 'weekly', interval: 1, until: '' } });
+    ui.draft.tiktok = { ...blankTiktok(), ...(ui.draft.tiktok || {}) };
+    tiktokInfo.clear();
     const title = !p ? 'Novo post' : p.status === 'published' ? 'Post publicado' : 'Editar post';
     dialog(title, composerHtml(c), { description: p ? `${statusLabel[p.status]}${p.createdBy ? ` · criado por ${p.createdBy}` : ''}` : 'Escreva uma vez e publique em várias redes.' });
     wide(); refreshComposer(c);
@@ -747,7 +822,7 @@ export function socialEvents({ c, G, api, url, mutate, render, flash, dialog, cl
       if (ds.spEdit) { recordDialog(ds.spEdit, ds.id, ds.evergreen !== undefined); return; }
       if (ds.spRemove) { if (!await ask('Excluir este item?', { ok: 'Excluir' })) return; await mutate({ type: 'delete', key: ds.spRemove, id: ds.id }); close(); render(); flash('Excluído.'); return; }
       if (ds.spDelete) { if (!await ask('Excluir este post?', { text: 'Isso não remove o que já foi publicado nas redes.', ok: 'Excluir' })) return; await mutate({ type: 'social-delete', id: ds.spDelete }); close(); render(); flash('Post excluído.'); return; }
-      if (ds.spBulkDelete) {
+      if (t.hasAttribute('data-sp-bulk-delete')) {
         if (!await ask(ui.picked.size === 1 ? 'Excluir este post?' : `${tr('Excluir')} ${ui.picked.size} posts?`, { text: 'Isso não remove o que já foi publicado nas redes.', ok: 'Excluir' })) return;
         await mutate({ type: 'social-bulk-delete', data: { ids: [...ui.picked] } }); ui.picked.clear(); render(); flash('Posts excluídos.'); return;
       }

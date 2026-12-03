@@ -4,18 +4,22 @@ import { setupCategories, setupProgress, setupTasks } from './launchpad-data.js'
 const h = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' })[char]);
 const progress = (value, label) => `<div class="lp-progress"><progress max="100" value="${value}" aria-label="${h(label)}">${value}%</progress><span>${value}%</span></div>`;
 
+// Desativar o guia vale para a subconta toda, então só quem pode mexer em Configurações vê o botão.
+const hideButton = c => !c.access?.modules || c.access.modules.includes('settings')
+  ? `<button type="button" class="secondary" data-act="launchpad-hide">${icon('close', 16)} Desativar guia</button>` : '';
+
 export function launchpad(c) {
   const tasks = setupTasks(c.s, c.access, c.wa);
   const categories = setupCategories.filter(([key]) => tasks.some(task => task.categories.includes(key)));
   const category = categories.find(([key]) => key === c.tab) || categories[0];
   const total = setupProgress(tasks);
   const name = (c.access?.session?.name || '').trim().split(/\s+/)[0];
-  if (!category) return `<div class="page lp-page"><header class="page-head"><div><h1>Guia de configuração</h1><p>Nenhuma tarefa disponível para os seus módulos atuais.</p></div></header><div class="surface padded"><p>Você pode acessar as ferramentas liberadas pelo menu. Para configurar outros recursos, fale com a sua agência.</p></div></div>`;
+  if (!category) return `<div class="page lp-page"><header class="page-head"><div><h1>Guia de configuração</h1><p>Nenhuma tarefa disponível para os seus módulos atuais.</p></div><div class="head-actions">${hideButton(c)}</div></header><div class="surface padded"><p>Você pode acessar as ferramentas liberadas pelo menu. Para configurar outros recursos, fale com a sua agência.</p></div></div>`;
   const selected = tasks.filter(task => task.categories.includes(category[0]));
   const current = setupProgress(selected);
   const next = selected.find(task => task.percent < 100)?.id || selected[0].id;
   return `<div class="page lp-page">
-    <header class="page-head"><div><h1>Guia de configuração</h1><p>${name ? `Olá, ${h(name)}. ` : 'Boas-vindas ao Graao. '}Tudo o que você precisa para começar, um passo de cada vez.</p></div><a class="secondary" href="${c.access?.modules && !c.access.modules.includes('dashboard') ? '#' + tasks[0].modules[0] : '#dashboard'}">Ir para o workspace ${icon('arrow', 16)}</a></header>
+    <header class="page-head"><div><h1>Guia de configuração</h1><p>${name ? `Olá, ${h(name)}. ` : 'Boas-vindas ao Graao. '}Tudo o que você precisa para começar, um passo de cada vez.</p></div><div class="head-actions">${hideButton(c)}<a class="secondary" href="${c.access?.modules && !c.access.modules.includes('dashboard') ? '#' + tasks[0].modules[0] : '#dashboard'}">Ir para o workspace ${icon('arrow', 16)}</a></div></header>
     <div class="lp-layout"><aside class="lp-aside"><nav aria-label="Categorias de configuração">${categories.map(([key, label, ico]) => {
       const p = setupProgress(tasks.filter(task => task.categories.includes(key)));
       return `<a href="#launchpad/${key}" class="lp-category ${key === category[0] ? 'selected' : ''}" ${key === category[0] ? 'aria-current="page"' : ''}>${icon(ico, 19)}<span>${h(label)}</span><small aria-label="${p.done} de ${tasks.filter(task => task.categories.includes(key)).length} tarefas concluídas">${p.done}/${tasks.filter(task => task.categories.includes(key)).length}</small></a>`;

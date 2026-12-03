@@ -13,8 +13,13 @@ const readModules = {
   eventSendSettings: 'marketing', socialAccounts: 'marketing', socialPosts: 'marketing', socialImports: 'marketing',
   dashboards: 'dashboard', defaultDashboard: 'dashboard', onboarding: 'dashboard',
   dashboardReports: 'reporting', customReports: 'reporting', integrations: 'settings',
-  seo: 'reputation', seoAudits: 'reputation', visibility: 'reputation', visibilityRuns: 'reputation', wallet: 'settings'
+  seo: 'reputation', seoAudits: 'reputation', visibility: 'reputation', visibilityRuns: 'reputation', wallet: 'settings',
+  // Só leitura: demanda e equipe mudam só pelos comandos abaixo, nunca pelo `save` genérico (fora de writeModules).
+  demands: 'production', productionFlows: 'production', productionTeam: 'production',
+  // A contagem de demandas e a versão dos fluxos também são da Produção: quem não a tem não as recebe.
+  demandSeq: 'production', productionFlowsVersion: 'production'
 };
+const productionRecords = Object.keys(readModules).filter(key => readModules[key] === 'production');
 
 const writeModules = {
   ...moduleOfRecord,
@@ -52,11 +57,13 @@ const commandModules = {
   'community-event-ticket': 'memberships', 'community-event-joined': 'memberships', 'community-event-reminders': 'memberships',
   'community-plan-invoice': 'memberships', 'community-welcome': 'memberships', 'community-newsletter': 'memberships', 'community-activity': 'memberships', 'portal-login': 'memberships', 'course-activity': 'memberships', 'offer-access': 'memberships', 'credential-issue': 'memberships', 'credential-revoke': 'memberships',
   'ticket-create': 'conversations', 'ticket-update': 'conversations', 'ticket-note': 'conversations', 'ticket-reply': 'conversations', 'ticket-settings': 'conversations', 'sequence-enroll': 'marketing', 'sequence-remove': 'marketing', 'seo-settings': 'reputation', 'seo-audit': 'reputation', 'visibility-settings': 'reputation', 'visibility-run': 'reputation', 'meeting-transcript': 'calendars', 'meeting-summary': 'calendars', 'meeting-tasks': 'calendars', 'meeting-note': 'calendars', 'scheduling-settings': 'calendars', 'scheduling-book': 'calendars', 'field-status': 'calendars', 'loyalty-settings': 'marketing', 'loyalty-adjust': 'marketing', 'loyalty-redeem': 'marketing', 'preferences-settings': 'settings', 'preferences-link': 'contacts', 'preferences-save': 'contacts', 'contact-restore': 'contacts', 'contact-trash-purge': 'contacts', 'contact-trash-empty': 'contacts',
-  onboarding: 'dashboard', profile: 'settings', 'labs-toggle': 'settings',
+  onboarding: 'dashboard', profile: 'settings', 'labs-toggle': 'settings', launchpad: 'settings',
   'workflow-enroll': 'automation', 'workflow-restore': 'automation', 'workflow-move': 'automation',
   'document-send': 'payments', 'document-void': 'payments', 'document-link': 'payments',
   'estimate-send': 'payments', 'estimate-link': 'payments', 'estimate-revise': 'payments', 'estimate-status': 'payments', 'estimate-invoice': 'payments',
-  'payment-settings': 'payments', 'catalog-inventory': 'payments', 'catalog-giftcard-products': 'payments', 'catalog-giftcard-send': 'payments', 'catalog-giftcard-adjust': 'payments', 'catalog-reviews': 'payments', 'checkout-settings': 'payments', 'checkout-remind': 'payments', 'invoice-from-template': 'payments', 'invoice-send': 'payments', 'invoice-recurring-start': 'payments', 'invoice-recurring-pause': 'payments', 'invoice-recurring-cancel': 'payments'
+  'payment-settings': 'payments', 'catalog-inventory': 'payments', 'catalog-giftcard-products': 'payments', 'catalog-giftcard-send': 'payments', 'catalog-giftcard-adjust': 'payments', 'catalog-reviews': 'payments', 'checkout-settings': 'payments', 'checkout-remind': 'payments', 'invoice-from-template': 'payments', 'invoice-send': 'payments', 'invoice-recurring-start': 'payments', 'invoice-recurring-pause': 'payments', 'invoice-recurring-cancel': 'payments',
+  'demand-save': 'production', 'demand-move': 'production', 'demand-comment': 'production', 'demand-checklist': 'production', 'demand-delete': 'production', 'demand-plan': 'production',
+  'production-team-save': 'production'
 };
 
 const agencySettingsCommands = new Set([
@@ -65,14 +72,16 @@ const agencySettingsCommands = new Set([
   'company', 'fiscal', 'billing-plan', 'wallet', 'auto-recharge', 'system-email', 'labs', 'ai-defaults', 'compliance',
   'api-key', 'api-key-delete', 'private-integration', 'private-integration-delete', 'resell',
   'addon-request', 'addon-cancel', 'affiliate-pay', 'mobile-app', 'mobile-app-icon', 'mobile-app-publish', 'desktop-app', 'desktop-app-publish', 'integration',
-  'app-install', 'app-uninstall', 'app-resell'
+  'app-install', 'app-uninstall', 'app-resell', 'production-flow-save', 'production-flow-duplicate', 'production-flow-archive', 'production-flow-delete'
 ]);
 const agencySettingsRecords = new Set(['users', 'plans', 'menuLinks', 'announcements']);
 const snapshotSources = ['contacts', 'opportunities', 'conversations', 'calendars', 'automation', 'payments', 'marketing', 'reputation', 'sites', 'settings'];
 const contactDirectory = ['conversations', 'opportunities', 'calendars', 'payments', 'automation', 'memberships'];
 
 export const denies = (message, status = 403) => Object.assign(new Error(message), { status });
-export const hasModule = (access, module) => access.modules === null || access.modules?.includes(module) === true;
+// A Produção não segue a lista de módulos: vale só o `production` que userAccess e effectiveAccess calcularam (spec 11.1).
+export const hasModule = (access, module) => module === 'production' ? access.production === true
+  : access.modules === null || access.modules?.includes(module) === true;
 
 export function requireModule(access, ...modules) {
   if (modules.some(module => !hasModule(access, module))) throw denies('Seu usuário não tem permissão para este módulo.');
@@ -92,7 +101,11 @@ export function effectiveAccess(agency, rawActor, workspaceId, personal = false)
   const plan = personal ? null : agency.plans?.find(row => row.id === agency.accounts?.[workspaceId]?.plan);
   const planModules = Array.isArray(plan?.modules) ? merged(plan.modules).filter(module => moduleKeys.has(module)) : null;
   const modules = planModules === null ? actor.modules : planModules.filter(module => hasModule(actor, module));
-  return { ...actor, modules, account, support: account.status !== 'Active' && actor.settings === true };
+  // A Produção é ferramenta interna da agência: o plano SaaS não a corta. Some numa subconta que não está ativa
+  // ou que a pessoa (função de conta) não tem em `accounts`.
+  const member = personal || actor.accounts == null || (Array.isArray(actor.accounts) && actor.accounts.includes(workspaceId));
+  const production = rawActor.production === true && account.status === 'Active' && member;
+  return { ...actor, modules, account, production, support: account.status !== 'Active' && actor.settings === true };
 }
 
 export function requireAgencyCommand(actor, command, agency) {
@@ -174,15 +187,20 @@ export function requireRecordEffects(access, state, command) {
   }
 }
 
+// Who pays for a knowledge base's index (indexKey) stays on the server; the browser sees only the index state.
+const knowledgeView = bases => (bases || []).map(({ indexKey: _key, ...base }) => base);
+
 export function workspaceView(access, state) {
   // A fila de envios tem nome e telefone: só a parte que a tela usa, e só para quem planeja e conversa.
   const eventSends = hasModule(access, 'marketing') && hasModule(access, 'conversations') ? eventSendsView(state.eventSends) : [];
-  // The ledger outbox is plumbing between the state and the ledger table; browsers never get it.
+  // The ledger and production outboxes are plumbing between the state and their tables; browsers never get them.
   if (access.modules === null) {
-    const { ledgerOutbox: _outbox, ...visible } = state;
+    const { ledgerOutbox: _outbox, productionOutbox: _queue, ...visible } = state;
+    if (!hasModule(access, 'production')) for (const key of productionRecords) delete visible[key];
+    if (visible.knowledgeBases) visible.knowledgeBases = knowledgeView(visible.knowledgeBases);
     return { state: state.eventSends?.length ? { ...visible, eventSends } : visible, metrics: metrics(state) };
   }
-  const { ledgerOutbox: _empty, ...view } = blank();
+  const { ledgerOutbox: _empty, productionOutbox: _none, ...view } = blank();
   view.eventSends = eventSends;
   const { name, timezone, currency } = state.profile;
   view.profile = hasModule(access, 'settings') ? state.profile : { name, timezone, currency };
@@ -201,9 +219,12 @@ export function workspaceView(access, state) {
   if (!snapshotSources.every(module => hasModule(access, module))) view.dashboardReports = [];
   // Every screen needs to know which Labs features are on (Conversas shows the AI buttons, for one).
   view.labs = state.labs || view.labs;
+  // Todo usuário precisa saber se o Guia de configuração foi desativado, para tirá-lo do menu.
+  if (state.launchpad) view.launchpad = state.launchpad;
   for (const key of ['bulkActions', 'imports']) {
     view[key] = state[key].filter(row => hasModule(access, row.object === 'opportunities' ? 'opportunities' : 'contacts'));
   }
+  if (view.knowledgeBases) view.knowledgeBases = knowledgeView(view.knowledgeBases);
   const counts = metrics(view);
   if (!hasModule(access, 'contacts')) counts.contacts = 0;
   return { state: view, metrics: counts };

@@ -1,7 +1,7 @@
 // Social Planner records of a sub-account: connected accounts (public part only; tokens live in the
 // separate `social-<workspace>` row handled by social-providers.mjs), posts, categories with an
 // evergreen queue, hashtag groups and RSS feeds. model.mjs routes `social-*` commands and saves here.
-import { dateKey, minutes, network, networks, nextOccurrence, postIssues, postStatuses, postTypes, queuePick, queuePool, weekdayOf, weekdays, zonedIso, zonedParts } from './ui/social-data.js';
+import { dateKey, minutes, network, networks, nextOccurrence, postIssues, postStatuses, postTypes, queuePick, tiktokPrivacy, queuePool, weekdayOf, weekdays, zonedIso, zonedParts } from './ui/social-data.js';
 export { queueNext, queuePool } from './ui/social-data.js';
 
 export const socialCollections = ['socialAccounts', 'socialPosts', 'socialCategories', 'socialHashtags', 'socialFeeds', 'socialImports', 'socialWebhooks', 'socialCompetitors'];
@@ -61,16 +61,24 @@ function overrides(value) {
   return out;
 }
 
+/** What the creator chose for TikTok Direct Post. Interactions and the commercial toggle start off; privacy has no default. */
+function tiktokOptions(value) {
+  const v = value && typeof value === 'object' ? value : {}, on = key => Boolean(v[key]), commercial = on('commercial');
+  const privacy = v.privacy ? one(v.privacy, Object.keys(tiktokPrivacy), 'uma privacidade do TikTok') : '';
+  return { privacy, comments: on('comments'), duet: on('duet'), stitch: on('stitch'), commercial,
+    yourBrand: commercial && on('yourBrand'), branded: commercial && on('branded') };
+}
+
 /** Validated post content. `mode` decides the status: draft, schedule (or review) or now. */
 function postFields(s, d, prior) {
   const type = one(d.type || 'post', postTypes.map(t => t[0]), 'um tipo de post');
   const post = {
     type, summary: str(d.summary, 63206), overrides: overrides(d.overrides), accountIds: accountIds(s, d.accountIds),
     media: media(s, d.media), link: web(d.link), firstComment: str(d.firstComment, 2200),
-    location: str(d.location, 120), userTags: str(d.userTags, 240),
+    location: str(d.location, 120), userTags: str(d.userTags, 240), tiktok: tiktokOptions(d.tiktok),
     categoryId: d.categoryId ? (s.socialCategories.find(c => c.id === d.categoryId)?.id ?? fail('Escolha uma categoria válida.')) : '',
     tags: [...new Set(list(d.tags).map(t => str(t, 40)).filter(Boolean))].slice(0, 20),
-    needsApproval: Boolean(d.needsApproval), source: prior?.source || one(d.source || 'post', ['post', 'csv', 'rss', 'recurring', 'queue', 'event-planner'], 'uma origem')
+    needsApproval: Boolean(d.needsApproval), source: prior?.source || one(d.source || 'post', ['post', 'csv', 'rss', 'recurring', 'queue', 'event-planner', 'demand'], 'uma origem')
   };
   const mode = one(d.mode || 'draft', ['draft', 'schedule', 'now'], 'como publicar');
   post.scheduleDate = mode === 'now' ? new Date().toISOString() : instant(d.scheduleDate, 'uma data de publicação');
@@ -203,7 +211,11 @@ export function socialCommand(s, command, { add, now }) {
     case 'social-post': {
       const prior = id ? findPost(s, id) : null;
       if (prior) { editable(prior); if (prior.status === 'published') fail('Posts publicados não podem ser editados. Duplique para reutilizar.', 409); }
-      const fields = postFields(s, d, prior);
+      // Spec 5.4 da Produção: o post de uma demanda é um só, com a data da demanda.
+      if (prior?.demandId && d.recurrence?.freq) fail('Posts de uma demanda não se repetem.');
+      // O editor do planejador manda o rascunho sem data; o rascunho de uma demanda fica na data dela.
+      const keepDate = prior?.demandId && !d.scheduleDate && (d.mode || 'draft') === 'draft';
+      const fields = postFields(s, keepDate ? { ...d, scheduleDate: prior.scheduleDate } : d, prior);
       if (prior) { Object.assign(prior, fields, { updated: now(), results: prior.results || [], error: '' }); return prior.id; }
       if (s.socialPosts.length >= 3000) fail('O planejador guarda até 3.000 posts. Exclua posts antigos.');
       return add(s, 'socialPosts', { ...fields, results: [], createdBy: str(command.actor, 120), error: '' }).id;

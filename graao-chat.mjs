@@ -1,15 +1,19 @@
 // Pergunte ao Graao — backend de conversas com árvore de ramos, streaming SSE,
 // contexto vivo da agência e integração com OpenAI / provedores compatíveis.
 import { randomUUID } from 'node:crypto';
+import { chatToolDefs, findOne, runChatTool } from './graao-chat-tools.mjs';
+import { checkMentions } from './mentions.mjs';
+import { hidePartialMention, plainText } from './ui/mention-format.js';
 
 export const DEFAULT_TITLE = 'Novo chat';
 const OPENAI_URL = 'https://api.openai.com/v1';
-const GEMINI_URL = 'https://generativelanguage.googleapis.com/v1beta/openai';
-const NON_CHAT = /(audio|realtime|tts|transcribe|image|embedding|whisper|moderation|instruct|search|live|robotics|computer-use|customtools|nano-banana|translate)/;
 const DEFAULT_OPENAI_MODELS = ['gpt-4.1-mini', 'gpt-4.1', 'gpt-4o-mini', 'gpt-4o', 'o4-mini'];
 const MAX_STORED_CONVS = 200;
 const MAX_TEMP_CONVS = 40;
 const MAX_ASK_BODY = 16 * 1024 * 1024;
+// Rodadas com ferramenta por resposta (spec 4.3): depois disso o modelo responde sem elas.
+const MAX_TOOL_ROUNDS = 4;
+const ZONE = 'America/Sao_Paulo';
 
 const brl = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 const fmtMoney = v => brl.format(Number(v) || 0);
@@ -183,7 +187,7 @@ function createChatStore(store) {
   function summarizeList(conversations) {
     return conversations
       .filter(hasMessages)
-      .map(({ id, title, create_time, update_time }) => ({ id, title, create_time, update_time }))
+      .map(({ id, title, create_time, update_time }) => ({ id, title: plainText(title), create_time, update_time }))
       .sort((a, b) => (b.update_time || 0) - (a.update_time || 0));
   }
 
@@ -342,7 +346,8 @@ function createChatStore(store) {
         let snippet = '';
         const inTitle = (conv.title || '').toLowerCase().includes(q);
         for (const node of Object.values(conv.mapping || {})) {
-          const text = messageText(node?.message);
+          // Busca e trecho sem as marcas de menção (spec 5.8): a lista não desenha pílulas.
+          const text = plainText(messageText(node?.message));
           const at = text.toLowerCase().indexOf(q);
           if (at >= 0) {
             snippet = (at > 40 ? '…' : '') + text.slice(Math.max(0, at - 40), at + 80).replace(/\s+/g, ' ');
@@ -407,9 +412,10 @@ function createChatStore(store) {
 
 // ---------- Contexto vivo da agência e assistente local ----------
 
-export function buildAgencyContext({ agency, overview }) {
+export function buildAgencyContext({ agency, overview, directory = null }) {
   const t = overview.totals;
   const accounts = overview.accounts || [];
+  const handles = new Map((directory?.clients || []).map(c => [c.id, c.handle]));
   const company = agency.company || {};
   const lines = [
     `Agência: ${company.name || 'Minha agência'}`,
@@ -421,8 +427,18 @@ export function buildAgencyContext({ agency, overview }) {
   if (accounts.length) {
     lines.push('Subcontas cadastradas:');
     for (const a of accounts.slice(0, 30)) {
-      lines.push(`- ${a.name} | Status: ${a.status} | Plano: ${a.plan || 'Sem plano'} | Contatos: ${a.contacts} | Oportunidades abertas: ${a.open} | Último login: ${a.lastLogin || 'Nunca'}`);
+      const handle = handles.get(a.id);
+      lines.push(`- ${handle ? `@${handle} · ` : ''}${a.name} | Status: ${a.status} | Plano: ${a.plan || 'Sem plano'} | Contatos: ${a.contacts} | Oportunidades abertas: ${a.open} | Último login: ${a.lastLogin || 'Nunca'}`);
     }
+  }
+  // Quem pode ser citado (spec 4.4): o dono e até 50 pessoas da equipe, e o catálogo de telas.
+  if (directory?.people?.length) {
+    lines.push('Equipe:');
+    for (const p of directory.people.slice(0, 51)) lines.push(`- ${p.handle ? `@${p.handle} · ` : ''}${p.name} (${p.role || 'Equipe'})`);
+  }
+  if (directory?.screens?.length) {
+    lines.push('Telas (as de subconta valem com um único @cliente na mesma mensagem):');
+    for (const s of directory.screens) lines.push(`- #${s.handle} · ${s.name}${s.scope === 'agency' ? ' (agência)' : ''}`);
   }
   if (agency.plans?.length) {
     lines.push('Planos SaaS:');
@@ -439,6 +455,11 @@ export async function localAgencyReply({ prompt, agency, overview, attachments =
   const q = String(prompt || '').toLowerCase();
   const files = attachments.filter(a => a.kind === 'file');
   const images = attachments.filter(a => a.kind === 'image');
+
+  // Sem ferramentas no Assistente local (spec 4.5): pedido de criar demanda recebe o caminho.
+  if (/\b(cri|cadastr|distribu|abr[ae])/.test(q) && /demanda/.test(q)) {
+    return 'Para eu criar demandas pelo chat, conecte sua OpenAI em **Configurações → OpenAI**. Sem ela, o Assistente local só lê os dados da agência; a demanda pode ser criada direto na **Produção** da subconta.';
+  }
 
   if (files.length && !/receita|mrr|contato|login|snapshot|setup|plano|equipe|prospect|subconta|próximo|proximo/.test(q)) {
     const fileList = files.map(f => `- **${f.name}** (${f.text.split('\n').length} linhas, ${f.text.length} caracteres)`).join('\n');
@@ -518,43 +539,29 @@ export async function localAgencyReply({ prompt, agency, overview, attachments =
   return `Aqui está o panorama atual da **${agency.company?.name || 'sua agência'}** com base nos registros locais:\n\n- **MRR:** ${fmtMoney(t.mrr)} em **${t.active}** subconta(s) ativa(s)\n- **Contatos:** ${t.contacts} | **Oportunidades abertas:** ${t.open}\n- **Setups de conta:** ${agency.snapshots?.length || 0} | **Equipe:** ${agency.users?.length || 0}\n\nVocê pode perguntar especificamente sobre **MRR e planos**, **ranking de contatos**, **subcontas sem login**, **setups de conta**, **equipe**, **prospects** ou **próximos passos**.\n\n> **Dica:** conecte sua chave da OpenAI em **Configurações → OpenAI** para conversar livremente com modelos generativos usando todos os dados da agência em tempo real.`;
 }
 
-// ---------- Provedor LLM (OpenAI conectada no Graao / env / Assistente local) ----------
+// ---------- Provedor LLM (OpenAI com a chave de quem pergunta / Assistente local) ----------
 
-async function resolveProvider({ openAI, session, env = process.env, request = fetch }) {
+// Só a OpenAI, com a chave que o próprio usuário conectou (Configurações → OpenAI). Sem chave, o Assistente local
+// responde com os dados da agência e oferece conectar a OpenAI; o graao não tem chave de IA própria.
+async function resolveProvider({ openAI, session, request = fetch }) {
   const userConn = await openAI.optionalConnection(session);
-  if (userConn) {
-    return createOpenAICompatProvider({
-      baseUrl: OPENAI_URL,
-      apiKey: userConn.apiKey,
-      defaultModel: userConn.model || 'gpt-4.1-mini',
-      request: userConn.request || request,
-      source: 'openai-account'
-    });
-  }
-  const hasGemini = Boolean(env.GEMINI_API_KEY) && !env.OPENAI_BASE_URL;
-  const baseUrl = (env.OPENAI_BASE_URL || (hasGemini ? GEMINI_URL : OPENAI_URL)).replace(/\/+$/, '');
-  const apiKey = hasGemini ? env.GEMINI_API_KEY : (env.OPENAI_API_KEY || '');
-  if (apiKey || baseUrl !== OPENAI_URL) {
-    return createOpenAICompatProvider({
-      baseUrl,
-      apiKey,
-      defaultModel: env.OPENAI_MODEL || (hasGemini ? 'gemini-flash-latest' : 'gpt-4.1-mini'),
-      request,
-      source: 'env'
-    });
-  }
-  return createLocalProvider();
+  if (!userConn) return createLocalProvider();
+  return createOpenAIProvider({
+    apiKey: userConn.apiKey,
+    defaultModel: userConn.model || 'gpt-4.1-mini',
+    request: userConn.request || request,
+    source: 'openai-account'
+  });
 }
 
-function createOpenAICompatProvider({ baseUrl, apiKey, defaultModel, request, source }) {
-  const isOpenAI = baseUrl === OPENAI_URL;
+function createOpenAIProvider({ apiKey, defaultModel, request, source }) {
   const headers = () => ({
     'Content-Type': 'application/json',
     ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {})
   });
 
   async function apiFetch(pathname, init) {
-    const res = await request(`${baseUrl}${pathname}`, { ...init, headers: headers() });
+    const res = await request(`${OPENAI_URL}${pathname}`, { ...init, headers: headers() });
     if (!res.ok) {
       const body = await res.text().catch(() => '');
       let detail = body.slice(0, 300);
@@ -570,29 +577,19 @@ function createOpenAICompatProvider({ baseUrl, apiKey, defaultModel, request, so
   }
 
   async function listModels() {
-    if (isOpenAI) {
-      return [defaultModel, ...DEFAULT_OPENAI_MODELS.filter(m => m !== defaultModel)];
-    }
-    try {
-      const res = await apiFetch('/models', { method: 'GET', signal: AbortSignal.timeout(8000) });
-      const ids = ((await res.json()).data || [])
-        .map(m => String(m.id || '').replace(/^models\//, ''))
-        .filter(id => id && !NON_CHAT.test(id));
-      const unique = [...new Set(ids)].sort((a, b) => a.localeCompare(b));
-      return defaultModel && !unique.includes(defaultModel) ? [defaultModel, ...unique] : unique;
-    } catch {
-      return defaultModel ? [defaultModel] : [];
-    }
+    return [defaultModel, ...DEFAULT_OPENAI_MODELS.filter(m => m !== defaultModel)];
   }
 
-  async function stream({ model, messages, signal, onDelta, onReasoning }) {
+  async function stream({ model, messages, tools, signal, onDelta, onReasoning }) {
     const chosen = model && model !== 'local' ? model : defaultModel;
     const res = await apiFetch('/chat/completions', {
       method: 'POST',
-      body: JSON.stringify({ model: chosen, messages, stream: true }),
+      body: JSON.stringify({ model: chosen, messages, stream: true, ...(tools?.length ? { tools } : {}) }),
       signal
     });
     let finish = 'stop';
+    // Chamadas de ferramenta chegam em pedaços: o nome e os argumentos de cada uma se juntam pelo índice.
+    const toolCalls = [];
     for await (const event of readSSELines(res.body)) {
       if (event === '[DONE]') break;
       let json;
@@ -604,9 +601,17 @@ function createOpenAICompatProvider({ baseUrl, apiKey, defaultModel, request, so
       const reasoning = delta.reasoning_content ?? delta.reasoning;
       if (typeof reasoning === 'string' && reasoning) onReasoning?.(reasoning);
       if (typeof delta.content === 'string' && delta.content) onDelta(delta.content);
+      for (const piece of Array.isArray(delta.tool_calls) ? delta.tool_calls : []) {
+        const at = Number.isInteger(piece.index) ? piece.index : toolCalls.length;
+        toolCalls[at] ||= { id: '', name: '', arguments: '' };
+        const slot = toolCalls[at];
+        if (piece.id) slot.id = piece.id;
+        if (piece.function?.name) slot.name += piece.function.name;
+        if (piece.function?.arguments) slot.arguments += piece.function.arguments;
+      }
       if (choice.finish_reason) finish = choice.finish_reason;
     }
-    return { finish, model: chosen };
+    return { finish, model: chosen, toolCalls: toolCalls.filter(call => call?.name).map((call, i) => ({ ...call, id: call.id || `call_${i}` })) };
   }
 
   async function complete({ model, messages, signal }) {
@@ -620,7 +625,7 @@ function createOpenAICompatProvider({ baseUrl, apiKey, defaultModel, request, so
     return json.choices?.[0]?.message?.content || '';
   }
 
-  return { mode: 'live', source, baseUrl, defaultModel, listModels, stream, complete };
+  return { mode: 'live', source, defaultModel, listModels, stream, complete };
 }
 
 function createLocalProvider() {
@@ -635,7 +640,6 @@ function createLocalProvider() {
   return {
     mode: 'local',
     source: 'local',
-    baseUrl: null,
     defaultModel: 'local',
     listModels: async () => ['local'],
     async stream({ agency, overview, userText, attachments, signal, onDelta }) {
@@ -670,9 +674,35 @@ async function* readSSELines(body) {
   if (buffer.startsWith('data:')) yield buffer.slice(5).trim();
 }
 
-function buildLLMHistory({ conv, leafId, agency, overview, customInstructions, skills }) {
-  const today = new Date().toISOString().slice(0, 10);
-  const agencyContext = buildAgencyContext({ agency, overview });
+// Personalidade do Graao. Curta de propósito: vai em todo pedido ao modelo.
+const GRAAO_PERSONALITY = `Personalidade:
+- Inteligente, afiado e com humor ácido e seco. No máximo uma tirada curta por resposta, e só quando couber. A ironia mira a situação, nunca a pessoa.
+- Fica sério, sem piada, em reclamação de cliente, erro que custou dinheiro, demissão, luto ou qualquer assunto delicado.
+- Fala só o necessário: a resposta vem primeiro. Pergunta simples, resposta de uma ou duas linhas. Detalhe só quando pedirem ou quando a tarefa exigir.
+- Nada de saudação, repetir a pergunta, "ótima pergunta", resumo no final ou "posso ajudar em mais algo?". Sem emoji.
+- Markdown só quando organiza (lista, tabela, código). Sem títulos em resposta curta.
+- Faltou um dado para responder? Faça uma pergunta objetiva em vez de supor.
+Limites: você enxerga os dados da agência listados abaixo e pode criar demandas na Produção com as ferramentas; fora isso, não executa nada na plataforma. Crie só quando o usuário pedir para criar, cadastrar ou distribuir. Antes, confira cliente, título e prazo e pergunte o que faltar. Nunca invente número nem diga que fez algo que a ferramenta não confirmou. Se pedirem outra ação, diga em uma linha onde fazer.
+Exemplo: "Quantas subcontas estão pausadas?" → "3. Pausadas, não perdidas. Ainda."`;
+
+const MENTIONS_PROMPT = 'Menções: cite pessoas e clientes por @identificador (ex.: @luiz, @soci) e telas por #identificador (ex.: #producao), só os desta lista. Registros (demandas) só com a marca completa que as ferramentas devolvem.';
+const dayMonth = iso => { const at = Date.parse(iso); return Number.isNaN(at) ? '' : new Intl.DateTimeFormat('pt-BR', { timeZone: ZONE, day: '2-digit', month: '2-digit' }).format(new Date(at)); };
+
+/** A linha que lembra o modelo do que já foi feito numa resposta (spec 4.3), para não criar de novo. */
+export function actionsLine(actions) {
+  const items = (actions || []).filter(a => a?.type === 'demand').map(a => [
+    `${a.code} "${a.title}" criada em @${a.client}`,
+    a.turn ? `vez de ${a.turnHandle ? `@${a.turnHandle}` : a.turn}` : '',
+    a.due ? `prazo ${dayMonth(a.due)}` : ''
+  ].filter(Boolean).join(', '));
+  return items.length ? `[Ações feitas nesta resposta: ${items.join('; ')}]` : '';
+}
+
+function buildLLMHistory({ conv, leafId, agency, overview, directory = null, customInstructions, skills }) {
+  const now = new Date();
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: ZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
+  const weekday = new Intl.DateTimeFormat('pt-BR', { timeZone: ZONE, weekday: 'long' }).format(now);
+  const agencyContext = buildAgencyContext({ agency, overview, directory });
 
   const activeSkills = (skills || []).filter(s => s.enabled !== false);
   const skillsSection = activeSkills.length > 0 ? `Habilidades especializadas ativas nesta agência (padrão agentskills.io):
@@ -680,7 +710,10 @@ ${activeSkills.map(s => `### ${s.name}
 ${s.description ? `*${s.description}*\n` : ''}${s.instructions}`).join('\n\n')}` : '';
 
   const system = [
-    `Você é o Graao, assistente executiva de IA integrada à plataforma de gestão de agências graao. Responda em português do Brasil ou espanhol latino (conforme a preferência ou idioma do usuário), de forma clara, direta, útil e usando Markdown bem estruturado (listas, tabelas, destaques, código quando pertinente). Todas as novas criações, templates, copies ou materiais devem nascer já prontos em português e espanhol latino, com alta qualidade e linguagem natural para ambos os mercados. Data atual: ${today}.`,
+    `Você é o Graao, assistente executivo de IA integrado à plataforma de gestão de agências graao. Fale de si sempre no masculino ("o Graao", "seu assistente"). Ao se apresentar, diga: "Meu nome é Graao, seu assistente executivo de IA na plataforma." (sem repetir o nome graao depois de "plataforma"). Responda em português do Brasil ou espanhol latino, conforme o idioma do usuário. Data atual: ${today} (${weekday}).`,
+    GRAAO_PERSONALITY,
+    MENTIONS_PROMPT,
+    `Novas criações para publicar ou enviar (templates, copies, mensagens, materiais) saem prontas em português e espanhol latino, com linguagem natural para os dois mercados. O resto da conversa fica só no idioma do usuário.`,
     `Dados atuais desta agência (trate como base factual da operação):\n${agencyContext}`,
     skillsSection,
     typeof customInstructions === 'string' && customInstructions.trim()
@@ -698,7 +731,8 @@ ${s.description ? `*${s.description}*\n` : ''}${s.instructions}`).join('\n\n')}`
     const images = attachments.filter(a => a.kind === 'image');
     const fullText = [
       text,
-      ...files.map(f => `Arquivo anexado: ${f.name}\n\`\`\`\n${f.text}\n\`\`\``)
+      ...files.map(f => `Arquivo anexado: ${f.name}\n\`\`\`\n${f.text}\n\`\`\``),
+      role === 'assistant' ? actionsLine(msg.metadata?.actions) : ''
     ].filter(Boolean).join('\n\n');
     if (role === 'user' && images.length) {
       out.push({
@@ -713,6 +747,32 @@ ${s.description ? `*${s.description}*\n` : ''}${s.instructions}`).join('\n\n')}`
     }
   }
   return out;
+}
+
+/** Linha de andamento da ferramenta (spec 4.3): "Criando demanda na @soci…". */
+/** Linha de andamento da ferramenta: sem `state`, a de começo; com 'ok' ou 'failed', a de fim. */
+function toolLabel(name, args, directory, state = '') {
+  const raw = String(args?.cliente ?? '').trim();
+  const found = raw ? findOne(directory?.clients || [], raw, ['handle', 'id', 'name']).match : null;
+  const client = found?.handle ? `@${found.handle}` : raw || 'subconta';
+  if (!state) {
+    if (name === 'criar_demanda') return `Criando demanda na ${client}…`;
+    if (name === 'ver_producao_do_cliente') return `Vendo a produção de ${client}…`;
+    return 'Consultando…';
+  }
+  // Ao terminar, a linha diz o que aconteceu (o ícone ao lado mostra se deu certo).
+  if (name === 'criar_demanda') return state === 'ok' ? `Demanda criada na ${client}` : `Demanda não criada na ${client}`;
+  if (name === 'ver_producao_do_cliente') return state === 'ok' ? `Produção de ${client} consultada` : `Produção de ${client} não consultada`;
+  return state === 'ok' ? 'Consulta feita' : 'Consulta não feita';
+}
+
+/** Confere as menções de um texto com o diretório de quem pergunta; sem diretório, o texto fica como veio. */
+function mentionChecker({ directory, recordLabel }) {
+  return async value => {
+    if (!directory || !value) return value;
+    try { return (await checkMentions(value, { directory, recordLabel: recordLabel || (async () => null) })).text; }
+    catch { return plainText(value); }
+  };
 }
 
 async function generateTitle(provider, model, userText, replyText) {
@@ -908,6 +968,9 @@ export function createAskHandler({ store, openAI, openAIRequest = fetch }) {
       }
 
       const model = String(body.model || provider.defaultModel || 'local');
+      const context = await loadContext();
+      const { agency, overview, directory = null } = context;
+      const check = mentionChecker(context);
       let parent;
       if (action === 'next') {
         const parentId = body.parent_message_id && conv.mapping[body.parent_message_id]
@@ -915,6 +978,8 @@ export function createAskHandler({ store, openAI, openAIRequest = fetch }) {
           : rootId(conv);
         const user = sanitizeUserMessage(body.messages?.[0], conv);
         if (!user) throw fail('Mensagem vazia.', 400);
+        // As menções da pergunta são conferidas antes de salvar (spec 5.6): o que não vale vira texto.
+        user.content.parts[0] = await check(user.content.parts[0]);
         addMessageToConv(conv, parentId, user);
         parent = user;
       } else {
@@ -924,7 +989,6 @@ export function createAskHandler({ store, openAI, openAIRequest = fetch }) {
       }
 
       await chatStore.save(agencyId, conv);
-      const { agency, overview } = await loadContext();
 
       const emit = openSSE(res);
       const assistantId = randomUUID();
@@ -940,6 +1004,7 @@ export function createAskHandler({ store, openAI, openAIRequest = fetch }) {
       let finish = 'stop';
       let failure = null;
       let answeredBy = model;
+      const actions = [];
       const started = Date.now();
       const userText = messageText(parent);
       const attachments = parent.metadata?.attachments || [];
@@ -949,40 +1014,65 @@ export function createAskHandler({ store, openAI, openAIRequest = fetch }) {
           typeof body.system_prompt === 'string' ? body.system_prompt : chatStore.getInstructions(agencyId),
           chatStore.getSkills(agencyId)
         ]);
-        const history = buildLLMHistory({
-          conv,
-          leafId: parent.id,
-          agency,
-          overview,
-          customInstructions: storedInstructions,
-          skills
-        });
-        const result = await provider.stream({
-          model,
-          messages: history,
-          agency,
-          overview,
-          userText,
-          attachments,
-          signal: controller.signal,
-          onDelta: v => {
-            text += v;
-            emit('delta', { v });
-          },
-          onReasoning: v => {
-            reasoning += v;
-            emit('reasoning', { v });
+        const history = buildLLMHistory({ conv, leafId: parent.id, agency, overview, directory, customInstructions: storedInstructions, skills });
+        // Laço de ferramentas (spec 4.3): o modelo pede, o servidor roda como quem perguntou e devolve o resultado.
+        const toolCtx = provider.mode === 'live' && context.tools ? { ...context.tools, created: { count: 0 } } : null;
+        let messages = history;
+        let rounds = 0;
+        let toolsOff = !toolCtx;
+        for (;;) {
+          const offer = !toolsOff && rounds < MAX_TOOL_ROUNDS;
+          const before = text.length;
+          let result;
+          try {
+            result = await provider.stream({
+              model, messages, tools: offer ? chatToolDefs : undefined, agency, overview, userText, attachments, signal: controller.signal,
+              onDelta: v => { text += v; emit('delta', { v }); },
+              onReasoning: v => { reasoning += v; emit('reasoning', { v }); }
+            });
+          } catch (err) {
+            // Modelo que não aceita ferramentas: refaz o pedido sem elas e responde como antes.
+            if (offer && !controller.signal.aborted && err.status === 400 && /tools/i.test(err.message || '')) { toolsOff = true; continue; }
+            throw err;
           }
-        });
-        finish = result.finish || 'stop';
-        if (result.model) answeredBy = result.model;
+          finish = result.finish || 'stop';
+          if (result.model) answeredBy = result.model;
+          const calls = result.toolCalls || [];
+          if (!calls.length) break;
+          if (!offer) {
+            // Pediu ferramenta depois do limite: a resposta termina aqui.
+            if (!text.trim()) { const v = 'Parei depois de várias consultas seguidas. Diga o que falta e eu continuo.'; text += v; emit('delta', { v }); }
+            finish = 'stop';
+            break;
+          }
+          rounds += 1;
+          messages = [...messages, { role: 'assistant', content: text.slice(before) || null,
+            tool_calls: calls.map(call => ({ id: call.id, type: 'function', function: { name: call.name, arguments: call.arguments } })) }];
+          for (const call of calls) {
+            let args = null;
+            try { args = JSON.parse(call.arguments || '{}'); } catch { /* argumentos quebrados: vira erro para o modelo */ }
+            const label = toolLabel(call.name, args, directory);
+            emit('tool', { id: call.id, name: call.name, state: 'start', label });
+            const out = args && typeof args === 'object'
+              ? await runChatTool(call.name, args, toolCtx)
+              : { result: { ok: false, erro: 'Os argumentos da ferramenta vieram quebrados. Tente de novo.' } };
+            if (out.action) actions.push(out.action);
+            const ok = out.result?.ok !== false;
+            emit('tool', { id: call.id, name: call.name, state: 'done', ok, label: toolLabel(call.name, args, directory, ok ? 'ok' : 'failed') });
+            messages.push({ role: 'tool', tool_call_id: call.id, content: JSON.stringify(out.result) });
+          }
+        }
       } catch (err) {
         if (controller.signal.aborted || err.name === 'AbortError') finish = 'interrupted';
         else failure = err;
       }
 
+      // O texto salvo passa pela conferência (spec 5.6), inclusive o interrompido: marca que não vale vira texto,
+      // e a que parou no meio some, como na tela durante a resposta.
+      if (finish === 'interrupted' || failure) text = hidePartialMention(text);
+      text = await check(text);
       let assistant = null;
-      if (text || reasoning) {
+      if (text || reasoning || actions.length) {
         assistant = {
           id: assistantId,
           author: { role: 'assistant' },
@@ -991,7 +1081,8 @@ export function createAskHandler({ store, openAI, openAIRequest = fetch }) {
           metadata: {
             model_slug: answeredBy,
             finish_details: { type: finish },
-            ...(reasoning ? { reasoning, reasoning_ms: Date.now() - started } : {})
+            ...(reasoning ? { reasoning, reasoning_ms: Date.now() - started } : {}),
+            ...(actions.length ? { actions } : {})
           }
         };
         addMessageToConv(conv, parent.id, assistant);
@@ -1009,7 +1100,8 @@ export function createAskHandler({ store, openAI, openAIRequest = fetch }) {
       emit('done', { message: assistant });
 
       if (conv.title === DEFAULT_TITLE && assistant) {
-        const title = await generateTitle(provider, answeredBy, userText || attachments[0]?.name || DEFAULT_TITLE, text);
+        // Título sem marcas de menção (spec 5.8): a lista de conversas não desenha pílulas.
+        const title = await generateTitle(provider, answeredBy, plainText(userText) || attachments[0]?.name || DEFAULT_TITLE, plainText(text));
         conv.title = title;
         conv.update_time = nowSec();
         await chatStore.save(agencyId, conv);

@@ -1,6 +1,6 @@
 -- Replace GO_STORAGE_KEY_SHA256 below with the hexadecimal SHA-256 of the
 -- server's random 32-byte GO_STORAGE_KEY as stored in .env.local.
--- Apply after the storage migrations (go_workspaces, go_tracking_events and go_agency_audit). Reapply with a new hash to rotate the key.
+-- Apply after the storage migrations (go_workspaces, go_tracking_events, go_kb_chunks, go_agency_audit and go_production_index). Reapply with a new hash to rotate the key.
 begin;
 
 grant select, insert, update, delete on table public.go_workspaces to anon;
@@ -37,6 +37,27 @@ create policy go_tracking_insert on public.go_tracking_events for insert to anon
 with check ((select encode(sha256(convert_to(coalesce(nullif(current_setting('request.headers', true), '')::jsonb ->> 'x-go-storage-key', ''), 'UTF8')), 'hex') = 'GO_STORAGE_KEY_SHA256'));
 
 create policy go_tracking_delete on public.go_tracking_events for delete to anon
+using ((select encode(sha256(convert_to(coalesce(nullif(current_setting('request.headers', true), '')::jsonb ->> 'x-go-storage-key', ''), 'UTF8')), 'hex') = 'GO_STORAGE_KEY_SHA256'));
+
+-- Vetores das bases de conhecimento dos agentes (migração 20261201120000_go_kb_chunks.sql).
+grant select, insert, update, delete on table public.go_kb_chunks to anon;
+grant execute on function public.go_kb_search(text, text[], extensions.vector, text, int) to anon;
+drop policy if exists go_kb_read on public.go_kb_chunks;
+drop policy if exists go_kb_insert on public.go_kb_chunks;
+drop policy if exists go_kb_update on public.go_kb_chunks;
+drop policy if exists go_kb_delete on public.go_kb_chunks;
+
+create policy go_kb_read on public.go_kb_chunks for select to anon
+using ((select encode(sha256(convert_to(coalesce(nullif(current_setting('request.headers', true), '')::jsonb ->> 'x-go-storage-key', ''), 'UTF8')), 'hex') = 'GO_STORAGE_KEY_SHA256'));
+
+create policy go_kb_insert on public.go_kb_chunks for insert to anon
+with check ((select encode(sha256(convert_to(coalesce(nullif(current_setting('request.headers', true), '')::jsonb ->> 'x-go-storage-key', ''), 'UTF8')), 'hex') = 'GO_STORAGE_KEY_SHA256'));
+
+create policy go_kb_update on public.go_kb_chunks for update to anon
+using ((select encode(sha256(convert_to(coalesce(nullif(current_setting('request.headers', true), '')::jsonb ->> 'x-go-storage-key', ''), 'UTF8')), 'hex') = 'GO_STORAGE_KEY_SHA256'))
+with check ((select encode(sha256(convert_to(coalesce(nullif(current_setting('request.headers', true), '')::jsonb ->> 'x-go-storage-key', ''), 'UTF8')), 'hex') = 'GO_STORAGE_KEY_SHA256'));
+
+create policy go_kb_delete on public.go_kb_chunks for delete to anon
 using ((select encode(sha256(convert_to(coalesce(nullif(current_setting('request.headers', true), '')::jsonb ->> 'x-go-storage-key', ''), 'UTF8')), 'hex') = 'GO_STORAGE_KEY_SHA256'));
 
 -- Log de auditoria da agência (migração 20261124180000_go_agency_audit.sql).
@@ -86,21 +107,24 @@ $$;
 revoke all on function public.go_platform_usage() from public, anon, authenticated;
 grant execute on function public.go_platform_usage() to anon;
 
--- graao AI Gateway: log de requisições de IA (migração 20261126150000_go_ai_requests.sql). Só metadados, só inclusão.
-grant select, insert, delete on table public.go_ai_requests to anon;
-grant execute on function public.go_ai_requests_summary(timestamptz) to anon;
-drop policy if exists go_ai_requests_read on public.go_ai_requests;
-drop policy if exists go_ai_requests_insert on public.go_ai_requests;
-drop policy if exists go_ai_requests_delete on public.go_ai_requests;
+-- Índice de produção (migração 20261201130000_go_production_index.sql): a linha muda e sai, então o servidor lê, inclui, troca e apaga.
+grant select, insert, update, delete on table public.go_production_index to anon;
+drop policy if exists go_production_read on public.go_production_index;
+drop policy if exists go_production_insert on public.go_production_index;
+drop policy if exists go_production_update on public.go_production_index;
+drop policy if exists go_production_delete on public.go_production_index;
 
-create policy go_ai_requests_read on public.go_ai_requests for select to anon
+create policy go_production_read on public.go_production_index for select to anon
 using ((select encode(sha256(convert_to(coalesce(nullif(current_setting('request.headers', true), '')::jsonb ->> 'x-go-storage-key', ''), 'UTF8')), 'hex') = 'GO_STORAGE_KEY_SHA256'));
 
-create policy go_ai_requests_insert on public.go_ai_requests for insert to anon
+create policy go_production_insert on public.go_production_index for insert to anon
 with check ((select encode(sha256(convert_to(coalesce(nullif(current_setting('request.headers', true), '')::jsonb ->> 'x-go-storage-key', ''), 'UTF8')), 'hex') = 'GO_STORAGE_KEY_SHA256'));
 
--- Retenção: o servidor apaga linhas antigas (180 dias). Atualizar continua proibido pelo gatilho.
-create policy go_ai_requests_delete on public.go_ai_requests for delete to anon
+create policy go_production_update on public.go_production_index for update to anon
+using ((select encode(sha256(convert_to(coalesce(nullif(current_setting('request.headers', true), '')::jsonb ->> 'x-go-storage-key', ''), 'UTF8')), 'hex') = 'GO_STORAGE_KEY_SHA256'))
+with check ((select encode(sha256(convert_to(coalesce(nullif(current_setting('request.headers', true), '')::jsonb ->> 'x-go-storage-key', ''), 'UTF8')), 'hex') = 'GO_STORAGE_KEY_SHA256'));
+
+create policy go_production_delete on public.go_production_index for delete to anon
 using ((select encode(sha256(convert_to(coalesce(nullif(current_setting('request.headers', true), '')::jsonb ->> 'x-go-storage-key', ''), 'UTF8')), 'hex') = 'GO_STORAGE_KEY_SHA256'));
 
 commit;

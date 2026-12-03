@@ -1,0 +1,42 @@
+{
+  "base": {
+    "id": "kb-lumen",
+    "name": "Clínica Lúmen",
+    "sources": [
+      { "id": "s1", "kind": "text", "title": "Preços", "text": "O clareamento a laser custa R$ 800 e é feito em duas sessões de uma hora no consultório. O clareamento caseiro, com moldeira sob medida e gel, custa R$ 600 e leva cerca de três semanas. A avaliação antes do tratamento é gratuita e a manutenção depois de um ano sai por R$ 150." },
+      { "id": "s2", "kind": "text", "title": "Horários", "text": "Atendemos de segunda a sexta, das 8h às 19h, e aos sábados das 8h às 13h. Aos domingos e feriados a clínica fica fechada. Na última semana de dezembro o expediente é reduzido, das 9h às 15h, e as datas especiais são avisadas com antecedência nas redes sociais. O atendimento telefônico segue o mesmo horário da recepção." },
+      { "id": "s3", "kind": "text", "title": "Endereço", "text": "A Clínica Lúmen fica na Avenida Paulista, 1500, conjunto 82, no bairro Bela Vista, em São Paulo. A estação de metrô mais próxima é a Trianon-Masp, a cinco minutos a pé. O prédio tem acesso para cadeira de rodas e elevador até o oitavo andar. A entrada fica ao lado da farmácia, no térreo." },
+      { "id": "s4", "kind": "text", "title": "Convênios", "text": "Aceitamos os planos odontológicos Amil Dental, Bradesco Dental, SulAmérica Odonto e Unimed Odonto. Para usar o convênio, traga a carteirinha e um documento com foto. Procedimentos fora da cobertura do plano podem ser feitos como particular, com desconto de 10%. A autorização do convênio costuma sair em até dois dias úteis." },
+      { "id": "s5", "kind": "text", "title": "Formas de pagamento", "text": "Recebemos dinheiro, pix, cartão de débito e cartão de crédito. No crédito, tratamentos acima de R$ 1.000 podem ser divididos em até 10 vezes sem juros. Também emitimos boleto para empresas parceiras e nota fiscal de todos os serviços." },
+      { "id": "s6", "kind": "text", "title": "Agendamento", "text": "Para marcar uma avaliação, chame no WhatsApp ou ligue para a recepção. Mostramos as vagas livres da semana e a reserva é confirmada na hora. Um dia antes, enviamos um lembrete por mensagem pedindo a confirmação da presença. Pacientes novos fazem o cadastro na recepção antes da primeira avaliação." },
+      { "id": "s7", "kind": "text", "title": "Cancelamento", "text": "Se não puder comparecer, avise com pelo menos 24 horas de antecedência para desmarcar ou trocar o dia sem custo. Ausências sem aviso geram uma taxa de R$ 80, cobrada no próximo atendimento. Remarcações podem ser feitas pelo WhatsApp." },
+      { "id": "s8", "kind": "text", "title": "Estacionamento", "text": "O prédio tem estacionamento com manobrista na entrada da garagem. Pacientes têm as duas primeiras horas grátis com o tíquete carimbado na recepção. Depois disso, cada hora extra sai por R$ 12, paga direto no caixa do estacionamento." },
+      { "id": "s9", "kind": "text", "title": "Implantes", "text": "Os implantes repõem dentes perdidos com um pino de titânio e uma coroa de porcelana. O tratamento começa com tomografia e planejamento, e a coroa definitiva é instalada de três a seis meses depois da cirurgia. Cada implante com coroa custa a partir de R$ 3.500. A garantia do implante é de cinco anos, com revisão anual." },
+      { "id": "s10", "kind": "text", "title": "Ortodontia", "text": "Tratamos dentes desalinhados com aparelho fixo de metal, aparelho estético de safira ou alinhadores transparentes. A primeira consulta de ortodontia inclui radiografia e fotos. A manutenção do aparelho fixo é mensal e os alinhadores são trocados a cada duas semanas. O orçamento é entregue na primeira consulta, sem compromisso." },
+      { "id": "s11", "kind": "text", "title": "Urgências", "text": "Em caso de dor forte, inchaço, dente quebrado ou sangramento, ligue para o plantão: atendemos urgências no mesmo dia, inclusive aos sábados. Fora do horário, o telefone do plantão encaminha para o dentista de sobreaviso." },
+      { "id": "s12", "kind": "text", "title": "Crianças", "text": "A odontopediatra atende bebês a partir do primeiro dente e crianças até 12 anos, em uma sala com brinquedos e desenhos no teto. A primeira visita é uma conversa com os pais e uma limpeza leve, sem pressa, para a criança se acostumar com o consultório. Os pais podem acompanhar toda a consulta dentro da sala." }
+    ]
+  },
+  "questions": [
+    { "question": "Qual o valor para branquear os dentes?", "expected": "Preços" },
+    { "question": "Até que horas vocês funcionam no sábado?", "expected": "Horários" },
+    { "question": "Como faço para chegar na clínica?", "expected": "Endereço" },
+    { "question": "Aceitam Unimed ou outro plano odontológico?", "expected": "Convênios" },
+    { "question": "Dá para parcelar no cartão?", "expected": "Formas de pagamento" },
+    { "question": "Quero reservar um horário com o dentista", "expected": "Agendamento" },
+    { "question": "Preciso desmarcar minha consulta, tem multa?", "expected": "Cancelamento" },
+    { "question": "Tem lugar para deixar o carro?", "expected": "Estacionamento" },
+    { "question": "Perdi um dente, vocês colocam prótese fixa?", "expected": "Implantes" },
+    { "question": "Meus dentes são tortos, vocês fazem alinhadores?", "expected": "Ortodontia" },
+    { "question": "Estou com muita dor de dente agora, podem me atender hoje?", "expected": "Urgências" },
+    { "question": "Vocês atendem meu filho de 4 anos?", "expected": "Crianças" },
+    { "question": "Quanto custa deixar o sorriso mais branco?", "expected": "Preços" },
+    { "question": "Qual o expediente de domingo?", "expected": "Horários" },
+    { "question": "Em que bairro vocês estão?", "expected": "Endereço" },
+    { "question": "Posso pagar com pix?", "expected": "Formas de pagamento" },
+    { "question": "Vocês vendem bicicletas elétricas?", "expected": null },
+    { "question": "Qual a previsão do tempo para amanhã?", "expected": null },
+    { "question": "Quem ganhou o jogo de futebol ontem?", "expected": null },
+    { "question": "Me indica uma receita de bolo de cenoura?", "expected": null }
+  ]
+}

@@ -1,7 +1,7 @@
 // Página Plataforma: confere os serviços de hora em hora (de carona no cron), guarda histórico e avisa o dono.
 // Tudo fica numa linha própria do store ('platform-usage'). O estado do alerta é gravado ANTES de enviar:
 // se o banco não aceitar a gravação, nada sai (melhor perder um aviso do que repetir o mesmo a cada hora).
-import { collectAll } from './platform-collectors.mjs';
+import { PLATFORM_SERVICES, collectAll } from './platform-collectors.mjs';
 import { PLAN_LIMITS, decideAlerts, levelOf, percentOf, projectFull } from './platform-limits.mjs';
 import { pushSubscription, sendPush } from './web-push.mjs';
 
@@ -46,7 +46,8 @@ export function createPlatformMonitor({ store, env = process.env, request = fetc
 
   function viewOf(state) {
     const settings = { ...blankRow().settings, ...state.settings };
-    const services = (state.readings || []).map(reading => ({
+    // A leitura guardada vale até a próxima conferência: sem o filtro, um serviço retirado (a OpenAI) ficaria até uma hora na tela.
+    const services = (state.readings || []).filter(reading => PLATFORM_SERVICES.includes(reading.service)).map(reading => ({
       ...reading,
       metrics: reading.metrics.map(metric => {
         const pct = percentOf(metric);

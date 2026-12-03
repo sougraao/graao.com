@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { makeServer } from '../server.mjs';
-import { blank } from '../model.mjs';
-import { workspaceView } from '../authorization.mjs';
+import { blank, execute } from '../model.mjs';
+import { requireWorkspaceCommand, workspaceView } from '../authorization.mjs';
 import { launchpad, launchpadGuide } from '../ui/launchpad.js';
 import { setupProgress, setupTasks } from '../ui/launchpad-data.js';
 
@@ -61,4 +61,26 @@ test('Setup progress survives reload, stays isolated per workspace, and assets a
     assert.equal(res.status, 200);
     assert.match(res.headers.get('content-type'), path.endsWith('.css') ? /text\/css/ : /javascript/);
   }
+});
+
+test('O guia de configuração é desativado para a subconta toda, só por quem pode mexer em Configurações', () => {
+  const state = blank('Conta nova');
+  assert.equal(state.launchpad, undefined);
+  assert.throws(() => execute(state, { type: 'launchpad', data: {} }), /oculto/);
+  assert.equal(execute(state, { type: 'launchpad', data: { hidden: true } }), 'hidden');
+  assert.deepEqual(state.launchpad, { hidden: true });
+
+  // Quem não tem Configurações não desliga o guia, mas fica sabendo que ele foi desligado.
+  assert.throws(() => requireWorkspaceCommand({ modules: ['contacts'] }, { type: 'launchpad' }), /permissão/);
+  assert.doesNotThrow(() => requireWorkspaceCommand({ modules: ['settings'] }, { type: 'launchpad' }));
+  assert.deepEqual(workspaceView({ modules: ['contacts'] }, state).state.launchpad, { hidden: true });
+  assert.equal(workspaceView({ modules: ['contacts'] }, blank('Outra')).state.launchpad, undefined);
+
+  // O botão de desativar só aparece para quem tem Configurações.
+  assert.match(launchpad({ s: state, access: null }), /data-act="launchpad-hide"/);
+  assert.match(launchpad({ s: state, access: { modules: ['contacts', 'settings'] } }), /data-act="launchpad-hide"/);
+  assert.doesNotMatch(launchpad({ s: state, access: { modules: ['contacts'] } }), /launchpad-hide/);
+
+  assert.equal(execute(state, { type: 'launchpad', data: { hidden: false } }), 'visible');
+  assert.deepEqual(state.launchpad, { hidden: false });
 });

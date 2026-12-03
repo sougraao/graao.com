@@ -1,7 +1,7 @@
 // Login OAuth e publicação de cada rede do Social Planner, com o fetch das redes simulado (nenhum acesso real).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { authUrl, availability, exchange, publish, useFetch } from '../social-providers.mjs';
+import { authUrl, availability, exchange, publish, tiktokCreator, useFetch } from '../social-providers.mjs';
 
 const KEYS = {
   META_APP_ID: 'meta-id', META_APP_SECRET: 'meta-secret', THREADS_APP_ID: 'th-id', THREADS_APP_SECRET: 'th-secret',
@@ -55,6 +55,7 @@ test('availability e authUrl: só redes com as duas chaves; X exige OAuth com PK
   assert.equal(urls.threads.searchParams.get('client_id'), 'th-id');
   assert.equal(urls.linkedin.searchParams.get('scope'), 'openid profile w_member_social');
   assert.equal(urls.tiktok.searchParams.get('client_key'), 'tt-id');
+  assert.equal(urls.tiktok.searchParams.get('scope'), 'user.info.basic,video.publish');
   assert.equal(urls.youtube.searchParams.get('access_type'), 'offline');
   assert.match(urls.gbp.searchParams.get('scope'), /business\.manage/);
   assert.equal(x.searchParams.get('client_id'), 'x-id');
@@ -113,6 +114,10 @@ test('Threads, LinkedIn e TikTok: troca de código e dados do perfil', async t =
 
   const [tt] = await exchange('tiktok', { code: 'c', redirectUri: 'https://x/cb' });
   assert.deepEqual([tt.externalId, tt.name, tt.secret.refresh], ['tt-open', 'Loja no TikTok', 'tt-refresh']);
+  // O TikTok recusa "application/x-www-form-urlencoded;charset=UTF-8" (o padrão do fetch do Node).
+  const ttGrant = find(calls, /open\.tiktokapis\.com\/v2\/oauth\/token/)[0];
+  assert.equal(ttGrant.headers['Content-Type'], 'application/x-www-form-urlencoded');
+  assert.deepEqual([ttGrant.body.client_secret, ttGrant.body.code, ttGrant.body.grant_type], ['tt-secret', 'c', 'authorization_code']);
 });
 
 test('Pinterest, YouTube e Perfil da Empresa: cada pasta, canal ou local vira uma conta', async t => {
@@ -193,7 +198,7 @@ test('publish renova o token que vence em 5 minutos e devolve o segredo novo', a
   const th = await publish({ provider: 'threads', externalId: 'me' }, { token: 'old', expiresAt: soon }, { summary: 'Oi' }, []);
   assert.deepEqual([th.secret.token, th.url], ['th-new', ''], 'sem permalink o link fica vazio');
 
-  const tt = await publish({ provider: 'tiktok', externalId: 'x' }, { token: 'old', refresh: 'r', expiresAt: soon }, { summary: 'Foto' }, [image()]);
+  const tt = await publish({ provider: 'tiktok', externalId: 'x' }, { token: 'old', refresh: 'r', expiresAt: soon }, { summary: 'Foto', tiktok: { privacy: 'SELF_ONLY' } }, [image()]);
   assert.deepEqual([tt.secret.token, tt.secret.refresh, tt.externalId], ['tt-new', 'tt-r2', 'pub-1']);
 
   const pin = await publish({ provider: 'pinterest', externalId: 'b1' }, { token: 'old', refresh: 'pr', expiresAt: soon }, { summary: 'Bolo' }, [image()]);
@@ -346,24 +351,62 @@ test('LinkedIn: sobe as imagens, publica artigo de link e recusa vídeo', async 
   await assert.rejects(publish(acc, { token: 't' }, { summary: 'Falha' }, [image()]), err => err.status === 502 && /recusou o envio \(500\)/.test(err.message));
 });
 
-test('TikTok escolhe a privacidade permitida e publica vídeo ou fotos', async t => {
-  withKeys(t, { ...KEYS, TIKTOK_PRIVACY: 'FOLLOWER_OF_CREATOR' });
-  let options = ['SELF_ONLY', 'FOLLOWER_OF_CREATOR', 'PUBLIC_TO_EVERYONE'];
+test('TikTok publica vídeo ou fotos com a privacidade e as interações escolhidas no post', async t => {
+  withKeys(t);
+  let creator = { privacy_level_options: ['SELF_ONLY', 'FOLLOWER_OF_CREATOR', 'PUBLIC_TO_EVERYONE'], comment_disabled: false, duet_disabled: false, stitch_disabled: false };
   const calls = network(t, [
-    [/creator_info/, () => reply({ data: { privacy_level_options: options } })],
+    [/creator_info/, () => reply({ data: creator })],
     [/video\/init/, { data: { publish_id: 'vid-pub' } }],
     [/content\/init/, { data: { publish_id: 'photo-pub' } }]
   ]);
   const acc = { provider: 'tiktok', externalId: 'x' };
-  assert.equal((await publish(acc, { token: 't' }, { summary: 'Vídeo' }, [video()])).externalId, 'vid-pub');
-  assert.equal(find(calls, /video\/init/)[0].body.post_info.privacy_level, 'FOLLOWER_OF_CREATOR');
-  options = ['SELF_ONLY', 'PUBLIC_TO_EVERYONE'];
-  await publish(acc, { token: 't' }, { summary: 'Título\nDescrição longa' }, [image('https://cdn/1.jpg'), image('https://cdn/2.jpg')]);
+  const chosen = { privacy: 'FOLLOWER_OF_CREATOR', comments: true, duet: false, stitch: true, commercial: true, yourBrand: true, branded: false };
+  assert.equal((await publish(acc, { token: 't' }, { summary: 'Vídeo', tiktok: chosen }, [video()])).externalId, 'vid-pub');
+  assert.deepEqual(find(calls, /video\/init/)[0].body.post_info, { title: 'Vídeo', privacy_level: 'FOLLOWER_OF_CREATOR',
+    disable_comment: false, disable_duet: true, disable_stitch: false, brand_content_toggle: false, brand_organic_toggle: true });
+
+  await publish(acc, { token: 't' }, { summary: 'Título\nDescrição longa', tiktok: { privacy: 'PUBLIC_TO_EVERYONE', comments: false, commercial: true, branded: true } },
+    [image('https://cdn/1.jpg'), image('https://cdn/2.jpg')]);
   const photo = find(calls, /content\/init/)[0].body;
-  assert.deepEqual([photo.post_info.privacy_level, photo.post_info.title, photo.source_info.photo_images], ['PUBLIC_TO_EVERYONE', 'Título', ['https://cdn/1.jpg', 'https://cdn/2.jpg']]);
-  options = ['MUTUAL_FOLLOW_FRIENDS'];
-  await publish(acc, { token: 't' }, { summary: 'x' }, [video()]);
-  assert.equal(find(calls, /video\/init/)[1].body.post_info.privacy_level, 'MUTUAL_FOLLOW_FRIENDS');
+  assert.deepEqual(photo.post_info, { title: 'Título', description: 'Título\nDescrição longa', privacy_level: 'PUBLIC_TO_EVERYONE',
+    disable_comment: true, brand_content_toggle: true, brand_organic_toggle: false });
+  assert.deepEqual(photo.source_info.photo_images, ['https://cdn/1.jpg', 'https://cdn/2.jpg']);
+
+  creator = { ...creator, comment_disabled: true, stitch_disabled: true };
+  await publish(acc, { token: 't' }, { summary: 'x', tiktok: { ...chosen, comments: true, stitch: true } }, [video()]);
+  const locked = find(calls, /video\/init/)[1].body.post_info;
+  assert.deepEqual([locked.disable_comment, locked.disable_stitch], [true, true], 'what the creator turned off in TikTok stays off');
+
+  await assert.rejects(publish(acc, { token: 't' }, { summary: 'x' }, [video()]), /escolha quem pode ver/i);
+  creator = { privacy_level_options: ['SELF_ONLY'] };
+  await assert.rejects(publish(acc, { token: 't' }, { summary: 'x', tiktok: chosen }, [video()]), /não permite publicar para “Seguidores”/,
+    'a privacy the account no longer offers is never swapped for another one');
+  assert.equal(find(calls, /video\/init/).length, 2);
+});
+
+test('TikTok: o código do erro vira uma mensagem que diz o que fazer', async t => {
+  withKeys(t);
+  network(t, [
+    [/creator_info/, { data: { privacy_level_options: ['SELF_ONLY'] } }],
+    [/content\/init/, () => reply({ error: { code: 'unaudited_client_can_only_post_to_private_accounts',
+      message: 'Please review our integration guidelines at https://developers.tiktok.com/doc/content-sharing-guidelines/' } }, 403)]
+  ]);
+  await assert.rejects(publish({ provider: 'tiktok', externalId: 'x' }, { token: 't' }, { summary: 'x', tiktok: { privacy: 'SELF_ONLY' } }, [image('https://cdn/1.jpg')]),
+    err => /só publica em contas privadas/.test(err.message) && err.status === 502);
+});
+
+test('TikTok: dados da conta para o compositor renovam o acesso quando preciso', async t => {
+  withKeys(t);
+  network(t, [
+    [/open\.tiktokapis\.com\/v2\/oauth\/token/, { access_token: 'tt-new', refresh_token: 'tt-r2', expires_in: 3600 }],
+    [/creator_info/, call => reply({ data: { creator_nickname: 'Loja', creator_username: 'loja', creator_avatar_url: 'http://inseguro/a.png',
+      privacy_level_options: ['PUBLIC_TO_EVERYONE', 'BOGUS'], duet_disabled: true, max_video_post_duration_sec: 300, token: call.headers.Authorization } })]
+  ]);
+  const { info, secret } = await tiktokCreator({ token: 'old', refresh: 'r', expiresAt: Date.now() + 60_000 });
+  assert.equal(secret.token, 'tt-new');
+  assert.deepEqual(info, { nickname: 'Loja', username: 'loja', avatar: '', privacyOptions: ['PUBLIC_TO_EVERYONE'],
+    commentDisabled: false, duetDisabled: true, stitchDisabled: false, maxVideoSeconds: 300 });
+  await assert.rejects(tiktokCreator(null), err => err.status === 401);
 });
 
 test('YouTube faz o envio retomável; Perfil da Empresa e Pinterest validam a mídia', async t => {

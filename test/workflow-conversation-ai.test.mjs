@@ -5,6 +5,8 @@ import { makeServer } from '../server.mjs';
 import { botDecision } from '../workflow-engine.mjs';
 import { upcomingSlots } from '../scheduling-model.mjs';
 import { actionSpec, triggerSpec } from '../ui/workflow-data.js';
+import { editAgent } from '../agent-model.mjs';
+import { needsRepublish } from '../ui/agents-data.js';
 
 // T.1, Conversation AI: the bot of Conversas (a published AI agent) answers the client, suggests, books, hands off or ends.
 const save = (s, key, data, id) => execute(s, { type: 'save', key, id, data });
@@ -124,6 +126,63 @@ test('The bot switched on in the conversation answers each new message until it 
   assert.equal(contact().aiBot, undefined);
 });
 
+test('A published agent with "Cliente respondeu" answers on its own, without a workflow, until the team takes over', () => {
+  const { s, contactId } = setup();
+  s.agents.push({ id: 'ag3', name: 'Atendimento', published: { version: 1, at: '2026-11-29T10:00:00Z', triggers: [{ type: 'customer-replied' }, { type: 'chat' }] } });
+  const contact = () => s.contacts.find(row => row.id === contactId);
+  const queued = () => s.workflowOutbox.filter(item => item.bot);
+  const take = () => { const item = queued().at(-1); s.workflowOutbox = s.workflowOutbox.filter(row => !row.bot); return item; };
+
+  inbound(s, contactId, 'Oi', 'Email');
+  assert.equal(queued().length, 0, 'e-mails are left to the team');
+  inbound(s, contactId, 'Oi, vocês abrem sábado?');
+  const item = take();
+  assert.deepEqual([item.agentId, item.workflowId, item.contactId], ['ag3', '', contactId]);
+  assert.match(item.input, /Cliente: Oi, vocês abrem sábado\?/);
+  answer(s, item, 'Abrimos sim, das 9h às 13h.');
+  assert.equal(s.messages.filter(row => row.contactId === contactId && row.direction === 'Outbound' && row.channel === 'WhatsApp').at(-1).body, 'Abrimos sim, das 9h às 13h.');
+  assert.ok(s.workflowOutbox.some(row => row.kind === 'whatsapp'), 'the reply goes out on WhatsApp');
+
+  // A person of the team answering in Conversas takes over: the agent stays quiet with this contact.
+  execute(s, { type: 'message', data: { contactId, channel: 'WhatsApp', direction: 'Outbound', body: 'Oi, aqui é a Ana.' } });
+  inbound(s, contactId, 'Oi Ana!');
+  assert.equal(queued().length, 0, 'the team took over');
+
+  // Handing off also keeps it quiet; another contact still gets answers.
+  delete contact().aiBotPause;
+  inbound(s, contactId, 'Quero falar com uma pessoa');
+  answer(s, take(), '[[TRANSFERIR]] Claro, alguém da equipe já continua.');
+  inbound(s, contactId, 'Alô?');
+  assert.equal(queued().length, 0, 'after a handoff the agent waits for the team');
+  const other = save(s, 'contacts', { name: 'Caio', phone: '+5511988880000', tags: [], custom: {} });
+  inbound(s, other, 'Bom dia');
+  assert.equal(take().agentId, 'ag3');
+
+  // Without the trigger (or unpublished) nothing answers.
+  s.agents.find(row => row.id === 'ag3').published.triggers = [{ type: 'chat' }];
+  const third = save(s, 'contacts', { name: 'Duda', phone: '+5511977770000', tags: [], custom: {} });
+  inbound(s, third, 'Oi');
+  assert.equal(queued().length, 0, 'only agents with "Cliente respondeu" answer by themselves');
+});
+
+test('Publishing keeps the key of who published; an agent published before can be published again with no changes', () => {
+  const s = blank();
+  const agent = editAgent(s, 'create', { template: 'support' });
+  const key = { session: 'u1', user: 'u1', agency: 'agency-u1' };
+  editAgent(s, 'publish', { id: agent.id, revision: agent.revision, model: 'm', aiKey: key });
+  assert.deepEqual([agent.published.keyed, agent.published.aiKey, agent.version], [true, key, 1]);
+  assert.equal(needsRepublish(agent), false);
+  editAgent(s, 'publish', { id: agent.id, revision: agent.revision, model: 'm', aiKey: { session: 'outro' } });
+  assert.equal(agent.version, 1, 'nothing changed: same version, same key');
+
+  // Published before this change: no key, so the editor offers "Publicar de novo" and it publishes.
+  delete agent.published.keyed; delete agent.published.aiKey;
+  assert.equal(needsRepublish(agent), true);
+  editAgent(s, 'publish', { id: agent.id, revision: agent.revision, model: 'm', aiKey: key });
+  assert.deepEqual([agent.version, agent.published.aiKey], [2, key]);
+  assert.equal(needsRepublish({ published: { triggers: [{ type: 'chat' }] } }), false, 'only agents that answer by themselves need it');
+});
+
 test('With a service, the bot offers free times and books the one the client chose', () => {
   const { s, contactId } = setup();
   execute(s, { type: 'scheduling-settings', data: { enabled: true, step: 60, leadMinutes: 0, horizonDays: 30, staff: [{ name: 'Ana' }], hours: everyDay, origin: 'https://app.graao.test' } });
@@ -177,4 +236,60 @@ test('Server: the bot switched on answers through the published agent with the O
   assert.ok(s.messages.some(row => row.contactId === caio && row.direction === 'Outbound' && row.channel === 'Live chat' && row.body === 'Bom dia! Funcionamos de segunda a sábado.'));
   assert.match(asked[0], /Cliente: Vocês abrem amanhã\?/);
   assert.ok(s.agentRuns.some(run => run.agent === created.id && run.kind === 'workflow'), 'the answer is in the agent history');
+});
+
+test('Server: in a long conversation the agent still sees the newest message and searches the base for it', async t => {
+  const asked = [];
+  const { server, host } = makeServer({ dbPath: ':memory:', port: 0, auth: null, allowLocalAccess: true, socialScheduler: false, agentModel: 'gpt-4.1-mini',
+    workflowAI: async () => ({ vars: {} }),
+    generateAgentReply: async request => { asked.push(request); return 'O clareamento custa R$ 800.'; } });
+  await new Promise(resolve => server.listen(0, host, resolve));
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const base = `http://${host}:${server.address().port}`;
+  const call = async (path, body) => {
+    const r = await fetch(base + path, body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: base }, body: JSON.stringify(body) });
+    return { status: r.status, body: await r.json() };
+  };
+  const kb = (await call('/api/ai/kb-create?workspace=demo', { name: 'Clínica', sources: [
+    { kind: 'text', title: 'Horários', text: 'Atendemos de segunda a sexta, das 8h às 18h, e aos sábados das 8h às 12h.' },
+    { kind: 'text', title: 'Clareamento dental', text: 'O clareamento dental custa R$ 800 e é feito em duas sessões.' }
+  ] })).body.base;
+  let agent = (await call('/api/agents/create?workspace=demo', { template: 'support' })).body.agent;
+  agent = (await call('/api/agents/save?workspace=demo', { ...agent, bases: [kb.id] })).body.agent;
+  assert.equal((await call('/api/agents/publish?workspace=demo', { id: agent.id, revision: agent.revision })).status, 200);
+  const bia = (await call('/api/action?workspace=demo', { type: 'save', key: 'contacts', data: { name: 'Bia', phone: '+5511999990000', tags: [], custom: {} } })).body.id;
+  for (let i = 0; i < 10; i++) {
+    await call('/api/action?workspace=demo', { type: 'message', data: { contactId: bia, channel: 'Email', direction: 'Inbound', body: `Histórico ${i}: ${'atendimento anterior sobre horários de sábado '.repeat(12)}` } });
+  }
+  await call('/api/action?workspace=demo', { type: 'message', data: { contactId: bia, channel: 'WhatsApp', direction: 'Inbound', body: 'Quanto custa o clareamento?' } });
+  for (let i = 0; i < 150 && !asked.length; i++) await new Promise(resolve => setTimeout(resolve, 20));
+  const request = asked[0];
+  assert.ok(request, 'the agent was asked');
+  assert.match(request.messages.at(-1).content, /Cliente: Quanto custa o clareamento\?/, 'the newest message reaches the agent');
+  assert.equal(request.retrieved[0]?.title, 'Clareamento dental', 'the base is searched with what the client asked now');
+});
+
+test('Server: a published agent with "Cliente respondeu" answers WhatsApp with no workflow at all', async t => {
+  const { server, host } = makeServer({ dbPath: ':memory:', port: 0, auth: null, allowLocalAccess: true, socialScheduler: false, agentModel: 'gpt-4.1-mini',
+    workflowAI: async () => ({ vars: {} }),
+    generateAgentReply: async () => 'Olá! Como posso ajudar?' });
+  await new Promise(resolve => server.listen(0, host, resolve));
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const base = `http://${host}:${server.address().port}`;
+  const call = async (path, body) => {
+    const r = await fetch(base + path, body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: base }, body: JSON.stringify(body) });
+    return { status: r.status, body: await r.json() };
+  };
+  const created = (await call('/api/agents/create?workspace=demo', { template: 'support' })).body.agent;
+  assert.deepEqual(created.triggers.map(row => row.type), ['customer-replied', 'chat']);
+  assert.equal((await call('/api/agents/publish?workspace=demo', { id: created.id, revision: created.revision })).status, 200);
+  const luiz = (await call('/api/action?workspace=demo', { type: 'save', key: 'contacts', data: { name: 'Luiz', phone: '+553185869015', tags: [], custom: {} } })).body.id;
+  await call('/api/action?workspace=demo', { type: 'message', data: { contactId: luiz, channel: 'WhatsApp', direction: 'Inbound', body: 'Oi' } });
+  let s;
+  for (let i = 0; i < 150; i++) {
+    s = (await call('/api/state?workspace=demo')).body.state;
+    if (s.messages.some(row => row.contactId === luiz && row.direction === 'Outbound' && row.channel === 'WhatsApp')) break;
+    await new Promise(resolve => setTimeout(resolve, 20));
+  }
+  assert.ok(s.messages.some(row => row.contactId === luiz && row.direction === 'Outbound' && row.channel === 'WhatsApp' && row.body === 'Olá! Como posso ajudar?'));
 });

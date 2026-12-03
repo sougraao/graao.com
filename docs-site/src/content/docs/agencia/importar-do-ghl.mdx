@@ -11,7 +11,7 @@ import { Steps, Aside, CardGrid, LinkCard } from '@astrojs/starlight/components'
 import Print from '../../../components/Print.astro';
 import Requisitos from '../../../components/Requisitos.astro';
 
-Se a sua agência está saindo do GHL, você não precisa montar tudo de novo. A extensão **graao: Importar do GHL** lê uma subconta onde o seu snapshot está carregado e leva tudo para o graao como um setup em **Importados**. Depois é só usar esse setup para criar as subcontas dos seus clientes.
+Se a sua agência está saindo do GHL, você não precisa montar tudo de novo. A extensão **graao: Importar do GHL** lê uma subconta onde o seu snapshot está carregado e leva tudo para o graao como um setup em **Setups importados**. Depois é só usar esse setup para criar as subcontas dos seus clientes.
 
 <Requisitos permissao="Dono ou admin da agência (acesso às configurações)" integracoes={['Google Chrome', 'Login de agência no GHL']} />
 
@@ -24,7 +24,7 @@ Se a sua agência está saindo do GHL, você não precisa montar tudo de novo. A
 
 <Steps>
 
-1. No painel da agência, abra **Setups de conta**, vá à aba **Importados** e clique em **Importar do GHL**.
+1. No painel da agência, abra **Setups de conta**, vá à aba **Setups importados** e clique em **Importar do GHL**.
 
    <Print src="docs/agencia/importar-do-ghl/01-botao.ee013506.webp" alt="Tela Setups de conta na aba Importados, com o botão Importar do GHL em destaque no topo." />
 
@@ -42,7 +42,7 @@ Se a sua agência está saindo do GHL, você não precisa montar tudo de novo. A
 
    <Print src="docs/agencia/importar-do-ghl/04-relatorio.2c901cdb.webp" alt="Relatório da importação com a contagem de campos, valores, tags, pipelines, formulários, workflows e sites, e uma nota sobre um formulário para conferir." />
 
-6. O setup novo fica em **Importados**, com o nome da subconta e "(GHL)". Use-o em **Criar subconta** ou em **Carregar em subcontas**, como qualquer outro setup.
+6. O setup novo fica em **Setups importados**, com o nome da subconta e "(GHL)". Use-o em **Criar subconta** ou em **Carregar em subcontas**, como qualquer outro setup.
 
    <Print src="docs/agencia/importar-do-ghl/05-importados.99828f9b.webp" alt="Aba Importados com o cartão Clínica Bem Viver (GHL), marcado como Importado do GHL." />
 
@@ -85,6 +85,5 @@ Não. Ele é só da sua agência. Você pode renomear, apagar ou compartilhar po
 
 <CardGrid>
   <LinkCard title="Setups de conta" href="/agencia/setups-de-conta/" />
-  <LinkCard title="Templates de setup" href="/agencia/templates-de-setup/" />
   <LinkCard title="Criar uma subconta" href="/agencia/criar-subconta/" />
 </CardGrid>

@@ -4,14 +4,15 @@ import { desktopPage, desktopPreview, readDesktop } from './agency-desktop.js';
 import { createMobileCreator } from './agency-mobile.js';
 import { formatTokens, formatUsd, usageKinds } from './ai-data.js';
 import { labCatalog, labModes } from './labs-data.js';
-import { sidebar, sideBrand } from './sidebar.js';
+import { rememberNav, savedNav, sidebar, sideBrand } from './sidebar.js';
 import { aiCostChart, growthChart, heroMetric } from './agency-charts.js';
 import { topbar } from './topbar.js';
 import { applyBrandColor } from './graao.js';
 import { tr, translateDom, getLanguage } from './i18n.js';
-import { money, utabs } from './screens.js';
+import { fitLogo, money, utabs } from './screens.js';
 import { colorPicker, mountColorPicker } from './color-picker.js';
 import { phoneField } from './phone-input.js';
+import { handleFieldHtml, installHandlePrefill } from './handle-field.js';
 import { fiscalForm, fiscalMissing, readFiscal } from './fiscal.js';
 import { installLedger, ledgerPanel } from './ledger.js';
 import { createProspecting, prospectRoutes } from './prospecting.js';
@@ -26,9 +27,9 @@ import { apiScopes,
   appScopes, maxMarkup, rebillProducts, subFeatures, agencyNav, agencyNavGroups, helpCenterUrl, walletProducts
 } from './agency-data.js';
 import { setupArt } from './setup-art.js';
-import { GHL_RUNNING, ghlImportBody, ghlImportState } from './ghl-import-view.js';
+import { finishGhlImport, GHL_RUNNING, ghlImportBody, ghlImportState } from './ghl-import-view.js';
 import { platformPage, platformBanner } from './platform.js';
-import { createAiGatewayPanel } from './ai-gateway.js';
+import { flowsPage, leaveFlows, myDemandsPage } from './production-agency.js';
 
 export { agencyNav };
 const h = x => String(x ?? '').replace(/[&<>"']/g, v => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[v]);
@@ -40,7 +41,7 @@ const tone = s => statusTone[s] || '';
 const initials = s => (s || '').split(/\s+/).slice(0, 2).map(p => p[0] || '').join('').toUpperCase() || 'AG';
 const subTabs = {
   prospecting: prospectRoutes,
-  snapshots: [['mine', 'Meus setups'], ['imported', 'Importados'], ['templates', 'Templates de setup'], ['history', 'Histórico de cargas']],
+  snapshots: [['mine', 'Meus setups'], ['imported', 'Setups importados'], ['history', 'Histórico de cargas']],
   affiliate: [['dashboard', 'Painel'], ['reports', 'Relatórios de indicações'], ['payment', 'Dados de pagamento'], ['history', 'Histórico de pagamentos']],
   ideas: [['all', 'Todas'], ['Under review', 'Em análise'], ['Planned', 'Planejadas'], ['In progress', 'Em andamento'], ['Completed', 'Concluídas']],
   saas: [['overview', 'Visão geral'], ['plans', 'Planos SaaS'], ['rebilling', 'Rebilling da carteira'], ['accounts', 'Subcontas SaaS']],
@@ -59,7 +60,7 @@ const aiState = a => !a.aiEnabled ? 'off' : !a.aiLimit ? 'nolimit' : a.aiCost >=
 
 export function startAgency(env) {
   const { app, overlay, api, flash, openWorkspace } = env;
-  const A = { data: null, openAI: null, openAIOnly: false, wa: null, waFocus: null, waPairOpen: false, page: 'dashboard', sub: '', query: '', status: '', category: '', mktOrigin: '', selected: new Set(), chat: [], navOpen: innerWidth > 700, aiFilter: '', aiPeriod: '30', aiUsage: null, pf: null, pfError: '', pfLoading: false };
+  const A = { data: null, openAI: null, openAIOnly: false, wa: null, waFocus: null, waPairOpen: false, page: 'dashboard', sub: '', query: '', status: '', category: '', mktOrigin: '', selected: new Set(), chat: [], navOpen: savedNav('agencia', innerWidth > 700), aiFilter: '', aiPeriod: '30', aiUsage: null, pf: null, pfError: '', pfLoading: false };
   let waPollTimer = null, vlPollTimer = null;
   function stopWaPoll() { if (waPollTimer) { clearInterval(waPollTimer); waPollTimer = null; } }
   const G = s => document.querySelector(s);
@@ -89,7 +90,7 @@ export function startAgency(env) {
     overlay.innerHTML = `<dialog id="dialog" class="${wide ? 'ag-wide' : ''}" aria-labelledby="modal-title"><header><div><h2 id="modal-title">${h(tr(title))}</h2>${description ? `<p>${h(tr(description))}</p>` : ''}</div><button class="icon-btn" aria-label="${h(tr('Fechar diálogo'))}" data-close-dialog>${i('close', 17)}</button></header>${form
       ? `<form data-ag-form="${form}" data-id="${h(id)}"><div class="modal-body">${body}<p class="form-status" role="alert"></p></div><footer><button type="button" class="secondary" data-close-dialog>Cancelar</button><button class="primary">${h(submit)}</button></footer></form>`
       : `<div class="modal-body">${body}</div>`}</dialog>`;
-    const d = G('#dialog'); d.showModal(); d.addEventListener('cancel', ev => { ev.preventDefault(); close(); });
+    const d = G('#dialog'); d.showModal(); installHandlePrefill(d); d.addEventListener('cancel', ev => { ev.preventDefault(); close(); });
     let downTarget = null; d.addEventListener('mousedown', ev => { downTarget = ev.target; });
     d.addEventListener('click', ev => {
       if (ev.target === d && downTarget === d) {
@@ -126,12 +127,15 @@ export function startAgency(env) {
     if (ghlJob !== jobId) return;
     if (job.status === 'waiting' && Date.now() > job.expiresAt) job = { ...job, status: 'failed', error: 'O código expirou. Gere outro para continuar.' };
     if (job.status === 'done') {
-      A.data = await api('/api/agency');
-      render();
-      const setup = D().snapshots.find(s => s.id === job.snapshotId);
-      paintGhl(job, setup ? assetSummary(setup.counts) : '');
-    } else paintGhl(job);
-    if (['done', 'failed'].includes(job.status)) ghlJob = '';
+      ghlJob = '';
+      return finishGhlImport(job, {
+        paint: paintGhl,
+        reload: async () => { A.data = await api('/api/agency'); render(); },
+        summary: () => { const setup = D().snapshots.find(s => s.id === job.snapshotId); return setup ? assetSummary(setup.counts) : ''; }
+      });
+    }
+    paintGhl(job);
+    if (job.status === 'failed') ghlJob = '';
     else ghlTimer = setTimeout(() => watchGhl(jobId), 2000);
   }
   async function openGhlImport() {
@@ -150,6 +154,7 @@ export function startAgency(env) {
     const v = value ?? '';
     if (type === 'textarea') return `<label class="ag-full">${h(label)}<textarea name="${key}"${req}>${h(v)}</textarea></label>`;
     if (type === 'check') return `<label class="check"><input type="checkbox" name="${key}" ${v ? 'checked' : ''}> ${h(label)}</label>`;
+    if (type === 'handle') return handleFieldHtml({ value: v, from: 'first last', person: true, id: `ag-${key}-handle` });
     if (type === 'select') return `<label>${h(label)}<select name="${key}"${req}>${options(opts).map(([id, text]) => `<option value="${h(id)}" ${String(id) === String(v) ? 'selected' : ''}>${h(text)}</option>`).join('')}</select></label>`;
     if (type === 'multi') {
       const list = options(opts), chosen = Array.isArray(v) ? v : [];
@@ -167,6 +172,12 @@ export function startAgency(env) {
     const access = key === 'users' ? `<label>Modo de acesso<select name="permissionMode">${modes.map(([mode, label]) =>
       `<option value="${mode}" ${(row.permissionMode || '') === mode ? 'selected' : ''}>${h(label)}</option>`).join('')}</select></label>` : '';
     dialog(`${id ? 'Editar' : 'Novo'} ${collections[key].label.toLowerCase()}`, fieldsFor(key, row) + access + (id ? `<button type="button" class="secondary danger ag-delete" data-ag="delete-record" data-key="${key}" data-id="${id}">${i('trash', 15)} Excluir</button>` : ''), { form: `record:${key}`, id, submit: id ? 'Salvar alterações' : 'Criar' });
+    // "Acessa a Produção" só vale para funções de conta: as de agência seguem as permissões de módulos (spec 11.1).
+    if (key === 'users') {
+      const form = G('#dialog form'), role = form?.elements.role, box = form?.querySelector('input[name="production"]')?.closest('label');
+      const sync = () => { if (box) box.style.display = role && !role.value.startsWith('Agency') ? '' : 'none'; };
+      sync(); role?.addEventListener('change', sync);
+    }
   }
   function formData(form) {
     const fd = new FormData(form), out = {};
@@ -205,7 +216,7 @@ export function startAgency(env) {
     // Sem login (servidor local), "Agir como" vale também aqui: a faixa é a saída desse modo.
     const acting = !session && localStorage.getItem('go.user');
     const item = ([key, label, ico]) => ({ href: `#agency/${key}`, label: tr(label), icon: ico, current: A.page === key });
-    const currentPageLabel = tr(A.page === 'plataforma' ? 'Plataforma' : A.page === 'ai-gateway' ? 'AI Gateway' : agencyNav.find(n => n[0] === A.page)?.[1] || 'Painel da agência');
+    const currentPageLabel = tr(A.page === 'plataforma' ? 'Plataforma' : agencyNav.find(n => n[0] === A.page)?.[1] || 'Painel da agência');
     const navOf = group => agencyNav.filter(n => n[3] === group).map(item);
     // Ajuda junta os links externos (central de ajuda, comunidade) com as ideias e sugestões.
     const extras = {
@@ -230,7 +241,7 @@ export function startAgency(env) {
       ],
       // Plataforma: só o dono da plataforma vê (limites de Supabase, Vercel, Cloudflare, Hostinger…).
       footer: [
-        ...(A.data.access?.platform ? [item(['plataforma', 'Plataforma', 'chart']), item(['ai-gateway', 'AI Gateway', 'spark'])] : []),
+        ...(A.data.access?.platform ? [item(['plataforma', 'Plataforma', 'chart'])] : []),
         ...navOf('rodape')
       ]
     })}
@@ -301,6 +312,10 @@ export function startAgency(env) {
     catch (e) { if (A.bg?.id === id) A.bg.error = e.message; }
     if (A.page === 'brand-groups') render();
   }
+
+  // ---- Produção (spec 11.3 e 11.4): Minhas demandas de todas as subcontas e os fluxos da agência ----
+  pages['my-demands'] = () => `<div class="page md-page">${head('Minhas demandas', 'As demandas de todas as subcontas em que é a sua vez ou que são suas.')}${myDemandsPage({ api, flash, rerender: () => { if (active() && A.page === 'my-demands') render(); }, clients: accounts().map(a => ({ id: a.id, name: a.name })) })}</div>`;
+  pages['production-flows'] = () => `<div class="page fl-page">${head('Fluxos de produção', 'As etapas que toda demanda percorre, do pedido à entrega, iguais em todas as subcontas.')}${flowsPage({ flows: D().productionFlows || [], canEdit: A.data.access?.settings === true, act, api, flash, rerender: () => { if (active() && A.page === 'production-flows') render(); } })}</div>`;
 
   pages.presentations = () => presentationsHtml(D(), {
     agency: D(),
@@ -406,13 +421,6 @@ export function startAgency(env) {
     if (!A.pf) return `<div class="page">${head('Plataforma')}<div class="surface padded"><p class="form-status">${h(A.pfError)}</p>${btn('Tentar de novo', 'pf-reload')}</div></div>`;
     return platformPage(A.pf, { h, tr });
   };
-  // AI Gateway (provedores, modelos, roteamento e custos da IA): também só o dono da plataforma.
-  const aiGateway = createAiGatewayPanel({ api, h, tr, flash, utabs, rerender: () => { if (A.page === 'ai-gateway') render(); } });
-  pages['ai-gateway'] = () => {
-    if (!isPlatformOwner()) return pages.dashboard();
-    aiGateway.install();
-    return aiGateway.render();
-  };
   async function enablePlatformPush() {
     if (!('serviceWorker' in navigator) || !('PushManager' in window)) throw Error(tr('Este navegador não aceita notificações.'));
     const { key } = await api('/api/push/key');
@@ -460,7 +468,7 @@ export function startAgency(env) {
         const active = a.status === 'Active';
         const reason = D().accounts[a.id]?.suspendedReason;
         return `<article class="surface padded ag-account"><label class="check ag-pick"><input type="checkbox" data-ag-pick="${a.id}" ${A.selected.has(a.id) ? 'checked' : ''} aria-label="Selecionar ${h(a.name)}"></label>
-        <div class="ag-account-main"><h2>${h(a.name)}</h2><div class="inline-gap">${badge(a.status, tone(a.status))}${a.plan ? badge(a.plan, 'blue') : ''}</div><p class="dim">${h(a.address || 'Sem endereço')} · ${h(a.phone || 'Sem telefone')}</p></div>
+        <div class="ag-account-main"><h2>${h(a.name)}</h2>${D().accounts[a.id]?.handle ? `<small class="dim ag-handle">@${h(D().accounts[a.id].handle)}</small>` : ''}<div class="inline-gap">${badge(a.status, tone(a.status))}${a.plan ? badge(a.plan, 'blue') : ''}</div><p class="dim">${h(a.address || 'Sem endereço')} · ${h(a.phone || 'Sem telefone')}</p></div>
         <dl class="ag-facts"><div><dt>Criada em</dt><dd>${day(a.created)}</dd></div><div><dt>Último acesso</dt><dd>${a.lastLogin ? day(a.lastLogin, true) : 'N/A'}</dd></div><div><dt>Contatos</dt><dd>${a.contacts}</dd></div><div><dt>Negócios abertos</dt><dd>${a.open}</dd></div></dl>
         ${!active && reason ? `<p class="dim">${h(reason)}</p>` : ''}
         <div class="inline-gap">${active || canManage ? btn(active ? 'Acessar subconta' : 'Abrir suporte', 'open-account', `data-id="${a.id}"`, 'primary') : ''}
@@ -489,11 +497,11 @@ export function startAgency(env) {
 
   function accountForm(preset = {}) {
     const snaps = D().snapshots;
-    return `<div class="field-grid"><label>Nome da empresa<input name="name" required maxlength="70" value="${h(preset.name || '')}"></label><label>E-mail<input name="email" type="email" value="${h(preset.email || '')}"></label>
+    return `<div class="field-grid"><label>Nome da empresa<input name="name" required maxlength="70" value="${h(preset.name || '')}"></label>${handleFieldHtml({ value: preset.handle || '', from: 'name', id: 'ag-account-handle' })}<label>E-mail<input name="email" type="email" value="${h(preset.email || '')}"></label>
       ${phoneField({ name: 'phone', label: 'Telefone', value: preset.phone || '', id: 'ag-preset-phone' })}<label>Endereço<input name="address" value="${h(preset.address || '')}"></label>
       <label>Fuso horário<select name="timezone">${['America/Sao_Paulo', 'America/New_York', 'Europe/London', 'UTC'].map(z => `<option>${z}</option>`).join('')}</select></label>
       <label>Moeda<input readonly value="Real brasileiro (BRL)"></label>
-      ${preset.templateId ? `<input type="hidden" name="templateId" value="${h(preset.templateId)}"><label>Template de setup<input readonly value="${h(preset.templateName || '')}"></label>` : ''}<label ${preset.templateId ? 'hidden' : ''}>Setup inicial<select name="snapshotId"><option value="">Começar em branco</option>${snaps.map(s => `<option value="${s.id}" ${preset.snapshotId === s.id ? 'selected' : ''}>${h(s.name)}</option>`).join('')}</select></label>
+      <label>Setup inicial<select name="snapshotId"><option value="">Começar em branco</option>${snaps.map(s => `<option value="${s.id}" ${preset.snapshotId === s.id ? 'selected' : ''}>${h(s.name)}</option>`).join('')}</select></label>
       <label>Plano SaaS<select name="plan"><option value="">Sem plano</option>${D().plans.map(p => `<option value="${p.id}">${h(p.name)} · ${money(p.price)}/mês</option>`).join('')}</select></label></div>`;
   }
 
@@ -600,17 +608,8 @@ export function startAgency(env) {
     }
     download('auditoria-agencia.csv', ['Data,Usuario,Acao,Alvo,Detalhes', ...rows.map(a => [a.at, a.actor, a.action, a.target, a.details].map(cell).join(','))].join('\n'), 'text/csv');
   }
-  async function loadTemplates() {
-    if (A.templatesLoading) return;
-    A.templatesLoading = true;
-    try { A.templates = (await api('/api/agency/setup-templates', {})).result || []; }
-    catch (e) { A.templates = []; flash(e.message, true); }
-    finally { A.templatesLoading = false; }
-    if (location.hash.startsWith('#agency/snapshots/templates')) render();
-  }
-
   pages.snapshots = () => {
-    const sub = ['mine', 'imported', 'templates', 'history'].includes(A.sub) ? A.sub : 'mine';
+    const sub = ['mine', 'imported', 'history'].includes(A.sub) ? A.sub : 'mine';
     const actions = `${btn('Importar do GHL', 'ghl-import', '', 'secondary', 'download')}${btn('Importar setup', 'snapshot-import', '', 'secondary', 'download')}${primary('Criar setup', 'snapshot-create')}`;
 
     if (sub === 'history') {
@@ -621,34 +620,12 @@ export function startAgency(env) {
       const mine = sub === 'mine';
       const list = D().snapshots.filter(s => mine ? s.kind === 'mine' : s.kind !== 'mine');
       const emptyHtml = mine
-        ? `<div class="surface padded ag-explain"><h2>Para que servem os setups de conta</h2><ul><li><b>Reutilização:</b> empacote pipelines, automações, formulários, páginas, agentes de IA e sites da sua melhor subconta.</li><li><b>Consistência:</b> carregue o mesmo setup em cada novo cliente em poucos cliques.</li><li><b>Templates:</b> comece por um dos templates prontos por segmento.</li><li><b>Segurança:</b> contatos, conversas e pagamentos nunca entram no setup.</li></ul><div class="inline-gap">${primary('Criar setup', 'snapshot-create')}${btn('Ver templates de setup', 'go-templates')}</div></div>`
-        : `<div class="surface padded ag-explain"><h2>Nenhum setup importado ainda</h2><p class="dim">Setups que você importar por código, trouxer do GHL ou salvar a partir dos templates aparecem aqui.</p><div class="inline-gap">${primary('Importar setup', 'snapshot-import')}${btn('Importar do GHL', 'ghl-import', '', 'secondary', 'download')}${btn('Ver templates de setup', 'go-templates')}</div></div>`;
+        ? `<div class="surface padded ag-explain"><h2>Para que servem os setups de conta</h2><ul><li><b>Reutilização:</b> empacote pipelines, automações, formulários, páginas, agentes de IA e sites da sua melhor subconta.</li><li><b>Consistência:</b> carregue o mesmo setup em cada novo cliente em poucos cliques.</li><li><b>Segurança:</b> contatos, conversas e pagamentos nunca entram no setup.</li></ul><div class="inline-gap">${primary('Criar setup', 'snapshot-create')}</div></div>`
+        : `<div class="surface padded ag-explain"><h2>Nenhum setup importado ainda</h2><p class="dim">Setups que você importar por código ou trouxer do GHL aparecem aqui.</p><div class="inline-gap">${primary('Importar setup', 'snapshot-import')}${btn('Importar do GHL', 'ghl-import', '', 'secondary', 'download')}</div></div>`;
       const cat = A.galCat?.[sub] || '', shown = list.filter(s => !cat || setupCategory(s) === cat);
       const body = list.length ? `${galleryToolbar(sub, [...new Set(list.map(setupCategory))], 'Nome do setup')}${A.galView?.[sub] === 'list' ? libraryTable(shown, mine, false) : setupGallery(shown)}` : emptyHtml;
       return `<div class="page">${head('Setups de conta', 'Crie e gerencie seus setups', actions)}${tabCard('snapshots', `<div class="ag-snap-head"><h2>${mine ? 'Meus setups' : 'Setups importados'}</h2><p class="dim">${mine ? 'Setups criados por você aparecem aqui' : 'Setups importados por você aparecem aqui'}</p></div>${body}`, 'Seções de setups')}</div>`;
     }
-
-    if (sub === 'templates') {
-      if (!A.templates) {
-        loadTemplates();
-        return `<div class="page">${head('Setups de conta', 'Crie e gerencie seus setups', actions)}${tabCard('snapshots', '<p class="dim" role="status">Carregando templates…</p>', 'Seções de setups')}</div>`;
-      }
-      const intro = '<div class="ag-snap-head"><h2>Templates de setup</h2><p class="dim">Templates de setup são usados para criar novas subcontas</p></div>';
-      if (!A.templates.length) return `<div class="page">${head('Setups de conta', 'Crie e gerencie seus setups', actions)}${tabCard('snapshots', `${intro}${empty('Nenhum template disponível', 'Crie um setup em Meus setups para reutilizar em novas subcontas.')}`, 'Seções de setups')}</div>`;
-      const cats = [...new Set(A.templates.map(t => t.category))];
-      const list = A.templates.filter(t => (!A.tplCategory || t.category === A.tplCategory) && match(t.title, t.category, ...(t.tags || [])));
-      const view = A.tplView === 'list' ? 'list' : 'grid';
-      const toolbar = `<div class="toolbar ag-tpl-toolbar">${search('Nome do template')}
-        <div class="inline-gap"><label class="ag-tpl-filter">${i('filter', 15)}<select data-ag-tpl-category aria-label="Filtrar por segmento"><option value="">Todos os segmentos</option>${cats.map(c => `<option ${A.tplCategory === c ? 'selected' : ''}>${h(c)}</option>`).join('')}</select></label>
-        <div class="ag-seg" role="group" aria-label="Visualização">${[['grid', 'grid', 'Grade'], ['list', 'list', 'Lista']].map(([v, ico, l]) => `<button class="icon-btn${view === v ? ' on' : ''}" data-ag="tpl-view" data-view="${v}" aria-pressed="${view === v}" aria-label="${l}" title="${l}">${i(ico, 16)}</button>`).join('')}</div></div></div>`;
-      const cards = view === 'grid'
-        ? `<div class="ag-tpl-grid">${list.map(t => `<button class="ag-tpl-card" data-ag="template-open" data-id="${t.id}"><span class="ag-tpl-badge">${h(t.category)}</span>${setupArt(t.segment, t.id, t.title)}<span class="ag-tpl-name">${h(t.title)}</span></button>`).join('')}</div>`
-        : table(['Template', 'Segmento', 'Recursos', ''], list.map(t => `<tr><td><div class="ag-tpl-row">${setupArt(t.segment, t.id, t.title)}<b>${h(t.title)}</b></div></td><td><span class="ag-tpl-badge">${h(t.category)}</span></td><td><small>${h(assetSummary(t.counts))}</small></td>
-            <td class="right inline-gap">${btn('Detalhes', 'template-open', `data-id="${t.id}"`)}${btn('Criar subconta', 'template-account', `data-id="${t.id}"`, 'primary', 'plus')}</td></tr>`));
-      const body = `${intro}${toolbar}${list.length ? cards : empty('Nenhum template encontrado', 'Tente outro nome ou limpe o filtro de segmento.')}`;
-      return `<div class="page">${head('Setups de conta', 'Crie e gerencie seus setups', actions)}${tabCard('snapshots', body, 'Seções de setups')}</div>`;
-    }
-
   };
 
   pages.reselling = () => {
@@ -982,7 +959,7 @@ export function startAgency(env) {
             <form class="settings-form" data-ag-form="wa-sub-test" data-id="${focus.workspace}">
               <h3>Enviar mensagem de teste</h3>
               <label>Número destino (com DDI)<input name="phone" required inputmode="numeric" placeholder="5511999999999"></label>
-              <label>Mensagem<textarea name="text" required maxlength="2000" placeholder="Olá! WhatsApp conectado no Graao via ${h(pl)}."></textarea></label>
+              <label>Mensagem<textarea name="text" required maxlength="2000" placeholder="Olá! WhatsApp conectado no ${brand}."></textarea></label>
               <button class="primary">Enviar teste</button>
               <p class="form-status" role="alert"></p>
             </form>
@@ -1062,7 +1039,7 @@ export function startAgency(env) {
       <div class="page-head ag-gap">
         <div>
           <h3>Subcontas conectadas ${badge(`${accounts().length} subconta(s)`, 'blue')}</h3>
-          <p class="dim">Cada subconta recebe uma instância isolada na ${h(pl)} e pode parear seu próprio número via QR Code.</p>
+          <p class="dim">Cada subconta recebe uma instância isolada no servidor de WhatsApp do ${brand} e pode parear seu próprio número via QR Code.</p>
         </div>
         <div class="inline-gap">
           ${w?.configured ? btn('Atualizar status', 'wa-refresh', '', 'secondary', 'refresh') : ''}
@@ -1083,7 +1060,7 @@ export function startAgency(env) {
   }
   const settingsPages = {
     openai: openAISettings,
-    profile: () => { const p = D().profile; return `<form class="surface settings-form set-form" data-ag-form="profile"><section class="set-section"><header class="set-head"><h2>Dados pessoais</h2></header><div class="set-body"><div class="field-grid"><label>Nome<input name="first" required value="${h(p.first)}"></label><label>Sobrenome<input name="last" required value="${h(p.last)}"></label><label>E-mail<input name="email" type="email" value="${h(p.email)}"></label>${phoneField({ name: 'phone', label: 'Telefone', value: p.phone, id: 'ag-profile-phone' })}</div></div></section><footer class="set-foot"><p class="form-status" role="alert"></p><button class="primary">Salvar perfil</button></footer></form>`; },
+    profile: () => { const p = D().profile; return `<form class="surface settings-form set-form" data-ag-form="profile"><section class="set-section"><header class="set-head"><h2>Dados pessoais</h2></header><div class="set-body"><div class="field-grid"><label>Nome<input name="first" required value="${h(p.first)}"></label><label>Sobrenome<input name="last" required value="${h(p.last)}"></label>${handleFieldHtml({ value: p.handle || '', from: 'first last', person: true, id: 'ag-profile-handle' })}<label>E-mail<input name="email" type="email" value="${h(p.email)}"></label>${phoneField({ name: 'phone', label: 'Telefone', value: p.phone, id: 'ag-profile-phone' })}</div></div></section><footer class="set-foot"><p class="form-status" role="alert"></p><button class="primary">Salvar perfil</button></footer></form>`; },
     company: () => {
       const c = D().company;
       const section = (id, title, text, body, extra = '') => `<section class="set-section" aria-labelledby="ag-company-${id}">
@@ -1178,7 +1155,7 @@ export function startAgency(env) {
         <footer class="set-foot"><p class="form-status" role="alert"></p><button class="primary">Salvar dados da empresa</button></footer>
       </form>`;
     },
-    users: () => `<div class="page-head"><div><h2>Membros da equipe</h2><p class="dim">${A.data.access?.session ? 'Use o e-mail confirmado no Supabase para conceder acesso à equipe.' : 'Use “Agir como” para testar as permissões de um usuário.'}</p></div>${primary('Adicionar usuário', 'new-record', 'data-key="users"')}</div>${table(['Nome', 'Função', 'Acesso', 'Permissões de módulos', ''], D().users.map(u => `<tr><td><b>${h(`${u.first} ${u.last}`)}</b><br><small class="dim">${h(u.email)}</small></td><td>${badge(u.role, u.role.startsWith('Agency') ? 'pink' : 'blue')}</td><td><small>${u.role.startsWith('Agency') ? 'Todas as subcontas' : h(u.accounts.map(accountName).join(', ') || 'Nenhuma subconta')}</small></td><td><small>${u.permissionMode === 'none' ? 'Nenhum módulo' : u.permissionMode === 'inherit' ? 'Todos os módulos' : u.permissionMode === 'restricted' || u.permissions?.length ? `${u.permissions?.length || 0} módulos permitidos` : 'Todos os módulos'}</small></td><td class="right inline-gap">${A.data.access?.session ? '' : btn('Agir como', 'act-as', `data-id="${u.id}"`)}${btn('Editar', 'edit-record', `data-key="users" data-id="${u.id}"`)}</td></tr>`), empty('Nenhum membro cadastrado', 'Adicione usuários e defina permissões específicas por subconta e módulo.'))}`,
+    users: () => `<div class="page-head"><div><h2>Membros da equipe</h2><p class="dim">${A.data.access?.session ? 'Use o e-mail confirmado no Supabase para conceder acesso à equipe.' : 'Use “Agir como” para testar as permissões de um usuário.'}</p></div>${primary('Adicionar usuário', 'new-record', 'data-key="users"')}</div>${table(['Nome', 'Função', 'Acesso', 'Permissões de módulos', ''], D().users.map(u => `<tr><td><b>${h(`${u.first} ${u.last}`)}</b>${u.handle ? ` <small class="dim ag-handle">@${h(u.handle)}</small>` : ''}<br><small class="dim">${h(u.email)}</small></td><td>${badge(u.role, u.role.startsWith('Agency') ? 'pink' : 'blue')}</td><td><small>${u.role.startsWith('Agency') ? 'Todas as subcontas' : h(u.accounts.map(accountName).join(', ') || 'Nenhuma subconta')}</small></td><td><small>${u.permissionMode === 'none' ? 'Nenhum módulo' : u.permissionMode === 'inherit' ? 'Todos os módulos' : u.permissionMode === 'restricted' || u.permissions?.length ? `${u.permissions?.length || 0} módulos permitidos` : 'Todos os módulos'}</small></td><td class="right inline-gap">${A.data.access?.session ? '' : btn('Agir como', 'act-as', `data-id="${u.id}"`)}${btn('Editar', 'edit-record', `data-key="users" data-id="${u.id}"`)}</td></tr>`), empty('Nenhum membro cadastrado', 'Adicione usuários e defina permissões específicas por subconta e módulo.'))}`,
     billing: () => { const b = D().billing; const wallet = O().totals.wallet; return `<form class="surface settings-form set-form" data-ag-form="billing-plan"><section class="set-section"><header class="set-head"><h2>Plano da agência</h2><p class="dim">O plano é gravado localmente para cálculo de recursos; a alteração não gera cobrança automática no cartão.</p></header><div class="set-body"><div class="ag-plans">${agencyPlans.map(([name, price]) => `<label class="choice"><input type="radio" name="plan" value="${name}" ${b.plan === name ? 'checked' : ''}><strong>${name}</strong><span>${money(price)}/mês</span></label>`).join('')}</div></div></section><footer class="set-foot"><p class="form-status" role="alert"></p><button class="primary">Alterar plano</button></footer></form>
       <form class="surface settings-form set-form" data-ag-form="auto-recharge"><section class="set-section"><header class="set-head"><h2>Saldo da carteira</h2></header><div class="set-body"><p class="ag-big">${money(wallet)}</p><label class="check"><input type="checkbox" name="enabled" ${b.autoRecharge.enabled ? 'checked' : ''}> Notificar quando o saldo estiver baixo</label><div class="field-grid"><label>Saldo mínimo de alerta<input name="threshold" type="number" min="0" step="0.01" value="${b.autoRecharge.threshold}"></label><label>Valor sugerido de recarga<input name="amount" type="number" min="0" step="0.01" value="${b.autoRecharge.amount}"></label></div></div></section><footer class="set-foot"><p class="form-status" role="alert"></p>${btn('Registrar lançamento', 'wallet')}<button class="primary">Salvar regras</button></footer></form>
       ${b.autoRecharge.enabled && wallet < b.autoRecharge.threshold ? `<p class="surface padded ag-warn">O saldo da carteira está abaixo de ${money(b.autoRecharge.threshold)}. Registre uma recarga de ${money(b.autoRecharge.amount)}.</p>` : ''}
@@ -1271,6 +1248,7 @@ Authorization: Bearer &lt;sua-chave&gt;</pre></div>`,
     app.querySelector(':scope > .shell > .sidebar .side-nav')?.scrollTo({ top: sideTop, behavior: 'instant' });
     enhanceCode(app);
     for (const picker of app.querySelectorAll('[data-color-picker]')) mountColorPicker(picker);
+    installHandlePrefill(app);
     const creator = app.querySelector('[data-mobile-creator]');
     if (creator) mobileCreator.mount(creator);
     const chatHost = app.querySelector('[data-graao-chat-host]');
@@ -1295,7 +1273,7 @@ Authorization: Bearer &lt;sua-chave&gt;</pre></div>`,
 
   async function show(page, sub) {
     const nextPage = pages[page] ? page : 'dashboard';
-    if (nextPage !== A.page) { A.query = ''; A.status = ''; A.selected.clear(); A.bg = null; closePresentationEditor(); }
+    if (nextPage !== A.page) { A.query = ''; A.status = ''; A.selected.clear(); A.bg = null; closePresentationEditor(); leaveFlows(); }
     A.page = nextPage;
     const normalizedSub = A.page === 'settings' && sub === 'phone' ? 'whatsapp' : A.page === 'settings' && sub === 'stripe' ? 'abacatepay' : sub;
     A.sub = A.page === 'ask'
@@ -1335,6 +1313,9 @@ Authorization: Bearer &lt;sua-chave&gt;</pre></div>`,
         await refreshOpenAI();
         return;
       }
+      // Sem acesso à agência (Admin e Usuário da conta numa aba ou link antigo de #agency): segue para as subcontas,
+      // como o roteador já faz quando conhece o acesso. Um 403 com código (convite, cadastro) fica com o aviso do api().
+      if (e.status === 403 && !e.code) { location.replace('#dashboard'); return; }
       app.innerHTML = `<div class="boot"><h1>Visão da agência indisponível</h1><p>${h(e.message)}</p><a href="#dashboard">Voltar para o workspace</a></div>`;
     } finally {
       if (currentVisit === visit) loading = false;
@@ -1516,20 +1497,32 @@ Authorization: Bearer &lt;sua-chave&gt;</pre></div>`,
           break;
         }
         case 'go-profile': go('settings', 'company'); break;
-        case 'nav': A.navOpen = !A.navOpen; render(); G('[data-ag="nav"]')?.focus(); break;
+        case 'nav': A.navOpen = !A.navOpen; rememberNav('agencia', A.navOpen); render(); G('[data-ag="nav"]')?.focus(); break;
         case 'tab': go(A.page, d.sub); break;
         case 'switch-account': {
           const view = d.view === 'ai-agents' ? d.view : '';
           const available = !view || !A.data.access.modules || A.data.access.modules.includes(view);
           const personal = A.data.personalWorkspace;
-          const tile = name => `<span class="ws-tile" aria-hidden="true">${h(initials(name))}</span>`;
+          // Com logo, a imagem; sem logo (ou se ela falhar), as iniciais.
+          const tile = (name, src = '') => src
+            ? `<span class="ws-tile ws-tile-logo" aria-hidden="true" data-initials="${h(initials(name))}"><img src="${h(src)}" alt="" decoding="async"></span>`
+            : `<span class="ws-tile" aria-hidden="true">${h(initials(name))}</span>`;
+          const logoOf = a => a.logo ? `/api/agency/account-logo?id=${encodeURIComponent(a.id)}&v=${encodeURIComponent(a.logo)}` : '';
           const personalChoice = personal ? `<button class="choice ws-choice" data-ag="open-personal-workspace" data-view="${view}">${tile(personal.name)}<span class="ws-text"><strong>${h(personal.name)}</strong><span>${tr('Workspace pessoal')}</span></span></button>` : '';
-          const choices = personalChoice + accounts().map(a => `<button class="choice ws-choice" data-ag="open-account" data-id="${a.id}" data-view="${view}">${tile(a.name)}<span class="ws-text"><strong>${h(a.name)}</strong><span>${h(tr(a.status))} · ${a.contacts} contatos</span></span></button>`).join('');
+          const choices = personalChoice + accounts().map(a => `<button class="choice ws-choice" data-ag="open-account" data-id="${a.id}" data-view="${view}">${tile(a.name, logoOf(a))}<span class="ws-text"><strong>${h(a.name)}</strong><span>${h(tr(a.status))} · ${a.contacts} contatos</span></span></button>`).join('');
           const company = D().company;
-          const here = view ? '' : `<p class="ws-label">${tr('Agência')}</p><div class="choice ws-choice ws-agency ws-here" aria-current="true"><span class="ws-tile" aria-hidden="true">${i('users', 18)}</span><span class="ws-text"><strong>${h(company.name || tr('Minha Agência'))}</strong><span>${tr('Você está no painel da agência')}</span></span><span class="ws-current">${i('check', 13)} ${tr('Atual')}</span></div><p class="ws-label">${tr('Subcontas')}</p>`;
+          const here = view ? '' : `<p class="ws-label">${tr('Agência')}</p><div class="choice ws-choice ws-agency ws-here" aria-current="true">${company.logo ? tile(company.name || tr('Minha Agência'), company.logo) : `<span class="ws-tile" aria-hidden="true">${i('users', 18)}</span>`}<span class="ws-text"><strong>${h(company.name || tr('Minha Agência'))}</strong><span>${tr('Você está no painel da agência')}</span></span><span class="ws-current">${i('check', 13)} ${tr('Atual')}</span></div><p class="ws-label">${tr('Subcontas')}</p>`;
           dialog(view ? 'Abrir Agentes de IA' : 'Trocar para uma subconta', available
             ? `<div class="ag-switch ws-switch">${here}${choices || '<p class="dim">Nenhuma subconta disponível.</p>'}</div>`
             : '<p class="dim">Você não tem acesso a Agentes de IA.</p>');
+          for (const img of document.querySelectorAll('#dialog .ws-tile-logo img')) {
+            img.addEventListener('error', () => {
+              const box = img.parentElement;
+              box.classList.remove('ws-tile-logo', 'ws-tile-wide');
+              box.textContent = box.dataset.initials;
+            }, { once: true });
+            fitLogo(img);
+          }
           break;
         }
         case 'open-personal-workspace': close(); await openWorkspace(A.data.personalWorkspace.id, d.view === 'ai-agents' ? d.view : undefined, A.data.personalWorkspace.name); break;
@@ -1548,7 +1541,7 @@ Authorization: Bearer &lt;sua-chave&gt;</pre></div>`,
         case 'new-account': dialog('Criar nova subconta', accountForm(), { form: 'account', submit: 'Criar subconta' }); break;
         case 'edit-account': {
           const a = accounts().find(x => x.id === id), meta = D().accounts[id] || {};
-          dialog(`Editar ${a.name}`, `<div class="field-grid"><label>Status<select name="status">${['Active', 'Paused', 'Closed'].map(s => `<option value="${s}" ${a.status === s ? 'selected' : ''}>${tr(s)}</option>`).join('')}</select></label><label>Plano SaaS<select name="plan"><option value="">Sem plano</option>${D().plans.map(p => `<option value="${p.id}" ${meta.plan === p.id ? 'selected' : ''}>${h(p.name)}</option>`).join('')}</select></label><label>Endereço<input name="address" value="${h(meta.address)}"></label>${phoneField({ name: 'phone', label: 'Telefone', value: meta.phone || '', id: 'ag-meta-phone' })}<label>Site<input name="website" type="url" value="${h(meta.website)}"></label></div>
+          dialog(`Editar ${a.name}`, `<div class="field-grid"><label>Status<select name="status">${['Active', 'Paused', 'Closed'].map(s => `<option value="${s}" ${a.status === s ? 'selected' : ''}>${tr(s)}</option>`).join('')}</select></label><label>Plano SaaS<select name="plan"><option value="">Sem plano</option>${D().plans.map(p => `<option value="${p.id}" ${meta.plan === p.id ? 'selected' : ''}>${h(p.name)}</option>`).join('')}</select></label>${handleFieldHtml({ value: meta.handle || '', id: 'ag-meta-handle' })}<label>Endereço<input name="address" value="${h(meta.address)}"></label>${phoneField({ name: 'phone', label: 'Telefone', value: meta.phone || '', id: 'ag-meta-phone' })}<label>Site<input name="website" type="url" value="${h(meta.website)}"></label></div>
             <label>Motivo da suspensão ou encerramento<textarea name="suspendedReason" maxlength="500">${h(meta.suspendedReason || '')}</textarea><small class="dim">Visível para usuários da subconta enquanto o acesso estiver bloqueado.</small></label>`, { form: 'account-meta', id, submit: 'Salvar alterações' });
           break;
         }
@@ -1604,11 +1597,9 @@ Authorization: Bearer &lt;sua-chave&gt;</pre></div>`,
         case 'snapshot-refresh': confirmBox('Atualizar setup?', `Substituir o conteúdo do setup pelos ativos mais recentes de ${accountName(D().snapshots.find(x => x.id === id).workspace)}.`, 'snapshot-refresh', id, 'Atualizar'); break;
         case 'snapshot-rename': { const s = D().snapshots.find(x => x.id === id); dialog('Renomear setup', `<label>Novo nome<input name="name" required maxlength="100" value="${h(s.name)}"></label>`, { form: 'snapshot-rename', id, submit: 'Renomear' }); break; }
         case 'snapshot-delete': confirmBox('Excluir setup?', 'As subcontas que já carregaram este setup manterão seus recursos normalmente.', 'snapshot-delete', id, 'Excluir'); break;
-        case 'go-marketplace': close(); go('snapshots', 'templates'); break;
         case 'go-my-setups': close(); go('snapshots', 'imported'); break;
         case 'ghl-import': await openGhlImport(); break;
         case 'ghl-view-setup': stopGhl(); close(); go('snapshots', 'imported'); break;
-        case 'go-templates': close(); go('snapshots', 'templates'); break;
         case 'snap-sort': A.snapSort = A.snapSort === 'asc' ? 'desc' : 'asc'; render(); G('[data-ag="snap-sort"]')?.focus(); break;
         case 'gal-view': A.galView = { ...A.galView, [d.scope]: d.view }; render(); G(`[data-ag="gal-view"][data-scope="${d.scope}"][data-view="${d.view}"]`)?.focus(); break;
         case 'setup-open': {
@@ -1622,14 +1613,6 @@ Authorization: Bearer &lt;sua-chave&gt;</pre></div>`,
             <div class="inline-gap ag-setup-more">${extra.map(([ag, label]) => btn(label, ag, `data-id="${s.id}"`)).join('')}${btn('Copiar ID', 'copy', `data-text="${h(s.id)}"`)}${btn('Excluir', 'snapshot-delete', `data-id="${s.id}"`, 'secondary danger')}</div>`, { wide: true });
           break;
         }
-        case 'tpl-view': A.tplView = d.view; render(); G(`[data-ag="tpl-view"][data-view="${d.view}"]`)?.focus(); break;
-        case 'template-open': {
-          const t = (A.templates || []).find(x => x.id === id); if (!t) break;
-          dialog(t.title, `<div class="ag-tpl-detail">${setupArt(t.segment, t.id, t.title)}<div><span class="ag-tpl-badge">${h(t.category)}</span><p>${h(t.summary)}</p><p class="dim">${h(t.description)}</p><div class="ag-mkt-chips">${assetChips(t.counts)}</div></div></div>
-            <div class="inline-gap">${btn('Criar subconta com este template', 'template-account', `data-id="${t.id}"`, 'primary', 'plus')}${btn('Salvar em Importados', 'marketplace-install', `data-id="${t.id}"`)}</div>`, { wide: true });
-          break;
-        }
-        case 'template-account': { const t = (A.templates || []).find(x => x.id === id); close(); dialog(`Criar subconta: ${t?.title || 'template'}`, accountForm({ templateId: id, templateName: t?.title }), { form: 'account', submit: 'Criar subconta' }); break; }
         case 'marketplace-preview': {
           const item = M().find(x => x.id === id);
           if (!item) break;
@@ -1657,7 +1640,7 @@ Authorization: Bearer &lt;sua-chave&gt;</pre></div>`,
         case 'marketplace-install': {
           const installed = await call('marketplace-install', { id });
           render();
-          dialog('Setup adicionado à sua biblioteca', `<p><b>${h(installed.name)}</b> foi salvo em <b>Importados</b> e já pode ser carregado em qualquer subconta ou usado como setup inicial.</p><div class="inline-gap">${btn('Carregar em uma subconta agora', 'snapshot-load', `data-id="${installed.snapshotId}"`, 'primary')}${btn('Ver em Importados', 'go-my-setups')}</div>`);
+          dialog('Setup adicionado à sua biblioteca', `<p><b>${h(installed.name)}</b> foi salvo em <b>Setups importados</b> e já pode ser carregado em qualquer subconta ou usado como setup inicial.</p><div class="inline-gap">${btn('Carregar em uma subconta agora', 'snapshot-load', `data-id="${installed.snapshotId}"`, 'primary')}${btn('Ver em Importados', 'go-my-setups')}</div>`);
           break;
         }
         case 'marketplace-publish': {
@@ -1820,7 +1803,6 @@ Authorization: Bearer &lt;sua-chave&gt;</pre></div>`,
         await act('labs', { data: { [key]: el.value } }); render(); G(`[data-ag-lab="${key}"]`)?.focus(); flash('Recursos experimentais atualizados.');
       }
       if (el.matches('[data-ag-gal-category]')) { const scope = el.dataset.agGalCategory; A.galCat = { ...A.galCat, [scope]: el.value }; render(); G(`[data-ag-gal-category="${scope}"]`)?.focus(); }
-      if (el.matches('[data-ag-tpl-category]')) { A.tplCategory = el.value; render(); G('[data-ag-tpl-category]').focus(); }
       if (el.matches('[data-ag-mkt-origin]')) { A.mktOrigin = el.value; render(); G('[data-ag-mkt-origin]').focus(); }
       if (el.matches('[data-ag-mkt-pick]')) {
         const snap = D().snapshots.find(s => s.id === el.value);

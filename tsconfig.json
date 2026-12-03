@@ -13,5 +13,5 @@
     "types": ["node"],
     "skipLibCheck": true
   },
-  "include": ["*.mjs", "api/*.mjs", "routes/*.mjs", "scripts/*.mjs", "ai-gateway/**/*.mjs"]
+  "include": ["*.mjs", "api/*.mjs", "routes/*.mjs", "scripts/*.mjs"]
 }

@@ -6,6 +6,27 @@ import { tr } from './i18n.js';
 const esc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
 const initials = s => String(s || '').trim().split(/\s+/).slice(0, 2).map(w => w[0]?.toUpperCase() || '').join('') || 'G';
 
+// O menu lembra, neste navegador, se ficou expandido ou recolhido: uma chave para a agência ('agencia') e outra
+// para as subcontas ('subconta'). Só em telas largas: no celular o menu expandido cobre a tela, então ali ele
+// sempre abre recolhido e o clique não muda o que ficou guardado.
+const navKey = area => `go.nav.${area}`;
+const wideScreen = () => typeof innerWidth !== 'number' || innerWidth > 700;
+
+/** @param {'agencia'|'subconta'} area @param {boolean} fallback estado sem nada guardado */
+export function savedNav(area, fallback) {
+  if (!wideScreen()) return false;
+  try {
+    const value = localStorage.getItem(navKey(area));
+    return value === 'open' ? true : value === 'closed' ? false : fallback;
+  } catch { return fallback; }
+}
+
+/** @param {'agencia'|'subconta'} area @param {boolean} open */
+export function rememberNav(area, open) {
+  if (!wideScreen()) return;
+  try { localStorage.setItem(navKey(area), open ? 'open' : 'closed'); } catch { /* Modo privado: só não lembra. */ }
+}
+
 // Panel glyph: official lucide-animated panel-left-close / panel-left-open matching sidebar state.
 const panelIcon = open => i(open ? 'panelClose' : 'panel', 18, 'panel-icon');
 

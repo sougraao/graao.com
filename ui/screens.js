@@ -1,4 +1,6 @@
 import { reputationScreen } from './reputation.js';
+import { productionScreen } from './production.js';
+import { myDemandsScreen } from './production-agency.js';
 import {brandHighlight, brandIcon, icon as i, shcLayers} from './icons.js';
 import {tr, getLanguage} from './i18n.js';
 import {phoneField} from './phone-input.js';
@@ -57,7 +59,7 @@ import {cardFields, opportunityPreferences, opportunityResults} from './opportun
 import {opportunityStatuses} from './dashboard-data.js';
 import {cardContext, filterButton, forecastView, listTabs, moreMenu, pipelinesView, quickActionBar, smartTagChips, stageStyle} from './opportunities.js';
 
-export const nav=[['launchpad','Launchpad','sun','Setup guide'],['dashboard','Painel de controle','grid','Dashboard'],['conversations','Conversas','chat','Conversations'],['calendars','Calendários','cal','Calendars'],['contacts','Contatos','contacts','Contacts'],['opportunities','Oportunidades','leads','Opportunities'],['payments','Pagamentos','pay','Payments'],['ai-agents','Agentes de IA','spark','AI Agents'],['marketing','Marketing','send','Marketing'],['automation','Automações','flow','Automation'],['sites','Sites','site','Sites'],['memberships','Assinaturas','play','Memberships'],['media','Mídia Drive','folder','Media Storage'],['reputation','Reputação','award','Reputation'],['reporting','Relatórios','chart','Reporting'],['settings','Configurações','gear','Settings']];
+export const nav=[['launchpad','Launchpad','sun','Setup guide'],['dashboard','Painel de controle','grid','Dashboard'],['conversations','Conversas','chat','Conversations'],['calendars','Calendários','cal','Calendars'],['contacts','Contatos','contacts','Contacts'],['opportunities','Oportunidades','leads','Opportunities'],['payments','Pagamentos','pay','Payments'],['ai-agents','Agentes de IA','spark','AI Agents'],['marketing','Marketing','send','Marketing'],['production','Produção','check','Production'],['automation','Automações','flow','Automation'],['sites','Sites','site','Sites'],['memberships','Assinaturas','play','Memberships'],['media','Mídia Drive','folder','Media Storage'],['reputation','Reputação','award','Reputation'],['reporting','Relatórios','chart','Reporting'],['settings','Configurações','gear','Settings']];
 export const h=x=>String(x??'').replace(/[&<>"']/g,v=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[v]);
 const brl = new Intl.NumberFormat('pt-BR', { style:'currency', currency:'BRL' });
 export function money(value) { return brl.format(value || 0); }
@@ -65,6 +67,12 @@ export const fmt=(d,tz='America/Sao_Paulo',time=false)=>d ? new Intl.DateTimeFor
 export const initials=n=>n?.trim().split(/\s+/).slice(0,2).map(v=>v[0]?.toUpperCase()).join('')||'GO';
 export const badge=(s,t='')=>`<span class="badge ${t}">${h(tr(s))}</span>`;
 export const avatar=(n,cls='')=>`<span aria-hidden="true" class="avatar ${cls}">${h(initials(n))}</span>`;
+// Logo no marco do seletor de workspace (.ws-tile-logo): a imagem preenche o marco. Se ela for bem mais larga que
+// alta (ou o contrário), como um wordmark, recortá-la apagaria o nome, então ela fica inteira, com respiro.
+export function fitLogo(img){
+  const mark = () => { const r = img.naturalWidth / img.naturalHeight; if (r > 1.25 || r < 0.8) img.parentElement?.classList.add('ws-tile-wide'); };
+  if (img.complete && img.naturalWidth) mark(); else img.addEventListener('load', mark, { once: true });
+}
 const primary=(label,key,extra='')=>`<button class="primary" data-edit="${key}" ${extra}>${i('plus',16)} ${label}</button>`;
 const action=(label,action,ico='')=>`<button class="secondary" data-act="${action}">${ico?i(ico,16):''}${label}</button>`;
 const link=(label,view)=>`<a class="text-link" href="#${view}">${label} ${i('arrow',15)}</a>`;
@@ -402,6 +410,11 @@ function googleSubView(c){
       <label>Site do Search Console (Reputação → SEO)<select name="gscSite">${opt(g.sites||[],g.gscSite,(g.sites||[]).length?'Não usar':'Nenhum site encontrado')}</select></label>${note('search')}${!(g.sites||[]).length&&!g.errors?.search?'<p class="dim">Nenhum site? Confira se o site está verificado no Search Console com esta conta. Se a conta foi conectada antes do SEO existir, use “Trocar conta Google” para dar a nova permissão.</p>':''}
       </div></section><footer class="set-foot"><p class="form-status" role="alert"></p><a class="secondary" href="#dashboard">Abrir painel</a><button class="primary">Salvar escolha</button></footer></form>`;
 }
+// Liga e desliga o Guia de configuração (Launchpad) da subconta toda. Desligado, ele sai do menu e a subconta abre no painel.
+function launchpadSetting(c){
+  const on=c.s.launchpad?.hidden!==true;
+  return `<section class="surface set-card lp-setting"><div class="set-section"><header class="set-head"><h2>Guia de configuração</h2><p class="dim">O Launchpad lista as tarefas que deixam esta subconta pronta para usar.</p></header><div class="set-body"><div class="lb-item"><div><h3>Mostrar o guia no menu</h3><p class="dim">Desligado, o Launchpad sai do menu de todos os usuários desta subconta e ela passa a abrir no Painel de controle. O progresso das tarefas continua salvo.</p></div><label class="ag-sw"><input type="checkbox" role="switch" data-launchpad-toggle ${on?'checked':''} aria-label="Mostrar o guia de configuração no menu"><span aria-hidden="true"></span></label></div></div></div></section>`;
+}
 function settings(c){
   if(c.tab==='labs') return labsScreen(c,{ key: 'settings', items: crmTabs.settings.map(([k, label]) => [k, tr(label)]), current: c.tab, label: tr('Seções de configurações') });
   if(c.tab==='wallet') return walletScreen(c,{ key: 'settings', items: crmTabs.settings.map(([k, label]) => [k, tr(label)]), current: c.tab, label: tr('Seções de configurações') });
@@ -409,7 +422,7 @@ function settings(c){
   if(c.tab&&!['business','fiscal','workspaces','whatsapp','abacatepay','google','email','phone','connectors'].includes(c.tab)) return settingsTab(c,c.tab);
   const p=c.s.profile;
   const tab = c.tab || 'business';
-  const body = tab==='fiscal'?fiscalForm(c.s.fiscal,{attr:'data-form="fiscal"'}):tab==='connectors'?connectorsView(c):tab==='phone'?phoneSettingsView(c):tab==='email'?emailServicesView(c):tab==='google'?googleSubView(c):tab==='abacatepay'?abacateSubView(c):tab==='whatsapp'?whatsappSubView(c):tab==='workspaces'?`<section class="surface set-card"><div class="set-section"><header class="set-head"><h2>Seus workspaces</h2><p class="dim">As subcontas que você pode abrir.</p></header><div class="set-body is-list">${c.workspaces.map(w=>`<div class="line-item"><b>${h(w.name)}</b>${w.id===c.workspace?badge('Atual','blue'):`<button class="secondary" data-workspace="${w.id}">Trocar</button>`}</div>`).join('')}</div></div></section>`:`<form data-form="profile" class="surface settings-form set-form"><section class="set-section"><header class="set-head"><h2>Perfil da empresa</h2><p class="dim">Os dados que aparecem em faturas, e-mails e páginas desta subconta.</p></header><div class="set-body"><div class="field-grid"><label>Nome do workspace<input name="name" value="${h(p.name)}" required></label><label>E-mail da empresa<input name="email" type="email" value="${h(p.email)}"></label>${phoneField({ name: 'phone', label: 'Telefone', value: p.phone, id: 'sub-profile-phone' })}<label>Fuso horário<input name="timezone" value="${h(p.timezone)}" required></label><label>Moeda<input readonly value="Real brasileiro (BRL)"></label><label>${tr('Idioma da plataforma')}<select data-lang-choice-select><option value="pt" ${getLanguage()==='pt'?'selected':''}>Português (Brasil)</option><option value="es" ${getLanguage()==='es'?'selected':''}>Español (Latinoamérica)</option></select></label></div></div></section><footer class="set-foot"><p class="form-status" role="alert"></p><button class="primary">Salvar alterações</button></footer></form>`;
+  const body = tab==='fiscal'?fiscalForm(c.s.fiscal,{attr:'data-form="fiscal"'}):tab==='connectors'?connectorsView(c):tab==='phone'?phoneSettingsView(c):tab==='email'?emailServicesView(c):tab==='google'?googleSubView(c):tab==='abacatepay'?abacateSubView(c):tab==='whatsapp'?whatsappSubView(c):tab==='workspaces'?`<section class="surface set-card"><div class="set-section"><header class="set-head"><h2>Seus workspaces</h2><p class="dim">As subcontas que você pode abrir.</p></header><div class="set-body is-list">${c.workspaces.map(w=>`<div class="line-item"><b>${h(w.name)}</b>${w.id===c.workspace?badge('Atual','blue'):`<button class="secondary" data-workspace="${w.id}">Trocar</button>`}</div>`).join('')}</div></div></section>`:`<form data-form="profile" class="surface settings-form set-form"><section class="set-section"><header class="set-head"><h2>Perfil da empresa</h2><p class="dim">Os dados que aparecem em faturas, e-mails e páginas desta subconta.</p></header><div class="set-body"><div class="field-grid"><label>Nome do workspace<input name="name" value="${h(p.name)}" required></label><label>E-mail da empresa<input name="email" type="email" value="${h(p.email)}"></label>${phoneField({ name: 'phone', label: 'Telefone', value: p.phone, id: 'sub-profile-phone' })}<label>Fuso horário<input name="timezone" value="${h(p.timezone)}" required></label><label>Moeda<input readonly value="Real brasileiro (BRL)"></label><label>${tr('Idioma da plataforma')}<select data-lang-choice-select><option value="pt" ${getLanguage()==='pt'?'selected':''}>Português (Brasil)</option><option value="es" ${getLanguage()==='es'?'selected':''}>Español (Latinoamérica)</option></select></label></div></div></section><footer class="set-foot"><p class="form-status" role="alert"></p><button class="primary">Salvar alterações</button></footer></form>${launchpadSetting(c)}`;
   return pageShell({
     title: tr('Configurações'),
     desc: tr('Gerencie o workspace ativo.'),
@@ -418,7 +431,7 @@ function settings(c){
     content: body
   });
 }
-export const screens={launchpad,'ask-ai':dashboard,dashboard,conversations,calendars,contacts,opportunities,automation:automationScreen,payments,marketing,sites,memberships,media,reputation:reputationScreen,reporting,settings,studio,'ai-agents':agentsScreen,prancheta:()=>pageShell({title:'Prancheta',desc:'A ferramenta de prancheta foi movida para a visão da agência.',cta:'<a class="primary" href="#agency/prancheta">Ir para Prancheta da Agência</a>',content:empty('Ferramenta da Agência','A Prancheta Criativa agora está centralizada no menu da sua agência.','palette')})};
+export const screens={launchpad,'ask-ai':dashboard,dashboard,conversations,calendars,contacts,opportunities,automation:automationScreen,payments,marketing,sites,memberships,media,reputation:reputationScreen,production:productionScreen,'my-demands':()=>pageShell({title:'Minhas demandas',desc:'As demandas de todos os seus clientes em que é a sua vez ou que são suas.',className:'md-page',content:myDemandsScreen()}),reporting,settings,studio,'ai-agents':agentsScreen,prancheta:()=>pageShell({title:'Prancheta',desc:'A ferramenta de prancheta foi movida para a visão da agência.',cta:'<a class="primary" href="#agency/prancheta">Ir para Prancheta da Agência</a>',content:empty('Ferramenta da Agência','A Prancheta Criativa agora está centralizada no menu da sua agência.','palette')})};
 export { date, empty, name, primary, row, search, table };
 
 export function publicView(data,workspace){

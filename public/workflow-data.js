@@ -12,6 +12,13 @@ export const refSources = {
   surveys: s => s.forms.filter(row => row.kind === 'survey').map(row => [row.id, row.name]),
   quizzes: s => s.forms.filter(row => row.kind === 'quiz').map(row => [row.id, row.name]),
   links: s => s.triggerLinks.map(row => [row.id, row.name]),
+  // Posts the Social Planner published on Instagram or Facebook, newest first. The key holds every network id of the post:
+  // a comment webhook brings one of them.
+  socialPosts: s => (s.socialPosts || []).filter(post => post.status === 'published').sort((a, b) => String(b.publishedAt || '').localeCompare(String(a.publishedAt || ''))).map(post => {
+    const ids = (post.results || []).filter(row => row.ok && row.externalId && ['instagram', 'facebook'].includes((s.socialAccounts || []).find(account => account.id === row.accountId)?.provider)).map(row => String(row.externalId));
+    const text = String(post.summary || 'Post sem texto').replace(/\s+/g, ' ').trim(), day = post.publishedAt ? new Date(post.publishedAt).toLocaleDateString('pt-BR') : '';
+    return [ids.join(','), `${text.length > 60 ? `${text.slice(0, 59)}…` : text}${day ? ` · ${day}` : ''}`];
+  }).filter(([key]) => key),
   stages: s => s.stages.map(stage => [stage.id, [s.pipelines.find(p => p.id === stage.pipelineId)?.name, stage.name].filter(Boolean).map(tr).join(' / ')]),
   pipelines: s => s.pipelines.map(row => [row.id, tr(row.name)]),
   workflows: s => s.workflows.map(row => [row.id, row.name]),
@@ -225,9 +232,12 @@ export const triggerCatalog = [
     ] }
   ] },
   { group: 'Redes Sociais', items: [
-    { type: 'social_comment_received', label: 'Comentário em post social (ManyChat)', icon: 'chat', fields: [
+    { type: 'social_comment_received', label: 'Comentário em post social (ManyChat)', icon: 'chat', description: 'Quando alguém comenta num post do Instagram ou da página do Facebook conectada no Social Planner. Maiúsculas não fazem diferença e cada palavra vale em qualquer parte do comentário. Use {{trigger.body}} para o comentário.', fields: [
       f('network', 'Rede', 'select', { options: [['', 'Qualquer rede'], ['instagram', 'Instagram'], ['facebook', 'Facebook'], ['tiktok', 'TikTok']] }),
-      f('keyword', 'Palavra-chave no comentário', 'text', { placeholder: 'Ex.: QUERO, PREÇO, LINK' })
+      f('post', 'Post', 'ref', { source: 'socialPosts', empty: 'Qualquer post' }),
+      f('keyword', 'Palavras-chave (separe por vírgula; vale qualquer uma)', 'text', { placeholder: 'Ex.: QUERO, PREÇO, LINK' }),
+      f('exclude', 'Ignorar comentários com (separe por vírgula)', 'text', { placeholder: 'Ex.: golpe, spam' }),
+      f('replies', 'Quais comentários', 'select', { options: [['', 'Comentários e respostas'], ['root', 'Só comentários principais']] })
     ] },
     { type: 'social_dm_received', label: 'Mensagem direta / DM recebida', icon: 'send', fields: [
       f('network', 'Rede', 'select', { options: [['', 'Qualquer rede'], ['instagram', 'Instagram Direct'], ['facebook', 'Messenger']] }),
@@ -420,11 +430,11 @@ export const actionCatalog = [
     { type: 'whatsapp_typing', label: 'Mostrar "digitando…" no WhatsApp', icon: 'whatsapp', description: 'Mostra "digitando…" para o contato por alguns segundos, antes da próxima mensagem do fluxo, para a conversa parecer natural. Disponível com o WhatsApp conectado por QR Code.', fields: [
       f('seconds', 'Segundos', 'number', { min: 1, max: 25, value: 3 })
     ] },
-    { type: 'send_instagram_dm', label: 'Enviar Direct no Instagram', icon: 'send', description: 'Manda uma mensagem privada pela conta profissional do Instagram conectada no Social Planner, para quem já escreveu no Direct. A Meta só aceita a resposta até 24 horas depois da última mensagem do contato. Os botões viram respostas rápidas.', fields: [
+    { type: 'send_instagram_dm', label: 'Enviar Direct no Instagram', icon: 'send', description: 'Manda uma mensagem privada pela conta profissional do Instagram conectada no Social Planner, para quem já escreveu no Direct. A Meta só aceita a resposta até 24 horas depois da última mensagem do contato. Os botões viram respostas rápidas. Num fluxo que começa por um comentário, a primeira mensagem vai como resposta privada a esse comentário, mesmo para quem nunca escreveu no Direct: a Meta aceita uma por comentário, em até 7 dias, só com o texto (sem os botões).', fields: [
       f('body', 'Mensagem privada', 'textarea', { required: true }),
       f('buttons', 'Botões de resposta rápida (um por linha, até 13; opcional)', 'textarea', { placeholder: 'Quero saber o preço\nFalar com atendente' })
     ] },
-    { type: 'send_messenger', label: 'Enviar mensagem no Messenger', icon: 'send', description: 'Manda uma mensagem pelo Messenger da página do Facebook conectada no Social Planner, para quem já escreveu para a página. A Meta só aceita a resposta até 24 horas depois da última mensagem do contato. Os botões viram respostas rápidas.', fields: [
+    { type: 'send_messenger', label: 'Enviar mensagem no Messenger', icon: 'send', description: 'Manda uma mensagem pelo Messenger da página do Facebook conectada no Social Planner, para quem já escreveu para a página. A Meta só aceita a resposta até 24 horas depois da última mensagem do contato. Os botões viram respostas rápidas. Num fluxo que começa por um comentário, a primeira mensagem vai como resposta privada a esse comentário, mesmo para quem nunca escreveu para a página: a Meta aceita uma por comentário, em até 7 dias, só com o texto (sem os botões).', fields: [
       f('body', 'Mensagem', 'textarea', { required: true }),
       f('buttons', 'Botões de resposta rápida (um por linha, até 13; opcional)', 'textarea', { placeholder: 'Quero saber o preço\nFalar com atendente' })
     ] },
@@ -482,7 +492,10 @@ export const actionCatalog = [
       f('image', 'URL da imagem (opcional)', 'text'),
       f('approval', 'Aprovação', 'select', { options: [['', 'Sem aprovação'], ['yes', 'Pedir aprovação antes de publicar']] })
     ] },
-    { type: 'reply_social_comment', label: 'Responder comentário público', icon: 'chat', fields: [f('body', 'Resposta pública no post', 'textarea', { required: true })] },
+    { type: 'reply_social_comment', label: 'Responder comentário público', icon: 'chat', description: 'Responde no post, embaixo do comentário que começou o fluxo. Com outras versões, o graao sorteia uma a cada comentário, para a mesma frase não se repetir em todos.', fields: [
+      f('body', 'Resposta pública no post', 'textarea', { required: true }),
+      f('variants', 'Outras versões (uma por linha; opcional)', 'textarea', { placeholder: 'Te mandei no Direct 📩\nConfere sua caixa de mensagens!' })
+    ] },
     { type: 'send_live_chat', label: 'Enviar mensagem no chat do site', icon: 'chat', description: 'Responde no chat do site em que o contato está conversando. Os botões aparecem embaixo da mensagem e, quando o visitante toca num, ele vai como resposta dele.', fields: [
       f('body', 'Mensagem', 'textarea', { required: true }),
       f('buttons', 'Botões de resposta (um por linha, até 6; opcional)', 'textarea', { placeholder: 'Quero um orçamento\nFalar com atendente' })
@@ -633,7 +646,7 @@ export const actionCatalog = [
       f('serviceId', 'Marcar horários do serviço (opcional)', 'ref', { source: 'services', empty: 'Não marcar horários' }),
       f('variable', 'Guardar a resposta na variável', 'text', { required: true, value: 'resposta_bot' })
     ] },
-    { type: 'conversation_ai_status', label: 'Ligar ou desligar o bot de IA', icon: 'spark', description: 'Liga o bot de IA na conversa do contato: cada mensagem nova do cliente recebe a resposta do agente, até ele passar a conversa para a equipe, encerrar o atendimento ou ser desligado. As respostas usam a OpenAI de quem salvou este fluxo ou, sem a chave, a IA gratuita do graao, quando liberada. Desligar também tira o bot da conversa.', fields: [
+    { type: 'conversation_ai_status', label: 'Ligar ou desligar o bot de IA', icon: 'spark', description: 'Liga o bot de IA na conversa do contato: cada mensagem nova do cliente recebe a resposta do agente, até ele passar a conversa para a equipe, encerrar o atendimento ou ser desligado. As respostas usam a OpenAI de quem salvou este fluxo. Desligar também tira o bot da conversa.', fields: [
       f('state', 'Bot', 'select', { options: [['on', 'Ligar'], ['off', 'Desligar']] }),
       f('agentId', 'Agente (publicado)', 'ref', { source: 'agents', empty: 'Escolha o agente', when: { state: 'on' } }),
       f('mode', 'Modo', 'select', { options: [['auto', 'Responder sozinho'], ['suggest', 'Sugerir à equipe (nota em Conversas)']], when: { state: 'on' } }),

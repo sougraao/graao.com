@@ -3,11 +3,12 @@ import { approvalCard, loadingState, taskRows, thinkingState } from './beautiful
 import { promptBar, streamingText } from './beautiful-ui-more.js';
 import { h } from './screens.js';
 import {
-  agentDraft, agentFieldNames, agentIcons, agentLimits, agentResources, agentRevision, agentTemplates, changedAgentFields,
+  agentDraft, agentFieldNames, agentIcons, agentLimits, agentResources, agentRevision, agentTemplates, changedAgentFields, needsReindex, needsRepublish,
   memoryKinds, triggerGroups, triggerLabel, triggerType, triggerTypes
 } from './agents-data.js';
 import { agentHubScreen, hubTabs } from './agent-hub.js';
-import { kbLimits } from './ai-data.js';
+import { kbLimits, retrievalLabels } from './ai-data.js';
+import { tr } from './i18n.js';
 
 const timeFormat = new Intl.DateTimeFormat('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' });
 const dayFormat = new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: '2-digit', timeZone: 'America/Sao_Paulo' });
@@ -43,6 +44,10 @@ const statusDot = agent => {
   const [state, label] = status(agent);
   return `<span class="status-dot ${state}" title="${h(label)}"><span class="sr-only">${h(label)}</span></span>`;
 };
+
+// Why the unchanged agent asks for one more publish.
+const republishTitle = agent => (needsRepublish(agent) ? 'Publique de novo para o agente responder sozinho nas conversas'
+  : 'Publique de novo para indexar as fontes coladas e o agente buscar nelas por significado');
 
 function when(iso) {
   if (!iso) return '';
@@ -190,6 +195,7 @@ const runDetails = run => [
   (run.inputTokens || run.outputTokens) && { label: 'Tokens', meta: `${run.inputTokens || 0} → ${run.outputTokens || 0}` },
   run.ms > 0 && { label: 'Duração', meta: `${(run.ms / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} s` },
   run.sources?.length && { label: 'Fontes consultadas', meta: String(run.sources.length) },
+  retrievalLabels[run.retrieval] && { label: retrievalLabels[run.retrieval], meta: `${(run.retrievedChars || 0).toLocaleString('pt-BR')} ${tr('caracteres')}` },
   { label: run.error ? 'Erro' : 'Resposta', meta: (run.error || run.output || '').slice(0, 48) + ((run.error || run.output || '').length > 48 ? '…' : '') }
 ].filter(Boolean);
 
@@ -247,7 +253,8 @@ function memoryPanel(agent) {
 function sidePane(agent, runs) {
   const draft = agentDraft(agent);
   const changes = changedAgentFields(agent);
-  const publishLabel = !agent.published ? 'Publicar' : changes.length ? 'Publicar alterações' : 'Publicado';
+  const again = needsRepublish(agent) || needsReindex(agent);
+  const publishLabel = !agent.published ? 'Publicar' : changes.length ? 'Publicar alterações' : again ? 'Publicar de novo' : 'Publicado';
   const tabs = [['activity', 'Atividade', 'list'], ['approvals', 'Aprovações', 'check'], ['memory', 'Memória', 'book']];
   return `<aside class="ags-side" aria-label="Detalhes do agente">
     <div class="ags-side-head">
@@ -255,7 +262,7 @@ function sidePane(agent, runs) {
       <h2>${h(draft.name)}</h2>
       <p class="ags-side-status">${statusDot(agent)} ${h(status(agent)[1])}</p>
       <div class="ags-side-actions">
-        <button class="primary" type="button" data-agent-action="publish" ${agent.published && !changes.length ? 'disabled' : ''}>${publishLabel}</button>
+        <button class="primary" type="button" data-agent-action="publish" ${agent.published && !changes.length && !again ? 'disabled' : ''}${again ? ` title="${republishTitle(agent)}"` : ''}>${publishLabel}</button>
         <div class="ags-menu">
           <button class="icon-btn" type="button" data-agent-menu aria-haspopup="menu" aria-expanded="false" aria-label="Mais ações">${icon('dots', 18)}</button>
           <div class="ags-menu-list" role="menu" hidden>
@@ -362,7 +369,8 @@ function configFields(agent) {
       <div class="editor-row"><span class="editor-label">Fontes do agente</span><div class="editor-value">
         <div class="agent-sources" data-agent-sources>${draft.knowledge.map(sourceFields).join('')}</div>
         <button type="button" class="editor-add" data-agent-add-source>${icon('plus', 14)} Adicionar fonte</button>
-        <small class="dim" data-agent-source-count></small></div></div>
+        <small class="dim" data-agent-source-count></small>
+        <small class="dim" data-agent-reindex ${needsReindex(agent) ? '' : 'hidden'}>As fontes coladas da versão publicada ainda não estão indexadas: o agente busca nelas por palavras. Publique o agente de novo para indexá-las.</small></div></div>
       <div class="editor-row"><span class="editor-label">Bases da subconta</span><div class="editor-value editor-bases">
         ${workspaceBases.length ? workspaceBases.map(base => `<label class="resource-toggle"><span class="resource-icon">${icon('book', 15)}</span>
           <span class="resource-text"><b>${h(base.name)}</b><small>${base.sources.length} ${base.sources.length === 1 ? 'fonte' : 'fontes'}${base.description ? ` · ${h(base.description)}` : ''}</small></span>
@@ -819,9 +827,13 @@ function mountEditor({ root, workspace, model, agent, request, updateAgent }) {
   function refreshRelease() {
     const changes = changedAgentFields(agent).map(field => agentFieldNames[field]);
     if (agent.published && model && agent.published.model !== model) changes.push('Modelo');
-    publish.textContent = !agent.published ? 'Publicar' : changes.length || dirty() ? 'Publicar alterações' : 'Publicado';
-    publish.disabled = Boolean(agent.published && !changes.length && !dirty()) || conflict || actionPending;
-    publish.title = agent.published ? `Versão ${agent.published.version} publicada em ${fullFormat.format(new Date(agent.published.at))}` : '';
+    const again = needsRepublish(agent) || needsReindex(agent);
+    publish.textContent = !agent.published ? 'Publicar' : changes.length || dirty() ? 'Publicar alterações' : again ? 'Publicar de novo' : 'Publicado';
+    publish.disabled = Boolean(agent.published && !changes.length && !dirty() && !again) || conflict || actionPending;
+    const reindex = get('[data-agent-reindex]');
+    if (reindex) reindex.hidden = !needsReindex(agent);
+    publish.title = again ? republishTitle(agent)
+      : agent.published ? `Versão ${agent.published.version} publicada em ${fullFormat.format(new Date(agent.published.at))}` : '';
   }
   function renderTriggers() {
     get('[data-agent-triggers]').innerHTML = triggerChips(triggers, true) || '<span class="dim">Nenhum gatilho. O agente só roda quando chamado no chat.</span>';

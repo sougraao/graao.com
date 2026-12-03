@@ -4,7 +4,8 @@
 // Tudo o que o passo lê e grava passa por `io` (routes/ghl-import.mjs), para o módulo não conhecer o banco.
 import { createHash } from 'node:crypto';
 import { isIP } from 'node:net';
-import { isPrivateAddress } from './ai-gateway/ssrf.mjs';
+import { gunzipSync, gzipSync } from 'node:zlib';
+import { privateAddress as isPrivateAddress } from './workflow-delivery.mjs';
 import { uid } from './model.mjs';
 import { convert, pagesOf } from './ghl-convert/convert.mjs';
 import { imageUrls, replaceUrls } from './ghl-convert/page-html.mjs';
@@ -18,7 +19,18 @@ const PREVIEW = id => `https://sites.leadconnectorhq.com/preview/${encodeURIComp
 const EXT = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif' };
 
 const note = (job, text) => { if (!job.notes.includes(text)) job.notes.push(text); };
+const sitePage = (projectId, index) => `site-${projectId}-${index}`;
 const stamp = () => new Date().toISOString();
+
+// O banco de produção cancela o comando que passa de 3 s, e gravar uma página do GHL (centenas de KB) já leva perto
+// disso: o HTML das linhas temporárias vai em gzip e as gravações saem no máximo WRITES_AT_ONCE de cada vez.
+export const WRITES_AT_ONCE = 4;
+const pack = html => ({ gz: gzipSync(html).toString('base64') });
+/** O HTML de uma linha temporária (em gzip, ou no campo html das linhas gravadas antes da compressão). */
+const unpack = row => typeof row?.gz === 'string' ? gunzipSync(Buffer.from(row.gz, 'base64')).toString('utf8') : row?.html || '';
+async function writeAll(io, rows) {
+  for (let i = 0; i < rows.length; i += WRITES_AT_ONCE) await Promise.all(rows.slice(i, i + WRITES_AT_ONCE).map(([key, value]) => io.writeTemp(key, value)));
+}
 
 async function download(io, url) {
   try {
@@ -77,11 +89,12 @@ async function stepPages(job, io) {
     pages = (await io.readTemp('pages'))?.pages || [];
   }
   const batch = pages.slice(job.pagesDone, job.pagesDone + PAGES_PER_STEP);
-  await Promise.all(batch.map(async ({ pageId }) => {
+  // As pré-visualizações descem juntas; as gravações no banco, poucas de cada vez.
+  await writeAll(io, await Promise.all(batch.map(async ({ pageId }) => {
     const response = await download(io, PREVIEW(pageId));
     const html = response ? await response.text().catch(() => '') : '';
-    await io.writeTemp(`page-${pageId}`, { html: /<html|<body/i.test(html) ? html : '' });
-  }));
+    return [`page-${pageId}`, pack(/<html|<body/i.test(html) ? html : '')];
+  })));
   job.pagesDone += batch.length;
   if (job.pagesDone >= job.pagesTotal) job.status = 'converting';
 }
@@ -92,7 +105,7 @@ async function stepConvert(job, io) {
   const html = new Map();
   const list = pagesOf(source.dump);
   for (let i = 0; i < list.length; i += 20) {
-    await Promise.all(list.slice(i, i + 20).map(async ({ pageId }) => html.set(pageId, (await io.readTemp(`page-${pageId}`))?.html || '')));
+    await Promise.all(list.slice(i, i + 20).map(async ({ pageId }) => html.set(pageId, unpack(await io.readTemp(`page-${pageId}`)))));
   }
   const { assets, sites, notes } = convert({ ...source, page: id => html.get(id) || '' }, { prefix: 'gi' });
   for (const text of notes) note(job, text);
@@ -114,8 +127,11 @@ async function stepConvert(job, io) {
     });
   }
   const images = [...new Set(Object.values(sites).flatMap(pages => pages.flatMap(page => imageUrls(page.html))))];
-  // O resultado (grande) é gravado uma vez; os passos das imagens só mexem na fila e nas cópias (pequenas).
-  await io.writeTemp('converted', { assets, sites });
+  // Cada página convertida vai numa linha própria e 'converted' guarda os assets e quantas páginas cada site tem: numa
+  // subconta grande o resultado inteiro passa de dezenas de MB, e o Supabase não grava uma linha dessas a tempo.
+  // Os passos das imagens só mexem na fila e nas cópias (pequenas).
+  await writeAll(io, Object.entries(sites).flatMap(([projectId, pages]) => pages.map(({ html: text, ...page }, index) => [sitePage(projectId, index), { ...page, ...pack(text) }])));
+  await io.writeTemp('converted', { assets, pages: Object.fromEntries(Object.entries(sites).map(([projectId, pages]) => [projectId, pages.length])) });
   await io.writeTemp('images', { images });
   await io.writeTemp('copied', {});
   job.imagesTotal = images.length;
@@ -143,9 +159,23 @@ async function stepImages(job, io) {
   if (job.imagesDone >= job.imagesTotal) job.status = 'saving';
 }
 
+/** As páginas convertidas de cada site, lidas 20 de cada vez ({ projectId: quantas } → { projectId: [páginas] }). */
+async function readSites(io, counts) {
+  const keys = Object.entries(counts).flatMap(([projectId, total]) => Array.from({ length: total }, (_, index) => [projectId, sitePage(projectId, index)]));
+  const sites = Object.fromEntries(Object.keys(counts).map(projectId => [projectId, []]));
+  for (let i = 0; i < keys.length; i += 20) {
+    const batch = keys.slice(i, i + 20);
+    const rows = await Promise.all(batch.map(([, key]) => io.readTemp(key)));
+    batch.forEach(([projectId], n) => { const { gz: _gz, ...page } = rows[n]; sites[projectId].push({ ...page, html: unpack(rows[n]) }); });
+  }
+  return sites;
+}
+
 /** Troca os endereços das imagens, cria os sites e grava o setup em Importados. */
 async function stepSave(job, io) {
-  const [{ assets: rawAssets, sites: rawSites }, copied] = await Promise.all([io.readTemp('converted'), io.readTemp('copied')]);
+  const [converted, copied] = await Promise.all([io.readTemp('converted'), io.readTemp('copied')]);
+  // Uma importação convertida antes das páginas irem para linhas próprias ainda traz os sites inteiros.
+  const rawAssets = converted.assets, rawSites = converted.sites || await readSites(io, converted.pages);
   const map = new Map();
   for (const [from, to] of Object.entries(copied || {})) {
     map.set(from, to);

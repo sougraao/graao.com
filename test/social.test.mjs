@@ -87,6 +87,28 @@ test('Posts validate accounts, media and character limits before they can be sch
   assert.equal(s.socialPosts.find(p => p.id === draft).status, 'draft', 'drafts may be incomplete');
 });
 
+test('TikTok posts need the creator to pick privacy and disclose commercial content', () => {
+  const accounts = [{ id: 't', provider: 'tiktok' }];
+  const video = [{ url: 'https://cdn.example/v.mp4', type: 'video' }];
+  const issues = tiktok => postIssues({ accountIds: ['t'], summary: 'oi', media: video, tiktok }, accounts).join(' ');
+  assert.match(issues(undefined), /TikTok: escolha quem pode ver o post/, 'privacy has no default');
+  assert.equal(issues({ privacy: 'PUBLIC_TO_EVERYONE' }), '');
+  assert.match(issues({ privacy: 'PUBLIC_TO_EVERYONE', commercial: true }), /TikTok: diga se o conteúdo comercial/);
+  assert.equal(issues({ privacy: 'PUBLIC_TO_EVERYONE', commercial: true, yourBrand: true }), '');
+  assert.match(issues({ privacy: 'SELF_ONLY', commercial: true, branded: true }), /conteúdo de marca não pode ficar visível só para você/);
+
+  const s = blank();
+  s.socialAccounts.push({ id: 't', provider: 'tiktok', name: 'Loja' });
+  const id = execute(s, { type: 'social-post', data: { summary: 'oi', accountIds: ['t'], media: [{ url: 'https://cdn.example/v.mp4' }], mode: 'draft',
+    tiktok: { privacy: 'FOLLOWER_OF_CREATOR', comments: 'yes', duet: false, stitch: 1, commercial: true, branded: true, yourBrand: false, extra: 'x' } } });
+  assert.deepEqual(s.socialPosts.find(p => p.id === id).tiktok,
+    { privacy: 'FOLLOWER_OF_CREATOR', comments: true, duet: false, stitch: true, commercial: true, yourBrand: false, branded: true }, 'only known options are kept');
+  assert.throws(() => execute(s, { type: 'social-post', data: { summary: 'oi', accountIds: ['t'], mode: 'draft', tiktok: { privacy: 'EVERYONE' } } }), /privacidade do TikTok/);
+  const plain = execute(s, { type: 'social-post', data: { summary: 'oi', accountIds: ['t'], mode: 'draft', tiktok: { privacy: '', commercial: false, yourBrand: true } } });
+  assert.deepEqual(s.socialPosts.find(p => p.id === plain).tiktok, { privacy: '', comments: false, duet: false, stitch: false, commercial: false, yourBrand: false, branded: false },
+    'brand choices only count while the commercial toggle is on');
+});
+
 test('Recurring posts repeat and leave a published copy for each occurrence', () => {
   assert.equal(nextOccurrence('2026-01-01T09:00:00.000Z', { freq: 'weekly', interval: 1 }, '2026-01-01T09:00:00.000Z'), '2026-01-08T09:00:00.000Z');
   assert.equal(nextOccurrence('2026-01-01T09:00:00.000Z', { freq: 'daily', interval: 1, until: '2026-01-01T23:59:59.000Z' }), '');
@@ -180,6 +202,20 @@ test('Tokens are sealed so stored rows never hold them in clear text', () => {
   assert.ok(!box.includes('secret-token'));
   assert.deepEqual(unseal(box), { token: 'secret-token' });
   assert.equal(unseal(box.slice(0, -4) + 'AAAA'), null, 'tampered values are rejected');
+});
+
+test('a trailing slash in SOCIAL_PUBLIC_URL does not break the YouTube redirect_uri', async t => {
+  const names = ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'SOCIAL_PUBLIC_URL'];
+  const previous = Object.fromEntries(names.map(name => [name, process.env[name]]));
+  Object.assign(process.env, { GOOGLE_CLIENT_ID: 'google-id', GOOGLE_CLIENT_SECRET: 'google-secret', SOCIAL_PUBLIC_URL: 'https://graao.example.test/' });
+  t.after(() => { for (const name of names) if (previous[name] === undefined) delete process.env[name]; else process.env[name] = previous[name]; });
+  const local = await start(); t.after(local.close);
+
+  const startLogin = await local.call(local.q('/api/social/connect/youtube'));
+  assert.equal(startLogin.status, 302);
+  const auth = new URL(startLogin.location);
+  assert.equal(auth.host, 'accounts.google.com');
+  assert.equal(auth.searchParams.get('redirect_uri'), 'https://graao.example.test/api/social/callback/youtube');
 });
 
 test('Facebook login connects pages and Instagram accounts, then posts publish to each network', async t => {
@@ -350,6 +386,39 @@ test('X conecta por OAuth, armazena a conta e publica texto com link', async t =
   assert.equal(post.status, 'published', post.error);
   assert.equal(post.results[0].url, 'https://x.com/eunox/status/tweet-3');
   assert.deepEqual(calls.find(c => c.url.endsWith('/2/tweets')).body, { text: 'Novo post\n\nhttps://graao.com/' });
+});
+
+test('O compositor lê a conta do TikTok (nome, privacidade e interações) antes de publicar', async t => {
+  Object.assign(process.env, { TIKTOK_CLIENT_KEY: 'tt-key', TIKTOK_CLIENT_SECRET: 'tt-secret' });
+  t.after(() => { delete process.env.TIKTOK_CLIENT_KEY; delete process.env.TIKTOK_CLIENT_SECRET; });
+  let creator = { creator_nickname: 'Loja Sol', creator_username: 'lojasol', creator_avatar_url: 'https://cdn.example/t.png',
+    privacy_level_options: ['PUBLIC_TO_EVERYONE', 'SELF_ONLY'], comment_disabled: false, duet_disabled: true, stitch_disabled: false, max_video_post_duration_sec: 600 };
+  const calls = [];
+  useFetch(async (url, init = {}) => {
+    const u = new URL(url);
+    calls.push({ path: u.pathname, auth: init.headers?.Authorization });
+    if (u.pathname === '/v2/oauth/token/') return reply({ access_token: 'tt-token', refresh_token: 'tt-refresh', open_id: 'tt-open', expires_in: 86400 });
+    if (u.pathname === '/v2/user/info/') return reply({ data: { user: { display_name: 'Loja Sol', avatar_url: 'https://cdn.example/t.png' } } });
+    if (u.pathname === '/v2/post/publish/creator_info/query/') return creator ? reply({ data: creator, error: { code: 'ok' } }) : reply({ error: { code: 'spam_risk_too_many_posts', message: 'Muitos posts hoje.' } }, 403);
+    return reply({ error: { message: `unexpected ${u.href}` } }, 500);
+  });
+  const local = await start(); t.after(local.close);
+  const begin = await local.call(local.q('/api/social/connect/tiktok'));
+  const nonce = new URL(begin.location).searchParams.get('state');
+  assert.doesNotMatch(new URL(begin.location).searchParams.get('scope'), /video\.upload/, 'only scopes the planner uses');
+  const requestId = (await local.call(`/api/social/callback/tiktok?code=good&state=${nonce}`)).text.match(/"requestId":"([^"]+)"/)?.[1];
+  const account = (await local.call(local.q('/api/social/attach'), { requestId, picks: [0] })).body.state.socialAccounts.find(a => a.provider === 'tiktok');
+
+  const read = await local.call(local.q('/api/social/tiktok-creator'), { accountIds: [account.id, 'missing'] });
+  assert.equal(read.status, 200);
+  assert.deepEqual(read.body.accounts, [{ accountId: account.id, nickname: 'Loja Sol', username: 'lojasol', avatar: 'https://cdn.example/t.png',
+    privacyOptions: ['PUBLIC_TO_EVERYONE', 'SELF_ONLY'], commentDisabled: false, duetDisabled: true, stitchDisabled: false, maxVideoSeconds: 600 }]);
+  assert.equal(calls.find(c => c.path === '/v2/post/publish/creator_info/query/').auth, 'Bearer tt-token');
+
+  creator = null;
+  const blocked = await local.call(local.q('/api/social/tiktok-creator'), { accountIds: [account.id] });
+  assert.deepEqual(blocked.body.accounts, [{ accountId: account.id, error: 'TikTok: esta conta chegou ao limite de posts do dia. Tente de novo amanhã.' }],
+    'the reason TikTok gives is shown in the composer, in words that say what to do');
 });
 
 test('Clients approve or ask for changes from a revocable approval link without logging in', async t => {

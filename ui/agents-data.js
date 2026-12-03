@@ -1,3 +1,5 @@
+import { agentKnowledgeBase } from './ai-data.js';
+
 export const agentLimits = {
   name: 50, description: 400, instructions: 15000,
   sources: 5, sourceName: 80, sourceText: 6000, message: 2000,
@@ -17,7 +19,7 @@ export const scheduleOptions = ['Diariamente', 'Semanalmente', 'A cada 2 semanas
 // Each trigger: id, group, label, description, icon, popular, optional value field.
 export const triggerTypes = [
   { id: 'chat', group: 'messages', label: 'Mensagem no chat', text: 'Executa quando alguém conversa com o agente no Estúdio de agentes.', icon: 'chat', popular: true },
-  { id: 'customer-replied', group: 'messages', label: 'Cliente respondeu', text: 'Executa quando um contato envia uma mensagem por qualquer canal.', icon: 'inbox', popular: true },
+  { id: 'customer-replied', group: 'messages', label: 'Cliente respondeu', text: 'Responde sozinho quando um contato manda mensagem no WhatsApp, chat do site, Instagram, Messenger ou SMS, até a equipe assumir a conversa.', icon: 'inbox', popular: true },
   { id: 'contact-created', group: 'contacts', label: 'Contato criado', text: 'Executa quando um novo contato entra no CRM.', icon: 'contacts' },
   { id: 'tag', group: 'tags', label: 'Tag do contato', text: 'Executa quando uma tag é adicionada a um contato.', icon: 'tag', popular: true,
     field: { label: 'Tag', placeholder: 'Ex. atendimento-concluido' } },
@@ -71,6 +73,15 @@ export function agentDraft(agent) {
 }
 
 export const agentRevision = agent => agent.revision || agent.updated || agent.created || '';
+
+// Published before agents answered by themselves: with "Cliente respondeu", it needs one more publish (the key of
+// who publishes it is what it answers with).
+export const needsRepublish = agent => Boolean(agent.published && !agent.published.keyed && agent.published.triggers?.some(trigger => trigger.type === 'customer-replied'));
+
+// The pasted sources of the published version have no vector index (it failed, or the agent was published before it
+// existed): the agent searches them by words until "Publicar de novo", which indexes them.
+export const needsReindex = agent => Boolean(agent.published && agentKnowledgeBase(agent.id, agent.published)
+  && (!agent.published.index || agent.published.index.status === 'error'));
 
 export function changedAgentFields(agent) {
   if (!agent.published) return [];

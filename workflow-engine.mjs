@@ -46,6 +46,17 @@ export function callScript(s, callSid, create = true) {
 // Bot de IA nas conversas: the channels it can answer on, and the step that sends on each.
 export const BOT_CHANNELS = { WhatsApp: 'send_whatsapp', Email: 'send_email', 'Live chat': 'send_live_chat', Instagram: 'send_instagram_dm', Facebook: 'send_messenger', SMS: 'send_sms' };
 const BOT_DAILY_REPLIES = 30;
+const AGENT_PAUSE_MS = 24 * 60 * 60 * 1000;
+const BOT_INPUT_CHARS = 12000;
+
+/** What a knowledge base is searched with: what the client said last (a message, a phone turn), not the whole
+ *  prompt. A short one ("e quanto custa?") takes the one before it along, for the subject. */
+export function searchQuestion(said) {
+  const turns = (said || []).map(text => String(text || '').trim()).filter(Boolean);
+  const last = turns.at(-1) || '';
+  const short = (last.match(/[\p{L}\p{N}]{4,}/gu) || []).length < 3;
+  return (short && turns.length > 1 ? `${turns.at(-2)}\n${last}` : last).slice(0, 2000);
+}
 
 /** The agent's answer split into the text for the client and what the bot decided ([[TRANSFERIR]], [[ENCERRAR]], [[AGENDAR AAAA-MM-DD HH:MM]]). */
 export function botDecision(reply) {
@@ -344,6 +355,18 @@ export function createEngine({ add, now, preferencePath = null, makeAffiliate = 
     return true;
   };
 
+  // "Comentário em post social": any listed word, none of the ignored ones, the chosen post, and top-level comments only when asked.
+  // On Facebook a top-level comment comes with parent_id equal to the post; on Instagram, without parent_id.
+  const wordList = value => String(value || '').split(',').map(word => lower(word.trim())).filter(Boolean);
+  function commentMatches(c, ctx) {
+    const body = lower(ctx.body || ctx.comment), want = wordList(c.keyword), skip = wordList(c.exclude);
+    if (want.length && !want.some(word => body.includes(word))) return false;
+    if (skip.some(word => body.includes(word))) return false;
+    if (c.replies === 'root' && ctx.parentId && ctx.parentId !== ctx.mediaId) return false;
+    if (c.post && !String(c.post).split(',').includes(String(ctx.mediaId || ''))) return false;
+    return true;
+  }
+
   function matchTrigger(trigger, type, ctx) {
     if (trigger.type !== type) return false;
     const c = trigger.config || {};
@@ -361,7 +384,7 @@ export function createEngine({ add, now, preferencePath = null, makeAffiliate = 
       case 'contact_tag': return (c.change || 'added') === ctx.change && (!c.tag || lower(c.tag) === lower(ctx.tag));
       case 'contact_dnd': return (c.state || 'on') === ctx.state;
       case 'customer_replied': return (!c.channel || c.channel === ctx.channel) && (!c.keyword || lower(ctx.body).includes(lower(c.keyword)));
-      case 'social_comment_received': return (!c.network || c.network === ctx.network) && (!c.keyword || lower(ctx.body || ctx.comment).includes(lower(c.keyword)));
+      case 'social_comment_received': return (!c.network || c.network === ctx.network) && commentMatches(c, ctx);
       case 'social_dm_received': return (!c.network || c.network === ctx.network) && (!c.keyword || lower(ctx.body).includes(lower(c.keyword)));
       case 'site_page_viewed': return (!c.projectId || c.projectId === ctx.projectId) && (!c.page || lower(String(c.page).trim().replace(/^\/+|\/+$/g, '') || 'index') === lower(ctx.page));
       case 'external_tracking_event': return (!c.event || c.event === ctx.event) && (!c.url || lower(ctx.url).includes(lower(c.url)));
@@ -645,11 +668,19 @@ export function createEngine({ add, now, preferencePath = null, makeAffiliate = 
         const place = network === 'facebook' ? 'Messenger' : 'Direct';
         if (contact.dnd) return 'contato em não perturbe';
         if (!text(c.body).trim()) return 'erro: mensagem vazia';
-        const buttons = [...new Set(text(c.buttons).split('\n').map(line => line.trim().slice(0, 20)).filter(Boolean))].slice(0, 13);
+        // A run started by a comment answers it in private first: Meta takes one such reply per comment, with the text only.
+        const comment = run.context || {};
+        const privateReply = !run.privateReplied && comment.network === network && /^\d{3,64}$/.test(String(comment.accountId || '')) && /^\d{3,64}(?:_\d{3,64})?$/.test(String(comment.commentId || ''));
+        const buttons = privateReply ? [] : [...new Set(text(c.buttons).split('\n').map(line => line.trim().slice(0, 20)).filter(Boolean))].slice(0, 13);
         const row = message(channel, c.body);
         if (buttons.length) row.buttons = buttons;
         const recipients = Object.fromEntries(Object.entries(contact.metaIds || {}).filter(([key]) => key.startsWith(`${network}:`)));
-        if (!Object.keys(recipients).length) { messageFailed(s, { messageId: row.id, reason: 'no_recipient' }, depth); return `erro: o contato ainda não escreveu pelo ${place}`; }
+        if (!privateReply && !Object.keys(recipients).length) { messageFailed(s, { messageId: row.id, reason: 'no_recipient' }, depth); return `erro: o contato ainda não escreveu pelo ${place}`; }
+        if (privateReply) {
+          run.privateReplied = true;
+          outbox(s, { kind: 'meta-message', runId: run.id, network, recipients, commentId: String(comment.commentId), accountId: String(comment.accountId), body: row.body, buttons, contactId: contact.id, messageId: row.id });
+          return `registrada e na fila de envio (${place}, resposta privada ao comentário${text(c.buttons).trim() ? '; só o texto, sem os botões' : ''})`;
+        }
         outbox(s, { kind: 'meta-message', runId: run.id, network, recipients, body: row.body, buttons, contactId: contact.id, messageId: row.id });
         return `registrada e na fila de envio (${place})`;
       }
@@ -667,7 +698,9 @@ export function createEngine({ add, now, preferencePath = null, makeAffiliate = 
         const channel = network === 'facebook' ? 'Facebook' : 'Instagram';
         if (!network || !/^\d{3,64}$/.test(accountId) || !/^\d{3,64}(?:_\d{3,64})?$/.test(commentId)) return 'erro: esta ação exige um comentário recebido pela Meta';
         if (!text(c.body).trim()) return 'erro: resposta vazia';
-        const row = message(channel, c.body);
+        // The text and each line of "Outras versões" are drawn evenly, so the same reply is not repeated under every comment.
+        const versions = [text(c.body), ...text(c.variants).split('\n')].map(version => version.trim()).filter(Boolean);
+        const row = message(channel, versions[Math.floor(Math.random() * versions.length)]);
         row.commentId = commentId;
         row.publicComment = true;
         outbox(s, { kind: 'meta-comment-reply', runId: run.id, network, accountId, commentId, body: row.body, contactId: contact.id, messageId: row.id });
@@ -1546,7 +1579,7 @@ export function createEngine({ add, now, preferencePath = null, makeAffiliate = 
         const agent = (s.agents || []).find(row => row.id === c.agentId);
         if (!contact) return { names: [variable], payload: {}, problem: 'sem contato' };
         const input = botInput(s, contact, { channel: botChannel(s, contact, c.channel), serviceId: c.serviceId });
-        return { names: [variable], payload: { variable, agentId: c.agentId || '', input },
+        return { names: [variable], payload: { variable, agentId: c.agentId || '', input, query: botQuery(s, contact) },
           problem: !agent ? 'agente não encontrado' : !agent.published ? 'o agente não está publicado' : '' };
       }
       default: return { names: [], payload: {}, problem: 'ação de IA desconhecida' };
@@ -1562,18 +1595,24 @@ export function createEngine({ add, now, preferencePath = null, makeAffiliate = 
   function botInput(s, contact, { channel, serviceId }) {
     const service = (s.services || []).find(row => row.id === serviceId && row.active);
     const slots = service && freeSlots ? freeSlots(s, service.id) : [];
-    const history = s.messages.filter(row => row.contactId === contact.id && row.channel !== 'Note').sort((a, b) => String(a.created).localeCompare(String(b.created))).slice(-20)
-      .map(row => `${row.direction === 'Inbound' ? 'Cliente' : 'Equipe'}: ${String(row.body || '').replace(/\s+/g, ' ').slice(0, 700)}`).join('\n');
-    return [
+    const lines = s.messages.filter(row => row.contactId === contact.id && row.channel !== 'Note').sort((a, b) => String(a.created).localeCompare(String(b.created))).slice(-20)
+      .map(row => `${row.direction === 'Inbound' ? 'Cliente' : 'Equipe'}: ${String(row.body || '').replace(/\s+/g, ' ').slice(0, 700)}`);
+    const head = [
       `Você atende ${contact.name || 'um cliente'} pelo canal ${channel} em nome de ${s.profile?.name || 'nossa empresa'}. Escreva só a próxima mensagem da equipe: curta, no idioma do cliente, sem inventar preços, prazos ou políticas que não estejam na sua base de conhecimento.`,
       'Regras:',
       '- Se o cliente pedir para falar com uma pessoa, reclamar com irritação ou perguntar algo que você não sabe, escreva [[TRANSFERIR]] e uma frase dizendo que alguém da equipe vai continuar.',
       '- Se o cliente agradecer e se despedir, encerrando o assunto, escreva [[ENCERRAR]] junto da despedida.',
       ...(slots.length ? [`- Horários livres para ${service.name} (fuso ${s.profile?.timezone || 'America/Sao_Paulo'}): ${slots.map(slot => `${slot.day} ${slot.time}`).join(', ')}. Ofereça alguns quando o cliente quiser marcar. Quando ele escolher um desses, escreva [[AGENDAR AAAA-MM-DD HH:MM]] com o horário escolhido e confirme. Nunca ofereça outros horários.`] : []),
       '',
-      'Conversa (a mais antiga primeiro):',
-      history || '(sem mensagens)'
-    ].join('\n').slice(0, 12000);
+      'Conversa (a mais antiga primeiro):'
+    ].join('\n');
+    // The newest messages always fit: the oldest ones leave first when the conversation is long.
+    while (lines.length > 1 && head.length + lines.join('\n').length + 1 > BOT_INPUT_CHARS) lines.shift();
+    return `${head}\n${lines.join('\n') || '(sem mensagens)'}`.slice(-BOT_INPUT_CHARS);
+  }
+  function botQuery(s, contact) {
+    return searchQuestion(s.messages.filter(row => row.contactId === contact.id && row.direction === 'Inbound' && row.channel !== 'Note')
+      .sort((a, b) => String(a.created).localeCompare(String(b.created))).map(row => row.body));
   }
   // The bot's answer: book, hand off or end, then the reply goes out on the channel (or as a suggestion note).
   // `run` is the workflow run of a "Bot de IA na conversa" step, or a stand-in for the bot switched on in the conversation.
@@ -1588,6 +1627,7 @@ export function createEngine({ add, now, preferencePath = null, makeAffiliate = 
       booked = config.serviceId && bookAppointment && Number.isFinite(at) ? bookAppointment(s, contact, { serviceId: config.serviceId, start: new Date(at).toISOString() }) : { error: 'sem serviço para marcar' };
       lines.push(booked.error ? `não marcou: ${booked.error}` : `marcou ${decision.day} ${decision.time}`);
     }
+    if (decision.action === 'handoff' && contact.aiBot?.origin === 'agent') pauseAgentBot(contact);
     if (['handoff', 'end'].includes(decision.action) && contact.aiBot) delete contact.aiBot;
     if (decision.text) {
       if (config.mode === 'suggest') {
@@ -1611,10 +1651,32 @@ export function createEngine({ add, now, preferencePath = null, makeAffiliate = 
     if (decision.action === 'end') { lines.push('encerrou o atendimento'); event('ended'); }
     return { decision, line: lines.join(' · ') || 'sem resposta' };
   }
+  // Agentes de IA com o gatilho "Cliente respondeu": the most recently published one answers by itself, with no
+  // workflow, on every channel but e-mail. It stays quiet with a contact for AGENT_PAUSE_MS after it hands off or a
+  // person of the team answers in Conversas.
+  const answersAlone = agent => Boolean(agent?.published?.triggers?.some(trigger => trigger.type === 'customer-replied'));
+  function agentBot(s, contact, ctx) {
+    if (contact.aiBot?.origin === 'agent' && !answersAlone((s.agents || []).find(row => row.id === contact.aiBot.agentId))) delete contact.aiBot;
+    if (ctx.channel === 'Email' || !BOT_CHANNELS[ctx.channel]) return;
+    // It answers on the channel the message came in.
+    if (contact.aiBot?.origin === 'agent') contact.aiBot.channel = ctx.channel;
+    if (contact.aiBot) return;
+    if (contact.aiBotPause && String(contact.aiBotPause.until) > now()) return;
+    delete contact.aiBotPause;
+    const agent = (s.agents || []).filter(answersAlone).sort((a, b) => String(b.published.at || '').localeCompare(String(a.published.at || '')))[0];
+    if (agent) contact.aiBot = { status: 'on', agentId: agent.id, mode: 'auto', channel: ctx.channel, serviceId: '', workflowId: '', origin: 'agent', since: now(), day: '', replies: 0 };
+  }
+  function pauseAgentBot(contact) {
+    if (contact.aiBot?.origin === 'agent') delete contact.aiBot;
+    contact.aiBotPause = { until: new Date(Date.parse(now()) + AGENT_PAUSE_MS).toISOString() };
+  }
   // A new message of a client whose conversation has the bot on: the agent answers (at most BOT_DAILY_REPLIES a day).
   function botInbound(s, ctx) {
-    const contact = contactOf(s, ctx.contactId), bot = contact?.aiBot;
+    const found = contactOf(s, ctx.contactId);
+    if (found) agentBot(s, found, ctx);
+    const contact = found, bot = contact?.aiBot;
     if (!bot || bot.status !== 'on' || !BOT_CHANNELS[ctx.channel]) return;
+    if (bot.origin === 'agent' && ctx.channel === 'Email') return;
     if (bot.channel !== 'last' && bot.channel !== ctx.channel) return;
     const agent = (s.agents || []).find(row => row.id === bot.agentId && row.published);
     const day = String(now()).slice(0, 10);
@@ -1622,7 +1684,7 @@ export function createEngine({ add, now, preferencePath = null, makeAffiliate = 
     if (!agent || bot.replies >= BOT_DAILY_REPLIES || (s.workflowOutbox || []).some(item => item.bot && item.contactId === contact.id)) return;
     bot.replies++;
     outbox(s, { kind: 'ai', bot: true, runId: '', stepId: '', contactId: contact.id, workflowId: bot.workflowId, action: 'conversation_ai', variable: 'resposta_bot', agentId: bot.agentId,
-      input: botInput(s, contact, { channel: botChannel(s, contact, bot.channel), serviceId: bot.serviceId }) });
+      input: botInput(s, contact, { channel: botChannel(s, contact, bot.channel), serviceId: bot.serviceId }), query: botQuery(s, contact) });
   }
   // The answer to botInbound: no workflow run, the bot's settings are on the contact.
   function botResult(s, item) {
@@ -1743,6 +1805,8 @@ export function createEngine({ add, now, preferencePath = null, makeAffiliate = 
     // Lead scoring (and other listeners) see each event first, with this engine's trigger filter.
     onEvent?.(s, type, ctx, { matches: trigger => matchTrigger(trigger, type, ctx) });
     if (type === 'customer_replied') botInbound(s, ctx);
+    // A person of the team answered in Conversas: the agent that answers by itself steps aside.
+    if (type === 'user_replied' && contactOf(s, ctx.contactId)) pauseAgentBot(contactOf(s, ctx.contactId));
     if (ctx.contactId) {
       for (const run of s.runs.filter(row => row.contactId === ctx.contactId && ['Running', 'Waiting'].includes(row.status) && row.graph)) {
         if (run.status === 'Waiting' && run.waitFor && eventMatches(run.waitFor.type, run.waitFor.value, type, ctx, s)) { resume(s, run, run.waitFor.goal ? 'Meta alcançada' : 'Evento aconteceu: seguindo'); continue; }

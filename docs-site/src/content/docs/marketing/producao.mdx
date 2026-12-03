@@ -1,0 +1,101 @@
+---
+title: Organizar a produção de cada cliente
+description: Crie demandas que andam por etapas, com uma pessoa por etapa, planeje o mês do cliente de uma vez e leve o post até a aprovação.
+modulo: marketing
+sidebar:
+  order: 4
+  badge: { text: Novo, variant: tip }
+---
+
+import { Steps, Aside, CardGrid, LinkCard } from '@astrojs/starlight/components';
+import Print from '../../../components/Print.astro';
+import Requisitos from '../../../components/Requisitos.astro';
+
+A Produção organiza o trabalho da equipe em cada cliente. Cada pedido vira uma **demanda**, que anda por etapas (pauta, redação, design, revisão, aprovação) com uma pessoa em cada uma. Quando uma etapa termina, a demanda passa sozinha para a próxima pessoa, e todo mundo vê o que é da sua vez em [Minhas demandas](/agencia/minhas-demandas/).
+
+Quando o trabalho é um post, a demanda já nasce com o post em rascunho no planejador social. A equipe escreve no post, e a demanda leva esse post até a aprovação do cliente e a publicação.
+
+<Requisitos permissao="Módulo Produção liberado para a pessoa (usuários de conta só com a caixa Acessa a Produção)" />
+
+## Passo a passo
+
+<Steps>
+
+1. Abra a subconta do cliente e clique em **Produção** no menu. Comece pela aba **Equipe**: escolha quem faz cada etapa de cada fluxo e o **Dono padrão das demandas**. As etapas que ficarem como **O dono** são feitas pelo dono da demanda. Clique em **Salvar equipe**. Você faz isso uma vez por cliente.
+
+   <Print src="docs/marketing/producao/01-equipe.7d4327f5.webp" alt="Aba Equipe da Produção com o card Dono padrão das demandas no topo, o fluxo Post para redes com Bia Lima na Redação e Caio Reis no Design, e o fluxo Demanda avulsa logo abaixo." />
+
+2. Para um pedido avulso, clique em **Nova demanda**. Dê o **Título**, escolha o **Fluxo** e a **Data e hora** de publicação ou de entrega, e escreva o **Briefing**. Clique em **Criar demanda**. A equipe padrão do fluxo entra sozinha.
+
+   <Print src="docs/marketing/producao/02-nova-demanda.9608439f.webp" alt="Janela Nova demanda com o título Carrossel: 5 mitos do clareamento, o fluxo, a data de publicação e o briefing." />
+
+3. Para o mês inteiro, abra **Planejar o mês**. Escolha o mês, o fluxo, os dias (por dia da semana ou clicando no calendário), o horário de publicação, as redes e o título base. A **Prévia** mostra cada demanda com a data e quem faz cada etapa, e você pode editar cada título. O botão **Criar** mostra quantas demandas vão nascer; clique nele para criar todas de uma vez.
+
+   <Print src="docs/marketing/producao/03-planejar-o-mes.7076e53b.webp" alt="Planejar o mês com janeiro, o fluxo Post para redes, terças e quintas marcadas às 10:00 e a prévia com oito posts, cada um com a redação e o design da equipe." />
+
+4. O **Quadro** ocupa a tela inteira, com uma coluna por etapa e o código, o título, a pessoa da vez e o prazo da etapa em cada cartão. Cada coluna tem uma largura mínima para o cartão ficar fácil de ler; quando as etapas não cabem na tela, o quadro rola para o lado: use a barra embaixo do quadro, **Shift** + roda do mouse ou deslize dois dedos no touchpad. Quando a demanda tem checklist, o cartão mostra também quantos itens já foram feitos (por exemplo, **1/3**). Arraste o cartão para mudar de etapa. Na aba **Lista** ficam as demandas de todos os fluxos, com os filtros **Pessoa da vez**, **Fluxo** e **Só atrasadas**.
+
+   <Print src="docs/marketing/producao/04-quadro.e451518b.webp" alt="Quadro do fluxo Post para redes ocupando a tela, com as colunas Pauta, Redação, Design, Revisão e Aprovação do cliente, a coluna Agendado começando na borda direita para rolar o quadro para o lado, e os cartões das demandas com a pessoa e o prazo." />
+
+5. Clique num cartão para abrir a demanda. Use **Avançar para** a próxima etapa, **Voltar** ou **Mover para** qualquer etapa. O painel mostra de quem é a vez, o prazo da etapa e a data de publicação, a prévia do post com **Editar post**, o checklist, a pessoa de cada etapa, o briefing, os arquivos, os comentários e o histórico.
+
+   <Print src="docs/marketing/producao/05-painel-da-demanda.c30b7659.webp" alt="Painel da demanda Carrossel: 5 mitos do clareamento na etapa Redação, com os botões Voltar, Avançar para Design e Mover para, a vez de Bia Lima e a prévia do post em rascunho." />
+
+6. Para quebrar o trabalho em tarefas menores, use o **Checklist** do painel. Escreva o item em **Novo item do checklist** e clique em **Adicionar** (ou aperte Enter); o campo fica pronto para o próximo item. Marque a caixa quando o item estiver feito e clique no **x** para tirar um item. A barra e a contagem mostram quanto falta, e o mesmo número aparece no cartão do quadro.
+
+   <Print src="docs/marketing/producao/06-checklist.fec3bd3b.webp" alt="Checklist da demanda Carrossel: 5 mitos do clareamento com 1 de 3 itens feitos: Separar as 5 fotos do consultório marcado, Revisar os mitos com a dentista e Conferir as cores da marca em aberto, e o campo Novo item do checklist." />
+
+</Steps>
+
+<Aside type="tip">O prazo de cada etapa vem da data de publicação: o graao desconta os dias das etapas seguintes. Mude a data de publicação e todos os prazos mudam juntos.</Aside>
+
+## O post e a aprovação do cliente
+
+Nos fluxos de post, o conteúdo mora só no post. Clique em **Editar post** para escrever o texto, escolher as redes e subir a mídia no editor do planejador social. O rascunho já aparece no calendário do planejador, na data certa, e não é publicado.
+
+- **Aprovação do cliente:** mover a demanda para essa etapa manda o post para o **Link de aprovação do cliente**. Antes, o post precisa estar pronto para agendar: com pelo menos uma rede escolhida e a data no futuro. Se faltar algo, o graao diz o quê e a demanda não sai do lugar.
+- **O cliente aprovou:** o post fica agendado e a demanda vai para **Agendado**. Se o cliente aprovou por fora (no WhatsApp, por exemplo), mova a demanda para **Agendado** e o graao registra que a equipe aprovou por ele.
+- **O cliente pediu ajuste:** a demanda volta para a última etapa de produção, a nota do cliente vira comentário, e a pessoa daquela etapa e o dono são avisados.
+- **Publicado:** a demanda fecha sozinha quando o post é publicado. Se a publicação falhar, o cartão mostra **Falhou ao publicar**, o dono é avisado, e a demanda fecha quando você corrigir e publicar de novo pelo planejador.
+
+## Mencionar alguém num comentário
+
+Nos **Comentários** da demanda, digite `@` e escolha a pessoa na lista, que mostra só quem tem a Produção naquele cliente. Clique em **Comentar**: a menção vira uma pílula com o resumo da pessoa, e quem foi citado recebe um aviso no celular com o título da demanda. Quem comentou não é avisado. Digite `#` para citar uma tela do cliente ou outra demanda pelo código, como `#D-0012`. Veja [como funcionam as menções](/ia/pergunte-ao-graao/#mencionar-alguém-num-comentário).
+
+<Aside type="tip">Você também pode criar e distribuir demandas pelo [Pergunte ao Graao](/ia/pergunte-ao-graao/): diga o cliente, o que é, quem faz e o prazo, e a demanda nasce aqui com a pessoa da vez avisada.</Aside>
+
+## O trabalho da própria agência
+
+Para organizar o que a agência faz para ela mesma (o próprio Instagram, o site, os materiais de venda), crie uma subconta comum com o nome **Interno**. Ela funciona como a de qualquer cliente, com quadro, equipe e Planejar o mês, e as demandas dela aparecem em Minhas demandas junto com as outras.
+
+## Perguntas frequentes
+
+**O cliente vê o quadro?**
+Não. A Produção é interna da agência. O cliente aprova os posts pelo **Link de aprovação do cliente**, sem login e sem ver o quadro.
+
+**Por que não consigo mover a demanda para Aprovação do cliente?**
+O post ainda não pode ser agendado. Abra **Editar post**, escolha pelo menos uma rede, confira a data e tente de novo. A mensagem diz o que falta.
+
+**Por que não consigo soltar a demanda em Publicado?**
+Só a publicação de verdade fecha a demanda. Mova para **Agendado** e o graao leva para **Publicado** quando o post sair.
+
+**Mudar a equipe padrão muda as demandas que já existem?**
+Não. A equipe vale para as demandas novas. Para trocar a pessoa de uma demanda, abra a demanda e mude a pessoa da etapa. Se for a etapa em que a demanda está, quem passa a ter a vez recebe o aviso.
+
+**O graao perguntou "Criar mesmo assim?" no Planejar o mês. Por quê?**
+Algumas das datas escolhidas já têm uma demanda do mesmo fluxo, no mesmo horário, criada pelo Planejar o mês, por exemplo em outra aba. Clique em **Criar mesmo assim** só se quiser mesmo duas demandas por data; em **Cancelar**, nada é criado.
+
+**O checklist impede de avançar a demanda?**
+Não. O checklist serve para a equipe acompanhar o que falta; a demanda pode mudar de etapa com itens em aberto. Qualquer pessoa com a Produção pode criar, marcar e tirar itens, e o graao guarda quem marcou cada um.
+
+**Quem pode excluir uma demanda?**
+O dono da demanda ou um administrador da agência ou da subconta.
+
+## Veja também
+
+<CardGrid>
+  <LinkCard title="Fluxos de produção" href="/agencia/fluxos-de-producao/" />
+  <LinkCard title="Minhas demandas" href="/agencia/minhas-demandas/" />
+  <LinkCard title="Planejar e publicar posts nas redes sociais" href="/marketing/planejador-social/" />
+  <LinkCard title="Criar demandas pelo Pergunte ao Graao" href="/ia/pergunte-ao-graao/" />
+</CardGrid>

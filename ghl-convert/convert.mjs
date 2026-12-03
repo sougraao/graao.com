@@ -1,6 +1,6 @@
-// Converte uma subconta extraída do GHL num template de setup do Graao.
-// Entrada: { dump, triggers, surveys, page(pageId) } (a extração do GHL em memória; a leitura de pasta fica em scripts/ghl-template).
-// Saída: o objeto do template { id, title, ..., assets, sites } pronto para gravar em setup-templates/<id>.json.
+// Converte uma subconta extraída do GHL num setup do Graao (usado pela importação do GHL, ghl-import-run.mjs).
+// Entrada: { dump, triggers, surveys, page(pageId) } (a extração do GHL em memória).
+// Saída: o objeto do setup { id, title, ..., assets, sites }.
 import { createHash } from 'node:crypto';
 import { cleanPage } from './page-html.mjs';
 import { fieldKinds } from '../ui/form-fields.js';
