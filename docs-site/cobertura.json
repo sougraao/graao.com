@@ -147,6 +147,13 @@
     "status": "escrito"
   },
   {
+    "grupo": "automacoes",
+    "artigo": "comentario-vira-direct",
+    "titulo": "Responder no Direct quem comentou",
+    "fase": "extra",
+    "status": "escrito"
+  },
+  {
     "grupo": "agendas",
     "artigo": "pagina-de-agendamento",
     "titulo": "Página de agendamento",
@@ -325,6 +332,13 @@
     "grupo": "conversas",
     "artigo": "ligacoes",
     "titulo": "Registrar ligações e ver o histórico",
+    "fase": "extra",
+    "status": "escrito"
+  },
+  {
+    "grupo": "ia",
+    "artigo": "pergunte-ao-graao",
+    "titulo": "Criar demandas e mencionar pessoas pelo Pergunte ao Graao",
     "fase": "extra",
     "status": "escrito"
   }

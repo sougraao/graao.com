@@ -17,6 +17,7 @@ import { labCatalog, labModes } from './ui/labs-data.js';
 import { presetFlows, productionLimits } from './ui/production-data.js';
 import { productionFlowCommand } from './production-flows.mjs';
 import { whiteLabelHost } from './white-label.mjs';
+import { handleProblem, normalizeHandle, suggestHandle } from './ui/mention-format.js';
 import { applyDomainStatus, normalizeLocalPart } from './email-domain.mjs';
 import { apiScopes,
   accountStatuses, affiliateRate, agencyLevel, agencyPlans, addOns, collections, integrationCatalog,
@@ -165,6 +166,7 @@ function sanitize(key, input, accountIds) {
       case 'check': value = raw === true || raw === 'on' || raw === 'true'; break;
       case 'select': value = raw === undefined && !required ? '' : one(raw, options, label.toLowerCase()); break;
       case 'textarea': value = str(raw, 5000); break;
+      case 'handle': value = str(raw, 40); break;
       case 'multi': {
         const allowed = options === '@accounts' ? accountIds : options === '@modules' ? subAccountModules.map(m => m[0]) : options;
         const list = Array.isArray(raw) ? raw : raw ? [raw] : [];
@@ -177,6 +179,43 @@ function sanitize(key, input, accountIds) {
     out[field] = value;
   }
   return out;
+}
+
+// Identificadores (spec 5.0): um espaço só para pessoas (dono = 'owner' e agency.users) e clientes (agency.accounts).
+const personName = u => `${u?.first || ''} ${u?.last || ''}`.trim();
+const ownerName = agency => agency.profile?.name || personName(agency.profile) || 'Dono da agência';
+export function handleOwners(agency) {
+  const owners = new Map();
+  if (agency.profile?.handle) owners.set(agency.profile.handle, { kind: 'pessoa', id: 'owner', name: ownerName(agency) });
+  for (const u of agency.users || []) if (u.handle) owners.set(u.handle, { kind: 'pessoa', id: u.id, name: personName(u) || u.email || u.id });
+  for (const [id, meta] of Object.entries(agency.accounts || {})) if (meta?.handle) owners.set(meta.handle, { kind: 'cliente', id, name: meta.name || id });
+  return owners;
+}
+/** Confere e devolve o identificador de um registro. Vazio gera um; ocupado: 409 com sugestão (ou a sugestão, com fallback). */
+export function claimHandle(agency, raw, { kind, id, name, fallback = false }) {
+  const taken = new Map([...handleOwners(agency)].filter(([, owner]) => !(owner.kind === kind && owner.id === id)));
+  const suggestion = () => suggestHandle(name, new Set(taken.keys()), { person: kind === 'pessoa' });
+  const handle = normalizeHandle(raw);
+  if (!handle) return suggestion();
+  const problem = handleProblem(handle);
+  if (problem) return fallback ? suggestion() : fail(problem, 400);
+  if (taken.has(handle)) return fallback ? suggestion() : fail(`@${handle} já é de ${taken.get(handle).name}. Que tal @${suggestion()}?`, 409);
+  return handle;
+}
+export const handlesMissing = agency => !agency.profile?.handle || (agency.users || []).some(u => !u.handle) || Object.values(agency.accounts || {}).some(m => m && !m.handle);
+/** Dá identificador a quem ainda não tem: dono, pessoas por data de criação e subcontas por data e id. */
+export function assignHandles(agency) {
+  let changed = false;
+  const give = (record, kind, id, name) => {
+    if (!record || record.handle) return;
+    record.handle = claimHandle(agency, '', { kind, id, name });
+    changed = true;
+  };
+  give(agency.profile, 'pessoa', 'owner', ownerName(agency));
+  for (const u of [...(agency.users || [])].sort((a, b) => String(a.created || '').localeCompare(String(b.created || '')))) give(u, 'pessoa', u.id, personName(u) || u.email || 'pessoa');
+  const accounts = Object.entries(agency.accounts || {}).sort(([ia, a], [ib, b]) => String(a?.created || '').localeCompare(String(b?.created || '')) || ia.localeCompare(ib));
+  for (const [id, meta] of accounts) give(meta, 'cliente', id, meta?.name || id);
+  return changed;
 }
 
 export function audit(state, actor, action, target = '', details = '') {
@@ -263,6 +302,10 @@ export function executeAgency(state, command, { accountIds = [], actor, sharedSn
       if (!Object.hasOwn(collections, key)) fail('Unknown record type.');
       const clean = sanitize(key, d, accountIds);
       if (key === 'users' && state.users.some(u => u.email === clean.email && u.id !== id)) fail('A user with this email already exists.');
+      if (key === 'users') {
+        const current = id ? state.users.find(u => u.id === id)?.handle : '';
+        clean.handle = d.handle === undefined && current ? current : claimHandle(state, d.handle, { kind: 'pessoa', id: id || '', name: `${clean.first} ${clean.last}` });
+      }
       // "Acessa a Produção" só vale para funções de conta; as de agência seguem as permissões de módulos (spec 11.1).
       if (key === 'users' && agencyLevel(clean.role)) Object.assign(clean, { accounts: [], production: false });
       if (key === 'users' && d.permissionMode !== undefined) {
@@ -482,7 +525,8 @@ export function executeAgency(state, command, { accountIds = [], actor, sharedSn
       const plan = str(d.plan, 60);
       if (plan && !state.plans.some(p => p.id === plan)) fail('Choose a valid plan.');
       const status = one(d.status, accountStatuses, 'status');
-      Object.assign(meta, { address: str(d.address, 240), phone: str(d.phone, 48), website: url(d.website, 'Website'), plan });
+      const handle = d.handle === undefined && meta.handle ? meta.handle : claimHandle(state, d.handle, { kind: 'cliente', id, name: meta.name || id });
+      Object.assign(meta, { address: str(d.address, 240), phone: str(d.phone, 48), website: url(d.website, 'Website'), plan, handle });
       updateAccountStatus(state, id, meta, status, d.suspendedReason, actor);
       log('Sub-account updated', meta.name || id, `Status ${status}`);
       return id;
@@ -590,7 +634,9 @@ export function executeAgency(state, command, { accountIds = [], actor, sharedSn
       return lesson;
     }
     case 'profile': {
-      Object.assign(state.profile, { first: req(d.first, 'Nome', 80), last: req(d.last, 'Sobrenome', 80), email: email(d.email), phone: str(d.phone, 48), language: platformLanguage });
+      const first = req(d.first, 'Nome', 80), last = req(d.last, 'Sobrenome', 80);
+      const handle = d.handle === undefined && state.profile.handle ? state.profile.handle : claimHandle(state, d.handle, { kind: 'pessoa', id: 'owner', name: `${first} ${last}` });
+      Object.assign(state.profile, { first, last, email: email(d.email), phone: str(d.phone, 48), language: platformLanguage, handle });
       state.profile.name = `${state.profile.first} ${state.profile.last}`;
       log('Profile updated');
       return 'profile';

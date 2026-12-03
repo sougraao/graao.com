@@ -1,0 +1,104 @@
+---
+title: Criar demandas e mencionar pessoas pelo Pergunte ao Graao
+description: Peça ao Graao para criar e distribuir uma demanda na Produção de um cliente, e use @ e # para citar pessoas, clientes, telas e demandas como pílulas clicáveis.
+modulo: ia
+sidebar:
+  order: 4
+  badge: { text: Novo, variant: tip }
+---
+
+import { Steps, Aside, CardGrid, LinkCard } from '@astrojs/starlight/components';
+import Print from '../../../components/Print.astro';
+import Requisitos from '../../../components/Requisitos.astro';
+
+O **Pergunte ao Graao** é o chat da agência. Ele responde sobre subcontas, receita, setups e equipe, e agora também cria demandas na **Produção** dos clientes: você descreve o pedido, diz quem faz e o prazo, e a demanda nasce com a pessoa da vez avisada no celular. Pessoas, clientes, telas e demandas citados na conversa viram pílulas coloridas, com um resumo ao passar o mouse e o atalho para abrir.
+
+<Requisitos permissao="Acesso à Produção na subconta do cliente, para criar demandas nela" integracoes={['Sua chave da OpenAI conectada em Visão da agência › Configurações › OpenAI']} />
+
+## Passo a passo
+
+<Steps>
+
+1. No painel da agência, clique em **Pergunte ao Graao** no menu. Comece o pedido e digite `@` para citar o cliente: a lista mostra pessoas e subcontas com o identificador de cada uma. Use as setas e escolha com **Enter** ou **Tab**.
+
+   <Print src="docs/ia/pergunte-ao-graao/01-mencionar.61c9235f.webp" alt="Campo do Pergunte ao Graao com o texto A @clin e a lista de sugestões mostrando Clínica Sorriso Leve, @clinica-sorriso-leve, Subconta." />
+
+2. Diga o que é, quem faz e o prazo, e peça para criar. Por exemplo: "A @clinica-sorriso-leve quer um carrossel com 5 mitos do clareamento. @bia faz, prazo em 10 dias. Crie e distribua." O Graao cria a demanda e mostra, embaixo da resposta, o cartão com o código, o título, o cliente, a etapa, de quem é a vez e o prazo.
+
+   <Print src="docs/ia/pergunte-ao-graao/02-demanda-criada.405b51cc.webp" alt="Conversa com o pedido do carrossel e a resposta do Graao com as pílulas #D-0001, @clinica-sorriso-leve, @bia e #Minhas demandas, e o cartão da demanda D-0001 criada com o botão Abrir em destaque." />
+
+3. Passe o mouse sobre uma pílula para ver o resumo atualizado. Na pílula da demanda, o cartão mostra o cliente, a etapa, de quem é a vez e o prazo da etapa.
+
+   <Print src="docs/ia/pergunte-ao-graao/03-cartao-da-demanda.01881ad1.webp" alt="Cartão aberto sobre a pílula da demanda D-0001 com cliente Clínica Sorriso Leve, etapa Briefing, na vez de Bia Lima, o prazo da etapa e o link Abrir demanda." />
+
+4. Clique em **Abrir** no cartão da demanda criada, ou em **Abrir demanda** no cartão da pílula. A demanda abre na Produção do cliente, com o dono, a pessoa de cada etapa, os prazos e o briefing que o Graao preencheu. Ajuste o que quiser e clique em **Salvar alterações**.
+
+   <Print src="docs/ia/pergunte-ao-graao/04-abrir-na-producao.3f7fc215.webp" alt="Painel da demanda Carrossel: 5 mitos do clareamento na Produção da Clínica Sorriso Leve, com Bia Lima na vez, em todas as etapas e o briefing preenchido." />
+
+</Steps>
+
+<Aside type="tip">Se faltar o cliente, o título ou o prazo, o Graao pergunta antes de criar. Se um nome servir para duas pessoas ou dois clientes, ele mostra as opções e espera você escolher. Citar com `@` evita a dúvida.</Aside>
+
+## Como o Graao monta a demanda
+
+- **Fluxo:** sem fluxo no pedido, a demanda vai para o primeiro fluxo de demanda avulsa do cliente. Peça "no fluxo Post para redes" para criar a demanda com o post em rascunho no planejador, ainda sem redes escolhidas.
+- **Quem faz:** quem você disser que faz vira o dono da demanda e a pessoa de todas as etapas. Para dividir o trabalho, diga a etapa e a pessoa, como "Redação: @bia, Design: @caio". Sem ninguém no pedido, vale a equipe padrão da aba **Equipe** da Produção.
+- **Quem pode receber:** só quem tem a Produção naquela subconta. Se a pessoa citada não tiver, o Graao avisa e diz quem pode receber.
+- **Prazo:** só a data quer dizer 18:00, no fuso do cliente. "Em uma semana" e "sexta" contam a partir de hoje.
+- **Aviso:** a pessoa da vez recebe o aviso no celular, como em qualquer demanda. Você, que pediu, não recebe.
+- **Limite:** até 5 demandas por resposta. Para mais, peça em partes.
+
+## Menções com @ e #
+
+O que vem depois do `@` é o **identificador** da pessoa ou do cliente, que cada um ganha no cadastro e pode trocar quando quiser. A pílula leva ícone e cor por tipo:
+
+| Digite | Para citar | Pílula | Ao clicar |
+|---|---|---|---|
+| `@` | uma pessoa da equipe, como `@bia` | azul-claro | fixa o cartão com a função e quantas demandas estão na vez |
+| `@` | um cliente (subconta), como `@clinica-sorriso-leve` | laranja | abre a subconta |
+| `#` | uma tela, como `#producao` ou `#minhas-demandas` | cinza | abre a tela |
+| — | uma demanda ou um post | cinza | abre a demanda ou o post |
+
+- **Telas de subconta no chat:** `#calendarios` ou `#producao` só viram pílula quando a mesma mensagem cita um único cliente com `@`, para o graao saber de qual cliente é a tela.
+- **Demandas e posts:** aparecem como pílula quando o Graao responde com eles. Nos comentários de uma demanda, você também pode citar outra demanda do mesmo cliente pelo código, como `#D-0012`.
+- **Copiar, editar e ouvir:** copiar uma resposta, editar a sua pergunta e ouvir em voz alta usam a forma curta (`@bia`), sem as marcas das pílulas.
+
+## Mencionar alguém num comentário
+
+<Steps>
+
+1. Abra uma demanda na **Produção**. Em **Comentários**, digite `@` e escolha a pessoa na lista. A lista mostra só quem tem a Produção naquele cliente.
+
+   <Print src="docs/ia/pergunte-ao-graao/05-mencionar-no-comentario.bd197a2d.webp" alt="Campo de comentário da demanda com @ca digitado e a sugestão Caio Reis, @caio, Usuário da agência." />
+
+2. Escreva o comentário e clique em **Comentar**. A menção vira pílula, e a pessoa citada recebe um aviso no celular com o título da demanda.
+
+   <Print src="docs/ia/pergunte-ao-graao/06-comentario-com-mencao.fbd5d73e.webp" alt="Comentário de Ana Souza com a pílula @caio pedindo 3 fotos de antes e depois para a lâmina 4." />
+
+</Steps>
+
+## Perguntas frequentes
+
+**Por que a pílula virou texto?**
+A pílula só aparece quando a menção existe e você tem acesso a ela. Ela vira texto comum quando o identificador não existe (digitado errado ou trocado depois), quando a pessoa ou o cliente saiu da agência, ou quando você não acessa aquele cliente, aquela tela ou aquela demanda. Uma demanda excluída aparece riscada.
+
+**Posso trocar meu identificador?**
+Pode, a qualquer momento. O do dono da agência fica em **Configurações › Meu perfil**. O de cada pessoa da equipe fica em **Configurações › Equipe**, e o de um cliente em **Subcontas**, os dois no botão **Editar**. Quem não abre as Configurações pede a troca ao dono ou a um administrador da agência. As menções antigas continuam apontando para a mesma pessoa ou o mesmo cliente e passam a mostrar o identificador novo. Quem digitar o antigo vê texto comum.
+
+**O Graao cria sem eu pedir?**
+Não. Ele só cria quando você pede para criar, cadastrar ou distribuir. Antes, confere o cliente, o título e o prazo e pergunta o que faltar. Ele também nunca diz que criou sem a Produção confirmar: o cartão da demanda criada vem do graao, não do texto da IA.
+
+**Funciona sem a chave da OpenAI?**
+Sem a chave, o chat responde só com um resumo dos dados da agência e avisa que é preciso conectar a OpenAI para criar demandas. As menções que você digitar aparecem como pílulas do mesmo jeito.
+
+**Pedi de novo na mesma conversa. Ele cria duas vezes?**
+Não deveria. A cada mensagem, o Graao recebe a lista das demandas que já criou naquela conversa, para não criar a mesma de novo quando você continua falando dela. Na dúvida, confira em **Minhas demandas** ou na Produção do cliente.
+
+## Veja também
+
+<CardGrid>
+  <LinkCard title="Organizar a produção de cada cliente" href="/marketing/producao/" />
+  <LinkCard title="Ver o que é da sua vez em todos os clientes" href="/agencia/minhas-demandas/" />
+  <LinkCard title="Adicionar usuários e definir permissões" href="/configuracoes/usuarios-e-permissoes/" />
+  <LinkCard title="Criar uma subconta para um cliente" href="/agencia/criar-subconta/" />
+</CardGrid>
