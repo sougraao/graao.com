@@ -2,6 +2,7 @@ import { brandHighlight, brandIcon, icon as i, logo, brandName, bootScreen, doma
 import { rodapeHtml } from './rodape.js';
 import { desktopPage, desktopPreview, readDesktop } from './agency-desktop.js';
 import { createMobileCreator } from './agency-mobile.js';
+import { appOrigin } from './app-link.js';
 import { formatTokens, formatUsd, usageKinds } from './ai-data.js';
 import { labCatalog, labModes } from './labs-data.js';
 import { rememberNav, savedNav, sidebar, sideBrand } from './sidebar.js';
@@ -733,7 +734,7 @@ export function startAgency(env) {
 
   // Lazy: the helpers it uses are declared further down.
   let mobileCreator;
-  pages['mobile-app'] = () => (mobileCreator ??= createMobileCreator({ getApp: () => D().mobileApp, agencyId: () => A.data.access?.agencyId || 'agency', origin: location.origin, head, act, flash, rerender: render })).page();
+  pages['mobile-app'] = () => (mobileCreator ??= createMobileCreator({ getApp: () => D().mobileApp, agencyId: () => A.data.access?.agencyId || 'agency', origin: () => appOrigin(D().company?.domain, location.origin), head, act, flash, rerender: render })).page();
 
   pages['desktop-app'] = () => desktopPage(D(), location.origin, A.data.access?.agencyId || 'agency');
 

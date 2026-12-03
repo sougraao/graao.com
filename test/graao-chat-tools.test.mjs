@@ -91,6 +91,10 @@ test('criar_demanda cria no fluxo avulso com o responsável em todas as etapas',
   assert.equal(out.action.turn, 'Luiz Costa');
   assert.equal(out.action.client, 'soci');
   assert.equal(out.action.url, `/app?workspace=w1#production/${demand.id}`);
+  // O modelo não recebe endereço: com um link sem domínio ele inventava um (app.graao.co, 3/12/2026). A demanda vai na
+  // resposta pela marca, e o Abrir fica no cartão.
+  assert.equal(out.result.demanda.link, undefined);
+  assert.doesNotMatch(JSON.stringify(out.result), /\/app\?workspace=/);
   assert.equal(out.result.demanda.mencoes.demanda, `#[D-0001 Banner de Natal](demanda:w1/${demand.id})`);
   assert.equal(out.result.demanda.mencoes.cliente, '@soci');
   assert.equal(out.result.demanda.mencoes.vez, '@luiz');

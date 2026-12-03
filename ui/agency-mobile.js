@@ -75,7 +75,8 @@ export function createMobileCreator({ getApp, agencyId, origin, head, act, flash
   const app = () => getApp();
   const start = () => { base = creatorDraft(app()); draft = creatorDraft(app()); custom = false; };
   const dirty = () => Boolean(draft && (lookChanges(base, draft) || iconChanges(base, draft)));
-  const link = () => `${origin}/mobile/${agencyId()}/`;
+  // origin(): o domínio White Label da agência ou o endereço aberto (app-link.js), lido a cada vez.
+  const link = () => `${origin()}/mobile/${agencyId()}/`;
   const isCustom = () => custom || !draft.theme || draft.theme.preset === 'custom';
   const open = () => Boolean(root?.isConnected);
   const $ = selector => root.querySelector(selector);
@@ -316,5 +317,5 @@ export function createMobileCreator({ getApp, agencyId, origin, head, act, flash
   });
   addEventListener('beforeunload', event => { if (open() && dirty()) event.preventDefault(); });
 
-  return { page, mount, dirty };
+  return { page, mount, dirty, link };
 }

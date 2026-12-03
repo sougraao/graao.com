@@ -10124,5 +10124,13 @@ export default {
   "Tela": "Pantalla",
   "Demanda": "Demanda",
   "Escreva um comentário. Use @ para mencionar.": "Escriba un comentario. Use @ para mencionar.",
-  "Pergunte ao Graao. Use @ para pessoas e clientes, # para telas.": "Pregunte al Graao. Use @ para personas y clientes, # para pantallas."
+  "Pergunte ao Graao. Use @ para pessoas e clientes, # para telas.": "Pregunte al Graao. Use @ para personas y clientes, # para pantallas.",
+  "Demanda não encontrada": "Demanda no encontrada",
+  "Abrindo a demanda…": "Abriendo la demanda…",
+  "Buscando a versão mais recente da Produção.": "Buscando la versión más reciente de Producción.",
+  "Endereço do app": "Dirección de la app",
+  "Trocar o domínio": "Cambiar el dominio",
+  "Configurar o domínio": "Configurar el dominio",
+  "O domínio White Label da agência.": "El dominio White Label de la agencia.",
+  "Sem domínio White Label, o app usa o endereço do graao.": "Sin dominio White Label, la app usa la dirección de graao."
 };
