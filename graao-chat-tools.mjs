@@ -371,7 +371,8 @@ export function demandReport(agency, client, state, demandId) {
     result: {
       ok: true,
       demanda: {
-        codigo: demand.code, titulo: demand.title, cliente: client.name, fluxo: saved?.name || '', etapa: step?.name || '', vez: turn?.name || '', prazo: demand.due, link: url,
+        // Sem endereço para o modelo: com um link sem domínio ele inventava um (app.graao.co). O Abrir fica no cartão.
+        codigo: demand.code, titulo: demand.title, cliente: client.name, fluxo: saved?.name || '', etapa: step?.name || '', vez: turn?.name || '', prazo: demand.due,
         mencoes: {
           demanda: mentionToken({ kind: 'demanda', target: `${client.id}/${demand.id}` }, `${demand.code} ${demand.title}`),
           cliente: clientMention,

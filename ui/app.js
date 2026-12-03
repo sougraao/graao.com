@@ -30,7 +30,7 @@ import { mountAgentScreen } from './agents.js';
 import { mountAgentHub } from './agent-hub.js';
 import { installContentAI } from './content-ai.js';
 import { installReputation, reputationTabs } from './reputation.js';
-import { installProduction, myDemandsHref, myTurnCount, panelSpot, productionTabs, restorePanelSpot } from './production.js';
+import { demandToFetch, installProduction, myDemandsHref, myTurnCount, panelSpot, productionTabs, restorePanelSpot } from './production.js';
 import { bindMyDemands } from './production-agency.js';
 import { afterSitesRender, installSites } from './sites.js';
 import { afterFormsRender, installForms } from './forms.js';
@@ -335,6 +335,14 @@ function route(){ const [key,tab,project]=location.hash.slice(1).split('/');
   c.agentId=view==='ai-agents'&&['agent','edit','base'].includes(nextTab)?project:'';
   // #production/<id> abre o painel da demanda por cima da última aba da Produção.
   c.demandId=view==='production'&&tab&&!validTabs.production.includes(tab)?tab:'';
+  // A demanda não está no estado carregado (o Abrir de uma demanda recém-criada na mesma subconta só troca o #):
+  // lê a subconta de novo uma vez, com "Abrindo a demanda…" no painel, antes de dizer que ela não existe.
+  if(view==='production'&&demandToFetch(c)){
+    const id=c.demandId, workspace=c.workspace;
+    c.demandFetched=id; c.demandLoading=id; render();
+    void load().catch(()=>{}).finally(()=>{ if(c.demandLoading===id) c.demandLoading=''; if(c.workspace===workspace&&c.view==='production'&&c.demandId===id) render(); });
+    return;
+  }
   if(view==='launchpad'){ render(); if(allowedView('settings')) void refreshSubWa(); return; }
   if(view==='settings'&&nextTab==='whatsapp'){ render(); void refreshSubWa(); return; }
   stopSubWaPoll();

@@ -781,7 +781,7 @@ const GRAAO_PERSONALITY = `Personalidade:
 Limites: você enxerga os dados da agência listados abaixo e pode criar demandas na Produção com as ferramentas; fora isso, não executa nada na plataforma. Crie só quando o usuário pedir para criar, cadastrar ou distribuir. Antes, confira cliente, título e prazo e pergunte o que faltar. Nunca invente número nem diga que fez algo que a ferramenta não confirmou. Se pedirem outra ação, diga em uma linha onde fazer.
 Exemplo: "Quantas subcontas estão pausadas?" → "3. Pausadas, não perdidas. Ainda."`;
 
-const MENTIONS_PROMPT = 'Menções: cite pessoas e clientes por @identificador (ex.: @luiz, @soci) e telas por #identificador (ex.: #producao), só os desta lista. Registros (demandas) só com a marca completa que as ferramentas devolvem.';
+const MENTIONS_PROMPT = 'Menções: cite pessoas e clientes por @identificador (ex.: @luiz, @soci) e telas por #identificador (ex.: #producao), só os desta lista. Registros (demandas) só com a marca completa que as ferramentas devolvem. Não escreva links nem endereços: a marca já abre o registro.';
 const dayMonth = iso => { const at = Date.parse(iso); return Number.isNaN(at) ? '' : new Intl.DateTimeFormat('pt-BR', { timeZone: ZONE, day: '2-digit', month: '2-digit' }).format(new Date(at)); };
 
 /** A linha que lembra o modelo do que já foi feito numa resposta (spec 4.3), para não criar de novo. */

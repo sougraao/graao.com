@@ -10122,5 +10122,8 @@ export default {
   "Tela": "Pantalla",
   "Demanda": "Demanda",
   "Escreva um comentário. Use @ para mencionar.": "Escriba un comentario. Use @ para mencionar.",
-  "Pergunte ao Graao. Use @ para pessoas e clientes, # para telas.": "Pregunte al Graao. Use @ para personas y clientes, # para pantallas."
+  "Pergunte ao Graao. Use @ para pessoas e clientes, # para telas.": "Pregunte al Graao. Use @ para personas y clientes, # para pantallas.",
+  "Demanda não encontrada": "Demanda no encontrada",
+  "Abrindo a demanda…": "Abriendo la demanda…",
+  "Buscando a versão mais recente da Produção.": "Buscando la versión más reciente de Producción."
 };
