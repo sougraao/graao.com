@@ -36,7 +36,8 @@ export const apiScopes = [
   ['calendars.read', 'Ver compromissos'], ['calendars.write', 'Marcar e cancelar compromissos'],
   ['marketing.read', 'Ver redes e posts'], ['marketing.write', 'Criar, aprovar e agendar posts'],
   ['automation.read', 'Ver fluxos'], ['automation.write', 'Inscrever contatos em fluxos'],
-  ['payments.read', 'Ver faturas'], ['sites.read', 'Ver sites']
+  ['payments.read', 'Ver faturas'], ['sites.read', 'Ver sites'],
+  ['lives.read', 'Ver lives e SuperChats'], ['lives.write', 'Controlar lives (situação, alertas, enquete, sorteio e overlay)']
 ];
 
 // Record key of a sub-account mutation → module that must be permitted for the acting user.

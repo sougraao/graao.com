@@ -11,7 +11,7 @@ import { Steps, Aside, CardGrid, LinkCard } from '@astrojs/starlight/components'
 import Print from '../../../components/Print.astro';
 import Requisitos from '../../../components/Requisitos.astro';
 
-O servidor MCP deixa uma IA trabalhar com os dados da subconta: buscar contatos, ver a agenda, mover oportunidades, criar posts e responder conversas. Cada pessoa conecta com o próprio login, e a IA nunca faz mais do que essa pessoa pode fazer.
+O servidor MCP deixa uma IA trabalhar com os dados da subconta: buscar contatos, ver a agenda, mover oportunidades, criar posts, responder conversas e conduzir as lives do YouTube. Cada pessoa conecta com o próprio login, e a IA nunca faz mais do que essa pessoa pode fazer.
 
 <Requisitos permissao="Login do graao com acesso à subconta. Para ver a tela, acesso ao módulo Marketing" integracoes={['Uma IA que aceite servidores MCP remotos, como Claude, ChatGPT, Claude Code ou Cursor']} />
 
@@ -65,6 +65,9 @@ A resposta do graao informa se a mensagem saiu de verdade. Ela pode ficar só re
 
 **Posso colocar o token no endereço (`?token=`)?**
 Não. O token só é aceito no cabeçalho, porque endereços ficam gravados em históricos e registros.
+
+**O que a IA faz nas lives?**
+Com o módulo **Lives**, a IA lista as lives, mostra a arrecadação, a meta, a enquete e os maiores apoiadores, e lê os SuperChats. Ela também muda a situação da live (ao vivo, encerrada), mostra um alerta na tela do OBS, abre ou fecha a enquete, sorteia um nome e pausa ou limpa o overlay. SuperChats de teste e alertas não entram na arrecadação. Numa integração privada, use os escopos **Ver lives e SuperChats** e **Controlar lives**.
 
 **A IA consegue ver curtidas e alcance dos posts?**
 Ainda não. Ela conta os posts por situação e lista as redes conectadas.

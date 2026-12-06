@@ -606,6 +606,13 @@ export function liveCommand(s, command, { add, run, now }) {
     return live.raffle.lastWinner;
   }
 
+  // An on-screen message without money (MCP and the chat of the sub-account); the workflow action uses the same path.
+  if (type === 'live-alert') {
+    const out = liveWorkflowAlert(s, { liveId: live.id, name: d.name, message: d.message, pin: Boolean(d.pin) }, { add, now });
+    if (out.problem) fail(`Não deu para mostrar o alerta: ${out.problem}.`, 409);
+    return out.id;
+  }
+
   if (type === 'live-raffle-clear') {
     live.raffle = normRaffle({ ...(live.raffle || {}), lastWinner: null });
     live.updated = now();

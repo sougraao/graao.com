@@ -2,6 +2,8 @@
 // screens get (workspaceView) and writes go through the same commands (/api/action), so a tool can never see or do
 // more than the key or person behind it.
 import { denies } from './authorization.mjs';
+import { liveGoalProgress } from './live-model.mjs';
+import { countsAsRaised } from './ui/live-data.js';
 
 const fail = (message, status = 400) => { throw denies(message, status); };
 
@@ -240,6 +242,71 @@ const catalog = [
     ({ state, args }) => page('sites', state.studioProjects, args, ({ id, name, kind, publishedAt }) => ({ id, name, kind, publishedAt: publishedAt || '' })))
 ];
 
+// ---- Lives --------------------------------------------------------------------------------
+const liveOf = (state, id) => rowOf(state, 'liveSessions', id, 'Live');
+const liveStatusName = { draft: 'rascunho', live: 'ao vivo', ended: 'encerrada' };
+const raisedOf = (state, live) => {
+  const paid = (state.liveSuperchats || []).filter(row => row.liveId === live.id && countsAsRaised(row));
+  return { superchats: paid.length, raised: Math.round(paid.reduce((sum, row) => sum + Number(row.amount || 0), 0) * 100) / 100 };
+};
+const superchatShape = ({ id, authorName, amount, message, source, status, test, created }) =>
+  ({ id, authorName, amount, message, source, status, ...(test ? { test: true } : {}), ...(source === 'workflow' ? { automation: true } : {}), created });
+function liveDetail(state, live) {
+  const rows = (state.liveSuperchats || []).filter(row => row.liveId === live.id);
+  const { goal, current, percent } = liveGoalProgress(state, live);
+  const byPerson = new Map();
+  for (const row of rows.filter(countsAsRaised)) {
+    const key = (row.contactId || row.authorName || '').toLowerCase();
+    const cur = byPerson.get(key) || { name: row.authorName, amount: 0 };
+    cur.amount = Math.round((cur.amount + Number(row.amount || 0)) * 100) / 100;
+    byPerson.set(key, cur);
+  }
+  return {
+    id: live.id, title: live.title, status: live.status, active: Boolean(live.active), youtubeUrl: live.youtubeUrl || '', minAmount: live.minAmount,
+    paused: Boolean(live.paused), ...raisedOf(state, live),
+    goal: goal.enabled ? { target: goal.target, current, percent, unit: goal.unit } : null,
+    poll: live.poll?.enabled ? { question: live.poll.question, status: live.poll.status, options: (live.poll.options || []).map(({ id, label, votes }) => ({ id, label, votes })) } : null,
+    topSupporters: [...byPerson.values()].sort((a, b) => b.amount - a.amount).slice(0, 5),
+    lastRaffleWinner: live.raffle?.lastWinner ? { name: live.raffle.lastWinner.name, drawnAt: live.raffle.lastWinner.drawnAt } : null,
+    recentSuperchats: rows.sort(newest('created')).slice(0, 10).map(superchatShape)
+  };
+}
+const liveTools = [
+  read('list_lives', 'lives', 'Listar lives', 'Lista as lives do YouTube da subconta, com a situação, quantos SuperChats pagos e quanto arrecadou.',
+    { status: choice(['draft', 'live', 'ended'], 'Só lives nesta situação.'), ...paging },
+    ({ state, args }) => page('lives', (state.liveSessions || []).filter(row => !args.status || row.status === args.status).sort(newest('updated')), args,
+      live => ({ id: live.id, title: live.title, status: live.status, active: Boolean(live.active), ...raisedOf(state, live), updated: live.updated || live.created }))),
+  read('get_live', 'lives', 'Ver live', 'Mostra uma live: meta, enquete, maiores apoiadores, último sorteado e os SuperChats mais recentes.',
+    { liveId: text('ID da live.') }, ({ state, args }) => liveDetail(state, liveOf(state, args.liveId)), ['liveId']),
+  read('list_live_superchats', 'lives', 'Listar SuperChats', 'Lista os SuperChats de uma live, do mais recente para o mais antigo. Testes e alertas de automação vêm marcados e não contam na arrecadação.',
+    { liveId: text('ID da live.'), status: choice(['pending', 'paid', 'shown', 'skipped'], 'Só nesta situação (pending = PIX ainda não pago).'), ...paging },
+    ({ state, args }) => { liveOf(state, args.liveId); return page('superchats', (state.liveSuperchats || []).filter(row => row.liveId === args.liveId && (!args.status || row.status === args.status)).sort(newest('created')), args, superchatShape); },
+    ['liveId']),
+  write('set_live_status', 'lives', 'Mudar situação da live', 'Marca a live como ao vivo, encerrada ou rascunho. Ao vivo e encerrada disparam o gatilho "Live começou ou terminou" das automações.',
+    { liveId: text('ID da live.'), status: choice(['live', 'ended', 'draft'], 'Nova situação.') }, ['liveId', 'status'],
+    async ({ args, act }) => { await act({ type: 'live-overlay-control', id: args.liveId, data: { liveId: args.liveId, op: 'status', status: args.status } }); return { success: true, liveId: args.liveId, status: args.status }; }),
+  write('show_live_alert', 'lives', 'Mostrar alerta na live', 'Põe uma mensagem na tela do OBS de uma live ao vivo, como um SuperChat sem valor (não entra na arrecadação). Quem assiste vê.',
+    { liveId: text('ID da live.'), message: text('Mensagem na tela (até 500 caracteres).', { maxLength: 500 }), name: text('Título do alerta (vazio = nome da live).', { maxLength: 80 }), pin: flag('Fixar na tela até trocar.') },
+    ['liveId', 'message'],
+    async ({ args, act }) => ({ success: true, superchatId: (await act({ type: 'live-alert', id: args.liveId, data: { liveId: args.liveId, message: args.message, name: args.name, pin: args.pin } })).id }), 'send'),
+  write('save_live_poll', 'lives', 'Criar ou mudar enquete da live', 'Abre, muda ou fecha a enquete da live (2 a 5 opções). Com resetVotes, zera os votos.',
+    { liveId: text('ID da live.'), question: text('Pergunta.', { maxLength: 140 }), options: texts('Opções, de 2 a 5.'), status: choice(['open', 'closed', 'draft'], 'open abre para votar, closed encerra.'), resetVotes: flag('Zerar os votos.') },
+    ['liveId'],
+    async ({ state, args, act }) => {
+      const live = liveOf(state, args.liveId);
+      const options = args.options ? args.options.map(label => ({ label })) : (live.poll?.options || []);
+      await act({ type: 'live-poll-save', id: args.liveId, data: { liveId: args.liveId, question: args.question, options, status: args.status, resetVotes: Boolean(args.resetVotes || args.options) } });
+      return { success: true, liveId: args.liveId };
+    }),
+  write('draw_live_raffle', 'lives', 'Sortear na live', 'Sorteia um nome entre quem mandou SuperChat (pelos filtros do sorteio da live) e mostra o ganhador no OBS.',
+    { liveId: text('ID da live.') }, ['liveId'],
+    async ({ args, act }) => { const { id: winner } = await act({ type: 'live-raffle-draw', id: args.liveId, data: { liveId: args.liveId } }); return { success: true, winner: { name: winner?.name, amount: winner?.amount } }; }),
+  write('control_live_overlay', 'lives', 'Controlar o overlay da live', 'Pausa os alertas no OBS, volta a mostrar ou limpa a tela (tira o fixado e a fila).',
+    { liveId: text('ID da live.'), action: choice(['pause', 'resume', 'clear-screen'], 'O que fazer.') }, ['liveId', 'action'],
+    async ({ args, act }) => { await act({ type: 'live-overlay-control', id: args.liveId, data: { liveId: args.liveId, op: args.action } }); return { success: true, liveId: args.liveId }; })
+];
+catalog.push(...liveTools);
+
 async function note({ args, act }) {
   const { id } = await act({ type: 'message', data: { contactId: args.contactId, body: args.body, channel: 'Note', direction: 'Outbound' } });
   return { success: true, messageId: id };
@@ -347,6 +414,25 @@ const cards = {
     }
   },
   add_contact_note: { describe: ({ args, state, refs }) => `Anotar na conversa com ${contactLine(state, refs, args.contactId)}: ${quoted(args.body)}` },
+  set_live_status: { describe: ({ args, state }) => `Marcar a live ${quoted(liveOf(state, args.liveId).title, 100)} como ${liveStatusName[args.status]}` },
+  show_live_alert: {
+    describe: ({ args, state }) => {
+      const live = liveOf(state, args.liveId);
+      if (live.status === 'ended' || !live.active) fail('Esta live está encerrada ou desativada: o alerta não aparece.', 409);
+      return [`Mostrar na tela da live ${quoted(live.title, 100)}: ${args.name ? `${quoted(args.name, 80)} · ` : ''}${quoted(args.message)}`, args.pin && 'fixado'].filter(Boolean).join(' · ');
+    }
+  },
+  save_live_poll: {
+    describe: ({ args, state }) => {
+      const live = liveOf(state, args.liveId);
+      return [`Enquete da live ${quoted(live.title, 100)}`, args.question && `pergunta ${quoted(args.question, 140)}`, args.options && `opções: ${args.options.map(o => shortText(o, 40)).join(', ')}`,
+        args.status && { open: 'aberta', closed: 'encerrada', draft: 'rascunho' }[args.status], (args.resetVotes || args.options) && 'votos zerados'].filter(Boolean).join(' · ');
+    }
+  },
+  draw_live_raffle: { describe: ({ args, state }) => `Sortear um nome na live ${quoted(liveOf(state, args.liveId).title, 100)} e mostrar no OBS` },
+  control_live_overlay: {
+    describe: ({ args, state }) => `${{ pause: 'Pausar os alertas', resume: 'Voltar a mostrar os alertas', 'clear-screen': 'Limpar a tela' }[args.action]} no OBS da live ${quoted(liveOf(state, args.liveId).title, 100)}`
+  },
   enroll_contact_in_workflow: {
     describe: ({ args, state, refs }) => `Inscrever ${contactLine(state, refs, args.contactId)} no fluxo ${shortText(rowOf(state, 'workflows', args.workflowId, 'Fluxo').name, 80)}`
   }
