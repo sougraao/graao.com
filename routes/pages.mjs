@@ -4,6 +4,7 @@
 // de makeServer (deps) e, a cada requisição, o contexto da rota (ctx).
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { versionAssets } from '../asset-version.mjs';
 import { afterLogin } from '../auth.mjs';
 import { EXTENSION_FOLDER, EXTENSION_ZIP_PATH, extensionZip, requestOrigin } from '../extension-zip.mjs';
 import { find } from '../model.mjs';
@@ -22,7 +23,12 @@ export function createFaviconRoutes() {
 }
 
 export function createPageRoutes(deps) {
-  const { store, ready, error, workspaceSegment, payload, change, publicAccountPolicy, staticFiles, sessionOnlyFiles, localAccess, auth, pranchetaEditorCsp, root } = deps;
+  const { store, ready, error, workspaceSegment, payload, change, publicAccountPolicy, staticFiles, sessionOnlyFiles, localAccess, auth, pranchetaEditorCsp, root, build = () => '' } = deps;
+  // O app sai com o commit nos endereços dos módulos e estilos (asset-version.mjs).
+  const pageHtml = f => {
+    const html = readFileSync(resolve(root, 'ui', f.slice(1)), 'utf8');
+    return f === '/app.html' ? versionAssets(html, build(), staticFiles) : html;
+  };
   const paths = new RegExp(`^/(p|f|course)/${workspaceSegment}/([0-9a-f-]{36})$`);
   return async function pageRoutes({ req, res, p, method, url, json, send, goTo }) {
     // A página, o formulário ou o curso publicado; null quando não existe ou não está publicado.
@@ -101,8 +107,9 @@ export function createPageRoutes(deps) {
       if ((f === '/login.html' || f === '/app.html') && !isPlatformHost(requestHost(req))) {
         await ready;
         const brand = await whiteLabelBrand(store, requestHost(req));
-        if (brand.name !== undefined) return send(200, 'text/html; charset=utf-8', method === 'HEAD' ? undefined : brandedPage(readFileSync(resolve(root,'ui',f.slice(1)),'utf8'), brand));
+        if (brand.name !== undefined) return send(200, 'text/html; charset=utf-8', method === 'HEAD' ? undefined : brandedPage(pageHtml(f), brand));
       }
+      if (f === '/app.html') return send(200, 'text/html; charset=utf-8', method === 'HEAD' ? undefined : pageHtml(f));
       return send(200,staticFiles.get(f)||'text/html; charset=utf-8',method==='HEAD'?undefined:readFileSync(resolve(root,'ui',f.slice(1))));
     }
     return NEXT_ROUTE;

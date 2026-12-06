@@ -217,6 +217,13 @@
     "status": "escrito"
   },
   {
+    "grupo": "ia",
+    "artigo": "pergunte-a-subconta",
+    "titulo": "Conversar com a IA dentro da subconta",
+    "fase": "extra",
+    "status": "escrito"
+  },
+  {
     "grupo": "marketing",
     "artigo": "planejador-social",
     "titulo": "Planejador social",
@@ -332,6 +339,20 @@
     "grupo": "comece-aqui",
     "artigo": "guia-de-configuracao",
     "titulo": "Usar ou desativar o guia de configuração da subconta",
+    "fase": "extra",
+    "status": "escrito"
+  },
+  {
+    "grupo": "conversas",
+    "artigo": "ligacoes",
+    "titulo": "Registrar ligações e ver o histórico",
+    "fase": "extra",
+    "status": "escrito"
+  },
+  {
+    "grupo": "ia",
+    "artigo": "pergunte-ao-graao",
+    "titulo": "Criar demandas e mencionar pessoas pelo Pergunte ao Graao",
     "fase": "extra",
     "status": "escrito"
   }

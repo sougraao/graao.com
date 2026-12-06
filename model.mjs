@@ -41,7 +41,6 @@ import { preferenceCommand, preferenceToken } from './preference-model.mjs';
 import { trashCommand, trashContact } from './contact-trash.mjs';
 import { connectorCommand } from './connector-model.mjs';
 import { pushCommand, pushInbound } from './push-model.mjs';
-import { dialerDefaults, phoneCommand, phoneDefaults } from './phone-model.mjs';
 import { appointmentRecord, bookForContact, createBookingLink, noteOnAppointment, schedulingCollections, schedulingCommand, schedulingFields, upcomingSlots, zonedInstant } from './scheduling-model.mjs';
 import { meetingCollections, meetingCommand, meetingFields } from './meeting-model.mjs';
 import { seoCommand, seoDefaults, visibilityDefaults } from './seo-model.mjs';
@@ -83,7 +82,7 @@ export const defaults = {
   fiscal: null, ledgerOutbox: [],
   ai: { limit: 0, alertAt: 0.8, ledger: [] },
   adSettings: adDefaults(), adCampaigns: [], adStats: [], attributionEvents: [],
-  tracking: trackingDefaults(), trackingEvents: [], adFormLeads: [], calls: [], phone: phoneDefaults(), dialer: dialerDefaults(), aiVideoJobs: [], aiVideos: [], scoringRules: [],
+  tracking: trackingDefaults(), trackingEvents: [], adFormLeads: [], calls: [], aiVideoJobs: [], aiVideos: [], scoringRules: [],
   brandBoards: [], affiliateSettings: affiliateDefaults(), affiliateCampaigns: [], affiliates: [], affiliateCommissions: [], affiliatePayouts: [],
   wallet: walletDefaults(), labs: labsDefaults(), seo: seoDefaults(), seoAudits: [], visibility: visibilityDefaults(), visibilityRuns: [],
   reputation: reputationDefaults(), listings: {}, reviewRequests: [], reviewWidgets: [], videoCollectors: [], videoTestimonials: [], videoUploads: [],
@@ -333,7 +332,6 @@ const engine = createEngine({ add, now,
   companyAction: (state, contact, type, config) => companyWorkflow(state, contact, type, config, { save: (key, data, id) => executeCommand(state, { type: 'save', key, id, data }, { workspace: engineWorkspace }) }),
   appointmentNote: (state, contact, config) => noteOnAppointment(state, contact, config),
   freeSlots: (state, serviceId) => upcomingSlots(state, serviceId),
-  dialerAdd: (state, contact) => phoneCommand(state, 'dialer-queue-add', { contactIds: [contact.id], by: 'workflow' }, { add, run, now, engine }) > 0,
   zonedTime: (day, time, zone) => zonedInstant(day, time, zone),
   bookAppointment: (state, contact, config) => bookForContact(state, contact, config, { save: (key, data) => executeCommand(state, { type: 'save', key, data }, { workspace: engineWorkspace }) }),
   adjustScore: (state, contact, delta, reason, depth = 0) => changeScore(state, contact, delta, reason, { emit: (st, event, c) => engine.emit(st, event, c), depth }),
@@ -473,22 +471,10 @@ function executeCommand(s, command, { workspace = 'demo', trackClick = true } = 
   if (type === 'tracking-google-lead-key') return newGoogleLeadKey(s);
   // Server only: a lead from a Google Ads lead form webhook or from Meta Lead Ads.
   if (type === 'ad-form-lead') return adFormLead(s, d, { add, run, now });
-  // Telefonia (2.4): numbers, calls and the IVR (phone-model.mjs). Only phone-number-save comes from the browser.
   // T.2 Conectores: connections (sealed by the server), webhook and polling events. Server only.
   if (type.startsWith('connector-')) { const out = connectorCommand(s, type, d, { add, run, now }); if (out !== undefined) return out; }
   // Notificações push: the devices of the team (app mobile) and of contacts (portal). Server only.
   if (type.startsWith('push-')) { const out = pushCommand(s, type, d, { now }); if (out !== undefined) return out; }
-  // Voice AI: the agent booked a free time the caller chose (same save as the screens).
-  if (type === 'voice-book') {
-    const call = (s.calls || []).find(row => row.id === d.callId);
-    const contact = call && s.contacts.find(row => row.id === call.contactId);
-    if (!call?.voice?.serviceId || !contact) return { error: 'sem serviço para marcar' };
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(d.day)) || !/^\d{2}:\d{2}$/.test(String(d.time))) return { error: 'horário inválido' };
-    const at = zonedInstant(String(d.day), String(d.time), s.profile?.timezone || 'America/Sao_Paulo');
-    const made = bookForContact(s, contact, { serviceId: call.voice.serviceId, start: new Date(at).toISOString() }, { save: (key, data) => executeCommand(s, { type: 'save', key, data }, { workspace }) });
-    return made.error ? { error: made.error } : { id: made.id };
-  }
-  if (type.startsWith('phone-') || type.startsWith('ivr-') || type.startsWith('dialer-') || type === 'voice-turn') { const out = phoneCommand(s, type, d, { add, run, now, engine }); if (out !== undefined) return out; }
   // Server only: an e-mail that arrived at the sub-account's inbound address (Resend). It is the same as a
   // contact's message in Conversas (Cliente respondeu) and also fires "E-mail recebido". Never twice.
   if (type === 'email-inbound') {

@@ -1,6 +1,6 @@
 ---
 title: "Inteligência artificial"
-description: "Agentes, voz, conteúdo e IA dentro das automações."
+description: "Agentes, conteúdo e IA dentro das automações."
 sidebar:
   label: Visão geral
   order: 0
@@ -8,13 +8,12 @@ sidebar:
 
 import { CardGrid, LinkCard } from '@astrojs/starlight/components';
 
-A IA do graao atende conversas, liga e atende telefone, escreve conteúdo e toma decisões dentro dos workflows.
+A IA do graao atende conversas, escreve conteúdo e toma decisões dentro dos workflows.
 
 ## O que esta seção cobre
 
 - Agent Studio
 - Base de conhecimento
-- Voice AI
 - Content AI
 - IA nas automações
 - Graao Chat
@@ -22,7 +21,7 @@ A IA do graao atende conversas, liga e atende telefone, escreve conteúdo e toma
 
 ## Chave da OpenAI
 
-Toda a IA do graao é da OpenAI e usa a chave conectada em **Visão da agência**, **Configurações**, aba **OpenAI**. O consumo é cobrado pela OpenAI direto na conta de quem conectou a chave. No **Pergunte ao Graao**, cada pessoa usa a própria chave; sem ela, o chat responde só com um resumo dos dados da agência e mostra **Conectar OpenAI** na lista de modelos.
+Toda a IA do graao é da OpenAI e usa a chave conectada em **Visão da agência**, **Configurações**, aba **OpenAI**. O consumo é cobrado pela OpenAI direto na conta de quem conectou a chave. No **Pergunte ao Graao**, cada pessoa usa a própria chave; sem ela, o chat responde só com um resumo dos dados da agência e mostra **Conectar OpenAI** na lista de modelos. No chat de cada subconta (**Pergunte ao** seguido do nome da subconta), vale a chave do dono da agência, e o consumo também conta no limite de IA da subconta; veja [como conversar com a IA dentro da subconta](/ia/pergunte-a-subconta/).
 
 {/* artigos: gerado por docs-site/scripts/secoes.mjs */}
 ## Artigos
@@ -31,5 +30,7 @@ Toda a IA do graao é da OpenAI e usa a chave conectada em **Visão da agência*
   <LinkCard title="Criar um agente de IA" href="/ia/agent-studio/" description="Monte um agente que atende clientes, qualifica leads ou prepara resumos, a partir de uma descrição ou de um modelo pronto, e teste antes de publicar." />
   <LinkCard title="Ensinar o agente com uma base de conhecimento" href="/ia/base-de-conhecimento/" description="Reúna preços, horários, políticas e perguntas frequentes numa base que os agentes de IA consultam, por significado e por palavras, para responder os clientes." />
   <LinkCard title="Conectar o Claude, o ChatGPT e outras IAs ao graao" href="/ia/servidor-mcp/" description="Ligue uma IA à subconta pelo servidor MCP, com o login do graao, e escolha se ela só lê ou também age em seu nome." />
+  <LinkCard title="Criar demandas e mencionar pessoas pelo Pergunte ao Graao" href="/ia/pergunte-ao-graao/" description="Peça ao Graao para criar e distribuir uma demanda na Produção de um cliente, e use @ e # para citar pessoas, clientes, telas e demandas como pílulas clicáveis." />
+  <LinkCard title="Conversar com a IA dentro da subconta" href="/ia/pergunte-a-subconta/" description="Libere para quem você escolher o chat com IA de cada subconta, que leva o nome dela, só enxerga os dados daquela subconta e dos módulos da pessoa e executa ações depois de um Confirmar." />
 </CardGrid>
 {/* fim dos artigos */}

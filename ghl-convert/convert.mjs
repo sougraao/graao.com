@@ -430,10 +430,7 @@ export function convert(source, meta) {
       case 'contact_changed': { const c = (t.conditions || []).find(x => /^contact\./.test(x.field)); return [make('contact_changed', { field: c ? (fieldRef(c.id || c.field.slice(8)) || c.field.slice(8)) : '' })]; }
       case 'proposal_estimate_update': return [make('document_status', { status: { SIGNED: 'signed', COMPLETED: 'completed', VIEWED: 'viewed', SENT: 'sent' }[val('status')] || '', templateId: '' })];
       case 'trigger_link': { const l = val('link.id'); const tag = linkTag(l); ensureTag(tag); return [make('trigger_link_clicked', { linkId: linkById.get(l)?.id || '' })]; }
-      case 'call_status': {
-        const statuses = [...new Set([].concat(val('call_status') || []).map(s => ({ busy: 'busy', voicemail: 'voicemail', 'no-answer': 'missed', canceled: 'missed', completed: 'answered', failed: 'failed' }[s] || 'missed')))];
-        return statuses.map(status => make('call_details', { direction: val('message.direction') || '', status, numberId: '' }));
-      }
+      case 'call_status': note('Gatilho de ligação do GHL (call_status) não foi importado: ligações não existem no graao.'); return [];
       case 'reputation_review_received': return [make('review_received', { maxScore: String(Math.min(4, Number(val('review.rating')) || 3)) })];
       case 'opportunity_decay': return [make('stale_opportunity', { days: Number(val('opportunity.lastActionDate')) || 7, stageId: '' })];
       case 'ig_comment_on_post': return [make('social_comment_received', { network: 'instagram', keyword: [].concat(val('ig.body') || [])[0] || '' })];

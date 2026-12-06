@@ -11,7 +11,6 @@ const SETUP = {
   cloudflare: 'CLOUDFLARE_API_TOKEN',
   hostinger: 'HOSTINGER_API_TOKEN',
   wuzapi: 'WUZAPI_BASE_URL e WUZAPI_ADMIN_TOKEN',
-  twilio: 'TWILIO_ACCOUNT_SID e TWILIO_AUTH_TOKEN (só se o graao usar a telefonia)',
   resend: 'RESEND_API_KEY com acesso total',
   meta: 'META_APP_ID e META_APP_SECRET'
 };
@@ -93,7 +92,6 @@ export function platformPage(view, { h, tr = x => x }) {
     <section class="surface padded pf-settings"><h2>${h(tr('Alertas e planos'))}</h2>
       <form data-ag-form="pf-settings" class="field-grid">
         <label>${h(tr('E-mail para alertas'))}<input name="alertEmail" type="email" maxlength="200" value="${h(view.settings.alertEmail)}" placeholder="voce@empresa.com"></label>
-        <label>${h(tr('Saldo mínimo do Twilio (US$)'))}<input name="twilioMinUsd" type="number" min="0" max="10000" step="1" value="${h(view.settings.twilioMinUsd)}"></label>
         <label>${h(tr('Plano do Supabase'))}<select name="supabase">${option('free', plans.supabase || 'free')}${option('pro', plans.supabase)}</select></label>
         <label>${h(tr('Plano da Vercel (se a API não informar)'))}<select name="vercel">${option('hobby', plans.vercel || 'hobby')}${option('pro', plans.vercel)}</select></label>
         <div class="pf-actions"><button class="primary">${h(tr('Salvar'))}</button><p class="form-status" role="status"></p></div>

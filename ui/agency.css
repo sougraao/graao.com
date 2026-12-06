@@ -172,6 +172,7 @@ label.ag-sw{position:relative;display:inline-flex;width:38px;height:22px;flex:no
 .dk-logo{max-height:28px;max-width:140px;object-fit:contain}.dk-mark{width:32px;height:32px;border-radius:var(--r-control)}.dk-card small{opacity:.8}
 .dk-button{background:var(--btn);color:var(--btn-fg);border-radius:var(--r-control);padding:7px 10px;text-align:center;font-size:13px;font-weight:600}
 .dk-status{display:grid;gap:8px}.dk-steps{margin:0;padding-left:18px;display:grid;gap:4px}
+.dk-domain{display:grid;gap:6px;align-content:start}.dk-domain p{margin:0}.dk-domain-label{font-size:13px;font-weight:600}
 @media (max-width:980px){.dk-layout{grid-template-columns:1fr}.dk-aside{position:static}}
 .dk-presets .dk-preset{display:inline-flex;width:auto;gap:0}
 /* Central de IA → Painel de uso: one column per day, 7 to 90 of them */
@@ -343,3 +344,6 @@ label.ag-sw{position:relative;display:inline-flex;width:38px;height:22px;flex:no
 .ag-logo-display .choice:has(input:focus-visible){outline:2px solid var(--g-brand);outline-offset:2px}
 .ag-logo-display small{grid-column:1/-1}
 @media (max-width:640px){.ag-logo-display{grid-template-columns:1fr}}
+/* Opção travada no usuário (ex.: Chat com IA, que só o dono libera): o aviso vai na linha de baixo. */
+label.check:has(.ag-check-note){display:grid;grid-template-columns:auto 1fr;column-gap:7px;row-gap:2px;align-items:center;cursor:not-allowed}
+.ag-check-note{grid-column:2;font-weight:500}

@@ -1,4 +1,5 @@
 import {tabAccountId} from './account-guard.js';
+import {askLabels, askTitle} from './account-ask-data.js';
 import {rodapeHtml} from './rodape.js';
 import {icon as i, logo, brandName, bootScreen, domainBrand} from './icons.js';
 import {nav,h,avatar,screens,publicView,money,fitLogo} from './screens.js';
@@ -29,7 +30,7 @@ import { mountAgentScreen } from './agents.js';
 import { mountAgentHub } from './agent-hub.js';
 import { installContentAI } from './content-ai.js';
 import { installReputation, reputationTabs } from './reputation.js';
-import { installProduction, myDemandsHref, myTurnCount, productionTabs } from './production.js';
+import { demandToFetch, installProduction, myDemandsHref, myTurnCount, panelSpot, productionTabs, restorePanelSpot } from './production.js';
 import { bindMyDemands } from './production-agency.js';
 import { afterSitesRender, installSites } from './sites.js';
 import { afterFormsRender, installForms } from './forms.js';
@@ -128,24 +129,6 @@ async function refreshConnectors(){
   catch(e){ if(c.workspace===ws) c.connectorStatus={error:e.message,workspace:ws}; }
   if(c.workspace===ws&&c.mode!=='agency'&&c.view==='settings'&&c.tab==='connectors') render();
 }
-// Telefonia: the sub-account's Twilio numbers (Configurações → Telefonia).
-async function refreshPhone(){
-  const ws=c.workspace;
-  try{ const live=await api(url('/api/phone/status')); if(c.workspace===ws) c.phoneSetup={...live,workspace:ws}; }
-  catch(e){ if(c.workspace===ws) c.phoneSetup={error:e.message,workspace:ws}; }
-  if(c.workspace===ws&&c.mode!=='agency'&&c.view==='settings'&&c.tab==='phone') render();
-}
-// Conversas → Discador: while a session is open, the screen follows the current call (unless a form is being filled).
-let dialerPoll=null;
-function followDialer(){
-  if(dialerPoll) return;
-  dialerPoll=setInterval(async()=>{
-    const open=(c.s?.dialer?.sessions||[]).some(row=>row.status!=='ended');
-    if(c.mode==='agency'||c.view!=='conversations'||c.tab!=='dialer'||!open){ clearInterval(dialerPoll); dialerPoll=null; return; }
-    if(document.activeElement?.closest?.('form[data-form="dialer-disposition"]')) return;
-    try{ await load(); render(); }catch{}
-  },4000);
-}
 // Serviços de e-mail: the sub-account's sending domain and its DNS records (re-checked with Resend while pending).
 async function refreshEmail(){
   const ws=c.workspace;
@@ -223,7 +206,8 @@ async function load(){
 const launchpadOff = () => c.s?.launchpad?.hidden === true;
 const homeHash = () => allowedView('launchpad') ? '#launchpad' : '#dashboard';
 // A Produção não segue a lista de módulos (spec 11.1): vale o `production` que o servidor calculou.
-const allowedView = id => id === 'production' ? c.access?.production === true : id === 'my-demands' ? c.access?.agency !== true : id === 'launchpad' && launchpadOff() ? false : id === 'launchpad' || id === 'home' ? !c.access?.modules || c.access.modules.length > 0 : !c.access?.modules || c.access.modules.includes(id) || (id === 'prancheta' && (!c.access?.modules || c.access.modules.includes('marketing') || c.access.modules.includes('prancheta')));
+// O Chat com IA (Pergunte ao <subconta>) também não: vale o `ask` que o dono da agência liberou para a pessoa.
+const allowedView = id => id === 'ask' ? c.access?.ask === true : id === 'production' ? c.access?.production === true : id === 'my-demands' ? c.access?.agency !== true : id === 'launchpad' && launchpadOff() ? false : id === 'launchpad' || id === 'home' ? !c.access?.modules || c.access.modules.length > 0 : !c.access?.modules || c.access.modules.includes(id) || (id === 'prancheta' && (!c.access?.modules || c.access.modules.includes('marketing') || c.access.modules.includes('prancheta')));
 // The agency's installed app (mobile-shell.js); outside it nothing changes.
 let mobileShell = { active: () => false, start: () => '', header: () => '', paint() {} };
 let agencyUI, agencyEnv, agencyLoading, openingWorkspace;
@@ -232,6 +216,35 @@ let agencyUI, agencyEnv, agencyLoading, openingWorkspace;
 const loadAgency = () => agencyLoading ??= import('./agency.js')
   .then(({ startAgency }) => (agencyUI = startAgency(agencyEnv)))
   .catch(error => { agencyLoading = null; throw error; });
+// Pergunte ao <subconta>: o componente de chat do Pergunte ao Graao (graao-chat.js), baixado na primeira vez que a
+// tela abre. Uma instância só; ao trocar de subconta ela recomeça, porque as conversas são de cada subconta e pessoa.
+let accountChat = null, accountChatLoading = null, accountChatWorkspace = '';
+async function mountAccountChat(host) {
+  const workspace = c.workspace;
+  if (!accountChat) {
+    const { createGraaoChat } = await (accountChatLoading ??= import('./graao-chat.js').catch(error => { accountChatLoading = null; throw error; }));
+    accountChat ??= createGraaoChat({
+      api, flash,
+      base: '/api/account-ask',
+      params: () => ({ workspace: c.workspace }),
+      hashBase: '#ask',
+      storageKey: 'graao.ask.account.settings',
+      labels: () => askLabels({ name: c.s?.profile?.name, modules: c.access?.modules }),
+      avatar: () => c.agency?.logo ? `<img class="sc-brand-logo" src="${h(c.agency.logo)}" alt="">` : logo,
+      // A IA usa a chave da OpenAI do dono da agência: só ele vê o atalho para conectá-la.
+      onOpenOpenAISettings: c.access?.person === 'owner' && c.access?.agency ? () => { location.hash = '#agency/settings/openai'; } : null,
+      getHeaders: () => c.access?.session ? {} : { 'X-Go-User': actingUser() },
+      // Ações pelo chat (askAct): o cartão "Confirmar ações"; depois de confirmar, os dados da subconta são lidos de novo
+      // para o "Abrir" de cada item achar o que as ações criaram ou mudaram.
+      proposals: { canAct: () => c.access?.act === true, onDecided: () => { void load().catch(() => {}); } }
+    });
+  }
+  if (!host.isConnected || workspace !== c.workspace || c.view !== 'ask') return;
+  // Trocou de subconta com uma conversa aberta: a conversa era da outra, então começa um chat novo.
+  const switched = accountChatWorkspace && accountChatWorkspace !== c.workspace;
+  if (accountChatWorkspace !== c.workspace) { accountChat.reset(); accountChatWorkspace = c.workspace; }
+  accountChat.mount(host, { conversationId: switched ? '' : c.tab });
+}
 const sessionDismissed=new Set();
 const inboxContext=()=>({c,mutate,render,flash,dialog,close});
 async function mutate(command){ const workspace=c.workspace;const d=await api(url('/api/action'),command);if(workspace===c.workspace){c.s=d.state;c.m=d.metrics;}return d.id; }
@@ -310,7 +323,7 @@ function route(){ const [key,tab,project]=location.hash.slice(1).split('/');
     app.innerHTML = `<main class="boot boot-error"><h1>Nenhum módulo disponível</h1><p>Seu acesso a esta subconta está ativo. Solicite as permissões necessárias à sua agência.</p><div class="inline-gap"><button class="secondary" data-act="workspaces">Trocar de workspace</button>${c.access?.agency ? '<a class="secondary" href="#agency/dashboard">Visão da agência</a>' : ''}</div></main>`;
     return;
   }
-  const nextTab=view==='link'?tab||'':view==='reporting'?(validTabs.reporting.includes(tab)?tab:'reports'):validTabs[view]?.includes(tab)?tab:'';
+  const nextTab=view==='link'?tab||'':view==='ask'?(/^[\w-]{4,80}$/.test(tab||'')?tab:''):view==='reporting'?(validTabs.reporting.includes(tab)?tab:'reports'):validTabs[view]?.includes(tab)?tab:'';
   const automationId = view === 'automation' ? project || '' : '';
   const opportunityViews = ['', 'pipeline', 'list'];
   const switchingOpportunityView = c.view === 'opportunities' && view === c.view &&
@@ -323,30 +336,44 @@ function route(){ const [key,tab,project]=location.hash.slice(1).split('/');
   c.agentId=view==='ai-agents'&&['agent','edit','base'].includes(nextTab)?project:'';
   // #production/<id> abre o painel da demanda por cima da última aba da Produção.
   c.demandId=view==='production'&&tab&&!validTabs.production.includes(tab)?tab:'';
+  // A demanda não está no estado carregado (o Abrir de uma demanda recém-criada na mesma subconta só troca o #):
+  // lê a subconta de novo uma vez, com "Abrindo a demanda…" no painel, antes de dizer que ela não existe.
+  if(view==='production'&&demandToFetch(c)){
+    const id=c.demandId, workspace=c.workspace;
+    c.demandFetched=id; c.demandLoading=id; render();
+    void load().catch(()=>{}).finally(()=>{ if(c.demandLoading===id) c.demandLoading=''; if(c.workspace===workspace&&c.view==='production'&&c.demandId===id) render(); });
+    return;
+  }
   if(view==='launchpad'){ render(); if(allowedView('settings')) void refreshSubWa(); return; }
   if(view==='settings'&&nextTab==='whatsapp'){ render(); void refreshSubWa(); return; }
   stopSubWaPoll();
   if(view==='payments'&&!nextTab||view==='settings'&&nextTab==='abacatepay'||view==='payments'&&nextTab==='document'&&!c.pay){ render(); void refreshPay(); return; }
   if(view==='dashboard'&&c.google?.workspace!==c.workspace||view==='settings'&&nextTab==='google'){ render(); void refreshGoogle(); return; }
   if(view==='settings'&&nextTab==='email'){ if(c.emailDomain?.workspace!==c.workspace) c.emailDomain=null; render(); void refreshEmail(); return; }
-  if(view==='conversations'&&nextTab==='dialer'){ render(); followDialer(); return; }
   if(view==='settings'&&nextTab==='connectors'){ if(c.connectorStatus?.workspace!==c.workspace) c.connectorStatus=null; render(); void refreshConnectors(); return; }
-  if(view==='settings'&&nextTab==='phone'){ if(c.phoneSetup?.workspace!==c.workspace){ c.phoneSetup=null; c.phoneSearch=null; } render(); void refreshPhone(); return; }
   render(); }
 const iconBtn=(name,label,attributes='',cls='icon-btn')=>`<button class="${cls}" aria-label="${tr(label)}" title="${tr(label)}" ${attributes}>${i(name,17)}</button>`;
 const navItem=([id,pt,ico])=>({href:`#${id}`,label:tr(pt),icon:ico,current:c.view===id});
+// Pergunte ao <subconta> entra logo depois do Painel, para quem o dono da agência liberou o Chat com IA.
+const askName=()=>askTitle(c.s?.profile?.name);
+const withAsk=list=>{
+  if(!allowedView('ask')) return list;
+  const item={href:'#ask',label:tr(askName()),icon:'spark',current:c.view==='ask'};
+  const at=list.findIndex(row=>row.href==='#dashboard');
+  return at<0?[item,...list]:[...list.slice(0,at+1),item,...list.slice(at+1)];
+};
 function appSidebar(brand){
   const items=nav.slice(0,-1).map((n,k)=>[n,k]).filter(([n])=>allowedView(n[0]));
   const links=(c.agency?.menuLinks||[]).map(l=>l.openIn==='Inside the app'?{href:`#link/${l.id}`,label:tr(l.title),icon:l.icon,current:c.view==='link'&&c.tab===l.id}:{href:l.url,label:tr(l.title),icon:l.icon,external:true});
   return sidebar({label:tr('Navegação'),home:c.access?.agency?'#agency/dashboard':homeHash(),brand,mark:c.agency?.logo?`<img class="ag-logo" src="${h(c.agency.logo)}" alt="">`:logo,show:sideBrand(brand!==brandName(c.agency?.brand)||c.agency?.logo?c.agency:null),
     account:{name:c.s.profile.name,caption:tr('Subconta · trocar'),attr:'data-act="workspaces"',tip:tr('Trocar de workspace')},
     toggle:'data-act="nav"',open:c.navOpen,
-    groups:[{title:tr('Principal'),items:items.filter(([,k])=>k<7).map(([n])=>navItem(n))},{title:tr('Crescimento'),items:items.filter(([,k])=>k>=7).map(([n])=>navItem(n))},{title:tr('Atalhos'),items:links}],
+    groups:[{title:tr('Principal'),items:withAsk(items.filter(([,k])=>k<7).map(([n])=>navItem(n)))},{title:tr('Crescimento'),items:items.filter(([,k])=>k>=7).map(([n])=>navItem(n))},{title:tr('Atalhos'),items:links}],
     footer:[...(c.access?.agency?[{href:'#agency/dashboard',label:tr('Visão da agência'),icon:'users'}]:[]),...(allowedView('settings')?[navItem(nav.at(-1))]:[])]});
 }
 function appTopbar(){
   const session = c.access?.session;
-  const active=nav.find(x=>x[0]===c.view), page=c.view==='link'?c.agency?.menuLinks.find(l=>l.id===c.tab)?.title||'Link':c.view==='my-demands'?tr('Minhas demandas'):tr(active?.[1]);
+  const active=nav.find(x=>x[0]===c.view), page=c.view==='link'?c.agency?.menuLinks.find(l=>l.id===c.tab)?.title||'Link':c.view==='my-demands'?tr('Minhas demandas'):c.view==='ask'?tr(askName()):tr(active?.[1]);
   const profileLabel = session?.name || tr('Perfil do workspace');
   const profileText = session?.name?.slice(0, 2).toUpperCase() || 'gr';
   return topbar({crumbs:[{label:c.s.profile.name,href:homeHash()},{label:page}],search:'data-act="search"',
@@ -381,6 +408,8 @@ function render(){
   const kanbanScroll = renderedView === viewKey ? G('.kanban')?.scrollLeft || 0 : 0;
   const timelineScroll = renderedView === viewKey ? G('[data-ep-tl-scroll]') : null, timelineAt = timelineScroll && [timelineScroll.scrollLeft, timelineScroll.scrollTop];
   renderedView = viewKey;
+  // Painel da demanda: guarda o campo com foco, o texto não salvo e a rolagem para devolver depois do desenho.
+  const productionSpot = c.view === 'production' ? panelSpot(document) : null;
   const agencyName=c.agency?.name&&!['My Agency','Minha agência'].includes(c.agency.name)?c.agency.name:'';
   const brand=agencyName||brandName(c.agency?.brand), customLink=c.agency?.menuLinks.find(l=>l.id===c.tab);
   const active=nav.find(x=>x[0]===c.view);
@@ -390,10 +419,13 @@ function render(){
   else applyBrandColor(c.agency?.primary, c.agency?.secondary, c.agency?.accent);
   const notices=(c.agency?.announcements||[]).filter(a=>!sessionDismissed.has(a.id)).map(a=>`<div class="ag-banner ${a.tone==='Warning'?'warn':a.tone==='Success'?'ok':''}" role="status"><b>${h(a.title)}</b><span>${h(a.body)}</span><button class="icon-btn" data-dismiss-notice="${h(a.id)}" aria-label="Dispensar aviso">${i('close',15)}</button></div>`).join('');
   const screenHtml=c.view==='link'?(customLink?`<div class="ag-frame"><iframe src="${h(customLink.url)}" title="${h(customLink.title)}" referrerpolicy="no-referrer" sandbox="allow-scripts allow-forms allow-same-origin allow-popups"></iframe><p class="dim">Se a página ficar em branco, o site não permite incorporação. <a class="text-link" href="${h(customLink.url)}" target="_blank" rel="noopener">Abrir em nova aba</a></p></div>`:'<div class="page"><p>Este link não está mais disponível.</p></div>'):screens[c.view](c);
-  app.innerHTML=`<div class="shell ${c.navOpen?'wide':''}">${mobileShell.active()?'':appSidebar(brand)}<div class="workspace">${mobileShell.active()?mobileShell.header():appTopbar()}${c.access?.name&&!c.access.session&&actingUser()?`<div class="ag-banner acting" role="status"><b>Agindo como ${h(c.access.name)}</b><span>Módulos e subcontas seguem as permissões deste usuário.</span><button class="secondary" data-act="stop-acting">Parar</button></div>`:''}${notices}${c.launchpadReturn && c.view!=='launchpad' && allowedView('launchpad') ?`<div class="lp-return"><a href="#launchpad/${h(c.launchpadReturn)}">${i('left',14)} Voltar ao guia</a><span>Continue a configuração. Seu progresso será reconhecido ao voltar.</span><button class="icon-btn" aria-label="Fechar lembrete do guia" data-act="launchpad-dismiss">${i('close',14)}</button></div>` : ''}<main id="screen" class="screen">${c.billingNotice==='past_due'?`<div class="page-notice"><p class="surface padded ag-warn" role="status">${h(tr('O pagamento do plano desta subconta foi recusado. Confira o cartão ou fale com a sua agência para não perder o acesso.'))}</p></div>`:''}${screenHtml}${rodapeHtml(brand)}</main></div></div>`;
+  app.innerHTML=`<div class="shell ${c.navOpen?'wide':''}">${mobileShell.active()?'':appSidebar(brand)}<div class="workspace">${mobileShell.active()?mobileShell.header():appTopbar()}${c.access?.name&&!c.access.session&&actingUser()?`<div class="ag-banner acting" role="status"><b>Agindo como ${h(c.access.name)}</b><span>Módulos e subcontas seguem as permissões deste usuário.</span><button class="secondary" data-act="stop-acting">Parar</button></div>`:''}${notices}${c.launchpadReturn && c.view!=='launchpad' && allowedView('launchpad') ?`<div class="lp-return"><a href="#launchpad/${h(c.launchpadReturn)}">${i('left',14)} Voltar ao guia</a><span>Continue a configuração. Seu progresso será reconhecido ao voltar.</span><button class="icon-btn" aria-label="Fechar lembrete do guia" data-act="launchpad-dismiss">${i('close',14)}</button></div>` : ''}<main id="screen" class="screen${c.view==='ask'?' screen-ask-chat':''}">${c.billingNotice==='past_due'?`<div class="page-notice"><p class="surface padded ag-warn" role="status">${h(tr('O pagamento do plano desta subconta foi recusado. Confira o cartão ou fale com a sua agência para não perder o acesso.'))}</p></div>`:''}${screenHtml}${rodapeHtml(brand)}</main></div></div>`;
   mobileShell.paint();
   if (getLanguage() === 'es') translateDom(app);
   mountBeautifulUI(G('#screen'), c, { render });
+  if (c.view === 'production') restorePanelSpot(document, productionSpot);
+  const chatHost = G('[data-graao-chat-host]');
+  if (chatHost) void mountAccountChat(chatHost); else accountChat?.unmount();
   if(c.view==='conversations'&&c.thread) {const area=G('.thread-messages');if(area)area.scrollTop=area.scrollHeight;}
   if(c.view==='dashboard') { G('#screen').scrollTop=previousScroll; }
   if(c.view==='marketing'&&c.tab==='events') placeTimeline(...(timelineAt||[]));
@@ -904,7 +936,6 @@ document.addEventListener('click',async ev=>{
       case 'account':await accounts.toggle(b);break;
       case 'new-workspace':dialog('Criar workspace',input('Nome do workspace','name','',true),{form:'workspace',buttons:'<button class="secondary" type="button" data-act="close">Cancelar</button><button class="primary">Criar workspace</button>'});break;
       case 'search':dialog('Buscar no workspace','<div id="search-results" class="bui-search-host"></div>');mountGlobalSearch();break;
-      case 'dialer':dialog('Discador','<p>O discador não está conectado. Chamadas de voz exigem a configuração de um provedor de telefonia autorizado.</p>');break;
       case 'updates':dialog('Novidades','<p>O graao está rodando localmente com tudo atualizado.</p>');break;
       case 'notifications':{
         // O sino conta também as demandas na vez da pessoa neste cliente (spec 9), com o atalho para Minhas demandas.
@@ -952,44 +983,11 @@ document.addEventListener('click',async ev=>{
       case 'abacate-refresh': c.pay=null; render(); await refreshPay(); break;
       case 'abacate-hooks': c.pay=await api(url('/api/abacatepay/workspace/refresh-webhook'),{}); render(); flash('Avisos do AbacatePay atualizados.'); break;
       case 'google-refresh': c.google=null; render(); await refreshGoogle(); break;
-      case 'dialer-next': {
-        const next=await api(url('/api/phone/dialer/next'),{});
-        await load(); render(); flash(next.done?tr('A fila acabou.'):tr('Chamando o próximo contato.')); followDialer();
-        break;
-      }
-      case 'dialer-hangup': await api(url('/api/phone/dialer/hangup'),{}); flash(tr('Ligação encerrada.')); setTimeout(async()=>{ await load(); render(); },1500); break;
-      case 'dialer-stop': await api(url('/api/phone/dialer/stop'),{}); await load(); render(); flash(tr('Discador encerrado.')); break;
-      case 'dialer-remove': await mutate({type:'dialer-queue-remove',data:{contactId:d.dialerContact}}); render(); break;
-      case 'dialer-clear': if(!await ask('Tirar todos os contatos pendentes da fila?', { ok: 'Esvaziar fila' })) break; await mutate({type:'dialer-queue-remove',data:{all:true}}); render(); break;
       case 'connectors-refresh': c.connectorStatus=null; render(); await refreshConnectors(); break;
       case 'connector-copy': await navigator.clipboard.writeText(d.connectorValue).then(()=>flash(tr('URL copiada.')),()=>flash(tr('Selecione a URL e copie.'),true)); break;
       case 'connector-disconnect': {
         if(!await ask('Desconectar este app?', { text: 'Os fluxos que usam os gatilhos e ações dele param de funcionar.', ok: 'Desconectar' })) break;
         c.connectorStatus={...await api(url('/api/connectors/disconnect'),{id:d.connectorId}),workspace:c.workspace}; await load(); render(); flash(tr('App desconectado.'));
-        break;
-      }
-      case 'phone-refresh': c.phoneSetup=null; render(); await refreshPhone(); break;
-      case 'phone-buy': {
-        const number=d.phoneNumber;
-        if(!await ask('Comprar este número?', { text: 'A Twilio cobra a mensalidade do número na conta da plataforma.', ok: 'Comprar', danger: false })) break;
-        c.phoneSetup={...c.phoneSetup,...await api(url('/api/phone/buy'),{number,name:''}),workspace:c.workspace}; c.phoneSearch=null;
-        await load(); render(); flash(tr('Número comprado. Escolha onde as ligações tocam.'));
-        break;
-      }
-      case 'phone-release': {
-        if(!await ask('Liberar este número?', { text: 'Ele volta para a Twilio e pode não ser recuperado.', ok: 'Liberar' })) break;
-        c.phoneSetup={...c.phoneSetup,...await api(url('/api/phone/release'),{id:d.phoneId}),workspace:c.workspace};
-        await load(); render(); flash(tr('Número liberado.'));
-        break;
-      }
-      case 'phone-call': {
-        let agentPhone='';
-        try{ agentPhone=localStorage.getItem('graao-agent-phone')||''; }catch{}
-        agentPhone=await askText('Qual é o seu telefone?',{text:'O Graao liga primeiro para o seu telefone e, quando você atender, completa a ligação com o contato.',value:agentPhone,type:'tel',ok:'Ligar agora'});
-        if(!agentPhone) break;
-        try{ localStorage.setItem('graao-agent-phone',agentPhone); }catch{}
-        await api(url('/api/phone/call'),{contactId:c.thread,agentPhone});
-        await load(); render(); flash(tr('Ligando para você. Atenda para falar com o contato.'));
         break;
       }
       case 'email-refresh': c.emailDomain=null; render(); await refreshEmail(); break;
@@ -1224,30 +1222,6 @@ document.addEventListener('submit',async ev=>{
       const {connectorId,...fields}=data;
       c.connectorStatus={...await api(url('/api/connectors/connect'),{id:connectorId,fields}),workspace:c.workspace};
       await load(); render(); flash(tr('App conectado. Os gatilhos e as ações dele já aparecem no editor de fluxos.')); return;
-    }
-    else if(name==='dialer-start'){
-      c.dialerAgent=data.agentPhone||'';
-      await api(url('/api/phone/dialer/start'),{numberId:data.numberId||'',agentPhone:data.agentPhone||''});
-      await load(); render(); flash(tr('Ligando para você. Atenda para abrir o discador.')); followDialer(); return;
-    }
-    else if(name==='dialer-add-tag'){
-      const added=await mutate({type:'dialer-queue-add',data:{tag:data.tag||''}});
-      render(); flash(`${tr('Contatos adicionados à fila')}: ${Number(added)||0}`); return;
-    }
-    else if(name==='dialer-disposition'){
-      await mutate({type:'dialer-disposition',data:{callId:data.callId,disposition:data.disposition,note:data.note||''}});
-      if(data.next==='1'){ const next=await api(url('/api/phone/dialer/next'),{}); await load(); render(); flash(next.done?tr('Resultado salvo. A fila acabou.'):tr('Resultado salvo. Chamando o próximo contato.')); return; }
-      await load(); render(); flash(tr('Resultado salvo.')); return;
-    }
-    else if(name==='phone-search'){
-      c.phoneSearchArea=data.areaCode||'';
-      c.phoneSearch=(await api(url('/api/phone/search'),{areaCode:data.areaCode||'',contains:data.contains||''})).numbers;
-      render(); return;
-    }
-    else if(name==='phone-number'){
-      await mutate({type:'phone-number-save',data:{id:data.id,name:data.name||'',forward:data.forward||'',timeout:Number(data.timeout)||20,record:data.record==='on',voicemail:data.voicemail==='on',greeting:data.greeting||'',mode:data.mode||'forward',
-        voiceAgentId:data.voiceAgentId||'',voiceWelcome:data.voiceWelcome||'',voice:data.voice||'',voiceTransfer:data.voiceTransfer||'',voiceServiceId:data.voiceServiceId||'',voiceMaxMinutes:Number(data.voiceMaxMinutes)||10}});
-      await refreshPhone(); flash(tr('Número salvo.')); return;
     }
     else if(name==='email-domain-add'){
       c.emailDomain={...await api(url('/api/email/workspace/add'),{domain:data.domain,localPart:data.localPart}),workspace:c.workspace};

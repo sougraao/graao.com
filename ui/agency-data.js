@@ -87,11 +87,15 @@ export const collections = {
     ['accounts', 'Subcontas (nenhuma selecionada = todas)', 'multi', false, '@accounts'], ['published', 'Publicado', 'check']
   ] },
   users: { label: 'Usuário', max: 100, fields: [
-    ['first', 'Nome', 'text', true], ['last', 'Sobrenome', 'text', true], ['email', 'E-mail', 'email', true], ['phone', 'Telefone', 'tel'],
+    ['first', 'Nome', 'text', true], ['last', 'Sobrenome', 'text', true], ['handle', 'Identificador', 'handle'], ['email', 'E-mail', 'email', true], ['phone', 'Telefone', 'tel'],
     ['role', 'Função', 'select', true, agencyRoles], ['accounts', 'Acesso a subcontas (funções de conta)', 'multi', false, '@accounts'],
     ['permissions', 'Permissões de módulos', 'multi', false, '@modules'],
     // Só vale para funções de conta: elas nunca recebem a Produção por herança (spec 11.1).
-    ['production', 'Acessa a Produção', 'check']
+    ['production', 'Acessa a Produção', 'check'],
+    // Pergunte ao <subconta>: só o dono da agência marca (a IA usa a chave da OpenAI dele).
+    ['askAi', 'Acessa o Chat com IA nas subcontas', 'check'],
+    // Ações pelo chat (criar e alterar dados): também só o dono marca, e só vale com o Chat com IA.
+    ['askAct', 'Pode executar ações pelo chat', 'check']
   ] },
   plans: { label: 'Plano SaaS', max: 20, fields: [
     ['name', 'Nome do plano', 'text', true], ['price', 'Preço mensal (R$)', 'number', true], ['trialDays', 'Dias de teste', 'number'],
@@ -133,7 +137,6 @@ export const integrationCatalog = [
   ['abacatepay', 'AbacatePay', 'pay', 'Payments', 'Collect invoices, store orders and SaaS subscriptions by Pix or card.'],
   ['google', 'Google Workspace', 'cal', 'Calendars', 'Calendar sync and Business Profile reviews.'],
   ['meta', 'Meta', 'send', 'Social', 'Facebook and Instagram messages, leads and posts.'],
-  ['twilio', 'Twilio', 'chat', 'Phone', 'SMS and voice through your own carrier account.'],
   ['mailgun', 'Mailgun', 'mail', 'Email', 'Transactional and campaign email delivery.'],
   ['quickbooks', 'QuickBooks', 'chart', 'Accounting', 'Sync invoices and payments to accounting.'],
   ['slack', 'Slack', 'chat', 'Team', 'Send workflow notifications to channels.'],
@@ -183,8 +186,8 @@ export const marketplaceCategories = [
 
 // SaaS Configurator: wallet products whose usage the agency can rebill with a markup (1× = at cost, up to 10×).
 export const rebillProducts = [
-  ['phone', 'Phone calls and SMS'], ['email', 'Email sending'], ['automations', 'Premium workflow actions'], ['ai', 'Conversation and content AI'],
-  ['whatsapp', 'WhatsApp messages'], ['voice-ai', 'Voice AI minutes'], ['enrichment', 'Contact enrichment'], ['domains', 'Domain purchases']
+  ['email', 'Email sending'], ['automations', 'Premium workflow actions'], ['ai', 'Conversation and content AI'],
+  ['whatsapp', 'WhatsApp messages'], ['enrichment', 'Contact enrichment'], ['domains', 'Domain purchases']
 ];
 export const maxMarkup = 10;
 // Products whose usage is metered and charged to the sub-account wallets (7.1):
@@ -192,8 +195,7 @@ export const maxMarkup = 10;
 export const walletProducts = [
   ['ai', 'IA (agentes, conteúdo, resumos)', 'R$ por US$ 1 de consumo da OpenAI', 5.8, 'US$ de consumo'],
   ['email', 'E-mails enviados', 'R$ por 1.000 e-mails', 0.6, 'e-mail'],
-  ['whatsapp', 'Mensagens de WhatsApp enviadas', 'R$ por mensagem', 0, 'mensagem'],
-  ['phone', 'Ligações (Twilio)', 'R$ por minuto de ligação', 0.12, 'minuto']
+  ['whatsapp', 'Mensagens de WhatsApp enviadas', 'R$ por mensagem', 0, 'mensagem']
 ];
 
 // Per-sub-account switches shown on Settings tabs: [key, title, description, enabled by default].
