@@ -29,6 +29,7 @@ export const usageKinds = [
   ['conversations', 'Conversas (sugestões e resumos)'],
   ['kb-index', 'Bases de conhecimento (indexação)'],
   ['ask', 'Chat com IA nas subcontas'],
+  ['live-voice', 'Lives (voz dos SuperChats)'],
   ['other', 'Outros usos de IA']
 ];
 

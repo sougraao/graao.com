@@ -22,6 +22,7 @@ import { blogScreen, blogTabs } from './blogs.js';
 import { storeScreen, storeTabs } from './stores.js';
 import { webinarScreen, webinarTabs } from './webinars.js';
 import { qrScreen, qrTabs } from './qr-codes.js';
+import { liveScreen, liveTabs } from './live.js';
 import { analyticsScreen, analyticsTabs } from './sites-analytics.js';
 import {automationScreen} from './automation.js';
 import {portalAdminScreen, portalTabs} from './client-portal.js';
@@ -76,7 +77,12 @@ const primary=(label,key,extra='')=>`<button class="primary" data-edit="${key}" 
 const action=(label,action,ico='')=>`<button class="secondary" data-act="${action}">${ico?i(ico,16):''}${label}</button>`;
 const link=(label,view)=>`<a class="text-link" href="#${view}">${label} ${i('arrow',15)}</a>`;
 export const tabs=(values,current)=>`<div class="tabs" aria-label="Seção">${values.map(([value,label])=>`<button data-tab="${value}" class="${value===current?'selected':''}" aria-pressed="${value===current}">${label}</button>`).join('')}</div>`;
+// Which tabs of a tab row the person may open (app.js sets it from the permissions): the Lives tab inside Sites
+// follows the Lives module, the other Sites tabs follow Sites.
+let tabGate = null;
+export const setTabGate = fn => { tabGate = fn; };
 export function utabs({ key, items, current, content = '', label = 'Seções', nested = false, flush = false, fill = false, className = '' }) {
+  if (tabGate) items = items.filter(entry => tabGate(key, Array.isArray(entry) ? entry[0] : entry.value));
   const buttons = items.map(entry => {
     const item = Array.isArray(entry) ? { value: entry[0], label: entry[1] } : entry;
     const on = item.value === current;
@@ -298,6 +304,7 @@ function sites(c){
   if(blogTabs.includes(c.tab)) return blogScreen(c);
   if(storeTabs.includes(c.tab)) return storeScreen(c);
   if(webinarTabs.includes(c.tab)) return webinarScreen(c);
+  if(liveTabs.includes(c.tab)) return liveScreen(c);
   if(qrTabs.includes(c.tab)) return qrScreen(c);
   if(analyticsTabs.includes(c.tab)) return analyticsScreen(c);
   if(!['forms','submissions'].includes(c.tab)) return sitesScreen(c);

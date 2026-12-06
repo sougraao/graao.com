@@ -5,6 +5,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { buildWorkflowContext, evaluateExpression, resolveTemplate } from './expressions.mjs';
 import { scoreTriggerMatches } from './scoring-model.mjs';
 import { canMessage } from './preference-model.mjs';
+import { liveWorkflowAlert } from './live-model.mjs';
 import { slaRecords } from './ui/conversation-sla.js';
 import { connectorStep } from './ui/connectors-data.js';
 import { actionSpec, aiExtractFields, aiOptions, aiVariableName, allActions, allTriggers, eachStep, removedSteps, splitPercent, stepLabel, triggerSpec, upgradeWorkflow } from './ui/workflow-data.js';
@@ -398,6 +399,9 @@ export function createEngine({ add, now, preferencePath = null, makeAffiliate = 
       case 'trigger_link_clicked': return !c.linkId || c.linkId === ctx.linkId;
       case 'chat_started': return !c.widgetId || c.widgetId === ctx.widgetId;
       case 'webinar_registered': return !c.webinarId || c.webinarId === ctx.webinarId;
+      case 'live_superchat_received': return (!c.liveId || c.liveId === ctx.liveId) && (!c.source || c.source === ctx.source) && (!(Number(c.minAmount) > 0) || Number(ctx.amount) >= Number(c.minAmount));
+      case 'live_goal_reached': return !c.liveId || c.liveId === ctx.liveId;
+      case 'live_status_changed': return (!c.liveId || c.liveId === ctx.liveId) && (!c.status || c.status === ctx.status);
       case 'loyalty_reward_redeemed': return !c.rewardId || c.rewardId === ctx.rewardId;
       case 'loyalty_tier_changed': return !c.tier || String(c.tier).toLowerCase() === String(ctx.tier || '').toLowerCase();
       case 'preferences_changed': return !c.all || c.all === ctx.all;
@@ -477,7 +481,7 @@ export function createEngine({ add, now, preferencePath = null, makeAffiliate = 
   function perform(s, run, node, depth, id) {
     if (removedTelephony.has(node.type)) return TELEPHONY_GONE;
     const contact = contactOf(s, run.contactId), c = node.config || {}, text = value => merge(value, s, contact, run);
-    const needsContact = !['internal_notification', 'custom_event', 'webhook', 'create_task', 'create_social_post', 'update_custom_value', 'date_format', 'number_format', 'list_format', 'create_contact', 'find_contact'].includes(node.type);
+    const needsContact = !['internal_notification', 'custom_event', 'webhook', 'create_task', 'create_social_post', 'update_custom_value', 'date_format', 'number_format', 'list_format', 'create_contact', 'find_contact', 'live_show_alert'].includes(node.type);
     if (needsContact && !contact) return 'sem contato';
     const message = (channel, body, subject = '') => add(s, 'messages', { contactId: contact.id, body: text(body).slice(0, 5000), subject, channel, direction: 'Outbound', read: true, starred: false, origin: 'workflow', workflowId: run.workflowId });
     switch (node.type) {
@@ -870,6 +874,10 @@ export function createEngine({ add, now, preferencePath = null, makeAffiliate = 
         if (!contact.phone) { messageFailed(s, { messageId: row.id, reason: 'no_phone' }, depth); return 'erro: contato sem telefone'; }
         outbox(s, { kind: 'whatsapp-interactive', runId: run.id, phone: contact.phone, interactive: { kind, body, options, buttonText: kind === 'list' ? text(c.buttonText).trim().slice(0, 20) : '', footer: text(c.footer).trim().slice(0, 60) }, contactId: contact.id, messageId: row.id });
         return `${kind === 'buttons' ? 'botões' : kind === 'list' ? 'lista' : 'enquete'} na fila de envio`;
+      }
+      case 'live_show_alert': {
+        const out = liveWorkflowAlert(s, { liveId: c.liveId, name: text(c.name || ''), message: text(c.message || ''), pin: c.pin === 'yes' }, { add, now });
+        return out.problem ? `erro: ${out.problem}` : 'alerta enviado para a live';
       }
       case 'internal_notification': add(s, 'teamMessages', { author: 'Automação', body: `${run.name}: ${text(c.body)}`.slice(0, 2000) }); return 'enviada ao chat interno';
       case 'create_task': {
@@ -1744,6 +1752,8 @@ export function createEngine({ add, now, preferencePath = null, makeAffiliate = 
       const service = (s.services || []).find(item => item.id === row.serviceId);
       if (service) emit(s, 'service_booked', { ...base, serviceId: service.id, kind: service.kind, appointmentId: row.id, title: service.name });
     }
+    // A live saved as "Ao vivo" or "Encerrada" (the studio's status select or a new live already on air).
+    if (key === 'liveSessions' && (prior?.status || 'draft') !== row.status && ['live', 'ended'].includes(row.status)) emit(s, 'live_status_changed', { contactId: '', liveId: row.id, live: row.title, status: row.status });
     if (key === 'reviews' && !prior) emit(s, 'review_received', { contactId: row.contactId || '', score: row.score });
     if (key === 'orders' && prior && prior.status !== row.status && row.status === 'Paid') emit(s, 'order_paid', { ...base, storeId: row.storeId, total: row.total });
     if (key === 'orders' && prior && prior.status !== row.status && row.status === 'Fulfilled') emit(s, 'order_fulfilled', { ...base, storeId: row.storeId, total: row.total });

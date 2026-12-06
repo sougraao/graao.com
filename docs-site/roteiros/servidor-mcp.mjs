@@ -21,6 +21,10 @@ export default {
   passos: [
     { nome: 'endereco', acao: abrirTela, destacar: '.mcp-copy' },
     { nome: 'guia-do-claude', acao: page => page.locator('.mcp-guide summary').first().click(), destacar: '.mcp-guide[open]' },
+    { nome: 'guia-do-chatgpt', acao: async page => {
+      await page.locator('.mcp-guide[open] summary').click();
+      await page.locator('.mcp-guide summary', { hasText: 'ChatGPT' }).click();
+    }, destacar: '.mcp-guide[open]' },
     { nome: 'autorizar', acao: async page => {
       await page.route('https://claude.ai/**', rota => rota.abort());
       const pedido = await page.evaluate(async retorno => {
@@ -50,5 +54,18 @@ export default {
       await page.evaluate(() => document.querySelector('[data-mcp-grants]').scrollIntoView({ block: 'center' }));
     }, destacar: '[data-mcp-grants] .line-item' },
     { nome: 'o-que-a-ia-pode-fazer', acao: page => page.evaluate(() => document.querySelector('[data-mcp-tools]').closest('section').scrollIntoView({ block: 'start' })) },
+    { nome: 'acoes-das-lives', acao: page => page.locator('[data-mcp-tools] > div:has(h3:text-is("Lives"))').evaluate(no => no.scrollIntoView({ block: 'center' })),
+      destacar: '[data-mcp-tools] > div:has(h3:text-is("Lives"))' },
+    { nome: 'escopos-das-lives', acao: async page => {
+      await page.goto(page.url().replace(/#.*$/, '#agency/settings/private-integrations'), { waitUntil: 'networkidle' });
+      await page.locator('[data-ag="private-integration"]').first().click();
+      const d = page.locator('dialog[open]');
+      await d.locator('[name="name"]').fill('Painel da live');
+      await d.locator('[name="description"]').fill('Mostra a arrecadação e os alertas da live no telão');
+      for (const escopo of ['lives.read', 'lives.write']) await d.locator(`input[name="scopes"][value="${escopo}"]`).check({ force: true });
+      // As duas linhas das lives ficam em destaque (o destaque do capturador pega só um elemento). É o último print.
+      await d.locator('label:has(input[value="lives.read"])').evaluate(no => no.scrollIntoView({ block: 'center' }));
+      await d.locator('label:has(input[value^="lives."])').evaluateAll(nos => nos.forEach(no => { no.style.outline = '3px solid #ff6b1a'; no.style.outlineOffset = '3px'; }));
+    } },
   ],
 };

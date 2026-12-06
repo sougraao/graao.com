@@ -25,15 +25,15 @@ Cada pessoa que usa o graao tem um usuário com um papel. O papel diz onde ela a
 
 2. Preencha **Nome**, **Sobrenome** e **E-mail** da pessoa. O **Identificador** vem preenchido pelo nome (`marina`): é o que a equipe digita depois do `@` para mencionar a pessoa no Pergunte ao Graao e nos comentários das demandas. Troque se quiser. Em **Função**, escolha o papel: **Dono da agência**, **Admin da agência**, **Usuário da agência**, **Admin da conta** ou **Usuário da conta**.
 
-   <Print src="docs/configuracoes/usuarios-e-permissoes/02-dados-e-funcao.1a555f98.webp" alt="Janela Novo usuário com nome, sobrenome, o identificador @marina, e-mail e a função Usuário da conta." />
+   <Print src="docs/configuracoes/usuarios-e-permissoes/02-dados-e-funcao.940dea99.webp" alt="Janela Novo usuário com nome, sobrenome, o identificador @marina, e-mail e a função Usuário da conta." />
 
 3. Em **Acesso a subcontas**, marque os clientes em que a pessoa vai trabalhar. Em **Permissões de módulos**, marque os módulos liberados e, em **Modo de acesso**, escolha **Somente módulos selecionados**. Clique em **Criar**.
 
-   <Print src="docs/configuracoes/usuarios-e-permissoes/03-acesso-e-modulos.4566d6d1.webp" alt="Janela Novo usuário com acesso à Clínica Sorriso Leve e os módulos Conversas, Contatos e Calendários marcados, no modo Somente módulos selecionados." />
+   <Print src="docs/configuracoes/usuarios-e-permissoes/03-acesso-e-modulos.f41557ef.webp" alt="Janela Novo usuário com acesso à Clínica Sorriso Leve e os módulos Conversas, Contatos e Calendários marcados, no modo Somente módulos selecionados." />
 
 4. O usuário aparece na lista com a função, as subcontas e quantos módulos estão liberados. Use **Editar** para mudar o acesso e **Agir como** para ver o graao exatamente como essa pessoa vê.
 
-   <Print src="docs/configuracoes/usuarios-e-permissoes/04-usuario-criado.d49eb84a.webp" alt="Lista da equipe com Marina Lopes, Usuário da conta, acesso à Clínica Sorriso Leve e 3 módulos permitidos." />
+   <Print src="docs/configuracoes/usuarios-e-permissoes/04-usuario-criado.304e0827.webp" alt="Lista da equipe com Marina Lopes, Usuário da conta, acesso à Clínica Sorriso Leve e 3 módulos permitidos." />
 
 </Steps>
 
@@ -77,6 +77,13 @@ Marque **Acessa o Chat com IA nas subcontas** no usuário. Só o dono da agênci
 
 **Como deixo alguém pedir ações ao chat da subconta?**
 Marque **Pode executar ações pelo chat** no usuário, junto com **Acessa o Chat com IA nas subcontas**. Só o dono da agência muda essa opção. A pessoa passa a pedir ações em palavras, e o chat só executa depois que ela clica em **Confirmar**, dentro dos módulos que ela já abre. Veja [como pedir ações ao chat](/ia/pergunte-a-subconta/#pedir-ações-ao-chat).
+
+**Como libero só as Lives para alguém, sem os sites?**
+Em **Permissões de módulos**, marque **Lives** e deixe **Sites e Funis** desmarcado. A pessoa abre **Sites** e vê só a aba **Lives**, com o estúdio, os SuperChats e o overlay do OBS. Quem já tinha **Sites e Funis** antes de as Lives virarem um módulo próprio ganhou **Lives** junto; desmarque se não quiser. O mesmo vale para os módulos de um plano do Configurador SaaS: sem **Lives** no plano, a página pública e o overlay das lives da subconta ficam indisponíveis.
+
+<Print src="docs/configuracoes/usuarios-e-permissoes/05-so-lives.f5cb68cd.webp" alt="Janela Novo usuário de Rafael Costa com acesso à Academia Pulso Forte e só o módulo Lives marcado, com Sites e Funis desmarcado." />
+
+<Print src="docs/configuracoes/usuarios-e-permissoes/06-so-lives-na-subconta.2bdcda34.webp" alt="Subconta Academia Pulso Forte aberta com Agir como Rafael Costa: o menu só tem Sites, e Sites mostra só a aba Lives." />
 
 **Quem pode mudar o acesso de um dono da agência?**
 Só outro dono da agência. Admins da agência não conseguem dar o papel de dono nem mudar um usuário que já é dono.

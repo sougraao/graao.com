@@ -1178,13 +1178,13 @@ function enhanceIconSwapButton(btn) {
   if (!(btn instanceof HTMLElement) || btn.matches(ICON_SWAP_EXCLUDED) || btn.classList.contains('graao-icon-swap')) return;
   if (btn.dataset.graaoIconSwap === '1') return;
   const original = [...btn.childNodes];
-  if (!original.some(n => n.nodeType === Node.TEXT_NODE && n.textContent.trim()) && !btn.querySelector('svg, .sr-only')) return;
+  // Só o botão que já tem ícone troca o ícone pela seta; o botão só com texto fica como está, sem ícone inventado.
+  const existingIcon = original.find(n => n.nodeType === Node.ELEMENT_NODE && n.nodeName.toLowerCase() === 'svg');
+  if (!existingIcon) return;
 
   const iconWrap = document.createElement('span');
   iconWrap.className = 'graao-icon-swap-icon';
-  const existingIcon = original.find(n => n.nodeType === Node.ELEMENT_NODE && n.nodeName.toLowerCase() === 'svg');
-  if (existingIcon) iconWrap.append(existingIcon);
-  else iconWrap.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true"><path d="M12 2l2.4 7.2L22 12l-7.6 2.8L12 22l-2.4-7.2L2 12l7.6-2.8z"/></svg>';
+  iconWrap.append(existingIcon);
 
   const label = document.createElement('span');
   label.className = 'graao-icon-swap-label';

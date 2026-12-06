@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { createSocialRoutes } from './routes/social.mjs';
 import { createPortalRoutes } from './routes/portal.mjs';
 import { createPranchetaRoutes } from './routes/prancheta.mjs';
@@ -18,6 +19,7 @@ import { createReputationRoutes } from './routes/reputation.mjs';
 import { createSiteRoutes } from './routes/sites.mjs';
 import { createWebinarRoutes } from './routes/webinars.mjs';
 import { createQrRoutes } from './routes/qr.mjs';
+import { createLiveRoutes } from './routes/live.mjs';
 import { createAffiliateRoutes } from './routes/affiliates.mjs';
 import { createOfferApiRoutes, createOfferPageRoutes } from './routes/offers.mjs';
 import { createPaymentLinkRoutes } from './routes/payment-links.mjs';
@@ -109,6 +111,8 @@ import { cleanTouch, touchFromVisit } from './ui/ads-data.js';
 import { freshSecret, googleConfigured, googleError, googleReports, listLocations, locationDetails } from './google-integrations.mjs';
 import { gbpChecklist } from './ui/gbp-data.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { EventEmitter } from 'node:events';
+import { settleLiveSuperchat } from './live-model.mjs';
 
 // Per request: the affiliate referral cookies a public visitor carries (one per workspace).
 const requestScope = new AsyncLocalStorage();
@@ -136,7 +140,7 @@ function referralsOf(req) {
   return refs;
 }
 // Visitor-facing requests (pages, forms, store, chat, webinar, offers). App screens never attribute.
-const publicRequest = path => !path.startsWith('/api/') || /^\/api\/(store|chat|webinar|offer|avaliar|depoimento)\//.test(path);
+const publicRequest = path => !path.startsWith('/api/') || /^\/api\/(store|chat|webinar|offer|live|avaliar|depoimento)\//.test(path);
 import { folded, prospectSearchText } from './ui/prospecting-data.js';
 import { snapshotAssets } from './ui/agency-data.js';
 import { effectiveAccess, hasModule, requireAgencyCommand, requireCapability, requireModule, requireRecordEffects, requireSetupModules, workspaceView } from './authorization.mjs';
@@ -146,7 +150,7 @@ import { confirmFlowDelete } from './production-flows.mjs';
 import { canProduce } from './production-access.mjs';
 import { authUrl, createOAuthVerifier, publish as socialPublish, seal, unseal } from './social-providers.mjs';
 import { quickReplies, sendMetaCommentReply, sendMetaMessage, subscribeMetaPage } from './meta-messaging.mjs';
-import { generateImage, startVideo, videoContent, videoStatus } from './openai-media.mjs';
+import { generateImage, speak, startVideo, videoContent, videoStatus } from './openai-media.mjs';
 import { inboundAddress } from './email-inbound.mjs';
 import { CHUNK_BYTES } from './reputation-media.mjs';
 import { network } from './ui/social-data.js';
@@ -202,7 +206,7 @@ export const staticFiles = new Map([
   ['/dashboard.js','text/javascript; charset=utf-8'], ['/dashboard-data.js','text/javascript; charset=utf-8'],
   ['/dashboard-controls.js','text/javascript; charset=utf-8'], ['/dashboard-metrics.js','text/javascript; charset=utf-8'], ['/dashboard.css','text/css; charset=utf-8'],
   ['/reports.js','text/javascript; charset=utf-8'], ['/report-data.js','text/javascript; charset=utf-8'], ['/reports.css','text/css; charset=utf-8'],
-  ['/studio.js','text/javascript; charset=utf-8'], ['/sites.js','text/javascript; charset=utf-8'], ['/forms.js','text/javascript; charset=utf-8'], ['/form-fields.js','text/javascript; charset=utf-8'], ['/forms.css','text/css; charset=utf-8'], ['/blogs.js','text/javascript; charset=utf-8'], ['/stores.js','text/javascript; charset=utf-8'], ['/webinars.js','text/javascript; charset=utf-8'], ['/webinar-data.js','text/javascript; charset=utf-8'], ['/qr.js','text/javascript; charset=utf-8'], ['/verify.js','text/javascript; charset=utf-8'], ['/verify.css','text/css; charset=utf-8'], ['/qr-codes.js','text/javascript; charset=utf-8'], ['/sites-analytics.js','text/javascript; charset=utf-8'], ['/marketing-sites.css','text/css; charset=utf-8'], ['/stores.css','text/css; charset=utf-8'], ['/store-data.js','text/javascript; charset=utf-8'], ['/blogs.css','text/css; charset=utf-8'], ['/blog-data.js','text/javascript; charset=utf-8'], ['/chat-widgets.js','text/javascript; charset=utf-8'], ['/chat-widgets.css','text/css; charset=utf-8'], ['/chat-widget-data.js','text/javascript; charset=utf-8'], ['/studio-builder.js','text/javascript; charset=utf-8'], ['/resposta-da-api.js','text/javascript; charset=utf-8'], ['/studio-design.js','text/javascript; charset=utf-8'], ['/studio-builder.css','text/css; charset=utf-8'], ['/sites.css','text/css; charset=utf-8'], ['/studio-data.js','text/javascript; charset=utf-8'], ['/studio-blocks.js','text/javascript; charset=utf-8'], ['/site-template-data.js','text/javascript; charset=utf-8'], ['/studio.css','text/css; charset=utf-8'],
+  ['/studio.js','text/javascript; charset=utf-8'], ['/sites.js','text/javascript; charset=utf-8'], ['/forms.js','text/javascript; charset=utf-8'], ['/form-fields.js','text/javascript; charset=utf-8'], ['/forms.css','text/css; charset=utf-8'], ['/blogs.js','text/javascript; charset=utf-8'], ['/stores.js','text/javascript; charset=utf-8'], ['/webinars.js','text/javascript; charset=utf-8'], ['/webinar-data.js','text/javascript; charset=utf-8'], ['/live.js','text/javascript; charset=utf-8'], ['/live-data.js','text/javascript; charset=utf-8'], ['/live.css','text/css; charset=utf-8'], ['/qr.js','text/javascript; charset=utf-8'], ['/verify.js','text/javascript; charset=utf-8'], ['/verify.css','text/css; charset=utf-8'], ['/qr-codes.js','text/javascript; charset=utf-8'], ['/sites-analytics.js','text/javascript; charset=utf-8'], ['/marketing-sites.css','text/css; charset=utf-8'], ['/stores.css','text/css; charset=utf-8'], ['/store-data.js','text/javascript; charset=utf-8'], ['/blogs.css','text/css; charset=utf-8'], ['/blog-data.js','text/javascript; charset=utf-8'], ['/chat-widgets.js','text/javascript; charset=utf-8'], ['/chat-widgets.css','text/css; charset=utf-8'], ['/chat-widget-data.js','text/javascript; charset=utf-8'], ['/studio-builder.js','text/javascript; charset=utf-8'], ['/resposta-da-api.js','text/javascript; charset=utf-8'], ['/studio-design.js','text/javascript; charset=utf-8'], ['/studio-builder.css','text/css; charset=utf-8'], ['/sites.css','text/css; charset=utf-8'], ['/studio-data.js','text/javascript; charset=utf-8'], ['/studio-blocks.js','text/javascript; charset=utf-8'], ['/site-template-data.js','text/javascript; charset=utf-8'], ['/studio.css','text/css; charset=utf-8'],
   ['/design-workspace.js','text/javascript; charset=utf-8'], ['/design-workspace.css','text/css; charset=utf-8'],
   ['/automation.js','text/javascript; charset=utf-8'], ['/automation.css','text/css; charset=utf-8'], ['/expressions.js','text/javascript; charset=utf-8'], ['/workflow-data.js','text/javascript; charset=utf-8'], ['/workflow-builder.js','text/javascript; charset=utf-8'],
   ['/client-portal.js','text/javascript; charset=utf-8'], ['/app-link.js','text/javascript; charset=utf-8'], ['/media.js','text/javascript; charset=utf-8'], ['/media.css','text/css; charset=utf-8'], ['/scheduling.js','text/javascript; charset=utf-8'], ['/meetings.js','text/javascript; charset=utf-8'], ['/seo.js','text/javascript; charset=utf-8'], ['/wallet.js','text/javascript; charset=utf-8'], ['/wallet.css','text/css; charset=utf-8'], ['/labs.js','text/javascript; charset=utf-8'], ['/conversation-ai.js','text/javascript; charset=utf-8'], ['/labs-data.js','text/javascript; charset=utf-8'], ['/labs.css','text/css; charset=utf-8'], ['/seo.css','text/css; charset=utf-8'], ['/scheduling.css','text/css; charset=utf-8'], ['/portal-page.js','text/javascript; charset=utf-8'], ['/portal-community.js','text/javascript; charset=utf-8'], ['/portal-community-feed.js','text/javascript; charset=utf-8'], ['/portal-community-academy.js','text/javascript; charset=utf-8'], ['/portal-community.css','text/css; charset=utf-8'], ['/portal-smooth-scroll.js','text/javascript; charset=utf-8'],['/portal-loyalty.js','text/javascript; charset=utf-8'], ['/portal-course-extra.js','text/javascript; charset=utf-8'], ['/phone-input.js','text/javascript; charset=utf-8'], ['/locales/es.js','text/javascript; charset=utf-8'], ['/client-portal.css','text/css; charset=utf-8'], ['/courses.js','text/javascript; charset=utf-8'], ['/courses.css','text/css; charset=utf-8'], ['/communities.js','text/javascript; charset=utf-8'], ['/community-events.js','text/javascript; charset=utf-8'], ['/community-data.js','text/javascript; charset=utf-8'], ['/community-admin.js','text/javascript; charset=utf-8'], ['/course-builder-extra.js','text/javascript; charset=utf-8'], ['/certificates.js','text/javascript; charset=utf-8'], ['/tickets.js','text/javascript; charset=utf-8'], ['/sequences.js','text/javascript; charset=utf-8'], ['/loyalty.js','text/javascript; charset=utf-8'], ['/preferences.js','text/javascript; charset=utf-8'], ['/contact-trash.js','text/javascript; charset=utf-8'], ['/ticket-data.js','text/javascript; charset=utf-8'], ['/agency-desktop.js','text/javascript; charset=utf-8'], ['/certificate-data.js','text/javascript; charset=utf-8'],['/offers.js','text/javascript; charset=utf-8'], ['/documents.js','text/javascript; charset=utf-8'], ['/document-render.js','text/javascript; charset=utf-8'], ['/document-sign.js','text/javascript; charset=utf-8'], ['/document-sign.css','text/css; charset=utf-8'], ['/estimate-render.js','text/javascript; charset=utf-8'], ['/estimate-view.js','text/javascript; charset=utf-8'], ['/estimates.js','text/javascript; charset=utf-8'], ['/estimates.css','text/css; charset=utf-8'], ['/invoices.js','text/javascript; charset=utf-8'], ['/invoices.css','text/css; charset=utf-8'], ['/invoice-data.js','text/javascript; charset=utf-8'], ['/fiscal.js','text/javascript; charset=utf-8'], ['/tax-id.js','text/javascript; charset=utf-8'], ['/ledger.js','text/javascript; charset=utf-8'], ['/invoice-render.js','text/javascript; charset=utf-8'], ['/invoice-view.js','text/javascript; charset=utf-8'], ['/payment-settings.js','text/javascript; charset=utf-8'], ['/email-services.js','text/javascript; charset=utf-8'], ['/call-report.js','text/javascript; charset=utf-8'], ['/mobile-shell.js','text/javascript; charset=utf-8'], ['/agency-mobile.js','text/javascript; charset=utf-8'], ['/connectors.js','text/javascript; charset=utf-8'], ['/connectors-data.js','text/javascript; charset=utf-8'], ['/email-blocks.js','text/javascript; charset=utf-8'], ['/email-marketing.js','text/javascript; charset=utf-8'], ['/countdown-data.js','text/javascript; charset=utf-8'], ['/countdowns.js','text/javascript; charset=utf-8'], ['/checkout-data.js','text/javascript; charset=utf-8'], ['/catalog.js','text/javascript; charset=utf-8'], ['/orders.js','text/javascript; charset=utf-8'], ['/line-items.js','text/javascript; charset=utf-8'], ['/document-data.js','text/javascript; charset=utf-8'], ['/documents.css','text/css; charset=utf-8'], ['/communities.css','text/css; charset=utf-8'],
@@ -398,6 +402,17 @@ export function makeServer({
     flushLater(workspace);
   };
   const community = makeCommunity({ store, onEventJoin, onMemberJoin, onActivity: onCommunityActivity });
+  const liveBus = new EventEmitter();
+  liveBus.setMaxListeners(0);
+  // A paid SuperChat invoice: unlocks the SuperChat message into the live queue + OBS alert stream.
+  async function grantLiveSuperchat(workspace, invoice) {
+    let settled = false;
+    await store.change(workspace, current => {
+      const sc = settleLiveSuperchat(current, invoice, new Date().toISOString(), emitWorkflow);
+      if (sc) settled = true;
+    });
+    if (settled) liveBus.emit(`ws:${workspace}`);
+  }
   // A paid ticket invoice: the member gets the seat (once per invoice).
   async function grantEventTicket(workspace, invoice) {
     await community.grantTicket(workspace, invoice.eventTicket, invoice.id);
@@ -1488,7 +1503,7 @@ export function makeServer({
       if (who) requireRecordEffects(who, state, command);
       const result = execute(state, command, { workspace: id, affiliate, attribution });
       return { id:result, state };
-    });
+    }).then(out => { liveBus.emit(`ws:${id}`); return out; });
   }
   // ---- Social Planner: OAuth secrets, scheduler and media ------------------------------------
   const socialRow = async rowId => {
@@ -1908,6 +1923,24 @@ export function makeServer({
     const connection = await openAI.optionalConnection({ id: key.session });
     if (!connection) throw error(disconnected, 409);
     return connection;
+  }
+  // Voz dos SuperChats (Lives): o áudio sai da OpenAI de quem ligou a voz e salvou a live, respeita o limite de IA
+  // da subconta e fica guardado nesta instância, para o replay e as várias fontes do OBS não pagarem de novo.
+  const liveVoiceCache = new Map();
+  async function liveVoice(workspace, state, live, { text, voice }) {
+    const cacheKey = `${workspace}:${live.id}:${createHash('sha256').update(`${voice}|${text}`).digest('base64url')}`;
+    if (liveVoiceCache.has(cacheKey)) return liveVoiceCache.get(cacheKey);
+    const connection = localAccess && mediaAI?.speech ? { model: 'gpt-4o-mini-tts' }
+      : await keyConnection(workspace, state, live.voiceKey, 'salve a live de novo, com a OpenAI conectada, para ligar a voz da IA', 'quem ligou a voz da IA não tem mais acesso a esta subconta; salve a live de novo', 'conecte a OpenAI de quem ligou a voz da IA (Visão da agência → Configurações → OpenAI)');
+    checkAiBudget(state);
+    const meter = usageMeter();
+    let audio;
+    try { audio = await (mediaAI?.speech || speak)({ ...connection, request: openAIRequest, onUsage: meter.onUsage }, { text, voice }); }
+    catch (problem) { await store.change(workspace, current => { meter.charge(current, 'live-voice', '', problem.message); }); throw problem; }
+    await store.change(workspace, current => { meter.charge(current, 'live-voice', ''); });
+    liveVoiceCache.set(cacheKey, audio);
+    if (liveVoiceCache.size > 80) liveVoiceCache.delete(liveVoiceCache.keys().next().value);
+    return audio;
   }
   async function workflowAIStep(workspace, state, item) {
     // The bot switched on in a conversation has no run: its answer goes back by contact.
@@ -2636,6 +2669,7 @@ if (window.opener) { window.opener.postMessage(m, ${JSON.stringify(base)}); wind
   const siteRoute = createSiteRoutes({ store, ready, error, workspaceSegment, trackingPath, allowTracking, change, changeSite, flushLater, formFields, publicAccountPolicy, publicBase, siteDoc, studioGuard, trackingLog, withPixels, publicGtm });
   const webinarRoute = createWebinarRoutes({ store, ready, error, workspaceSegment, change, payload, publicAccountPolicy, publicBase, publicPreview });
   const qrRoute = createQrRoutes({ store, ready, workspaceSegment, change, publicAccountPolicy, publicBase });
+  const liveRoute = createLiveRoutes({ store, ready, error, workspaceSegment, abacate, allowPurchase, change, payload, publicAccountPolicy, publicBase, publicPreview, liveBus, spaceId, privateSpace, workspaceAccess, liveVoice });
   const reputationRoute = createReputationRoutes({ store, ready, error, workspaceSegment, allowSign, change, clientPortal, flushLater, moveVideoToR2, payload, publicAccountPolicy, publicBase, sendVideo });
   const inviteRoute = createInviteRoutes({ store, accessContext, verifiedUser, changeAgency, error });
   const verifyRoute = createVerifyRoutes({ store, accessContext, verifiedUser, changeAgency, loadFresh, whatsapp, phoneVerify, payload, error, publicBase });
@@ -2648,7 +2682,7 @@ if (window.opener) { window.opener.postMessage(m, ${JSON.stringify(base)}); wind
   const conversationAIRoute = createConversationAIRoutes({ store, error, spaceId, privateSpace, workspaceAccess, payload, change, flushLater, localAccess, contentAI, openAI, meteredAI, content });
   const seoRoute = createSeoRoutes({ store, error, spaceId, privateSpace, workspaceAccess, payload, change, flushLater, stamp, prospectAudit, socialRow, searchCache, localAccess, contentAI, openAI, meteredAI, content });
   const contentAIRoute = createContentAIRoutes({ error, spaceId, privateSpace, workspaceAccess, payload, brandVoiceOf, localAccess, contentAI, openAI, meteredAI, content });
-  const abacatePayRoute = createAbacatePayRoutes({ store, ready, error, abacate, access, payload, publicBase, listWorkspaces, loadAgency, changeAgency, agencyPayload, recordAudit, requireFiscal, retryPolicyOf, stamp, documentMail, mailSent, flushLater, grantOffer, grantEventTicket, community });
+  const abacatePayRoute = createAbacatePayRoutes({ store, ready, error, abacate, access, payload, publicBase, listWorkspaces, loadAgency, changeAgency, agencyPayload, recordAudit, requireFiscal, retryPolicyOf, stamp, documentMail, mailSent, flushLater, grantOffer, grantEventTicket, grantLiveSuperchat, community });
   const abacatePayWorkspaceRoute = createAbacatePayWorkspaceRoutes({ store, error, abacate, spaceId, workspaceAccess, payload, publicBase, requireFiscal });
   const walletRoute = createWalletRoutes({ store, error, abacate, spaceId, workspaceAccess, payload, publicBase, flushLater });
   const publicMediaRoute = createPublicMediaRoutes({ store, error, ready, workspaceSegment, publicAccountPolicy, sendVideo });
@@ -2670,7 +2704,7 @@ if (window.opener) { window.opener.postMessage(m, ${JSON.stringify(base)}); wind
     const requestPath = String(req.url || '/').split('?')[0];
     const touches = touchesOf(req), landing = requestPath.match(landingPath);
     requestScope.enterWith({ public: publicRequest(requestPath), refs: referralsOf(req), touches,
-      attribute: Boolean(landing) || /^\/api\/(store|chat|webinar|offer)\//.test(requestPath) });
+      attribute: Boolean(landing) || /^\/api\/(store|chat|webinar|offer|live)\//.test(requestPath) });
     if (landing && req.method === 'GET') {
       // UTM tags, click ids or an outside referrer: remember them (the first touch is kept for 90 days).
       const host = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(':')[0];
@@ -2815,6 +2849,8 @@ if (window.opener) { window.opener.postMessage(m, ${JSON.stringify(base)}); wind
       if (webinarRouteHandled !== NEXT_ROUTE) return webinarRouteHandled;
       const qrRouteHandled = await qrRoute({ req, res, p, method });
       if (qrRouteHandled !== NEXT_ROUTE) return qrRouteHandled;
+      const liveRouteHandled = await liveRoute({ req, res, p, method, url, json, id });
+      if (liveRouteHandled !== NEXT_ROUTE) return liveRouteHandled;
       const storePageHandled = await storePageRoute({ req, res, p, method, url });
       if (storePageHandled !== NEXT_ROUTE) return storePageHandled;
       const affiliateRouteHandled = await affiliateRoute({ req, res, p, method, json });
@@ -2872,7 +2908,7 @@ if (window.opener) { window.opener.postMessage(m, ${JSON.stringify(base)}); wind
       }, e.status || 500);
     }
   });
-  server.on('close',()=>{ if (socialTimer) clearInterval(socialTimer); store.close(); });
+  server.on('close',()=>{ liveBus.emit('close'); if (socialTimer) clearInterval(socialTimer); store.close(); });
   return {server,port,host,ready,backend:store.kind,scheduler:Boolean(socialTimer),purgeTrash};
 }
 

@@ -2,7 +2,7 @@ import {tabAccountId} from './account-guard.js';
 import {askLabels, askTitle} from './account-ask-data.js';
 import {rodapeHtml} from './rodape.js';
 import {icon as i, logo, brandName, bootScreen, domainBrand} from './icons.js';
-import {nav,h,avatar,screens,publicView,money,fitLogo} from './screens.js';
+import {nav,h,avatar,screens,publicView,money,fitLogo,setTabGate} from './screens.js';
 import { conversationSections, manualQueue, manualType, slaRecords, SLA_CHANNELS } from './conversations.js';
 import { createInboxFollower, patchInbox } from './inbox-live.js';
 import { deliveryFailures, inboxChange, inboxClick, inboxPage, inboxSubmit, mediaFailed, mediaLoaded, threadMoved } from './inbox.js';
@@ -39,6 +39,7 @@ import { installBlogs } from './blogs.js';
 import { installStores } from './stores.js';
 import { installWebinars } from './webinars.js';
 import { installQr } from './qr-codes.js';
+import { installLive } from './live.js';
 import { installMedia } from './media.js';
 import { installAnalytics } from './sites-analytics.js';
 import { unmountDesignStage } from './design-workspace.js';
@@ -203,10 +204,14 @@ async function load(){
 }
 // Guia de configuração desativado na subconta (Configurações › Perfil da empresa): some do menu e a entrada vai para o painel.
 const launchpadOff = () => c.s?.launchpad?.hidden === true;
+// Lives é módulo próprio dentro de Sites: quem tem só Lives abre Sites direto na aba Lives; quem não tem não vê a aba.
+const can = module => !c.access?.modules || c.access.modules.includes(module);
+const liveTabIds = ['lives', 'live'];
+setTabGate((key, id) => key !== 'sites' || (liveTabIds.includes(id) ? can('lives') : can('sites')));
 const homeHash = () => allowedView('launchpad') ? '#launchpad' : '#dashboard';
 // A Produção não segue a lista de módulos (spec 11.1): vale o `production` que o servidor calculou.
 // O Chat com IA (Pergunte ao <subconta>) também não: vale o `ask` que o dono da agência liberou para a pessoa.
-const allowedView = id => id === 'ask' ? c.access?.ask === true : id === 'production' ? c.access?.production === true : id === 'my-demands' ? c.access?.agency !== true : id === 'launchpad' && launchpadOff() ? false : id === 'launchpad' || id === 'home' ? !c.access?.modules || c.access.modules.length > 0 : !c.access?.modules || c.access.modules.includes(id) || (id === 'prancheta' && (!c.access?.modules || c.access.modules.includes('marketing') || c.access.modules.includes('prancheta')));
+const allowedView = id => id === 'ask' ? c.access?.ask === true : id === 'production' ? c.access?.production === true : id === 'my-demands' ? c.access?.agency !== true : id === 'launchpad' && launchpadOff() ? false : id === 'launchpad' || id === 'home' ? !c.access?.modules || c.access.modules.length > 0 : !c.access?.modules || c.access.modules.includes(id) || (id === 'sites' && c.access.modules.includes('lives')) || (id === 'prancheta' && (!c.access?.modules || c.access.modules.includes('marketing') || c.access.modules.includes('prancheta')));
 // The agency's installed app (mobile-shell.js); outside it nothing changes.
 let mobileShell = { active: () => false, start: () => '', header: () => '', paint() {} };
 let agencyUI, agencyEnv, agencyLoading, openingWorkspace;
@@ -248,7 +253,7 @@ const sessionDismissed=new Set();
 const inboxContext=()=>({c,mutate,render,flash,dialog,close});
 async function mutate(command){ const workspace=c.workspace;const d=await api(url('/api/action'),command);if(workspace===c.workspace){c.s=d.state;c.m=d.metrics;}return d.id; }
 const go=(view,tab='')=>{const next=`#${view}${tab?`/${tab}`:''}`; if(location.hash===next) route(); else location.hash=next;};
-const validTabs={media:['trash','folder'],launchpad:['initial','marketing','sales','website','commerce'],contacts:crmTabs.contacts.map(t=>t[0]),conversations:['all','unread','recent','starred',...conversationSections],calendars:['calendar','appointments','services','resources','field','booking','meetings'],opportunities:crmTabs.opportunities.map(t=>t[0]),automation:['workflows','folder','smart','review','deleted','overview','builder','settings','enrollments','logs'],payments:[...crmTabs.payments.map(t=>t[0]),'document','estimate',...invoiceTabs],sites:['funnels','websites','forms','submissions','funnel','form','form-analytics','surveys','survey-analytics','survey-submissions','quizzes','quiz-analytics','quiz-submissions','chat-widget','chat-insights','chat','blogs','blog','post','blog-settings','stores','store','webinars','webinar','qr-codes','qr','analytics','editor','build'],marketing:['social','events',...emailTabs,'countdown','affiliates','ads','loyalty','brand','prancheta'],prancheta:['files','editor','templates'],memberships:['portal','portal-members','portal-settings','courses','course','communities','community','offers','certificates'],reporting:['reports','attribution','google-ads','meta-ads','overview','calls','snapshots','new','editor'],studio:['recent','projects','starred','templates','project','build'],reputation:reputationTabs,production:productionTabs,'ai-agents':['agent','edit','knowledge','base','templates','logs','usage'],settings:crmTabs.settings.map(t=>t[0])};
+const validTabs={media:['trash','folder'],launchpad:['initial','marketing','sales','website','commerce'],contacts:crmTabs.contacts.map(t=>t[0]),conversations:['all','unread','recent','starred',...conversationSections],calendars:['calendar','appointments','services','resources','field','booking','meetings'],opportunities:crmTabs.opportunities.map(t=>t[0]),automation:['workflows','folder','smart','review','deleted','overview','builder','settings','enrollments','logs'],payments:[...crmTabs.payments.map(t=>t[0]),'document','estimate',...invoiceTabs],sites:['funnels','websites','forms','submissions','funnel','form','form-analytics','surveys','survey-analytics','survey-submissions','quizzes','quiz-analytics','quiz-submissions','chat-widget','chat-insights','chat','blogs','blog','post','blog-settings','stores','store','webinars','webinar','lives','live','qr-codes','qr','analytics','editor','build'],marketing:['social','events',...emailTabs,'countdown','affiliates','ads','loyalty','brand','prancheta'],prancheta:['files','editor','templates'],memberships:['portal','portal-members','portal-settings','courses','course','communities','community','offers','certificates'],reporting:['reports','attribution','google-ads','meta-ads','overview','calls','snapshots','new','editor'],studio:['recent','projects','starred','templates','project','build'],reputation:reputationTabs,production:productionTabs,'ai-agents':['agent','edit','knowledge','base','templates','logs','usage'],settings:crmTabs.settings.map(t=>t[0])};
 function leaveAgentEditor() {
   if (editor) void editor.flush();
   editor = null;
@@ -322,7 +327,8 @@ function route(){ const [key,tab,project]=location.hash.slice(1).split('/');
     app.innerHTML = `<main class="boot boot-error"><h1>Nenhum módulo disponível</h1><p>Seu acesso a esta subconta está ativo. Solicite as permissões necessárias à sua agência.</p><div class="inline-gap"><button class="secondary" data-act="workspaces">Trocar de workspace</button>${c.access?.agency ? '<a class="secondary" href="#agency/dashboard">Visão da agência</a>' : ''}</div></main>`;
     return;
   }
-  const nextTab=view==='link'?tab||'':view==='ask'?(/^[\w-]{4,80}$/.test(tab||'')?tab:''):view==='reporting'?(validTabs.reporting.includes(tab)?tab:'reports'):validTabs[view]?.includes(tab)?tab:'';
+  const rawTab=view==='sites'&&!can('sites')&&!liveTabIds.includes(tab)?'lives':view==='sites'&&!can('lives')&&liveTabIds.includes(tab)?'':tab;
+  const nextTab=view==='link'?rawTab||'':view==='ask'?(/^[\w-]{4,80}$/.test(tab||'')?tab:''):view==='reporting'?(validTabs.reporting.includes(tab)?tab:'reports'):validTabs[view]?.includes(rawTab)?rawTab:'';
   const automationId = view === 'automation' ? project || '' : '';
   const opportunityViews = ['', 'pipeline', 'list'];
   const switchingOpportunityView = c.view === 'opportunities' && view === c.view &&
@@ -1342,6 +1348,7 @@ if(viewPath){
   installStores({ c, api, url, mutate, flash, render });
   installWebinars({ c, api, url, mutate, flash, render });
   installQr({ c, api, url, mutate, flash, render });
+  installLive({ c, api, url, mutate, flash, render });
   installMedia({ c, api, url, mutate, flash, dialog, close, render });
   installAnalytics({ c, render });
   installBuilder({ c, api, url, flash, render });

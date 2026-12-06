@@ -63,6 +63,12 @@ export function createCommandRunner(deps) {
       }
       command.data = { ...command.data, aiKey: who.session ? { session: who.session.id, user: who.userId || '', agency: who.agencyId || '' } : null };
     }
+    // Whose OpenAI reads the live's SuperChats aloud: the saving user, and only when the AI voice is on.
+    if (command.type === 'save' && command.key === 'liveSessions' && command.data && typeof command.data === 'object') {
+      const { voiceKey: _fromClient, ...data } = command.data;
+      const aiVoice = data.overlay?.tts?.enabled && data.overlay?.tts?.engine === 'openai';
+      command.data = { ...data, ...(aiVoice && who.session && { voiceKey: { session: who.session.id, user: who.userId || '', agency: who.agencyId || '' } }) };
+    }
     if (command.type === 'phone-number-save' && command.data && typeof command.data === 'object') {
       command.data = { ...command.data, voiceKey: command.data.mode === 'voice_ai' && who.session ? { session: who.session.id, user: who.userId || '', agency: who.agencyId || '' } : null };
     }
