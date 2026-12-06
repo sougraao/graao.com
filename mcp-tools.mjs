@@ -289,7 +289,7 @@ const liveTools = [
     { liveId: text('ID da live.'), message: text('Mensagem na tela (até 500 caracteres).', { maxLength: 500 }), name: text('Título do alerta (vazio = nome da live).', { maxLength: 80 }), pin: flag('Fixar na tela até trocar.') },
     ['liveId', 'message'],
     async ({ args, act }) => ({ success: true, superchatId: (await act({ type: 'live-alert', id: args.liveId, data: { liveId: args.liveId, message: args.message, name: args.name, pin: args.pin } })).id }), 'send'),
-  write('save_live_poll', 'lives', 'Criar ou mudar enquete da live', 'Abre, muda ou fecha a enquete da live (2 a 5 opções). Com resetVotes, zera os votos.',
+  write('save_live_poll', 'lives', 'Criar ou mudar enquete da live', 'Abre, muda ou fecha a enquete da live (2 a 5 opções). Trocar as opções ou pedir para zerar recomeça a contagem de votos.',
     { liveId: text('ID da live.'), question: text('Pergunta.', { maxLength: 140 }), options: texts('Opções, de 2 a 5.'), status: choice(['open', 'closed', 'draft'], 'open abre para votar, closed encerra.'), resetVotes: flag('Zerar os votos.') },
     ['liveId'],
     async ({ state, args, act }) => {
