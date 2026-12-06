@@ -45,6 +45,7 @@ test('SuperChat de teste toca no OBS mas não conta na arrecadação, no ranking
   const page = await send(`/ao-vivo/demo/${liveId}`);
   assert.doesNotMatch(page.text, /Só testando/);
   assert.match(page.text, /Valeu!/);
+  assert.match(page.text, /class="lv-brand"><span>[^<]+<\/span>/, 'a página mostra o nome da subconta');
 });
 
 test('O estúdio recebe só o que mudou nas lives, pela marca', async t => {

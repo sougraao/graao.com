@@ -1,5 +1,5 @@
 // Sites → Lives: YouTube Live Studio with SuperChats, visual/audio overlay editor, tiers, QR and live widgets.
-import { icon } from './icons.js';
+import { brandHighlight, brandIcon, icon } from './icons.js';
 import { h, pageShell } from './screens.js';
 import { siteTabs } from './forms.js';
 import { qrSvg } from './qr.js';
@@ -45,6 +45,8 @@ const superchatTone = {
   skipped: ['Oculto', '']
 };
 
+// Marcas (YouTube, AbacatePay) com a cor delas, no lugar do ícone genérico.
+const mark = (id, size = 16) => `<span class="lv-mark" style="--lv-mark:${brandHighlight(id)}">${brandIcon(id, size)}</span>`;
 const sourceLabel = { pix: 'PIX', manual: 'Manual', youtube: 'YouTube', workflow: 'Automação' };
 const publicUrl = (c, live) => `${location.origin}/ao-vivo/${c.workspace}/${live.id}`;
 const overlayUrl = (c, live, only = '') =>
@@ -122,7 +124,7 @@ function listView(c) {
     const vid = youtubeVideoId(live.youtubeUrl);
     const qrOn = live.qr?.enabled !== false;
     return `<tr>
-      <td><a class="site-name" href="#sites/live/${live.id}">${icon('youtube', 16)}<span>${h(live.title)}</span></a></td>
+      <td><a class="site-name" href="#sites/live/${live.id}">${mark('youtube', 16)}<span>${h(live.title)}</span></a></td>
       <td>${vid ? `<code>${h(vid)}</code>` : '<span class="dim">Sem vídeo</span>'}</td>
       <td>${badge(stLabel, stTone)} ${live.active ? '' : badge('Desativada')}</td>
       <td>${items.length} · <b>${brl(total)}</b></td>
@@ -143,7 +145,7 @@ function listView(c) {
     tabs: { key: 'sites', label: 'Seções de sites', current: 'lives', items: siteTabs },
     content: `${listMetrics(lives, superchats)}${rows
       ? `<div class="surface table-shell"><table class="site-table"><thead><tr><th scope="col">Live</th><th scope="col">Vídeo YouTube</th><th scope="col">Status</th><th scope="col">SuperChats</th><th scope="col">QR Code</th><th scope="col">Atualizada</th><th scope="col"><span class="sr-only">Ações</span></th></tr></thead><tbody>${rows}</tbody></table></div>`
-      : `<div class="surface empty site-empty">${icon('youtube', 28)}<strong>Nenhuma live criada ainda</strong><p>Conecte sua transmissão do YouTube, ative SuperChats por PIX, metas, enquetes e QR Codes dinâmicos no OBS.</p>${button}</div>`}`
+      : `<div class="surface empty site-empty">${mark('youtube', 28)}<strong>Nenhuma live criada ainda</strong><p>Conecte sua transmissão do YouTube, ative SuperChats por PIX, metas, enquetes e QR Codes dinâmicos no OBS.</p>${button}</div>`}`
   });
 }
 
@@ -168,10 +170,10 @@ function youtubeSectionHtml(c, live) {
 
   const preview = videoId
     ? `<div class="lv-yt-frame"><iframe src="https://www.youtube-nocookie.com/embed/${h(videoId)}?rel=0" title="${h(d.title)}" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe></div>`
-    : `<div class="lv-yt-frame lv-yt-empty">${icon('youtube', 32)}<strong>Cole o link da live no YouTube</strong><p>Funciona com links <code>youtube.com/watch?v=...</code>, <code>youtube.com/live/...</code> ou <code>youtu.be/...</code>.</p></div>`;
+    : `<div class="lv-yt-frame lv-yt-empty">${mark('youtube', 32)}<strong>Cole o link da live no YouTube</strong><p>Funciona com links <code>youtube.com/watch?v=...</code>, <code>youtube.com/live/...</code> ou <code>youtu.be/...</code>.</p></div>`;
 
   const gatewayNotice = payConnected
-    ? `<div class="lv-banner ok">${icon('abacatepay', 18)}<div><b>PIX via AbacatePay ativo</b><p>SuperChats pagos na página pública entram como alertas no OBS e criam/marcam contatos no CRM automaticamente.</p></div></div>`
+    ? `<div class="lv-banner ok">${mark('abacatepay', 18)}<div><b>PIX via AbacatePay ativo</b><p>SuperChats pagos na página pública entram como alertas no OBS e criam/marcam contatos no CRM automaticamente.</p></div></div>`
     : `<div class="lv-banner">${icon('pay', 18)}<div><b>AbacatePay não conectado nesta subconta</b><p>Visitantes só conseguem pagar SuperChat por PIX depois de conectar sua chave AbacatePay em <a class="text-link" href="#settings/abacatepay">Configurações → AbacatePay</a>. Você ainda pode testar tudo na aba SuperChats.</p></div></div>`;
 
   return `<div class="lv-grid-2">
@@ -350,7 +352,7 @@ function qrSectionHtml(c) {
       </div>
       <div class="lv-stage-preview">
         <div class="lv-stage-grid" aria-hidden="true"></div>
-        <div class="lv-stage-badge">${icon('youtube', 15)} Transmissão 1920×1080</div>
+        <div class="lv-stage-badge">${mark('youtube', 15)} Transmissão 1920×1080</div>
         ${d.qr?.enabled === false ? '<div class="lv-stage-off">QR Code desativado neste momento</div>' : `<div class="lv-stage-qr pos-${h(d.qr?.position || 'bottom-right')}">
           ${d.qr?.label ? `<div class="lv-stage-qr-label">${h(d.qr.label)}</div>` : ''}
           <div class="lv-stage-qr-box" style="width:${Math.round(Number(d.qr?.size || 152) * 0.6)}px">${svg}</div>
@@ -733,9 +735,9 @@ function overlaySectionHtml(c, live) {
     </section>
 
     <section class="surface padded lv-card">
-      <nav class="lv-subtabs" aria-label="Editor do Overlay">
-        ${subTabs.map(([id, label]) => `<button type="button" class="secondary ${lv.ovTab === id ? 'selected' : ''}" data-lv-ov-tab="${id}">${h(label)}</button>`).join('')}
-      </nav>
+      <div class="fm-range lv-ov-tabs" role="tablist" aria-label="Editor do Overlay">
+        ${subTabs.map(([id, label]) => `<button type="button" role="tab" class="${lv.ovTab === id ? 'selected' : ''}" aria-selected="${lv.ovTab === id}" data-lv-ov-tab="${id}">${h(label)}</button>`).join('')}
+      </div>
       ${editorBody}
     </section>
   </div>`;

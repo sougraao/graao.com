@@ -9,7 +9,7 @@
 // - /api/live/overlay-voice/<workspace>/<liveId>/<superchatId|teste>?secret=...: the SuperChat read aloud (MP3, OpenAI)
 // - /api/live/public-state/<workspace>/<liveId>?mark=...: what changed on the public page (goal, poll, ranking, feed)
 // - /api/live/panel?workspace=...&mark=...: what changed in the studio's lives and SuperChats (signed-in team)
-import { AGENCY_ID } from '../agency-model.mjs';
+import { AGENCY_ID, accountLogo } from '../agency-model.mjs';
 import { workspaceView } from '../authorization.mjs';
 import { liveChanges, overlaySnapshot, publicLiveState, validOverlaySecret, voiceRequest } from '../live-model.mjs';
 import { SPEECH_VOICES } from '../ui/live-data.js';
@@ -85,7 +85,8 @@ export function createLiveRoutes(deps) {
       const superchats = (state.liveSuperchats || []).filter(row => row.liveId === live.id);
       const snapshot = overlaySnapshot(state, liveId, { base: publicBase(req), workspace });
       const view = publicLiveState(state, liveId, { base: publicBase(req), workspace });
-      const html = renderPublicLivePage(live, superchats, { workspace, abacateReady, status, snapshot, view });
+      const brand = { name: state.profile?.name || '', logo: accountLogo(state) };
+      const html = renderPublicLivePage(live, superchats, { workspace, abacateReady, status, snapshot, view, brand });
       res.writeHead(200, {
         'Content-Type': 'text/html; charset=utf-8',
         'Cache-Control': 'no-store',

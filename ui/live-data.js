@@ -54,8 +54,8 @@ export const ANIMATIONS = [
 ];
 
 export const TIER_PRESETS = [
-  { minAmount: 5, label: 'Apoio', color: '#ff6b1a', bgColor: '#101218', soundPreset: 'inherit', confetti: false, extraSec: 0 },
-  { minAmount: 25, label: 'Destaque', color: '#25bfff', bgColor: '#0e1726', soundPreset: 'coin', confetti: false, extraSec: 2 },
+  { minAmount: 5, label: 'Apoio', color: '#ff6b1a', bgColor: '#121212', soundPreset: 'inherit', confetti: false, extraSec: 0 },
+  { minAmount: 25, label: 'Destaque', color: '#1fe5f0', bgColor: '#062a2c', soundPreset: 'coin', confetti: false, extraSec: 2 },
   { minAmount: 100, label: 'Super VIP', color: '#ffd52a', bgColor: '#1f1606', soundPreset: 'fanfare', confetti: true, extraSec: 5 }
 ];
 
@@ -181,7 +181,11 @@ export function renderPublicFragments(view, accentColor) {
   return { goal: goalHtml, showcase: showcaseHtml, poll: pollHtml, ranking: rankingHtml, feed: feedHtml };
 }
 
-export function renderPublicLivePage(live, superchats, { workspace, abacateReady = false, status = '', snapshot = null, view = null }) {
+export function renderPublicLivePage(live, superchats, { workspace, abacateReady = false, status = '', snapshot = null, view = null, brand = null }) {
+  // Whose live this is: the subaccount's logo (Marca or profile) and name above the title.
+  const brandHtml = brand?.name || brand?.logo
+    ? `<div class="lv-brand">${brand.logo ? `<img src="${esc(brand.logo)}" alt="">` : ''}${brand.name ? `<span>${esc(brand.name)}</span>` : ''}</div>`
+    : '';
   const accent = hex(live.color, '#ff6b1a');
   const videoId = youtubeVideoId(live.youtubeUrl);
   const minAmount = Math.max(1, Number(live.minAmount || 5));
@@ -224,49 +228,52 @@ export function renderPublicLivePage(live, superchats, { workspace, abacateReady
 <title>${esc(live.title)} · Ao Vivo</title>
 <style>
 *{box-sizing:border-box}
-body{margin:0;font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#f5f5f7;background:#0c0d12;min-height:100vh}
+body{margin:0;font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#f5f5f5;background:#0d0d0d;min-height:100vh}
 .lv-wrap{max-width:1180px;margin:0 auto;padding:24px 16px 48px;display:grid;gap:20px}
 .lv-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px}
+.lv-head-main{display:grid;gap:10px;min-width:0}
+.lv-brand{display:flex;align-items:center;gap:10px;font-size:13px;font-weight:600;color:#a2a2a2}
+.lv-brand img{display:block;height:28px;max-width:140px;object-fit:contain}
 .lv-title{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .lv-title h1{margin:0;font-size:clamp(22px,3vw,30px);line-height:1.2}
 .lv-pill{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;font-size:12px;font-weight:700;background:${accent}26;color:${accent};border:1px solid ${accent}66}
 .lv-pill.is-live::before{content:"";width:7px;height:7px;border-radius:50%;background:${accent}}
 .lv-grid{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(310px,1fr);gap:20px;align-items:start}
-.lv-card{background:#151720;border:1px solid rgba(255,255,255,.09);border-radius:18px;padding:20px;display:grid;gap:14px}
-.lv-showcase{border-color:${accent}66;background:linear-gradient(155deg,${accent}14,#151720 60%)}
-.lv-player{position:relative;width:100%;aspect-ratio:16/9;border-radius:16px;overflow:hidden;background:#07080b;border:1px solid rgba(255,255,255,.1)}
+.lv-card{background:#171717;border:1px solid rgba(255,255,255,.09);border-radius:18px;padding:20px;display:grid;gap:14px}
+.lv-showcase{border-color:${accent}66;background:linear-gradient(155deg,${accent}14,#171717 60%)}
+.lv-player{position:relative;width:100%;aspect-ratio:16/9;border-radius:16px;overflow:hidden;background:#080808;border:1px solid rgba(255,255,255,.1)}
 .lv-player iframe{width:100%;height:100%;border:0;display:block}
-.lv-player-empty{display:grid;place-items:center;text-align:center;padding:32px;background:radial-gradient(600px 300px at 50% 0%,${accent}24,transparent),#101219}
-.lv-player-empty h2{margin:12px 0 6px;font-size:24px}.lv-player-empty p{margin:0;color:#9ca3af}
-.lv-desc{margin:0;color:#c7cbd6;white-space:pre-line}
-.lv-goal-bar{height:12px;border-radius:999px;background:#0c0d12;overflow:hidden;border:1px solid rgba(255,255,255,.1)}
+.lv-player-empty{display:grid;place-items:center;text-align:center;padding:32px;background:radial-gradient(600px 300px at 50% 0%,${accent}24,transparent),#121212}
+.lv-player-empty h2{margin:12px 0 6px;font-size:24px}.lv-player-empty p{margin:0;color:#a2a2a2}
+.lv-desc{margin:0;color:#cbcbcb;white-space:pre-line}
+.lv-goal-bar{height:12px;border-radius:999px;background:#0d0d0d;overflow:hidden;border:1px solid rgba(255,255,255,.1)}
 .lv-goal-bar span{display:block;height:100%;border-radius:999px;transition:width .3s ease}
 .lv-poll-opts{display:grid;gap:8px}
-.lv-poll-opt{position:relative;overflow:hidden;border:1px solid rgba(255,255,255,.14);border-radius:12px;background:#10121a;color:#fff;padding:11px 14px;text-align:left;font:inherit;cursor:pointer}
+.lv-poll-opt{position:relative;overflow:hidden;border:1px solid rgba(255,255,255,.14);border-radius:12px;background:#121212;color:#fff;padding:11px 14px;text-align:left;font:inherit;cursor:pointer}
 .lv-poll-opt:disabled{cursor:default;opacity:.85}
 .lv-poll-fill{position:absolute;inset:0 auto 0 0;background:${accent}38;transition:width .3s ease}
 .lv-poll-row{position:relative;z-index:1;display:flex;justify-content:space-between;gap:8px;font-size:14px}
 .lv-rank{margin:0;padding:0;list-style:none;display:grid;gap:6px}
-.lv-rank li{display:flex;justify-content:space-between;padding:8px 10px;border-radius:10px;background:#1b1e29;font-size:13.5px}
+.lv-rank li{display:flex;justify-content:space-between;padding:8px 10px;border-radius:10px;background:#1e1e1e;font-size:13.5px}
 .lv-presets{display:flex;flex-wrap:wrap;gap:8px}
-.lv-preset{padding:7px 12px;border-radius:10px;border:1px solid rgba(255,255,255,.14);background:#1c1f2b;color:#f5f5f7;font:inherit;font-weight:600;cursor:pointer}
+.lv-preset{padding:7px 12px;border-radius:10px;border:1px solid rgba(255,255,255,.14);background:#1f1f1f;color:#f5f5f5;font:inherit;font-weight:600;cursor:pointer}
 .lv-preset.is-on{background:${accent};border-color:${accent};color:#111}
 .lv-two{display:grid;grid-template-columns:1.3fr .7fr;gap:10px}
 .lv-form{display:grid;gap:12px}
-.lv-form label{display:grid;gap:5px;font-size:13px;font-weight:600;color:#d1d5db}
-.lv-form input,.lv-form textarea{width:100%;padding:10px 12px;border-radius:10px;border:1px solid rgba(255,255,255,.14);background:#0d0f15;color:#fff;font:inherit}
+.lv-form label{display:grid;gap:5px;font-size:13px;font-weight:600;color:#d4d4d4}
+.lv-form input,.lv-form textarea{width:100%;padding:10px 12px;border-radius:10px;border:1px solid rgba(255,255,255,.14);background:#0f0f0f;color:#fff;font:inherit}
 .lv-form input:focus,.lv-form textarea:focus{outline:2px solid ${accent};outline-offset:1px}
 .lv-btn{min-height:46px;border:0;border-radius:12px;background:${accent};color:#111;font:inherit;font-weight:800;cursor:pointer;padding:12px 18px}
 .lv-btn:disabled{opacity:.6;cursor:wait}
-.lv-fine,.lv-empty{margin:0;font-size:12.5px;color:#9ca3af}
+.lv-fine,.lv-empty{margin:0;font-size:12.5px;color:#a2a2a2}
 .lv-error{margin:0;color:#ff6b81;font-weight:600;font-size:13.5px}
 .lv-notice{padding:12px 14px;border-radius:12px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);font-size:13.5px;margin:0}
 .lv-notice.ok{background:rgba(21,127,60,.18);border-color:rgba(46,204,113,.4);color:#b9f6ca}
 .lv-feed{display:grid;gap:10px;max-height:360px;overflow:auto}
-.lv-sc-item{padding:12px 14px;border-radius:12px;background:#1b1e29;border:1px solid rgba(255,255,255,.08);display:grid;gap:5px}
+.lv-sc-item{padding:12px 14px;border-radius:12px;background:#1e1e1e;border:1px solid rgba(255,255,255,.08);display:grid;gap:5px}
 .lv-sc-item.is-pinned{border-color:${accent};box-shadow:0 0 0 1px ${accent}55}
 .lv-sc-item header{display:flex;justify-content:space-between;align-items:center;gap:8px}
-.lv-sc-item p{margin:0;color:#e5e7eb;font-size:14px}
+.lv-sc-item p{margin:0;color:#e7e7e7;font-size:14px}
 .lv-amount{font-weight:800;color:${accent};font-size:13.5px}
 .lv-row-between{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}
 .lv-row-between.lv-top{align-items:flex-start;gap:12px}
@@ -279,7 +286,7 @@ body{margin:0;font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif
 .lv-col > [data-part]:empty{display:none}
 @media (max-width:860px){.lv-grid,.lv-two{grid-template-columns:minmax(0,1fr)}}
 </style></head><body><main class="lv-wrap">
-<header class="lv-head"><div class="lv-title"><span class="lv-pill${live.status === 'live' ? ' is-live' : ''}" id="lv-status">${live.status === 'live' ? 'AO VIVO' : 'YOUTUBE LIVE'}</span><h1>${esc(live.title)}</h1></div>${live.host ? `<span class="lv-fine">Apresentação: <b>${esc(live.host)}</b></span>` : ''}</header>
+<header class="lv-head"><div class="lv-head-main">${brandHtml}<div class="lv-title"><span class="lv-pill${live.status === 'live' ? ' is-live' : ''}" id="lv-status">${live.status === 'live' ? 'AO VIVO' : 'YOUTUBE LIVE'}</span><h1>${esc(live.title)}</h1></div></div>${live.host ? `<span class="lv-fine">Apresentação: <b>${esc(live.host)}</b></span>` : ''}</header>
 ${notice}
 <div class="lv-grid">
   <section class="lv-col">${player}<div data-part="goal">${parts.goal}</div><div data-part="showcase">${parts.showcase}</div><div data-part="poll">${parts.poll}</div>${live.description ? `<div class="lv-card"><p class="lv-desc">${esc(live.description)}</p></div>` : ''}</section>
@@ -428,7 +435,7 @@ html,body{margin:0;padding:0;width:100vw;height:100vh;overflow:hidden;background
 .ov-card{width:min(460px,90vw)}
 .ov-widget{width:min(340px,84vw)}
 .theme-dark .ov-card,.theme-dark .ov-qr,.theme-dark .ov-widget{background:rgba(var(--ov-bg-rgb),1);border:2px solid var(--ov-accent);backdrop-filter:none}
-.theme-light .ov-card,.theme-light .ov-qr,.theme-light .ov-widget{background:rgba(255,255,255,.95);border:2px solid var(--ov-accent);color:#111827;backdrop-filter:none}
+.theme-light .ov-card,.theme-light .ov-qr,.theme-light .ov-widget{background:rgba(255,255,255,.95);border:2px solid var(--ov-accent);color:#181818;backdrop-filter:none}
 .ov-qr{z-index:15;justify-items:center;text-align:center;max-width:270px;gap:6px}
 .ov-qr-box{background:#fff;padding:8px;border-radius:12px;line-height:0}
 .ov-qr-box svg{display:block;width:100%;height:auto}
@@ -457,11 +464,11 @@ html,body{margin:0;padding:0;width:100vw;height:100vh;overflow:hidden;background
 .ov-anim-zoom{animation:ovZoom .35s ease-out}
 .ov-anim-fade{animation:ovFade .35s ease}
 .is-hidden{display:none !important}
-body.is-preview{background:#10131c !important;background-image:linear-gradient(45deg,#171c2b 25%,transparent 25%),linear-gradient(-45deg,#171c2b 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#171c2b 75%),linear-gradient(-45deg,transparent 75%,#171c2b 75%) !important;background-size:32px 32px !important;background-position:0 0,0 16px,16px -16px,-16px 0 !important}
-.ov-preview-bar{position:fixed;top:6px;left:50%;transform:translateX(-50%);z-index:35;padding:4px 12px;border-radius:999px;background:rgba(16,18,24,.88);border:1px solid rgba(255,255,255,.16);color:#cbd5e1;font-size:11px;pointer-events:none;white-space:nowrap}
-.ov-empty-guide{position:fixed;inset:50% auto auto 50%;transform:translate(-50%,-50%);z-index:10;width:min(480px,90vw);padding:20px 24px;border-radius:18px;background:rgba(16,18,24,.9);border:1px dashed rgba(255,255,255,.26);color:#f8fafc;text-align:center;line-height:1.5;pointer-events:none}
+body.is-preview{background:#131313 !important;background-image:linear-gradient(45deg,#1c1c1c 25%,transparent 25%),linear-gradient(-45deg,#1c1c1c 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#1c1c1c 75%),linear-gradient(-45deg,transparent 75%,#1c1c1c 75%) !important;background-size:32px 32px !important;background-position:0 0,0 16px,16px -16px,-16px 0 !important}
+.ov-preview-bar{position:fixed;top:6px;left:50%;transform:translateX(-50%);z-index:35;padding:4px 12px;border-radius:999px;background:rgba(18,18,18,.88);border:1px solid rgba(255,255,255,.16);color:#d3d3d3;font-size:11px;pointer-events:none;white-space:nowrap}
+.ov-empty-guide{position:fixed;inset:50% auto auto 50%;transform:translate(-50%,-50%);z-index:10;width:min(480px,90vw);padding:20px 24px;border-radius:18px;background:rgba(18,18,18,.9);border:1px dashed rgba(255,255,255,.26);color:#fafafa;text-align:center;line-height:1.5;pointer-events:none}
 .ov-empty-guide b{display:block;font-size:16px;margin-bottom:6px;color:var(--ov-accent)}
-.ov-empty-guide p{margin:0;font-size:13.5px;color:#cbd5e1}
+.ov-empty-guide p{margin:0;font-size:13.5px;color:#d3d3d3}
 .ov-confetti{position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:50}
 .ov-confetti i{position:absolute;top:-12px;width:9px;height:14px;border-radius:2px;animation:ovFall 2.2s linear forwards}
 @keyframes ovSlide{from{opacity:0;transform:translateY(14px) scale(.96)}to{opacity:1;transform:translateY(0) scale(1)}}
@@ -618,7 +625,7 @@ function speakMessage(item){
 function launchConfetti(color){
   const box = document.getElementById('ov-confetti');
   if (!box) return;
-  const palette = [color || '#ff6b1a', '#ffd52a', '#25bfff', '#ffffff', '#ff3d8d'];
+  const palette = [color || '#ff6b1a', '#ffd52a', '#1fe5f0', '#ffffff', '#ff3d8d'];
   for (let i = 0; i < 28; i++) {
     const p = document.createElement('i');
     p.style.left = Math.round(Math.random() * 100) + 'vw';
@@ -641,7 +648,7 @@ function applyVars(){
   root.style.setProperty('--ov-radius', String(st.radius ?? 18) + 'px');
   root.style.setProperty('--ov-alpha', String(st.opacity ?? 0.86));
   root.style.setProperty('--ov-blur', String(st.blur ?? 16) + 'px');
-  root.style.setProperty('--ov-bg-rgb', hexToRgb(st.bgColor || '#101218'));
+  root.style.setProperty('--ov-bg-rgb', hexToRgb(st.bgColor || '#121212'));
   root.style.setProperty('--ov-border-rgb', hexToRgb(st.borderColor || '#ffffff'));
   root.style.setProperty('--ov-text', st.textColor || '#ffffff');
   root.style.setProperty('--ov-accent', st.accentColor || state.color || '#ff6b1a');
