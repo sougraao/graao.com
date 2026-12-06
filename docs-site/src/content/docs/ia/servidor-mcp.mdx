@@ -21,23 +21,27 @@ O servidor MCP deixa uma IA trabalhar com os dados da subconta: buscar contatos,
 
 1. No menu da subconta, abra **Marketing** › **Planejador social** e vá para **IA & MCP**. Em **Endereço MCP desta subconta**, clique em **Copiar**.
 
-   <Print src="docs/ia/servidor-mcp/01-endereco.2340a0db.webp" alt="Tela IA & MCP com o endereço MCP da subconta e o botão Copiar em destaque." />
+   <Print src="docs/ia/servidor-mcp/01-endereco.10c337d6.webp" alt="Tela IA & MCP com o endereço MCP da subconta e o botão Copiar em destaque." />
 
 2. Abra o guia da sua IA e siga os passos dela. No **Claude**, o caminho é **Configurações** › **Conectores** › **Adicionar conector personalizado**. No **ChatGPT**, ative o modo de desenvolvedor dos conectores, que depende do plano. No **Claude Code** e no **Cursor**, use o comando ou a configuração que a tela mostra.
 
-   <Print src="docs/ia/servidor-mcp/02-guia-do-claude.8e08253e.webp" alt="Guia do Claude aberto, com os três passos para adicionar o conector." />
+   <Print src="docs/ia/servidor-mcp/02-guia-do-claude.9a6f99ef.webp" alt="Guia do Claude aberto, com os três passos para adicionar o conector." />
 
 3. A IA abre a tela de autorização do graao. Se precisar, entre com o seu login. Confira o nome e o endereço de quem pede, escolha **Só ler** ou **Ler e agir** e clique em **Autorizar**.
 
-   <Print src="docs/ia/servidor-mcp/03-autorizar.ad6b6d6b.webp" alt="Tela Conectar Claude ao graao com a subconta e as opções Só ler e Ler e agir." />
+   <Print src="docs/ia/servidor-mcp/03-autorizar.ce7f755c.webp" alt="Tela Conectar Claude ao graao com a subconta e as opções Só ler e Ler e agir." />
 
 4. Volte à tela **IA & MCP**. A conexão aparece em **IAs conectadas**, com a pessoa e o acesso. Para tirar o acesso, clique em **Desconectar**: vale na hora.
 
-   <Print src="docs/ia/servidor-mcp/04-ia-conectada.2ed1a4aa.webp" alt="Lista de IAs conectadas com o Claude, o acesso Lê e age e o botão Desconectar." />
+   <Print src="docs/ia/servidor-mcp/04-ia-conectada.8f5c8b7c.webp" alt="Lista de IAs conectadas com o Claude, o acesso Lê e age e o botão Desconectar." />
 
 5. Em **O que a IA pode fazer**, veja todas as ações por módulo e quais só leem, gravam, enviam ou publicam.
 
-   <Print src="docs/ia/servidor-mcp/05-o-que-a-ia-pode-fazer.01116184.webp" alt="Lista de ações da IA separadas por módulo, com a etiqueta de cada uma." />
+   <Print src="docs/ia/servidor-mcp/05-o-que-a-ia-pode-fazer.61617320.webp" alt="Lista de ações da IA separadas por módulo, com a etiqueta de cada uma." />
+
+   Com o módulo **Lives**, a IA também lê a arrecadação e os SuperChats e conduz a live: muda a situação, mostra alertas no OBS, abre a enquete, sorteia e controla o overlay.
+
+   <Print src="docs/ia/servidor-mcp/06-acoes-das-lives.a8ce1631.webp" alt="Grupo Lives na lista de ações da IA, com Listar lives, Ver live, Listar SuperChats, Mudar situação da live, Mostrar alerta na live, enquete, sorteio e overlay." />
 
 </Steps>
 
@@ -48,6 +52,8 @@ Com **Ler e agir**, a IA envia mensagens a contatos, publica posts e inscreve co
 ## Conectar sem login (n8n e scripts)
 
 Em **Agência** › **Configurações** › **Integrações privadas**, crie um token só com os escopos necessários. Cada escopo libera a leitura ou a gravação de um módulo. Envie o token no cabeçalho `Authorization: Bearer SEU_TOKEN`, no mesmo endereço MCP da subconta.
+
+<Print src="docs/ia/servidor-mcp/07-escopos-das-lives.5a778a88.webp" alt="Janela Criar integração privada com os escopos Ver lives e SuperChats e Controlar lives marcados e em destaque." />
 
 ## Perguntas frequentes
 
