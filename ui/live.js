@@ -45,7 +45,7 @@ const superchatTone = {
   skipped: ['Oculto', '']
 };
 
-const sourceLabel = { pix: 'PIX', manual: 'Manual', youtube: 'YouTube' };
+const sourceLabel = { pix: 'PIX', manual: 'Manual', youtube: 'YouTube', workflow: 'Automação' };
 const publicUrl = (c, live) => `${location.origin}/ao-vivo/${c.workspace}/${live.id}`;
 const overlayUrl = (c, live, only = '') =>
   `${location.origin}/overlay/${c.workspace}/${live.id}?secret=${encodeURIComponent(live.overlay?.secret || '')}${only ? `&only=${only}` : ''}`;

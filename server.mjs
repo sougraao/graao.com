@@ -408,7 +408,7 @@ export function makeServer({
   async function grantLiveSuperchat(workspace, invoice) {
     let settled = false;
     await store.change(workspace, current => {
-      const sc = settleLiveSuperchat(current, invoice);
+      const sc = settleLiveSuperchat(current, invoice, new Date().toISOString(), emitWorkflow);
       if (sc) settled = true;
     });
     if (settled) liveBus.emit(`ws:${workspace}`);

@@ -112,6 +112,7 @@ A ação é o que o workflow faz depois do gatilho: enviar uma mensagem, mudar u
 | **Enviar evento para o Google Analytics** | Manda um evento do contato para a sua propriedade do GA4 (Measurement Protocol), como lead gerado ou compra, com valor opcional. O contato vai só com um identificador do Graao (nada de e-mail ou telefone). Precisa do ID de medição e do segredo da API em Marketing → Rastreamento. |
 | **Enviar conversão para o Google Ads** | Registra uma conversão offline do contato numa ação de conversão da conta conectada em Marketing → Anúncios, pelo clique que trouxe o lead (gclid guardado na atribuição). Opcionalmente manda e-mail e telefone com hash (conversões otimizadas para leads), o que vale também para quem não veio de um clique. |
 | **Público personalizado da Meta** | Inclui ou tira o contato (e-mail e telefone com hash SHA-256) de um público personalizado da Meta, para anunciar para ele ou excluí-lo dos anúncios. O ID do público fica no Gerenciador de Públicos. Precisa do Meta Ads conectado em Marketing → Anúncios. |
+| **Mostrar alerta na live** | Coloca uma mensagem na tela do OBS de uma live ao vivo, como um SuperChat sem valor (não entra na arrecadação, na meta nem no ranking). Aceita variáveis, como "`{{contact.first_name}}` acabou de se inscrever!". Não precisa de contato. |
 
 ## IA
 

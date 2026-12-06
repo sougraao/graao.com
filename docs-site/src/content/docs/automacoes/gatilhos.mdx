@@ -49,6 +49,9 @@ O gatilho é o evento que inicia o workflow. A lista abaixo segue os grupos do e
 | **Página do site ou funil visitada** | Quando um contato conhecido abre uma página de um site ou funil publicado no Graao. O navegador passa a ser reconhecido depois que a pessoa envia um formulário do site ou funil; visitas anônimas não disparam. Recarregar a mesma página em 30 minutos não conta de novo. Use `{{trigger.page}}` e `{{trigger.site}}`. |
 | **Chat do site iniciado** |  |
 | **Inscrição em webinar** |  |
+| **SuperChat recebido na live** | Quando um SuperChat de uma live é pago pelo PIX ou lançado à mão no estúdio. SuperChats de teste e alertas de automação não contam. Quem enviou com e-mail vira o contato do fluxo. Use `{{trigger.name}}`, `{{trigger.amount}}`, `{{trigger.message}}` e `{{trigger.live}}`. |
+| **Meta da live atingida** | Uma vez, quando a meta de uma live chega ao alvo (se o alvo mudar, vale de novo para o novo alvo). O contato é quem mandou o SuperChat que completou a meta, quando houver. Use `{{trigger.live}}`, `{{trigger.target}}` e `{{trigger.current}}`. |
+| **Live começou ou terminou** | Quando uma live passa a Ao vivo ou a Encerrada no estúdio. Não tem contato: use ações internas, como Mostrar alerta na live, Notificação interna ou Disparar evento. Use `{{trigger.live}}` e `{{trigger.status}}`. |
 | **Preferências de comunicação mudaram** | Quando o contato muda canais ou assuntos na central de preferências. |
 | **Recompensa de fidelidade resgatada** | Quando um contato troca pontos por uma recompensa. Use `{{trigger.code}}` para o código. |
 | **Nível de fidelidade mudou** | Quando o contato sobe de nível no programa de fidelidade. Use `{{trigger.tier}}`. |

@@ -87,7 +87,8 @@ export function voiceLine(template, item) {
 const esc = value => String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
 const hex = (value, fallback = '#ff6b1a') => /^#[0-9a-f]{6}$/i.test(value || '') ? value.toLowerCase() : fallback;
 /** A SuperChat that counts as money raised: paid or already shown, and not a test alert. */
-export const countsAsRaised = row => (row?.status === 'paid' || row?.status === 'shown') && !row?.test;
+// An automation alert (source 'workflow') shows on screen like a test: it is not money raised.
+export const countsAsRaised = row => (row?.status === 'paid' || row?.status === 'shown') && !row?.test && row?.source !== 'workflow';
 export const brl = value => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(Number(value || 0));
 
 /** Extract a 11-char YouTube video ID from watch/live/youtu.be/shorts/embed URLs or a bare ID. */
@@ -726,7 +727,7 @@ function renderStatic(){
   const pinSlot = document.getElementById('ov-pin-slot');
   if (state.pinned && state.showPinned && (!ONLY || ONLY === 'pinned')) {
     const msg = st.showMessage === false ? '' : String(state.pinned.message || '').slice(0, Number(st.maxChars || 280));
-    pinSlot.innerHTML = '<article class="ov-card"><span class="ov-pin-tag">' + esc(st.pinnedTag || 'Fixado na tela') + '</span><div class="ov-head"><span class="ov-author">' + esc(state.pinned.authorName) + '</span>' + (st.showAmount !== false ? '<span class="ov-badge">' + esc(brl(state.pinned.amount)) + '</span>' : '') + '</div>' + (msg ? '<p class="ov-msg">' + esc(msg) + '</p>' : '') + '</article>';
+    pinSlot.innerHTML = '<article class="ov-card"><span class="ov-pin-tag">' + esc(st.pinnedTag || 'Fixado na tela') + '</span><div class="ov-head"><span class="ov-author">' + esc(state.pinned.authorName) + '</span>' + (st.showAmount !== false && Number(state.pinned.amount) > 0 ? '<span class="ov-badge">' + esc(brl(state.pinned.amount)) + '</span>' : '') + '</div>' + (msg ? '<p class="ov-msg">' + esc(msg) + '</p>' : '') + '</article>';
   } else {
     pinSlot.innerHTML = '';
   }
@@ -753,7 +754,7 @@ function showAlertItem(item, soundOn = true){
   const cardBg = tier?.bgColor ? ('rgba(' + hexToRgb(tier.bgColor) + ',' + (st.opacity ?? 0.9) + ')') : '';
   const cardAccent = tier?.color || st.accentColor || state.color || '#ff6b1a';
   const msg = st.showMessage === false ? '' : String(item.message || '').slice(0, Number(st.maxChars || 280));
-  const badgeHtml = st.showAmount !== false ? '<span class="ov-badge" style="background:' + esc(cardAccent) + '">' + esc(brl(item.amount)) + '</span>' : '';
+  const badgeHtml = st.showAmount !== false && Number(item.amount) > 0 ? '<span class="ov-badge" style="background:' + esc(cardAccent) + '">' + esc(brl(item.amount)) + '</span>' : '';
   const tierTag = tier?.label ? '<span class="ov-pin-tag" style="color:' + esc(cardAccent) + '">' + esc(tier.label) + '</span>' : '';
   const slot = document.getElementById('ov-alert-slot');
   slot.innerHTML = '<article class="ov-card ' + anim + '" style="' + (cardBg ? 'background:' + cardBg + ';border-color:' + esc(cardAccent) + ';' : '') + '">' + tierTag + '<div class="ov-head"><span class="ov-author">' + esc(item.authorName) + '</span>' + badgeHtml + '</div>' + (msg ? '<p class="ov-msg">' + esc(msg) + '</p>' : '') + '</article>';

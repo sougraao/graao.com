@@ -251,6 +251,7 @@ export const liveFields = {
       pinnedMessageId: str(pick('pinnedMessageId'), 60),
       paused: Boolean(pick('paused')),
       clearedBefore: str(pick('clearedBefore'), 40),
+      goalReachedTarget: Number(prior?.goalReachedTarget) || 0,
       qr: {
         enabled: rawQr.enabled !== false,
         qrId,
@@ -372,6 +373,54 @@ function eligibleRaffleEntries(s, live) {
   return [...byPerson.values()];
 }
 
+// Automations: what a SuperChat, the goal and the live status tell the workflows. A test alert or an alert that came
+// from an automation never fires them (no money, no loop). The goal fires once per target value.
+export function liveGoalProgress(s, live) {
+  const goal = normGoal(live.goal, live.color);
+  const paid = (s.liveSuperchats || []).filter(row => row.liveId === live.id && countsAsRaised(row));
+  const fromSuperchats = goal.autoIncludeSuperchats ? (goal.unit === 'count' ? paid.length : paid.reduce((sum, r) => sum + Number(r.amount || 0), 0)) : 0;
+  const current = Math.round((goal.currentManual + fromSuperchats) * 100) / 100;
+  return { goal, current, percent: goal.target > 0 ? Math.min(100, Math.round((current / goal.target) * 1000) / 10) : 0 };
+}
+
+function goalCheck(s, live, emit, contactId = '') {
+  const { goal, current } = liveGoalProgress(s, live);
+  if (!goal.enabled || !(goal.target > 0) || current < goal.target || live.goalReachedTarget === goal.target) return;
+  live.goalReachedTarget = goal.target;
+  emit(s, 'live_goal_reached', { contactId, liveId: live.id, live: live.title, target: goal.target, current, unit: goal.unit });
+}
+
+export function liveStatusEvent(s, live, emit) {
+  if (!['live', 'ended'].includes(live.status)) return;
+  emit(s, 'live_status_changed', { contactId: '', liveId: live.id, live: live.title, status: live.status });
+}
+
+function superchatReceived(s, live, sc, emit) {
+  if (!countsAsRaised(sc)) return;
+  emit(s, 'live_superchat_received', { contactId: sc.contactId || '', liveId: live.id, live: live.title, superchatId: sc.id,
+    name: sc.authorName, amount: sc.amount, message: sc.message, source: sc.source });
+  goalCheck(s, live, emit, sc.contactId || '');
+}
+
+/** The workflow action "Mostrar alerta na live": a message on the OBS screen, outside the money raised. */
+export function liveWorkflowAlert(s, { liveId, name, message, pin = false }, { add, now }) {
+  const live = (s.liveSessions || []).find(row => row.id === liveId);
+  if (!live) return { problem: 'live não encontrada' };
+  if (live.status === 'ended' || !live.active) return { problem: 'live encerrada ou desativada' };
+  const text = str(message, 500);
+  if (!text) return { problem: 'mensagem vazia' };
+  s.liveSuperchats ??= [];
+  const row = add(s, 'liveSuperchats', { liveId: live.id, contactId: '', authorName: str(name, 80) || live.title, authorEmail: '', amount: 0, currency: 'BRL',
+    message: text, source: 'workflow', status: 'paid', pinned: Boolean(pin), test: false, replayCount: 0, invoiceId: '', shownAt: '' });
+  if (pin) {
+    for (const item of s.liveSuperchats) if (item.liveId === live.id) item.pinned = item.id === row.id;
+    live.pinnedMessageId = row.id;
+  }
+  trimSuperchats(s);
+  live.updated = now();
+  return { id: row.id };
+}
+
 export function liveCommand(s, command, { add, run, now }) {
   const { type, id: rowId, data: d = {} } = command;
   s.liveSessions ??= [];
@@ -396,6 +445,7 @@ export function liveCommand(s, command, { add, run, now }) {
     if (d.pin) live.pinnedMessageId = row.id;
     trimSuperchats(s);
     live.updated = now();
+    superchatReceived(s, live, row, run);
     return row.id;
   }
 
@@ -450,7 +500,9 @@ export function liveCommand(s, command, { add, run, now }) {
       if (live.pinnedMessageId === sc.id) live.pinnedMessageId = '';
       sc.pinned = false;
     } else if (op === 'paid') {
+      const wasPending = sc.status === 'pending';
       sc.status = 'paid';
+      if (wasPending) superchatReceived(s, live, sc, run);
     } else if (op === 'replay') {
       sc.status = 'paid';
       sc.replayCount = (sc.replayCount || 0) + 1;
@@ -473,7 +525,11 @@ export function liveCommand(s, command, { add, run, now }) {
       live.clearedBefore = now();
     }
     else if (op === 'rotate_secret' || op === 'rotate-secret') live.overlay.secret = secretToken();
-    else if (op === 'status') live.status = one(d.status, ['draft', 'live', 'ended'], live.status);
+    else if (op === 'status') {
+      const prior = live.status;
+      live.status = one(d.status, ['draft', 'live', 'ended'], live.status);
+      if (prior !== live.status) liveStatusEvent(s, live, run);
+    }
     live.updated = now();
     return live.id;
   }
@@ -498,6 +554,7 @@ export function liveCommand(s, command, { add, run, now }) {
   if (type === 'live-goal-adjust') {
     live.goal = normGoal({ ...(live.goal || {}), ...d, enabled: d.enabled !== undefined ? d.enabled : live.goal?.enabled }, live.color);
     live.updated = now();
+    goalCheck(s, live, run);
     return live.id;
   }
 
@@ -575,15 +632,17 @@ export function liveCommand(s, command, { add, run, now }) {
 }
 
 /** Called from AbacatePay invoice settlement when a SuperChat invoice is paid. */
-export function settleLiveSuperchat(s, invoice, at = new Date().toISOString()) {
+export function settleLiveSuperchat(s, invoice, at = new Date().toISOString(), emit = null) {
   const info = invoice?.liveSuperchat;
   if (!info?.liveId || !info?.superchatId) return null;
   const live = s.liveSessions?.find(row => row.id === info.liveId);
   const sc = s.liveSuperchats?.find(row => row.id === info.superchatId && row.liveId === info.liveId);
   if (!sc) return null;
-  if (sc.status === 'pending') sc.status = 'paid';
+  const wasPending = sc.status === 'pending';
+  if (wasPending) sc.status = 'paid';
   sc.updated = at;
   if (live) live.updated = at;
+  if (wasPending && live && emit) superchatReceived(s, live, sc, emit);
   return sc;
 }
 
@@ -661,12 +720,7 @@ export function overlaySnapshot(s, liveId, { base, workspace }) {
   const pinned = pinnedRow ? { id: pinnedRow.id, authorName: pinnedRow.authorName, amount: pinnedRow.amount, message: pinnedRow.message } : null;
 
   // Compute Goal
-  const goalCfg = normGoal(live.goal, live.color);
-  const scContribution = goalCfg.autoIncludeSuperchats
-    ? (goalCfg.unit === 'count' ? paidItems.length : paidItems.reduce((sum, r) => sum + Number(r.amount || 0), 0))
-    : 0;
-  const goalCurrent = Math.round((goalCfg.currentManual + scContribution) * 100) / 100;
-  const goalPercent = goalCfg.target > 0 ? Math.min(100, Math.round((goalCurrent / goalCfg.target) * 1000) / 10) : 0;
+  const { goal: goalCfg, current: goalCurrent, percent: goalPercent } = liveGoalProgress(s, live);
 
   // Compute Top Supporters Ranking
   const rankCfg = normRanking(live.ranking);

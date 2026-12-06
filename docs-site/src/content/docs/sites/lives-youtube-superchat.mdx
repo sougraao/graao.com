@@ -9,6 +9,7 @@ sidebar:
 
 import { Steps, Aside, CardGrid, LinkCard } from '@astrojs/starlight/components';
 import Requisitos from '../../../components/Requisitos.astro';
+import Automacao from '../../../components/Automacao.astro';
 
 Em **Sites → Lives**, cada subconta conta com um estúdio completo para transmissões do **YouTube**, recebimento de **SuperChats por PIX**, **editor visual e de áudio em tempo real para OBS Studio** e módulos interativos de **Barra de Meta**, **Top Apoiadores**, **Enquete ao vivo**, **Sorteio** e **Vitrine de Produtos/Ofertas**.
 
@@ -47,10 +48,25 @@ Para conferir som e animação com a live aberta, use **Enviar SuperChat / Teste
 Use **Testar Som & Alerta** na aba **Overlays OBS & Som** para validar áudio, voz TTS, animação e confetes dentro do próprio estúdio antes de entrar no ar. Para ver no navegador fora do OBS, clique em **Testar** ao lado do link (abre em modo prévia com fundo quadriculado).
 </Aside>
 
+## Automações ligadas
+
+As lives conversam com **Automações**. Três gatilhos começam um fluxo:
+
+- **SuperChat recebido na live**: quando um SuperChat é pago pelo PIX ou lançado à mão. Dá para filtrar a live, o valor mínimo e a origem. Quem enviou com e-mail vira o contato do fluxo; use `{{trigger.name}}`, `{{trigger.amount}}` e `{{trigger.message}}` para agradecer no WhatsApp ou no e-mail.
+- **Meta da live atingida**: uma vez quando a meta chega ao alvo. O contato é quem mandou o SuperChat que completou a meta.
+- **Live começou ou terminou**: quando a live passa a **Ao vivo** ou a **Encerrada**. Não tem contato, então use ações internas, como **Notificação interna**.
+
+E a ação **Mostrar alerta na live** coloca uma mensagem na tela do OBS de uma live ao vivo, como `{{contact.first_name}} acabou de comprar o curso!`, a partir de qualquer gatilho (uma venda, uma inscrição, uma tag). O alerta aparece com a etiqueta **Automação**, sem valor, e não entra na arrecadação, na meta nem no ranking.
+
+<Automacao gatilhos={['SuperChat recebido na live', 'Meta da live atingida', 'Live começou ou terminou']} acoes={['Mostrar alerta na live']} />
+
 ## Perguntas frequentes
 
 **Quem envia um SuperChat entra no CRM da subconta?**
 Sim. Todo SuperChat pago ou manual com e-mail localiza ou cria o contato em **Contatos** com a tag `live-superchat`.
+
+**O SuperChat de teste dispara as automações?**
+Não. Testes e alertas vindos de automação nunca disparam fluxos, para não mandar agradecimento a quem não pagou nem criar um alerta que chama outro.
 
 **Preciso recarregar a fonte do OBS quando troco cores, som ou abro uma enquete?**
 Não. As alterações salvas e os votos chegam sozinhos ao OBS em poucos segundos. Se a conexão cair, o overlay volta a se conectar sozinho.
