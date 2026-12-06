@@ -77,7 +77,12 @@ const primary=(label,key,extra='')=>`<button class="primary" data-edit="${key}" 
 const action=(label,action,ico='')=>`<button class="secondary" data-act="${action}">${ico?i(ico,16):''}${label}</button>`;
 const link=(label,view)=>`<a class="text-link" href="#${view}">${label} ${i('arrow',15)}</a>`;
 export const tabs=(values,current)=>`<div class="tabs" aria-label="Seção">${values.map(([value,label])=>`<button data-tab="${value}" class="${value===current?'selected':''}" aria-pressed="${value===current}">${label}</button>`).join('')}</div>`;
+// Which tabs of a tab row the person may open (app.js sets it from the permissions): the Lives tab inside Sites
+// follows the Lives module, the other Sites tabs follow Sites.
+let tabGate = null;
+export const setTabGate = fn => { tabGate = fn; };
 export function utabs({ key, items, current, content = '', label = 'Seções', nested = false, flush = false, fill = false, className = '' }) {
+  if (tabGate) items = items.filter(entry => tabGate(key, Array.isArray(entry) ? entry[0] : entry.value));
   const buttons = items.map(entry => {
     const item = Array.isArray(entry) ? { value: entry[0], label: entry[1] } : entry;
     const on = item.value === current;

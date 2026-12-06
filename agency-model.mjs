@@ -149,6 +149,13 @@ export function hydrateAgency(state, id) {
   for (const [key] of subFeatures) state.subFeatures[key] ??= { on: {}, rebill: [] };
   // Labs used to be on/off switches for the agency itself; they are now a mode per feature offered to sub-accounts.
   state.labs = Object.fromEntries(labCatalog.map(([key]) => [key, labModes.some(([mode]) => mode === state.labs?.[key]) ? state.labs[key] : 'off']));
+  // Lives virou módulo próprio (antes vinha junto de Sites): quem tinha Sites numa lista de permissões, de usuário
+  // ou de plano, ganha Lives uma vez. A marca impede que volte depois de alguém tirar Lives de propósito.
+  if (!state.livesModule) {
+    for (const user of state.users || []) if (Array.isArray(user.permissions) && user.permissions.includes('sites') && !user.permissions.includes('lives')) user.permissions = [...user.permissions, 'lives'];
+    for (const plan of state.plans || []) if (Array.isArray(plan.modules) && plan.modules.includes('sites') && !plan.modules.includes('lives')) plan.modules = [...plan.modules, 'lives'];
+    state.livesModule = true;
+  }
   return hydrateProspecting(state);
 }
 

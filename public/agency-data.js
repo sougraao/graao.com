@@ -23,7 +23,7 @@ export const helpCenterUrl = 'https://doc.graao.com/';
 export const subAccountModules = [
   ['dashboard', 'Painel'], ['conversations', 'Conversas'], ['calendars', 'Calendários'], ['contacts', 'Contatos'],
   ['opportunities', 'Oportunidades'], ['payments', 'Pagamentos'], ['ai-agents', 'Agentes de IA'],
-  ['marketing', 'Marketing'], ['automation', 'Automação'], ['sites', 'Sites e Funis'], ['memberships', 'Área de Membros'],
+  ['marketing', 'Marketing'], ['automation', 'Automação'], ['sites', 'Sites e Funis'], ['lives', 'Lives'], ['memberships', 'Área de Membros'],
   ['media', 'Arquivos e Mídia'], ['reputation', 'Reputação'], ['reporting', 'Relatórios'],
   ['production', 'Produção'], ['settings', 'Configurações']
 ];
@@ -43,7 +43,7 @@ export const apiScopes = [
 export const moduleOfRecord = {
   contacts: 'contacts', tasks: 'contacts', opportunities: 'opportunities', appointments: 'calendars', services: 'calendars', resources: 'calendars', meetings: 'calendars', workflows: 'automation',
   workflowFolders: 'automation', workflowLists: 'automation',
-  invoices: 'payments', campaigns: 'marketing', emailTemplates: 'marketing', emailCampaigns: 'marketing', emailSequences: 'marketing', loyaltyRewards: 'marketing', loyaltyLedger: 'marketing', loyalty: 'marketing', preferences: 'settings', countdownTimers: 'marketing', pages: 'sites', forms: 'sites', chatWidgets: 'sites', chatSessions: 'sites', blogs: 'sites', blogPosts: 'sites', blogAuthors: 'sites', blogCategories: 'sites', stores: 'sites', orders: 'payments', webinars: 'sites', webinarRegistrations: 'sites', qrCodes: 'sites', liveSessions: 'sites', liveSuperchats: 'sites', courses: 'memberships', communities: 'memberships', communityEvents: 'memberships', credentialsIssued: 'memberships', certificateTemplates: 'memberships', offers: 'memberships', reviews: 'reputation',
+  invoices: 'payments', campaigns: 'marketing', emailTemplates: 'marketing', emailCampaigns: 'marketing', emailSequences: 'marketing', loyaltyRewards: 'marketing', loyaltyLedger: 'marketing', loyalty: 'marketing', preferences: 'settings', countdownTimers: 'marketing', pages: 'sites', forms: 'sites', chatWidgets: 'sites', chatSessions: 'sites', blogs: 'sites', blogPosts: 'sites', blogAuthors: 'sites', blogCategories: 'sites', stores: 'sites', orders: 'payments', webinars: 'sites', webinarRegistrations: 'sites', qrCodes: 'sites', liveSessions: 'lives', liveSuperchats: 'lives', courses: 'memberships', communities: 'memberships', communityEvents: 'memberships', credentialsIssued: 'memberships', certificateTemplates: 'memberships', offers: 'memberships', reviews: 'reputation',
   agents: 'ai-agents', agentRuns: 'ai-agents', knowledgeBases: 'ai-agents', agentTemplatesCustom: 'ai-agents', ai: 'ai-agents', brandBoards: 'marketing', affiliateSettings: 'marketing', affiliateCampaigns: 'marketing', affiliates: 'marketing', affiliateCommissions: 'marketing', affiliatePayouts: 'marketing',
   reputation: 'reputation', listings: 'reputation', reviewRequests: 'reputation', reviewWidgets: 'reputation', videoCollectors: 'reputation', videoTestimonials: 'reputation', videoUploads: 'reputation', files: 'media', mediaFolders: 'media', snippetFolders: 'conversations', tickets: 'conversations', contactTrash: 'contacts', snippets: 'conversations', triggerLinks: 'conversations',
   studioProjects: 'sites', pipelines: 'opportunities', stages: 'opportunities',

@@ -39,7 +39,7 @@ export function createLiveRoutes(deps) {
   const overlayCsp = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data: https:; media-src 'self' data: https: blob:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors *";
 
   async function loadAuthorizedOverlay(workspace, liveId, url) {
-    await publicAccountPolicy(workspace, false, 'sites');
+    await publicAccountPolicy(workspace, false, 'lives');
     const state = await store.load(workspace);
     const live = state.liveSessions?.find(row => row.id === liveId);
     if (!live) throw error('Live não encontrada.', 404);
@@ -51,7 +51,7 @@ export function createLiveRoutes(deps) {
     if (p === '/api/live/panel' && method === 'GET') {
       await ready;
       if (!spaceId?.test(id) && !privateSpace?.test(id)) throw error('Subconta não encontrada.', 404);
-      const who = await workspaceAccess(req, res, id, { modules: ['sites'], support: true });
+      const who = await workspaceAccess(req, res, id, { modules: ['lives'], support: true });
       const view = workspaceView(who, await store.load(id));
       return json(liveChanges(view.state, url.searchParams.get('mark') || ''));
     }
@@ -60,7 +60,7 @@ export function createLiveRoutes(deps) {
     if (pubState && method === 'GET') {
       await ready;
       const [, workspace, liveId] = pubState;
-      await publicAccountPolicy(workspace, false, 'sites');
+      await publicAccountPolicy(workspace, false, 'lives');
       const state = await store.load(workspace);
       const live = state.liveSessions?.find(row => row.id === liveId);
       if (!live?.active) throw error('Esta live não está disponível.', 404);
@@ -74,7 +74,7 @@ export function createLiveRoutes(deps) {
     if (pub && (method === 'GET' || method === 'HEAD')) {
       await ready;
       const [, workspace, liveId] = pub;
-      await publicAccountPolicy(workspace, false, 'sites');
+      await publicAccountPolicy(workspace, false, 'lives');
       const state = await store.load(workspace);
       const live = state.liveSessions?.find(row => row.id === liveId);
       const preview = await publicPreview(req, res, url, workspace);
@@ -104,7 +104,7 @@ export function createLiveRoutes(deps) {
       const ip = String(req.headers?.['x-forwarded-for'] || req.socket?.remoteAddress || '').split(',')[0].trim().slice(0, 64);
       if (!allowPurchase(ip)) throw error('Muitas tentativas a partir desta conexão. Aguarde alguns minutos.', 429);
       const input = await payload(req);
-      await publicAccountPolicy(workspace, true, 'sites');
+      await publicAccountPolicy(workspace, true, 'lives');
       const current = await store.load(workspace);
       const agencyId = current.agencyId || AGENCY_ID;
       if (!(await abacate.connected(agencyId, workspace))) {
@@ -132,7 +132,7 @@ export function createLiveRoutes(deps) {
       const ip = String(req.headers?.['x-forwarded-for'] || req.socket?.remoteAddress || '').split(',')[0].trim().slice(0, 64);
       if (!allowPurchase(ip)) throw error('Muitos votos seguidos a partir desta conexão.', 429);
       const input = await payload(req);
-      await publicAccountPolicy(workspace, true, 'sites');
+      await publicAccountPolicy(workspace, true, 'lives');
       const result = await change(workspace, {
         type: 'live-poll-vote',
         id: liveId,
