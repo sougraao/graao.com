@@ -103,3 +103,10 @@ test('Mostrar alerta na live põe a mensagem no OBS sem entrar na arrecadação'
   assert.equal(s.liveSuperchats.length, before, 'live encerrada não recebe alerta');
   assert.ok(s.runs.some(row => (row.results || []).some(r => /live encerrada/.test(r))), 'o histórico do fluxo explica');
 });
+
+test('A etapa Mostrar alerta na live mostra no fluxo o nome da live e se fixa', async () => {
+  const { stepSummary } = await import('../ui/workflow-data.js');
+  const { s, liveId } = setup();
+  assert.equal(stepSummary({ type: 'live_show_alert', config: { liveId } }, s), 'Live de lançamento');
+  assert.equal(stepSummary({ type: 'live_show_alert', config: { liveId, pin: 'yes' } }, s), 'Live de lançamento · fixado');
+});

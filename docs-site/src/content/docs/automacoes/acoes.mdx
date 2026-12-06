@@ -5,9 +5,42 @@ sidebar:
   order: 3
 ---
 
+import { Steps } from '@astrojs/starlight/components';
+import Print from '../../../components/Print.astro';
+
 {/* Gerado por docs-site/scripts/catalogo-automacoes.mjs a partir de ui/workflow-data.js. Não edite à mão fora do trecho marcado. */}
 
 A ação é o que o workflow faz depois do gatilho: enviar uma mensagem, mudar um contato, chamar a IA, esperar. A lista abaixo segue os grupos do editor de workflows.
+
+{/* Início do trecho escrito à mão: o gerador mantém tudo até o fim do trecho. */}
+
+## Como adicionar uma ação
+
+<Steps>
+
+1. No editor do fluxo, com o gatilho escolhido, clique em **Adicionar ação**. Para pôr uma ação entre duas etapas, use o **+** na linha que as liga.
+
+   <Print src="docs/automacoes/acoes/01-adicionar-acao.d842a815.webp" alt="Fluxo com o gatilho Tag do contato e o botão Adicionar ação em destaque." />
+
+2. As ações aparecem nos mesmos grupos desta página.
+
+   <Print src="docs/automacoes/acoes/02-lista-de-acoes.f7c77062.webp" alt="Janela Adicionar ação ao fluxo com a busca no topo e o grupo Contato em destaque." />
+
+3. Digite parte do nome para filtrar. Com "alerta", por exemplo, aparece **Mostrar alerta na live**.
+
+   <Print src="docs/automacoes/acoes/03-buscar-acao.6912885b.webp" alt="Busca por alerta mostrando a ação Mostrar alerta na live em destaque." />
+
+4. Escolha a ação e preencha os campos. Em **Entrada**, clique numa variável para colocá-la no campo selecionado, e confira abaixo da mensagem um exemplo com um contato de verdade.
+
+   <Print src="docs/automacoes/acoes/04-configurar-acao.8010da14.webp" alt="Configuração de Mostrar alerta na live com a live, o título Novo aluno, a mensagem com o primeiro nome do contato e as variáveis em Entrada." />
+
+5. Feche a configuração para ver o fluxo montado e clique em **Publicar** para ele começar a rodar.
+
+   <Print src="docs/automacoes/acoes/05-publicar.59671a23.webp" alt="Fluxo com o gatilho Tag do contato ligado à ação Mostrar alerta na live e o botão Publicar em destaque." />
+
+</Steps>
+
+{/* Fim do trecho escrito à mão. */}
 
 ## Contato
 

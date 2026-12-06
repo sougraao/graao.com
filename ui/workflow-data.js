@@ -818,6 +818,7 @@ export function stepSummary(step, s) {
     case 'loop': return c.mode === 'count' ? `${c.times || 0} vez(es)` : `Cada item de ${String(c.items || '').slice(0, 40) || '…'}`;
     case 'drip': return `${c.batch || 0} a cada ${c.amount || 1} ${({ minutes: 'min', hours: 'h', days: 'dia(s)' })[c.unit || 'hours']}`;
     case 'register_event': return ref('communityEvents', c.eventId);
+    case 'live_show_alert': return [ref('lives', c.liveId), c.pin === 'yes' ? 'fixado' : ''].filter(Boolean).join(' · ');
     case 'grant_channel_access': case 'revoke_channel_access': return ref('privateChannels', c.channel);
     case 'grant_offer': case 'revoke_offer': return ref('offers', c.offerId);
     case 'community_points': return [ref('communities', c.communityId), c.points ? `${c.points > 0 ? '+' : ''}${c.points} pts` : ''].filter(Boolean).join(' · ');
