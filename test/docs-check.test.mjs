@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { precisaDeDoc } from '../scripts/docs-check.mjs';
-import { textoMdx } from '../docs-site/scripts/catalogo-automacoes.mjs';
+import { textoMdx, paginaCatalogo, trechoManual } from '../docs-site/scripts/catalogo-automacoes.mjs';
 import { triggerCatalog, actionCatalog } from '../ui/workflow-data.js';
 
 test('mudança de tela sem artigo reprova e diz onde documentar', () => {
@@ -81,4 +81,15 @@ test('a página inicial da central lista as seções na ordem do menu e regerar 
   const uma = atualizarInicio('---\ntitle: X\n---\n', [{ grupo: 'crm', label: 'CRM', description: 'Contatos "e" mais' }]);
   assert.match(uma, /<LinkCard title="CRM" href="\/crm\/" description="Contatos &quot;e&quot; mais" \/>/);
   assert.equal(atualizarInicio(uma, [{ grupo: 'crm', label: 'CRM', description: 'Contatos "e" mais' }]), uma);
+});
+
+test('o catálogo gerado mantém o trecho escrito à mão com os prints e importa o que ele usa', async () => {
+  const gatilhos = await readFile(new URL('../docs-site/src/content/docs/automacoes/gatilhos.mdx', import.meta.url), 'utf8');
+  const manual = trechoManual(gatilhos);
+  assert.match(manual, /<Print src="docs\/automacoes\/gatilhos\//, 'os prints ficam no trecho escrito à mão');
+  const gerada = paginaCatalogo({ titulo: 'Gatilhos', descricao: 'd', intro: 'Intro.', coluna: 'Gatilho', grupos: triggerCatalog, manual });
+  assert.ok(gerada.includes(manual));
+  assert.match(gerada, /^import Print from/m);
+  assert.match(gerada, /^import \{ Steps \}/m);
+  assert.doesNotMatch(paginaCatalogo({ titulo: 'Ações', descricao: 'd', intro: 'Intro.', coluna: 'Ação', grupos: actionCatalog }), /^import /m);
 });

@@ -5,9 +5,38 @@ sidebar:
   order: 2
 ---
 
-{/* Gerado por docs-site/scripts/catalogo-automacoes.mjs a partir de ui/workflow-data.js. Não edite à mão. */}
+import { Steps } from '@astrojs/starlight/components';
+import Print from '../../../components/Print.astro';
+
+{/* Gerado por docs-site/scripts/catalogo-automacoes.mjs a partir de ui/workflow-data.js. Não edite à mão fora do trecho marcado. */}
 
 O gatilho é o evento que inicia o workflow. A lista abaixo segue os grupos do editor de workflows. Os grupos que começam com "Apps" vêm dos conectores e só aparecem depois que o app é conectado.
+
+{/* Início do trecho escrito à mão: o gerador mantém tudo até o fim do trecho. */}
+
+## Como escolher o gatilho
+
+<Steps>
+
+1. Em **Automações**, crie um fluxo ou abra um existente e clique em **Adicionar gatilho**.
+
+   <Print src="docs/automacoes/gatilhos/01-adicionar-gatilho.8d1fffc1.webp" alt="Editor de um fluxo novo com o botão Adicionar gatilho em destaque." />
+
+2. Os gatilhos aparecem nos mesmos grupos desta página. Os marcados como **Agendado** são verificados a cada minuto.
+
+   <Print src="docs/automacoes/gatilhos/02-lista-de-gatilhos.9c79ac96.webp" alt="Janela Adicionar gatilho com a busca no topo e o grupo Contato em destaque." />
+
+3. Digite parte do nome para filtrar. Com "live", por exemplo, sobram os três gatilhos das lives.
+
+   <Print src="docs/automacoes/gatilhos/03-buscar-gatilho.f9038e1e.webp" alt="Busca por live mostrando SuperChat recebido na live em destaque, Meta da live atingida e Live começou ou terminou." />
+
+4. Escolha o gatilho e preencha os filtros. Filtro vazio aceita qualquer valor. Em **Saída**, veja os dados que o gatilho entrega para usar nas etapas seguintes, como `{{trigger.amount}}`.
+
+   <Print src="docs/automacoes/gatilhos/04-configurar-gatilho.fa179add.webp" alt="Configuração do gatilho SuperChat recebido na live com a live escolhida, valor mínimo de 20 reais e a lista de dados em Saída." />
+
+</Steps>
+
+{/* Fim do trecho escrito à mão. */}
 
 ## Contato
 
