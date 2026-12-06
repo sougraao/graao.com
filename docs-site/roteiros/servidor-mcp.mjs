@@ -21,6 +21,10 @@ export default {
   passos: [
     { nome: 'endereco', acao: abrirTela, destacar: '.mcp-copy' },
     { nome: 'guia-do-claude', acao: page => page.locator('.mcp-guide summary').first().click(), destacar: '.mcp-guide[open]' },
+    { nome: 'guia-do-chatgpt', acao: async page => {
+      await page.locator('.mcp-guide[open] summary').click();
+      await page.locator('.mcp-guide summary', { hasText: 'ChatGPT' }).click();
+    }, destacar: '.mcp-guide[open]' },
     { nome: 'autorizar', acao: async page => {
       await page.route('https://claude.ai/**', rota => rota.abort());
       const pedido = await page.evaluate(async retorno => {
