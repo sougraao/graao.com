@@ -22,6 +22,7 @@ import { blogScreen, blogTabs } from './blogs.js';
 import { storeScreen, storeTabs } from './stores.js';
 import { webinarScreen, webinarTabs } from './webinars.js';
 import { qrScreen, qrTabs } from './qr-codes.js';
+import { liveScreen, liveTabs } from './live.js';
 import { analyticsScreen, analyticsTabs } from './sites-analytics.js';
 import {automationScreen} from './automation.js';
 import {portalAdminScreen, portalTabs} from './client-portal.js';
@@ -299,6 +300,7 @@ function sites(c){
   if(blogTabs.includes(c.tab)) return blogScreen(c);
   if(storeTabs.includes(c.tab)) return storeScreen(c);
   if(webinarTabs.includes(c.tab)) return webinarScreen(c);
+  if(liveTabs.includes(c.tab)) return liveScreen(c);
   if(qrTabs.includes(c.tab)) return qrScreen(c);
   if(analyticsTabs.includes(c.tab)) return analyticsScreen(c);
   if(!['forms','submissions'].includes(c.tab)) return sitesScreen(c);

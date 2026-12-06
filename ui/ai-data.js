@@ -28,6 +28,7 @@ export const usageKinds = [
   ['visibility', 'Visibilidade na IA (perguntas com busca na web)'],
   ['conversations', 'Conversas (sugestões e resumos)'],
   ['kb-index', 'Bases de conhecimento (indexação)'],
+  ['live-voice', 'Lives (voz dos SuperChats)'],
   ['other', 'Outros usos de IA']
 ];
 
