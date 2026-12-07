@@ -104,12 +104,29 @@ marcar postado), pedir ajuste, editar card, priorizar, gravar lição, rodar eta
 ### Tela
 
 Marketing → **Conteúdo automático**: o quadro (cinco colunas, card abre com tudo e com as ações), a última pesquisa,
-o perfil e as fontes, e o estado das três automações com o botão para ligar.
+a revisão da semana, o perfil e as fontes, e o estado das três automações com o botão para ligar.
+
+### O que mais vem do kit
+
+- **Entrevista do perfil** (receita 03): 13 perguntas, uma por vez, com exemplo; pular fica gravado
+  (`profile.interview.skipped`) e a entrevista retoma da primeira que falta. Pelo chat, `get_content_studio` traz as
+  perguntas que faltam e o chat salva a cada 3 ou 4 respostas. Campos novos: objetivo, "eu" ou "nós", perfis que
+  admira, post que mais deu certo.
+- **Lição "só este post ou para sempre"**: só "para sempre" vira lição, com a regra numa linha no imperativo e o
+  número do card que a originou.
+- **Foto real na capa**: até 5 fotos em Arquivos (públicas, para a Prancheta ler por `/m/`); "não", "às vezes" (o
+  card escolhe) ou "sim". A capa com foto não passa pela IA nem custa nada; os outros slides seguem a regra de imagem.
+- **Números e revisão da semana** (receita 10): a pessoa anota curtidas e comentários (e, se tiver, salvamentos,
+  compartilhamentos e visualizações) do post publicado. Engajamento = curtidas + 3 × comentários; a referência é a
+  mediana dos posts com números. A revisão mostra os 7 dias, o melhor e o pior, cards parados, o que a pesquisa
+  rendeu e as lições, e grava até 3 decisões. Os ganchos que mais engajaram vão para a copy como padrão a repetir
+  (a fórmula, nunca o texto). Um lembrete opcional (domingo às 18h, no chat interno, sem IA) entra como quarta
+  automação.
 
 ## Fora do escopo
 
 - Publicar sem a pessoa (a arte não vai sozinha ao Planejador).
-- Ler Instagram logado, Google Trends ou métricas de posts.
+- Ler Instagram logado, Google Trends ou puxar as métricas dos posts sozinho (a pessoa anota os números).
 - Reproduzir o modelo HTML, a leitura de profundidade e a conferência por medida do kit.
 
 ## Decisões minhas (o usuário pediu que eu seguisse com as minhas escolhas)

@@ -32,7 +32,8 @@ const propose = async (tools, name, args, items = []) => {
 test('as ferramentas de conteúdo aparecem para quem tem Marketing, e só para ele', () => {
   const names = setup().tools.defs.map(def => def.function.name);
   for (const name of ['get_content_studio', 'list_content_cards', 'get_content_card', 'get_content_research', 'save_content_settings', 'add_content_idea',
-    'move_content_card', 'adjust_content_card', 'edit_content_card', 'prioritize_content_card', 'add_content_lesson', 'run_content_step', 'setup_content_automation']) {
+    'move_content_card', 'adjust_content_card', 'edit_content_card', 'prioritize_content_card', 'add_content_lesson', 'run_content_step', 'setup_content_automation',
+    'set_content_results', 'get_content_review', 'save_content_review']) {
     assert.ok(names.includes(name), name);
   }
   const contactsOnly = setup({ who: { ...full, modules: ['contacts'] } }).tools.defs.map(def => def.function.name);
@@ -137,7 +138,7 @@ test('pelo chat: ajuste, etapas e automações entram na fila com a OpenAI de qu
   assert.equal((await propose(tools, 'move_content_card', { cardId: '1', to: 'approved' })).line,
     'Aprovar o texto do card #1 "Coado em casa" · a automação monta a arte na Prancheta');
   const lesson = await propose(tools, 'add_content_lesson', { rule: 'Nunca citar preço de concorrente', said: 'não fala do preço dos outros' });
-  assert.equal(lesson.line, 'Guardar a lição do conteúdo automático: "Nunca citar preço de concorrente"');
+  assert.equal(lesson.line, 'Guardar para sempre a lição do conteúdo automático: "Nunca citar preço de concorrente"');
   await tools.execute([lesson]);
   assert.equal(state.contentStudio.profile.lessons.at(-1).rule, 'Nunca citar preço de concorrente');
 });

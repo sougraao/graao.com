@@ -4,7 +4,7 @@
 import { denies } from './authorization.mjs';
 import { cardOf, contentSummary, studioOf } from './content-model.mjs';
 import { liveGoalProgress } from './live-model.mjs';
-import { artExtras, artImageModes, artQualities, columnName, contentColumns, contentFormats, formatName, slidesWithImages } from './ui/content-data.js';
+import { artExtras, artImageModes, artQualities, columnName, contentColumns, contentFormats, engagement, formatName, interviewLeft, interviewQuestions, personModes, slidesWithImages, weeklyReview } from './ui/content-data.js';
 import { countsAsRaised } from './ui/live-data.js';
 
 const fail = (message, status = 400) => { throw denies(message, status); };
@@ -319,22 +319,26 @@ const contentCardOf = (state, ref) => { try { return cardOf(state, ref); } catch
 const cardShape = card => ({
   id: card.id, number: card.number, title: card.title, column: card.column, columnName: columnName(card.column), format: formatName(card.format),
   goal: card.goal, heat: card.heat, priority: Boolean(card.priority), ...(card.word ? { word: card.word } : {}), ...(card.postAt ? { postAt: card.postAt } : {}),
-  ...(card.pranchetaId ? { pranchetaId: card.pranchetaId } : {}), ...(card.checks?.length ? { checks: card.checks } : {}), updated: card.updated
+  ...(card.pranchetaId ? { pranchetaId: card.pranchetaId } : {}), ...(card.checks?.length ? { checks: card.checks } : {}),
+  ...(card.results ? { results: card.results, engagement: engagement(card) } : {}), updated: card.updated
 });
 /** Os campos do perfil, das fontes e da arte que save_content_settings aceita: [campo, rótulo do cartão]. */
 const profileFields = [['about', 'quem é a marca'], ['audience', 'público'], ['offer', 'oferta'], ['handle', '@ do perfil'], ['cta', 'chamada final'],
   ['vocative', 'como chama o público'], ['tone', 'tom'], ['use', 'palavras que usa'], ['avoid', 'palavras que evita'], ['forbidden', 'o que nunca dizer'],
-  ['hooks', 'ganchos que funcionam'], ['notes', 'observações'], ['postsPerDay', 'posts por dia'], ['formats', 'formatos'], ['freebies', 'materiais do "Comenta"']];
+  ['hooks', 'ganchos que funcionam'], ['notes', 'observações'], ['postsPerDay', 'posts por dia'], ['formats', 'formatos'], ['freebies', 'materiais do "Comenta"'],
+  ['aim', 'objetivo do perfil'], ['person', '"eu" ou "nós"'], ['admired', 'perfis que admira'], ['bestPost', 'post que mais deu certo']];
 const sourceFields = [['searchTerms', 'terms', 'termos de busca'], ['sites', 'sites', 'sites'], ['youtube', 'youtube', 'canais do YouTube'],
   ['reddit', 'reddit', 'comunidades do Reddit'], ['instagram', 'instagram', 'perfis do Instagram'], ['avoidSources', 'avoid', 'o que não pesquisar']];
 const freebieOf = value => { const at = String(value).indexOf(':'); return at > 0 ? { word: value.slice(0, at).trim(), material: value.slice(at + 1).trim() } : null; };
 
 const contentTools = [
-  read('get_content_studio', 'marketing', 'Ver conteúdo automático', 'Mostra o conteúdo automático da subconta: quantos cards em cada coluna, os que esperam aprovação, a última pesquisa, se as três automações (pesquisa, copy e arte) estão ligadas, como foi a última rodada de cada etapa e o perfil, as fontes e a arte.', {},
+  read('get_content_studio', 'marketing', 'Ver conteúdo automático', 'Mostra o conteúdo automático da subconta: quantos cards em cada coluna, os que esperam aprovação, a última pesquisa, se as três automações (pesquisa, copy e arte) estão ligadas, como foi a última rodada de cada etapa e o perfil, as fontes e a arte. Em "interview" vêm as perguntas da entrevista do perfil que faltam: para montar o perfil pelo chat, faça uma pergunta por vez, com o exemplo, espere a resposta (a pessoa pode dizer "pula"), se a resposta ficar vaga faça uma pergunta de volta, e salve as respostas com save_content_settings a cada 3 ou 4 perguntas e no fim. No fim, mostre um resumo de 6 linhas e pergunte se está certo.', {},
     ({ state }) => {
       const studio = studioOf(state);
-      const { aiKey: _key, seq: _seq, runs: _runs, ...setup } = studio;
-      return { ...contentSummary(state), ...setup };
+      const { aiKey: _key, seq: _seq, runs: _runs, reviews: _reviews, ...setup } = studio;
+      const left = interviewLeft(studio.profile);
+      return { ...contentSummary(state), ...setup, interview: { total: interviewQuestions.length, answered: interviewQuestions.length - left.length - (studio.profile.interview?.skipped || []).length,
+        left: left.map(item => ({ field: item.field, question: item.question, example: item.example })) } };
     }),
   read('list_content_cards', 'marketing', 'Listar cards de conteúdo', 'Lista os cards do quadro de conteúdo, os mais novos primeiro. Colunas: ideas (Ideias), review (Texto para aprovar), approved (Aprovado, fazer arte), ready (Pronto para postar), posted (Postado), archived (Arquivo).',
     { column: choice(['all', ...columnIds], 'Só os cards desta coluna (padrão: todas menos o arquivo).'), query: text('Trecho do título.'), ...paging },
@@ -370,12 +374,18 @@ const contentTools = [
     images: choice(artImageModes.map(([id]) => id), 'Imagens com IA na arte (pagas, cobradas na OpenAI): none (nenhuma, o padrão), cover (só a capa) ou all (uma por slide).'), quality: choice(artQualities.map(([id]) => id), 'Qualidade das imagens.'),
     paidAuto: flag('Se as automações podem gerar imagens pagas sozinhas. Só mande true quando a pessoa disser com todas as letras que pode, depois de saber que cada imagem é cobrada na OpenAI de quem salvou a automação.'),
     artStyle: text('Estilo visual da marca em uma frase (ex.: "foto editorial em luz natural, tons quentes, muito respiro").'), artCover: text('Como é a capa de referência da marca.'),
-    artNever: texts('O que nunca aparece na arte, um item por linha.'), artExtras: texts(`Enfeites permitidos na arte (lista inteira; vazia tira todos): ${artExtras.map(([id, name]) => `${id} (${name})`).join(', ')}. Só os que aparecem nas referências da marca.`)
+    artNever: texts('O que nunca aparece na arte, um item por linha.'),
+    aim: text('Objetivo do perfil: o que a pessoa quer que aconteça quando alguém segue.'), person: choice(['eu', 'nos'], 'Se o perfil fala em "eu" ou em "nós".'),
+    admired: texts('Perfis que a pessoa admira, cada um com o que ela gosta nele.'), bestPost: text('O post que mais deu certo e por que funcionou.'),
+    artPerson: choice(personModes.map(([id]) => id), 'Se a pessoa aparece nas capas: no, sometimes (escolhe no card) ou yes (a capa usa uma foto real dela, sem IA). As fotos são mandadas pela tela.'),
+    skipQuestions: texts(`Perguntas da entrevista que a pessoa pulou (o campo de cada uma: ${interviewQuestions.map(item => item.field).join(', ')}).`), artExtras: texts(`Enfeites permitidos na arte (lista inteira; vazia tira todos): ${artExtras.map(([id, name]) => `${id} (${name})`).join(', ')}. Só os que aparecem nas referências da marca.`)
   }, [], async ({ args, act }) => {
     const profile = {}, sources = {}, art = {};
     for (const [key] of profileFields) if (args[key] !== undefined) profile[key] = key === 'freebies' ? args.freebies.map(freebieOf).filter(Boolean) : args[key];
     for (const [arg, key] of sourceFields) if (args[arg] !== undefined) sources[key] = args[arg];
     for (const key of ['images', 'quality', 'paidAuto']) if (args[key] !== undefined) art[key] = args[key];
+    if (args.artPerson !== undefined) art.person = args.artPerson;
+    if (args.skipQuestions !== undefined) profile.interview = { skipped: args.skipQuestions, done: false };
     for (const [arg, key] of [['artStyle', 'style'], ['artCover', 'cover'], ['artNever', 'never'], ['artExtras', 'extras']]) if (args[arg] !== undefined) art[key] = args[arg];
     await act({ type: 'content-settings', data: { ...(Object.keys(profile).length && { profile }), ...(Object.keys(sources).length && { sources }), ...(Object.keys(art).length && { art }) } });
     return { success: true };
@@ -390,7 +400,7 @@ const contentTools = [
       await act({ type: 'content-move', id: card.id, data: { to: args.to, note: args.note, ...(args.link !== undefined && { link: args.link }) } });
       return { success: true, cardId: card.id };
     }),
-  write('adjust_content_card', 'marketing', 'Pedir ajuste no card', 'Pede um ajuste no texto de um card: ele volta para Texto para aprovar e a IA reescreve seguindo o pedido, com a OpenAI de quem confirmar.',
+  write('adjust_content_card', 'marketing', 'Pedir ajuste no card', 'Pede um ajuste no texto de um card: ele volta para Texto para aprovar e a IA reescreve seguindo o pedido, com a OpenAI de quem confirmar. Depois, pergunte se a correção vale só para este post ou para sempre; se for para sempre, proponha add_content_lesson com a regra.',
     { cardId: cardRef, note: text('O que mudar, como a pessoa disse.') }, ['cardId', 'note'], async ({ state, args, act }) => {
       const card = contentCardOf(state, args.cardId);
       await act({ type: 'content-adjust', id: card.id, data: { note: args.note } });
@@ -399,7 +409,8 @@ const contentTools = [
   write('edit_content_card', 'marketing', 'Editar card de conteúdo', 'Troca o texto de um card que ainda não foi postado. Só os campos enviados mudam; os slides enviados substituem os anteriores.', {
     cardId: cardRef, title: text('Título.'), hook: text('Gancho (primeira frase).'), caption: text('Legenda.'),
     slides: texts('Um item por slide, na ordem: a primeira linha é o título do slide e o resto é o texto.'), format: choice(formatIds, 'Formato.'),
-    word: text('Palavra do "Comenta PALAVRA" (precisa estar nos materiais cadastrados).'), postAt: text('Dia para postar, AAAA-MM-DD.')
+    word: text('Palavra do "Comenta PALAVRA" (precisa estar nos materiais cadastrados).'), postAt: text('Dia para postar, AAAA-MM-DD.'),
+    personCover: flag('Capa com a foto real da pessoa (verdadeiro) ou sem ela (falso). Precisa de fotos guardadas no perfil de conteúdo.')
   }, ['cardId'], async ({ state, args, act }) => {
     const card = contentCardOf(state, args.cardId);
     const { cardId: _ref, slides, ...fields } = args;
@@ -416,9 +427,27 @@ const contentTools = [
       await act({ type: 'content-priority', id: card.id, data: { priority: args.priority !== false } });
       return { success: true, cardId: card.id };
     }),
-  write('add_content_lesson', 'marketing', 'Guardar lição de conteúdo', 'Guarda uma regra que a IA segue nas próximas pesquisas e textos, a partir de um comentário da pessoa (ex.: "não usar números sem fonte").',
-    { rule: text('A regra, curta e clara.'), said: text('O que a pessoa disse, nas palavras dela.') }, ['rule'],
+  write('add_content_lesson', 'marketing', 'Guardar lição de conteúdo', 'Guarda para sempre uma regra que a IA segue nas próximas pesquisas e textos. Só para correção que vale para sempre: antes, pergunte "vale só para este post ou para sempre?"; se for só deste post, não guarde. Escreva a regra em uma linha, no imperativo ("Nunca...", "Sempre...", "Troque X por Y"); o cartão mostra a regra para a pessoa conferir.',
+    { rule: text('A regra em uma linha, no imperativo.'), said: text('O que a pessoa disse, nas palavras dela.'), card: text('O card que originou a correção (número), se houver.') }, ['rule'],
     async ({ args, act }) => ({ success: true, lessonId: (await act({ type: 'content-lesson', data: args })).id })),
+  write('set_content_results', 'marketing', 'Anotar números do post', 'Anota os números de um post já publicado (card em Postado): curtidas e comentários (o engajamento é curtidas + 3 × comentários) e, se a pessoa tiver, salvamentos, compartilhamentos e visualizações. Os ganchos que mais engajam passam a orientar a copy do dia. Nunca invente números: pergunte à pessoa.',
+    { cardId: cardRef, likes: { type: 'integer', minimum: 0, description: 'Curtidas.' }, comments: { type: 'integer', minimum: 0, description: 'Comentários.' },
+      saves: { type: 'integer', minimum: 0, description: 'Salvamentos.' }, shares: { type: 'integer', minimum: 0, description: 'Compartilhamentos.' }, views: { type: 'integer', minimum: 0, description: 'Visualizações (Reels).' } },
+    ['cardId'], async ({ state, args, act }) => {
+      const card = contentCardOf(state, args.cardId);
+      const { cardId: _ref, ...numbers } = args;
+      await act({ type: 'content-results', id: card.id, data: numbers });
+      return { success: true, cardId: card.id };
+    }),
+  read('get_content_review', 'marketing', 'Ver revisão da semana', 'Mostra a revisão da semana do conteúdo automático: os posts dos últimos 7 dias com os números e o engajamento (curtidas + 3 × comentários), o melhor e o pior, a referência do perfil, os posts sem números, os cards parados (texto esperando aprovação ou pronto para postar há mais de 3 dias, ideias com mais de 30 dias), o que a pesquisa rendeu, as lições e as últimas revisões gravadas. Para conduzir a revisão: mostre o melhor e o pior com o motivo provável e pergunte se a pessoa concorda; pergunte os números que faltam; pergunte o que fazer com os cards parados; mostre as lições repetidas ou que se contradizem; termine com até 3 decisões e grave com save_content_review.', {},
+    ({ state }) => {
+      const studio = studioOf(state);
+      return { ...weeklyReview({ cards: state.contentCards || [], radars: state.contentRadars || [], lessons: studio.profile.lessons }),
+        lessons: studio.profile.lessons.map(item => ({ id: item.id, rule: item.rule, ...(item.card ? { card: item.card } : {}) })), lastReviews: studio.reviews.slice(-3) };
+    }),
+  write('save_content_review', 'marketing', 'Gravar revisão da semana', 'Grava a revisão da semana com as decisões para a semana que vem (até 3) e as notas. Os números da semana entram sozinhos.',
+    { decisions: texts('As decisões para a semana que vem, de 1 a 3.'), notes: text('Notas da revisão.') }, [],
+    async ({ args, act }) => ({ success: true, reviewId: (await act({ type: 'content-review', data: { decisions: args.decisions || [], notes: args.notes || '' } })).id })),
   write('run_content_step', 'marketing', 'Rodar etapa de conteúdo', 'Roda agora uma etapa do conteúdo automático, com a OpenAI de quem confirmar: research (pesquisa do dia), write (escreve os posts que faltam para a meta do dia) ou art (monta o carrossel de um card aprovado na Prancheta). O resultado chega no quadro em alguns minutos.',
     { step: choice(['research', 'write', 'art'], 'A etapa.'), cardId: text('Card aprovado, para a arte (número ou ID).'), topics: { type: 'integer', minimum: 3, maximum: 10, description: 'Quantos assuntos a pesquisa traz (padrão 7).' },
       count: { type: 'integer', minimum: 1, maximum: 5, description: 'Quantos posts escrever (padrão: o que falta para a meta do dia).' } },
@@ -428,8 +457,9 @@ const contentTools = [
       return { success: true, step: args.step, aviso: 'Etapa na fila: o resultado aparece no quadro de conteúdo em alguns minutos.' };
     }),
   write('setup_content_automation', 'marketing', 'Ligar automações de conteúdo', 'Cria ou atualiza as três automações do conteúdo automático: a pesquisa do dia no horário marcado, a copy logo depois da pesquisa e a arte quando um card é aprovado. Usam a OpenAI de quem confirmar. Pede também a permissão de Automações.',
-    { time: text('Horário da pesquisa, HH:MM no fuso da subconta (padrão 07:00).'), weekdays: flag('Só de segunda a sexta.'), active: flag('Falso cria as automações desligadas.') },
-    [], async ({ args, act }) => ({ success: true, workflows: (await act({ type: 'content-setup', data: { time: args.time, weekdays: args.weekdays === true, active: args.active !== false } })).id }))
+    { time: text('Horário da pesquisa, HH:MM no fuso da subconta (padrão 07:00).'), weekdays: flag('Só de segunda a sexta.'), active: flag('Falso cria as automações desligadas.'),
+      review: flag('Verdadeiro liga o lembrete da revisão da semana (domingo às 18h, no chat interno); falso desliga. Sem o campo, fica como está.') },
+    [], async ({ args, act }) => ({ success: true, workflows: (await act({ type: 'content-setup', data: { time: args.time, weekdays: args.weekdays === true, active: args.active !== false, ...(args.review !== undefined && { review: args.review === true }) } })).id }))
 ];
 catalog.push(...contentTools);
 
@@ -572,7 +602,8 @@ const cards = {
         args.images && `imagens da arte: ${nameIn(artImageModes, args.images)}${args.images === 'none' ? '' : ' (pagas, na OpenAI)'}`, args.quality && `qualidade das imagens: ${nameIn(artQualities, args.quality)}`,
         args.paidAuto === true && 'permitir que as automações gerem imagens pagas (cada imagem é cobrada na OpenAI de quem salvou a automação)',
         args.paidAuto === false && 'proibir imagens pagas nas automações', args.artStyle !== undefined && 'estilo visual', args.artCover !== undefined && 'capa de referência',
-        args.artNever !== undefined && 'o que nunca aparece na arte', args.artExtras !== undefined && `enfeites da arte: ${args.artExtras.length ? args.artExtras.map(id => nameIn(artExtras, id)).join(', ') : 'nenhum'}`].filter(Boolean);
+        args.artNever !== undefined && 'o que nunca aparece na arte', args.artPerson && `aparece nas capas: ${nameIn(personModes, args.artPerson)}`,
+        args.skipQuestions?.length && `perguntas puladas: ${args.skipQuestions.length}`, args.artExtras !== undefined && `enfeites da arte: ${args.artExtras.length ? args.artExtras.map(id => nameIn(artExtras, id)).join(', ') : 'nenhum'}`].filter(Boolean);
       if (args.artExtras && args.artExtras.some(id => !artExtras.some(([key]) => key === id))) fail(`Enfeites aceitos: ${artExtras.map(([id]) => id).join(', ')}.`);
       if (!labels.length) fail('Diga o que mudar no perfil de conteúdo.');
       if (args.freebies && args.freebies.some(item => !freebieOf(item))) fail('Escreva cada material como "PALAVRA: o que a pessoa recebe".');
@@ -602,13 +633,36 @@ const cards = {
     describe: ({ args, state, refs }) => {
       const changes = [args.title !== undefined && `título ${quoted(args.title, 80)}`, args.hook !== undefined && 'gancho', args.caption !== undefined && 'legenda',
         args.slides && `${args.slides.length} slide${args.slides.length === 1 ? '' : 's'}`, args.format && `formato ${formatName(args.format)}`,
-        args.word !== undefined && (args.word ? `"Comenta ${shortText(args.word, 30).toUpperCase()}"` : 'sem "Comenta"'), args.postAt !== undefined && (args.postAt ? `postar em ${args.postAt.split('-').reverse().slice(0, 2).join('/')}` : 'sem dia para postar')].filter(Boolean);
+        args.word !== undefined && (args.word ? `"Comenta ${shortText(args.word, 30).toUpperCase()}"` : 'sem "Comenta"'), args.postAt !== undefined && (args.postAt ? `postar em ${args.postAt.split('-').reverse().slice(0, 2).join('/')}` : 'sem dia para postar'),
+        args.personCover !== undefined && (args.personCover ? 'capa com a foto da pessoa' : 'capa sem a foto da pessoa')].filter(Boolean);
       if (!changes.length) fail('Diga o que mudar no card.');
       return [`Editar ${contentCardLine(state, refs, args.cardId)}`, ...changes].join(' · ');
     }
   },
   prioritize_content_card: { describe: ({ args, state, refs }) => `${args.priority === false ? 'Tirar a prioridade d' : 'Priorizar '}${args.priority === false ? contentCardLine(state, refs, args.cardId) : contentCardLine(state, refs, args.cardId)}` },
-  add_content_lesson: { describe: ({ args }) => `Guardar a lição do conteúdo automático: ${quoted(args.rule)}` },
+  add_content_lesson: {
+    describe: ({ args, state }) => {
+      const like = (state.contentStudio?.profile?.lessons || []).find(item => item.rule.toLowerCase() === String(args.rule || '').trim().toLowerCase());
+      return `Guardar para sempre a lição do conteúdo automático: ${quoted(args.rule)}${like ? ' (substitui a igual que já existe)' : ''}`;
+    }
+  },
+  set_content_results: {
+    describe: ({ args, state, refs }) => {
+      const parts = [['likes', 'curtidas'], ['comments', 'comentários'], ['saves', 'salvamentos'], ['shares', 'compartilhamentos'], ['views', 'visualizações']]
+        .filter(([key]) => args[key] !== undefined && args[key] !== null).map(([key, label]) => `${args[key]} ${label}`);
+      if (args.likes === undefined && args.comments === undefined) fail('Diga pelo menos as curtidas ou os comentários.');
+      const card = refs?.has(args.cardId) ? null : contentCardOf(state, args.cardId);
+      if (card && card.column !== 'posted') fail('Anote os números depois de marcar o card como postado.', 409);
+      return `Anotar os números d${contentCardLine(state, refs, args.cardId)}: ${parts.join(', ')}`;
+    }
+  },
+  save_content_review: {
+    describe: ({ args }) => {
+      const decisions = (args.decisions || []).filter(item => String(item).trim());
+      if (!decisions.length && !String(args.notes || '').trim()) fail('Diga pelo menos uma decisão para a semana que vem.');
+      return `Gravar a revisão da semana do conteúdo automático${decisions.length ? `: ${decisions.slice(0, 3).map(item => quoted(item, 80)).join('; ')}` : ''}`;
+    }
+  },
   run_content_step: {
     describe: ({ args, state, refs }) => {
       if (args.step === 'research') return `Rodar agora a pesquisa do dia (${args.topics || 7} assuntos) com a sua OpenAI`;
@@ -629,7 +683,8 @@ const cards = {
       const verb = args.active === false ? (prior ? 'Atualizar e desligar' : 'Criar desligadas') : prior ? 'Atualizar e ligar' : 'Ligar';
       const art = state.contentStudio?.art || {};
       const images = art.paidAuto && art.images && art.images !== 'none' ? 'com imagens pagas' : 'sem imagem paga';
-      return `${verb} as automações de conteúdo: pesquisa às ${args.time || '07:00'} ${args.weekdays ? 'de segunda a sexta' : 'todo dia'}, copy logo depois da pesquisa e arte (${images}) quando um card for aprovado · usam a sua OpenAI`;
+      const review = args.review === true ? ' · lembrete da revisão da semana aos domingos às 18h' : args.review === false ? ' · sem lembrete da revisão da semana' : '';
+      return `${verb} as automações de conteúdo: pesquisa às ${args.time || '07:00'} ${args.weekdays ? 'de segunda a sexta' : 'todo dia'}, copy logo depois da pesquisa e arte (${images}) quando um card for aprovado · usam a sua OpenAI${review}`;
     }
   },
   enroll_contact_in_workflow: {

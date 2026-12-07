@@ -75,6 +75,13 @@ async function imagem() {
   return `data:image/webp;base64,${webp.toString('base64')}`;
 }
 
+/** A "foto" da pessoa para a capa: uma ilustração de silhueta, nunca o rosto de alguém de verdade. */
+async function retrato() {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="1000"><defs><linearGradient id="f" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f6d3bb"/><stop offset="1" stop-color="#b9694a"/></linearGradient></defs>
+    <rect width="800" height="1000" fill="url(#f)"/><circle cx="400" cy="380" r="150" fill="#fbe6d8"/><path d="M130 1000 C150 720 270 600 400 600 C530 600 650 720 670 1000 Z" fill="#fbe6d8"/></svg>`;
+  return sharp(Buffer.from(svg)).png().toBuffer();
+}
+
 export const servidorConteudo = {
   contentStudio: {
     research: async (_conexao, pedido) => ({ radar: { topics: PAUTAS.slice(0, pedido.topics || 5), skipped: [{ title: 'Promoção de clareamento de outra clínica', reason: 'Fala de concorrente.' }],
@@ -112,19 +119,32 @@ export default {
   rota: '#marketing/content',
   servidor: servidorConteudo,
   passos: [
-    { nome: 'perfil', acao: preencherPerfil, destacar: 'form[data-ct-form="settings"] .set-section >> nth=0' },
+    { nome: 'entrevista', acao: async page => {
+      await page.locator('main [data-ct="interview"]').first().click();
+      await page.locator('dialog[open] input[name="answer"]').fill('@sorrisoleve');
+    }, destacar: 'dialog[open] form' },
     { nome: 'estilo-da-arte', acao: async page => {
+      await page.locator('dialog[open] .dialog-close, dialog[open] [data-act="close"]').first().click().catch(() => page.keyboard.press('Escape'));
+      await page.locator('dialog[open]').waitFor({ state: 'hidden' }).catch(() => {});
+      await preencherPerfil(page);
       const form = page.locator('form[data-ct-form="settings"]');
       await form.locator('textarea[name="artStyle"]').fill('Foto editorial em luz natural, tons quentes, muito respiro.');
       await form.locator('textarea[name="artCover"]').fill('Close de um sorriso, título grande no terço de baixo.');
       await form.locator('textarea[name="artNever"]').fill('banco de imagem com gente sorrindo para a câmera\ndente branco demais');
       await form.locator('label.switch-row:has(input[name="paidAuto"])').scrollIntoViewIfNeeded();
     }, destacar: 'form[data-ct-form="settings"] label.switch-row:has(input[name="paidAuto"])' },
-    { nome: 'ligar-automacao', acao: async page => {
+    { nome: 'foto-na-capa', acao: async page => {
+      await page.locator('form[data-ct-form="settings"] select[name="artPerson"]').selectOption('yes');
       await page.locator('form[data-ct-form="settings"] button.primary').click();
-      await page.waitForTimeout(600);
+      await page.waitForTimeout(800);
+      await page.locator('[data-ct-photo]').setInputFiles({ name: 'retrato.png', mimeType: 'image/png', buffer: await retrato() });
+      await page.locator('.ct-photo').first().waitFor();
+      await page.locator('.ct-photos').scrollIntoViewIfNeeded();
+    }, destacar: 'form[data-ct-form="settings"] .field-grid:has(.ct-photos)', espera: 800 },
+    { nome: 'ligar-automacao', acao: async page => {
       await page.locator('main [data-ct="automation"]').click();
       await page.locator('dialog[open] input[name="time"]').fill('07:00');
+      await page.locator('dialog[open] input[name="review"]').check();
     }, destacar: 'dialog[open] form' },
     { nome: 'pesquisa-do-dia', acao: async page => {
       await page.locator('dialog[open] button.primary').click();
@@ -145,6 +165,8 @@ export default {
     { nome: 'pedir-ajuste', acao: async page => {
       await page.locator('dialog[open] [data-ct="adjust"]').click();
       await page.locator('dialog[open] textarea[name="note"]').fill('Gancho mais curto e sem a palavra lixa');
+      await page.locator('dialog[open] .ct-scope input[value="forever"]').check();
+      await page.locator('dialog[open] input[name="rule"]').fill('Nunca usar a palavra "lixa" no gancho');
     }, destacar: 'dialog[open] form' },
     { nome: 'arte-pronta', acao: async page => {
       await page.locator('dialog[open] [data-act="close"]').first().click();
@@ -155,6 +177,22 @@ export default {
       await esperar(page, '.ct-col:nth-child(4) .ct-card');
       await page.locator('main [data-ct="section"][data-id="board"]').first().click();
       await page.locator('.ct-col').nth(3).locator('.ct-card').first().click();
-    }, destacar: 'dialog[open] .ct-actions', espera: 800 }
+      await page.locator('dialog[open] .ct-actions').evaluate(el => el.scrollIntoView({ block: 'end' }));
+    }, destacar: 'dialog[open] .ct-actions', espera: 800 },
+    { nome: 'anotar-numeros', acao: async page => {
+      await page.locator('dialog[open] [data-ct="posted"]').click();
+      await page.locator('dialog[open] input[name="link"]').fill('https://www.instagram.com/p/exemplo/');
+      await page.locator('dialog[open] details.ct-results-later summary').click();
+      await page.locator('dialog[open] input[name="likes"]').fill('84');
+      await page.locator('dialog[open] input[name="comments"]').fill('12');
+    }, destacar: 'dialog[open] form' },
+    { nome: 'revisao-da-semana', acao: async page => {
+      await page.locator('dialog[open] form button.primary').click();
+      await page.waitForTimeout(800);
+      await page.locator('dialog[open] [data-act="close"]').first().click().catch(() => page.keyboard.press('Escape'));
+      await page.locator('main [data-ct="section"][data-id="review"]').first().click();
+      await page.locator('form[data-ct-form="review"] textarea[name="decisions"]').fill('Mais carrossel de mito x verdade\nTestar postar às 19h');
+      await page.locator('.ct-review > section').first().evaluate(el => el.scrollIntoView({ block: 'center' }));
+    }, destacar: '.ct-review > section >> nth=0', espera: 600 }
   ]
 };

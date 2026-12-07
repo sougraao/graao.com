@@ -47,6 +47,7 @@ const commandModules = {
   'prancheta-export-media': 'marketing', 'prancheta-to-social': 'marketing', 'prancheta-template': 'marketing',
   'content-settings': 'marketing', 'content-idea': 'marketing', 'content-card': 'marketing', 'content-move': 'marketing', 'content-adjust': 'marketing',
   'content-priority': 'marketing', 'content-lesson': 'marketing', 'content-lesson-remove': 'marketing', 'content-run': 'marketing', 'content-setup': 'marketing',
+  'content-photo': 'marketing', 'content-photo-remove': 'marketing', 'content-results': 'marketing', 'content-review': 'marketing',
   message: 'conversations', thread: 'conversations', 'team-message': 'conversations',
   'manual-action': 'conversations', 'conversation-sla': 'conversations', 'dismiss-sla': 'conversations',
   pipeline: 'opportunities', stage: 'opportunities', import: 'contacts',

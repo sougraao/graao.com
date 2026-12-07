@@ -155,7 +155,7 @@ test('MCP: os escopos da integração privada cobrem cada módulo, separados em 
   assert.equal((await tool(workspace, 'list_crm_contacts', {}, { headers })).body.result.isError, true);
   const { result } = (await post(`/api/mcp/${workspace}`, { jsonrpc: '2.0', id: 1, method: 'tools/list' }, { headers })).body;
   assert.deepEqual(result.tools.map(item => item.name).sort(), ['add_content_idea', 'add_content_lesson', 'adjust_content_card', 'create_social_post', 'edit_content_card', 'list_opportunities', 'list_pipelines',
-    'move_content_card', 'prioritize_content_card', 'reschedule_social_post', 'review_social_post', 'run_content_step', 'save_content_settings', 'setup_content_automation']);
+    'move_content_card', 'prioritize_content_card', 'reschedule_social_post', 'review_social_post', 'run_content_step', 'save_content_review', 'save_content_settings', 'set_content_results', 'setup_content_automation']);
 });
 
 test('MCP: toda ferramenta tem um escopo que existe na tela de integrações', async () => {

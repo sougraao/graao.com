@@ -2055,8 +2055,9 @@ export function makeServer({
           await apply({ action: 'rewrite', cardId, post });
         } else if (action === 'art') {
           const target = fromRun ? item.cardId : cardId;
-          const wanted = slidesWithImages(request.card, request.images);
-          const images = [];
+          // A capa com a foto real da pessoa não passa pela IA: a foto vai como está.
+          const wanted = slidesWithImages(request.card, request.images).filter(slide => !(request.personPhoto && slide === 0));
+          const images = request.personPhoto ? [{ slide: 0, src: `/m/${workspace}/${request.personPhoto}` }] : [];
           if (wanted.length) {
             const { prompts } = await studioAI.artPlan(metered, { ...request, slides: wanted });
             for (const { slide, prompt } of prompts) {

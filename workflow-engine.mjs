@@ -161,7 +161,7 @@ const AI_TIMEOUT = 10 * 60000, VIDEO_TIMEOUT = 40 * 60000;
 const scheduledTypes = allTriggers.filter(item => item.scheduled).map(item => item.type);
 // Conteúdo automático: as variáveis que cada etapa sempre devolve (não há nome a escolher).
 export const contentVars = { content_research: ['pesquisa_pautas', 'pesquisa_melhor', 'pesquisa_calor', 'ideias_criadas'], content_write: ['cards_escritos'], content_art: ['arte_link', 'arte_id'] };
-const contentFlowKeys = ['research', 'write', 'art'];
+const contentFlowKeys = ['research', 'write', 'art', 'review'];
 
 /* ───────── Validação ───────── */
 

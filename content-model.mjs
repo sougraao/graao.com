@@ -5,7 +5,8 @@
 import { brandVoicePrompt, defaultBoard } from './ui/brand-data.js';
 import { artDocument } from './content-art.mjs';
 import { pranchetaFileRecord } from './prancheta-model.mjs';
-import { artExtras, artImageModes, artQualities, cardText, columnName, contentColumns, contentFlows, contentFormats, contentGoals, contentLimits as max, topicKey, voiceIssues } from './ui/content-data.js';
+import { mediaFile } from './media-model.mjs';
+import { artExtras, artImageModes, artQualities, cardText, interviewLeft, interviewQuestions, personModes, provenHooks, weeklyReview, columnName, contentColumns, contentFlows, reviewFlow, contentFormats, contentGoals, contentLimits as max, topicKey, voiceIssues } from './ui/content-data.js';
 
 export const contentCollections = ['contentRadars', 'contentCards'];
 
@@ -41,11 +42,15 @@ const stamp = (now) => now();
 
 export const studioDefaults = () => ({
   profile: { about: '', audience: '', offer: '', handle: '', cta: '', vocative: '', tone: '', use: [], avoid: [], forbidden: '', hooks: '', notes: '',
-    freebies: [], postsPerDay: 2, formats: ['carrossel', 'post-unico', 'reels'], lessons: [] },
+    freebies: [], postsPerDay: 2, formats: ['carrossel', 'post-unico', 'reels'], lessons: [],
+    // Da entrevista do kit: o objetivo do perfil, "eu" ou "nós", os perfis que a pessoa admira e o post que mais deu certo.
+    aim: '', person: '', admired: [], bestPost: '', interview: { skipped: [], done: false } },
   sources: { terms: [], sites: [], youtube: [], reddit: [], instagram: [], avoid: '' },
   // Imagem com IA é paga: nenhuma por padrão, e as automações só geram com `paidAuto` (o "pode" da pessoa).
   // `style`, `cover` e `never` são o estilo visual da conta (o estilo/visual.md do kit); `extras`, os enfeites permitidos.
-  art: { images: 'none', quality: 'medium', paidAuto: false, style: '', cover: '', never: [], extras: [] },
+  art: { images: 'none', quality: 'medium', paidAuto: false, style: '', cover: '', never: [], extras: [], person: 'no', photos: [] },
+  // As revisões da semana que a pessoa gravou (as decisões), da mais antiga para a mais nova.
+  reviews: [],
   aiKey: null, seq: 0, runs: {}
 });
 
@@ -57,6 +62,7 @@ export function studioOf(s) {
   studio.sources = { ...fresh.sources, ...plain(studio.sources) };
   studio.art = { ...fresh.art, ...plain(studio.art) };
   studio.runs = plain(studio.runs);
+  studio.reviews = Array.isArray(studio.reviews) ? studio.reviews : [];
   studio.seq = Number(studio.seq) || 0;
   s.contentRadars ||= [];
   s.contentCards ||= [];
@@ -70,7 +76,14 @@ function cleanProfile(prior, d) {
   const p = { ...prior };
   const take = (key, size) => { if (d[key] !== undefined) p[key] = str(d[key], size); };
   take('about', max.text); take('audience', 600); take('offer', 1000); take('cta', 300); take('vocative', 60); take('tone', 300);
-  take('forbidden', 600); take('hooks', 2000); take('notes', 2000);
+  take('forbidden', 600); take('hooks', 2000); take('notes', 2000); take('aim', 600); take('bestPost', max.answer);
+  if (d.person !== undefined) p.person = ['eu', 'nos'].includes(d.person) ? d.person : '';
+  if (d.admired !== undefined) p.admired = lines(d.admired, 10, 200);
+  if (d.interview !== undefined) {
+    const fields = new Set(interviewQuestions.map(item => item.field));
+    const raw = plain(d.interview);
+    p.interview = { skipped: list(raw.skipped, fields.size, 20).filter(field => fields.has(field)), done: raw.done === true };
+  }
   if (d.handle !== undefined) p.handle = line(d.handle, 60);
   if (d.use !== undefined) p.use = list(d.use, 30, 60);
   if (d.avoid !== undefined) p.avoid = list(d.avoid, 30, 60);
@@ -104,6 +117,7 @@ function cleanArt(prior, d) {
   if (d.cover !== undefined) out.cover = str(d.cover, max.style);
   if (d.never !== undefined) out.never = lines(d.never, max.never, 200);
   if (d.extras !== undefined) out.extras = list(d.extras, artExtras.length, 20).filter(id => artExtras.some(([key]) => key === id));
+  if (d.person !== undefined) out.person = one(d.person, personModes, 'no');
   return out;
 }
 
@@ -171,6 +185,7 @@ function newCard(s, data, { now, uid }) {
     id: uid(), number: studio.seq, column: 'ideas', title: '', format: studio.profile.formats[0] || 'carrossel', goal: 'alcance', heat: null,
     word: '', material: '', priority: false, thesis: '', hook: '', hooks: [], slides: [], caption: '', sources: [], origin: 'ideia da equipe',
     radarId: '', topic: '', adjustments: [], history: [], checks: [], pranchetaId: '', postAt: '', postedAt: '', link: '', writtenAt: '',
+    personCover: null, results: null, movedAt: stamp(now),
     created: stamp(now), updated: stamp(now), ...data
   };
   s.contentCards.push(card);
@@ -190,6 +205,7 @@ function moveCard(s, card, to, { why = '', now, run }) {
   if (from === to) return false;
   moveRules[to]?.(card);
   card.column = to;
+  card.movedAt = stamp(now);
   if (to === 'archived') card.restoreTo = from;
   remember(card, `${why || `movido para ${columnName(to)}`} (coluna ${columnName(to)})`, now);
   run?.(s, 'content_card_moved', { contactId: '', cardId: card.id, number: String(card.number), title: card.title, format: card.format, from, to });
@@ -235,6 +251,11 @@ export function contentCommand(s, command, { add, now, uid, run, save }) {
         card.socialPostId = (s.socialPosts || []).some(post => post.id === d.socialPostId) ? String(d.socialPostId) : '';
         if (card.socialPostId) remember(card, by('rascunho criado no Planejador social'), now);
       }
+      // A capa com a foto da pessoa, card a card (vazio = como no perfil de conteúdo).
+      if (d.personCover !== undefined) {
+        card.personCover = d.personCover === null || d.personCover === '' ? null : d.personCover === true;
+        remember(card, by(card.personCover === null ? 'capa como no perfil' : card.personCover ? 'capa com a foto da pessoa' : 'capa sem a foto da pessoa'), now);
+      }
       const fields = postFields(d, studio, card);
       if (!Object.keys(fields).length) return card.id;
       Object.assign(card, fields);
@@ -276,7 +297,9 @@ export function contentCommand(s, command, { add, now, uid, run, save }) {
     }
     case 'content-lesson': {
       const rule = line(d.rule, 300) || fail('Escreva a regra da lição.');
-      const lesson = { id: uid(), at: stamp(now), said: line(d.said, 300), rule };
+      // Só correção que vale para sempre vira lição (a tela e o chat perguntam antes: "só este post ou para sempre?").
+      const number = Number(String(d.card ?? '').replace('#', '')) || 0;
+      const lesson = { id: uid(), at: stamp(now), said: line(d.said, 300), rule, ...(number ? { card: number } : {}) };
       studio.profile.lessons = [...studio.profile.lessons.filter(item => topicKey(item.rule) !== topicKey(rule)), lesson].slice(-max.lessons);
       return lesson.id;
     }
@@ -285,6 +308,45 @@ export function contentCommand(s, command, { add, now, uid, run, save }) {
       studio.profile.lessons = studio.profile.lessons.filter(item => item.id !== (id || d.id));
       if (before === studio.profile.lessons.length) fail('Lição não encontrada.', 404);
       return 'ok';
+    }
+    case 'content-photo': {
+      // Foto real da pessoa para as capas (até 5). Fica em Arquivos como pública: a Prancheta lê pelo endereço /m/.
+      if (studio.art.photos.length >= max.photos) fail(`Guarde até ${max.photos} fotos. Tire uma antes de mandar outra.`, 409);
+      const data = mediaFile(d.data);
+      if (!/^data:image\/(png|jpe?g|webp);/.test(data)) fail('Mande uma foto em JPG, PNG ou WebP.');
+      const file = add(s, 'files', { name: line(d.name, 120) || 'foto.webp', data, folder: '', public: true, source: 'content-person' });
+      studio.art.photos = [...studio.art.photos, file.id];
+      return file.id;
+    }
+    case 'content-photo-remove': {
+      const photo = String(id || d.id || '');
+      if (!studio.art.photos.includes(photo)) fail('Foto não encontrada.', 404);
+      studio.art.photos = studio.art.photos.filter(item => item !== photo);
+      s.files = (s.files || []).filter(row => !(row.id === photo && row.source === 'content-person'));
+      return 'ok';
+    }
+    case 'content-results': {
+      // Os números de um post publicado, anotados pela pessoa: curtidas e comentários (o engajamento do kit) e, se ela
+      // tiver, salvamentos, compartilhamentos e visualizações.
+      const card = cardOf(s, id || d.id || d.number);
+      if (card.column !== 'posted') fail('Anote os números depois de marcar o card como postado.', 409);
+      const count = value => value === undefined || value === null || value === '' ? null : Math.max(0, Math.min(1e9, Math.round(Number(value)))) || 0;
+      const results = { likes: count(d.likes), comments: count(d.comments), saves: count(d.saves), shares: count(d.shares), views: count(d.views), at: stamp(now) };
+      if (results.likes === null && results.comments === null) fail('Anote pelo menos as curtidas ou os comentários.');
+      card.results = results;
+      remember(card, by(`números anotados: ${results.likes ?? 0} curtidas, ${results.comments ?? 0} comentários`), now);
+      return card.id;
+    }
+    case 'content-review': {
+      // A revisão da semana: as decisões que a pessoa tomou (até 3) e as notas, com o resumo dos números do dia.
+      const decisions = lines(d.decisions, 3, 300);
+      const notes = str(d.notes, 2000);
+      if (!decisions.length && !notes) fail('Escreva pelo menos uma decisão para a semana que vem.');
+      const week = weeklyReview({ cards: s.contentCards, radars: s.contentRadars, lessons: studio.profile.lessons });
+      const summary = { posted: week.posted, average: week.average, reference: week.reference, best: week.best?.number ?? null, worst: week.worst?.number ?? null };
+      const review = { id: uid(), at: stamp(now), decisions, notes, summary };
+      studio.reviews = [...studio.reviews, review].slice(-max.reviews);
+      return review.id;
     }
     case 'content-run': {
       const step = one(d.step, [['research'], ['write'], ['art']], '') || fail('Escolha a etapa: pesquisa, copy ou arte.');
@@ -342,7 +404,9 @@ export function flowDrafts({ time = '07:00', weekdays = false } = {}) {
         { type: 'internal_notification', config: { body: 'Posts do dia para aprovar: {{vars.cards_escritos}}. Abra Marketing → Conteúdo automático ou diga no chat "aprovo o card N".' } }] },
     art: { triggers: [{ type: 'content_card_moved', config: { to: 'approved' } }],
       steps: [{ type: 'content_art', config: { card: '{{trigger.cardId}}', stopOnError: true } },
-        { type: 'internal_notification', config: { body: 'Arte do card #{{trigger.number}} pronta na Prancheta: {{vars.arte_link}}. Confira e envie ao Planejador social.' } }] }
+        { type: 'internal_notification', config: { body: 'Arte do card #{{trigger.number}} pronta na Prancheta: {{vars.arte_link}}. Confira e envie ao Planejador social.' } }] },
+    review: { triggers: [{ type: 'daily_schedule', config: { frequency: 'weekly', weekday: '0', time: '18:00' } }],
+      steps: [{ type: 'internal_notification', config: { body: 'Hora da revisão da semana do conteúdo: anote os números dos posts e grave as decisões em Marketing → Conteúdo automático → Revisão da semana, ou peça no chat "revisão da semana".' } }] }
   };
 }
 
@@ -350,12 +414,17 @@ function setupFlows(s, studio, d, { save, key }) {
   if (!save) fail('Não foi possível criar as automações agora.', 500);
   const time = /^([01]\d|2[0-3]):[0-5]\d$/.test(String(d.time || '')) ? d.time : '07:00';
   const drafts = flowDrafts({ time, weekdays: d.weekdays === true });
-  const wanted = Array.isArray(d.flows) && d.flows.length ? contentFlows.filter(flow => d.flows.includes(flow.key)) : contentFlows;
+  const wanted = Array.isArray(d.flows) && d.flows.length ? contentFlows.filter(flow => d.flows.includes(flow.key)) : [...contentFlows];
+  // O lembrete da revisão é opcional: entra com `review: true`; com `review: false`, o que existir fica desligado.
+  const reviewRow = s.workflows.find(row => row.contentFlow === 'review');
+  if (d.review === true || reviewRow) wanted.push(reviewFlow);
   if (key) studio.aiKey = key;
   const ids = {};
   for (const flow of wanted) {
     const prior = s.workflows.find(row => row.contentFlow === flow.key);
-    const data = { ...(prior ? { id: prior.id, folderId: prior.folderId || '' } : {}), name: prior?.name || flow.name, active: d.active !== false,
+    const data = { ...(prior ? { id: prior.id, folderId: prior.folderId || '' } : {}), name: prior?.name || flow.name, active: flow.key !== 'review' ? d.active !== false
+        // Sem dizer nada do lembrete, ele fica como estava (ligado só se já estava e as automações seguem ligadas).
+        : d.review === undefined ? Boolean(prior?.active) && d.active !== false : d.review === true && d.active !== false,
       ...drafts[flow.key], contentFlow: flow.key, ...(key ? { aiKey: key } : {}) };
     ids[flow.key] = save('workflows', data, prior?.id);
   }
@@ -371,6 +440,7 @@ const profileFor = (s, studio) => {
     name: s.profile?.name || '', handle: profile.handle, about: profile.about || board?.voice?.summary || '', audience: profile.audience || board?.voice?.audience || '',
     offer: profile.offer, cta: profile.cta, vocative: profile.vocative, tone: profile.tone, use: profile.use, avoid: [...profile.avoid, ...(board?.voice?.avoid || [])],
     forbidden: profile.forbidden, hooks: profile.hooks, notes: profile.notes, freebies: profile.freebies, formats: profile.formats,
+    aim: profile.aim, person: profile.person, admired: profile.admired, bestPost: profile.bestPost, provenHooks: provenHooks(s.contentCards),
     lessons: profile.lessons.map(item => item.rule)
   };
 };
@@ -439,10 +509,14 @@ export function artRequest(s, cardId, options = {}) {
   if (!card.slides?.length && !card.caption) return { problem: `o card #${card.number} não tem texto` };
   const board = defaultBoard(s.brandBoards);
   const wanted = one(options.images || studio.art.images, artImageModes, 'none');
+  // Capa com a foto real da pessoa (sem IA e sem custo): o card decide; sem escolha no card, vale o perfil.
+  const photos = studio.art.photos.filter(photo => (s.files || []).some(row => row.id === photo));
+  const personCover = studio.art.person !== 'no' && photos.length > 0 && (card.personCover ?? studio.art.person === 'yes');
+  const personPhoto = personCover ? photos[(Math.max(1, card.number || 1) - 1) % photos.length] : '';
   const blocked = options.auto && wanted !== 'none' && !studio.art.paidAuto ? wanted : '';
   return { request: {
     card: postView(card), number: card.number, images: blocked ? 'none' : wanted, blocked, quality: one(options.quality || studio.art.quality, artQualities, 'medium'),
-    visual: { style: studio.art.style, cover: studio.art.cover, never: studio.art.never },
+    visual: { style: studio.art.style, cover: studio.art.cover, never: studio.art.never }, personPhoto,
     brand: { name: board?.name || s.profile?.name || '', colors: (board?.colors || []).map(({ role, hex }) => ({ role, hex })), fonts: board?.fonts || { heading: 'Inter', body: 'Inter' } },
     handle: studio.profile.handle || '', profile: { about: profileFor(s, studio).about, audience: profileFor(s, studio).audience }
   } };
@@ -566,5 +640,6 @@ export function contentSummary(s) {
   const flows = Object.fromEntries(contentFlows.map(flow => [flow.key, Boolean(s.workflows?.find(row => row.contentFlow === flow.key)?.active)]));
   const radar = s.contentRadars.at(-1);
   return { counts, flows, lastResearch: radar ? { date: radar.date, topics: radar.topics.length, best: radar.topics[0]?.title || '', heat: radar.topics[0]?.heat ?? 0 } : null,
-    waiting: s.contentCards.filter(card => card.column === 'review').map(card => ({ number: card.number, title: card.title })).slice(0, 10), profileReady: !profileProblem(s), runs: studio.runs };
+    waiting: s.contentCards.filter(card => card.column === 'review').map(card => ({ number: card.number, title: card.title })).slice(0, 10), profileReady: !profileProblem(s), runs: studio.runs,
+    interviewLeft: interviewLeft(studio.profile).length };
 }
