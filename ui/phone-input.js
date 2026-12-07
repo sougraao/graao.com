@@ -178,7 +178,7 @@ export function phoneField({
 
   const countryOptions = COUNTRIES.map(c => {
     const sel = c.iso === country.iso ? ' selected' : '';
-    return `<option value="${c.dial}" data-iso="${c.iso}"${sel}>${c.flag} ${c.dial} (${tr(c.name)})</option>`;
+    return `<option value="${c.dial}" data-iso="${c.iso}"${sel} data-short="${c.flag} ${c.dial}">${c.flag} ${c.dial} (${tr(c.name)})</option>`;
   }).join('');
 
   return `<label class="field-phone" data-phone-field for="${inputId}">

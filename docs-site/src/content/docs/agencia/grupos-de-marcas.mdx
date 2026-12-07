@@ -1,0 +1,81 @@
+---
+title: Juntar várias subcontas num relatório de grupo de marcas
+description: Monte um grupo com as subcontas de um mesmo cliente, rede ou holding e veja posts, contatos e vendas de todas juntas, com link para o cliente.
+modulo: agencia
+sidebar:
+  order: 9
+  badge: { text: Novo, variant: tip }
+---
+
+import { Steps, Aside, CardGrid, LinkCard } from '@astrojs/starlight/components';
+import Print from '../../../components/Print.astro';
+import Requisitos from '../../../components/Requisitos.astro';
+
+Quando um cliente tem várias marcas, unidades ou lojas, cada uma fica numa subconta. O grupo de marcas junta essas subcontas num relatório só: posts das redes sociais, contatos novos, mensagens e vendas de todas, somados e comparados lado a lado. Você pode mandar o relatório ao cliente por um link, sem login.
+
+<Requisitos permissao="Acesso à visão da agência" />
+
+## Passo a passo
+
+<Steps>
+
+1. No painel da agência, abra **Grupos de marcas** e clique em **Novo grupo**.
+
+   <Print src="docs/agencia/grupos-de-marcas/01-grupos-de-marcas.3512693c.webp" alt="Página Grupos de marcas ainda sem grupos, com o botão Novo grupo em destaque." />
+
+2. Dê um **Nome do grupo**, como o nome da rede ou da holding. Em **Período do relatório**, escolha **Últimos 7 dias**, **Últimos 30 dias** ou **Últimos 90 dias**. Em **Subcontas selecionadas**, marque as subcontas que entram no grupo e clique em **Criar grupo**.
+
+   <Print src="docs/agencia/grupos-de-marcas/02-novo-grupo.59c9ca1b.webp" alt="Janela Novo grupo de marcas com o nome Rede Bem-Estar, o período Últimos 30 dias e as subcontas Clínica Sorriso Leve e Academia Pulso Forte marcadas." />
+
+3. O relatório do grupo abre na hora. Em **Redes sociais**, ele soma os posts publicados, agendados, aguardando aprovação e com falha, e as redes conectadas. Em **Atendimento e vendas**, soma os contatos novos, as mensagens recebidas, as vendas ganhas, as faturas pagas e o valor em negociação. Embaixo de cada número aparece a variação em relação ao período anterior.
+
+   <Print src="docs/agencia/grupos-de-marcas/03-relatorio.6bbf93a6.webp" alt="Relatório do grupo Rede Bem-Estar com os totais de redes sociais, atendimento e vendas e a barra com Voltar aos grupos, Editar grupo, Compartilhar, Exportar CSV e Imprimir / PDF em destaque." />
+
+4. Desça até **Comparativo por marca** para ver os mesmos números de cada subconta, uma por linha, e a participação de cada uma nos posts publicados. Para levar os dados para uma planilha, clique em **Exportar CSV**. Para guardar ou mandar o relatório como arquivo, clique em **Imprimir / PDF**.
+
+   <Print src="docs/agencia/grupos-de-marcas/04-comparativo.aa852c38.webp" alt="Tabela Comparativo por marca com uma linha para a Academia Pulso Forte e outra para a Clínica Sorriso Leve em destaque." />
+
+5. Para mandar o relatório ao cliente, clique em **Compartilhar**. Escolha a **Validade** do link (7, 30 ou 90 dias, ou **Sem validade**) e o **Idioma** da página e clique em **Gerar link**. Depois use **Copiar link**, **WhatsApp** ou **E-mail**.
+
+   <Print src="docs/agencia/grupos-de-marcas/05-compartilhar.6f607732.webp" alt="Janela Compartilhar grupo de marcas com o Link do relatório em destaque, a data de validade e os botões Copiar link, Abrir, WhatsApp, E-mail e Revogar link." />
+
+6. O grupo fica na página **Grupos de marcas**, com o período, as subcontas e a etiqueta **Link ativo** enquanto o link vale. Clique em **Ver relatório** para abrir os números atualizados.
+
+   <Print src="docs/agencia/grupos-de-marcas/06-grupo-na-lista.b34ae5a6.webp" alt="Cartão do grupo Rede Bem-Estar com Últimos 30 dias, 2 subcontas, a etiqueta Link ativo e os botões Ver relatório, Editar, Compartilhar e Excluir." />
+
+7. Quem abre o link vê o relatório com o nome da agência, o período e as datas, e pode trocar entre **PT** e **ES**. A página é só para leitura: não pede login e não dá acesso às subcontas.
+
+   <Print src="docs/agencia/grupos-de-marcas/07-pagina-do-cliente.5c76851c.webp" alt="Página do relatório aberta pelo link, com o nome Agência Demo, o grupo Rede Bem-Estar, os totais e o comparativo por marca." />
+
+</Steps>
+
+<Aside type="tip">
+Um grupo serve para qualquer junção que faça sentido para o cliente: as filiais de uma rede, as marcas de uma holding ou as subcontas de um mesmo segmento que você quer comparar.
+</Aside>
+
+## Perguntas frequentes
+
+**Os números do link ficam parados no dia em que eu gerei?**
+Não. O link mostra sempre os dados atuais das subcontas, no período escolhido no grupo.
+
+**Como tiro o acesso de quem recebeu o link?**
+Em **Compartilhar**, clique em **Revogar link**. Gerar um link novo também invalida o anterior.
+
+**Por que aparece "sem base de comparação"?**
+O período anterior não teve nenhum registro daquele número, então não há como calcular a variação. Com um período anterior zerado, o relatório mostra só o valor atual.
+
+**Como o relatório conta as vendas e as faturas?**
+**Vendas ganhas** soma as oportunidades ganhas no período, pela data de fechamento. **Faturas pagas** soma as faturas marcadas como pagas no período. **Em negociação** mostra o valor das oportunidades abertas agora. Subcontas com moedas diferentes têm os valores somados separados por moeda.
+
+**Uma subconta do grupo foi excluída. O que acontece?**
+Ela sai do relatório, e um aviso no topo diz quantas subcontas do grupo não estão mais disponíveis. Subcontas encerradas também ficam de fora do relatório. Para tirar do grupo uma subconta excluída, clique em **Editar** no grupo e salve de novo.
+
+**Quantas subcontas e grupos posso ter?**
+Cada grupo aceita até 100 subcontas, e a agência pode ter até 50 grupos.
+
+## Veja também
+
+<CardGrid>
+  <LinkCard title="Criar uma subconta para um cliente" href="/agencia/criar-subconta/" description="Cadastre cada marca do cliente como subconta." />
+  <LinkCard title="Colocar a marca da agência no graao" href="/agencia/white-label/" description="Nome, logotipo e cores da agência." />
+</CardGrid>

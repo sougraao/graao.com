@@ -23,6 +23,7 @@ import { blogBeforeDelete, blogCollections, blogFields, blogView } from './blog-
 import { expiredOrders, orderPaidLate, storeAfterSave, storeBeforeDelete, storeCheckout, storeCollections, storeFields } from './store-model.mjs';
 import { webinarBeforeDelete, webinarCollections, webinarCommand, webinarFields } from './webinar-model.mjs';
 import { qrCollections, qrFields, qrScan } from './qr-model.mjs';
+import { liveBeforeDelete, liveCollections, liveCommand, liveFields } from './live-model.mjs';
 import { mediaBeforeDelete, mediaCollections as driveCollections, mediaCommand, mediaCommandTypes, mediaFields as driveFields, mediaFile, mediaKind, storedFile } from './media-model.mjs';
 import { courseFields } from './course-model.mjs';
 import { communityCollections, communityFields } from './community.mjs';
@@ -40,7 +41,6 @@ import { preferenceCommand, preferenceToken } from './preference-model.mjs';
 import { trashCommand, trashContact } from './contact-trash.mjs';
 import { connectorCommand } from './connector-model.mjs';
 import { pushCommand, pushInbound } from './push-model.mjs';
-import { dialerDefaults, phoneCommand, phoneDefaults } from './phone-model.mjs';
 import { appointmentRecord, bookForContact, createBookingLink, noteOnAppointment, schedulingCollections, schedulingCommand, schedulingFields, upcomingSlots, zonedInstant } from './scheduling-model.mjs';
 import { meetingCollections, meetingCommand, meetingFields } from './meeting-model.mjs';
 import { seoCommand, seoDefaults, visibilityDefaults } from './seo-model.mjs';
@@ -51,6 +51,7 @@ import { academyBeforeDelete } from './community-academy.mjs';
 import { offerBeforeDelete, offerAccessCommand, offerCheckout, offerCollections, offerFields } from './offer-model.mjs';
 import { pipelineCommand, stageColors } from './pipeline-model.mjs';
 import { createEngine, workflowRecord } from './workflow-engine.mjs';
+import { contentCommand, contentDefaults } from './content-model.mjs';
 import { pranchetaFileRecord, createCanonicalTemplates, checkPranchetaSave, applyPranchetaSave } from './prancheta-model.mjs';
 import { directories } from './ui/gbp-data.js';
 import { brandCollections, brandFields } from './brand-model.mjs';
@@ -76,13 +77,14 @@ export const defaults = {
   threads: [], teamMessages: [], inboxViews: [],
   dashboards:[defaultDashboard()], dashboardReports:[], customReports:[], studioProjects:[], pranchetaFiles:[],
   ...productionDefaults(),
-  ...Object.fromEntries([...crmCollections, ...socialCollections, ...productionCollections, ...chatCollections, ...blogCollections, ...storeCollections, ...webinarCollections, ...qrCollections, ...communityCollections, ...communityEventCollections, ...eventPlanCollections, ...eventSendCollections, ...credentialCollections, ...certificateCollections, ...ticketCollections, ...sequenceCollections, ...loyaltyCollections, ...schedulingCollections, ...meetingCollections, ...offerCollections, ...driveCollections, ...documentCollections, ...estimateCollections, ...invoiceCollections, ...emailCollections, ...checkoutCollections, ...catalogCollections].map(key => [key, []])),
+  ...contentDefaults(),
+  ...Object.fromEntries([...crmCollections, ...socialCollections, ...productionCollections, ...chatCollections, ...blogCollections, ...storeCollections, ...webinarCollections, ...qrCollections, ...liveCollections, ...communityCollections, ...communityEventCollections, ...eventPlanCollections, ...eventSendCollections, ...credentialCollections, ...certificateCollections, ...ticketCollections, ...sequenceCollections, ...loyaltyCollections, ...schedulingCollections, ...meetingCollections, ...offerCollections, ...driveCollections, ...documentCollections, ...estimateCollections, ...invoiceCollections, ...emailCollections, ...checkoutCollections, ...catalogCollections].map(key => [key, []])),
   eventSendSettings: eventSendDefaults(),
   paymentSettings: paymentDefaults(),
   fiscal: null, ledgerOutbox: [],
   ai: { limit: 0, alertAt: 0.8, ledger: [] },
   adSettings: adDefaults(), adCampaigns: [], adStats: [], attributionEvents: [],
-  tracking: trackingDefaults(), trackingEvents: [], adFormLeads: [], calls: [], phone: phoneDefaults(), dialer: dialerDefaults(), aiVideoJobs: [], aiVideos: [], scoringRules: [],
+  tracking: trackingDefaults(), trackingEvents: [], adFormLeads: [], calls: [], aiVideoJobs: [], aiVideos: [], scoringRules: [],
   brandBoards: [], affiliateSettings: affiliateDefaults(), affiliateCampaigns: [], affiliates: [], affiliateCommissions: [], affiliatePayouts: [],
   wallet: walletDefaults(), labs: labsDefaults(), seo: seoDefaults(), seoAudits: [], visibility: visibilityDefaults(), visibilityRuns: [],
   reputation: reputationDefaults(), listings: {}, reviewRequests: [], reviewWidgets: [], videoCollectors: [], videoTestimonials: [], videoUploads: [],
@@ -101,12 +103,13 @@ export function hydrateWorkspace(state) {
   state.listings ??= {};
   state.wallet ??= walletDefaults(); state.labs ??= labsDefaults(); state.seo ??= seoDefaults(); state.seoAudits ??= []; state.visibility ??= visibilityDefaults(); state.visibilityRuns ??= [];
   for (const [key, value] of Object.entries(productionDefaults())) state[key] ??= value;
+  for (const [key, value] of Object.entries(contentDefaults())) state[key] ??= value;
   eventSendSettingsOf(state);
   affiliateSettings(state);
   adSettingsOf(state);
   trackingOf(state);
   state.profile.currency = defaults.profile.currency;
-  const additions = ['threads','teamMessages','inboxViews','agents','agentRuns','knowledgeBases','agentTemplatesCustom','reviewRequests',...mediaCollections,...driveCollections,...affiliateCollections,...adCollections,...trackingCollections,...leadFormCollections,'calls','aiVideoJobs','aiVideos',...scoringCollections,...brandCollections,'manualActions','snippetFolders','snippets','triggerLinks','linkTickets','linkClicks','pipelines','dashboards','dashboardReports','studioProjects','pranchetaFiles','workflowFolders','workflowLists','deletedWorkflows',...crmCollections,...socialCollections,...productionCollections,...chatCollections,...blogCollections,...storeCollections,...webinarCollections,...qrCollections,...communityCollections,...communityEventCollections,...eventPlanCollections, ...eventSendCollections,...credentialCollections,...certificateCollections,...ticketCollections,...sequenceCollections,...loyaltyCollections,...schedulingCollections,...meetingCollections,...offerCollections,...documentCollections,...estimateCollections,...invoiceCollections,...emailCollections,...checkoutCollections,...catalogCollections];
+  const additions = ['threads','teamMessages','inboxViews','agents','agentRuns','knowledgeBases','agentTemplatesCustom','reviewRequests',...mediaCollections,...driveCollections,...affiliateCollections,...adCollections,...trackingCollections,...leadFormCollections,'calls','aiVideoJobs','aiVideos',...scoringCollections,...brandCollections,'manualActions','snippetFolders','snippets','triggerLinks','linkTickets','linkClicks','pipelines','dashboards','dashboardReports','studioProjects','pranchetaFiles','workflowFolders','workflowLists','deletedWorkflows',...crmCollections,...socialCollections,...productionCollections,...chatCollections,...blogCollections,...storeCollections,...webinarCollections,...qrCollections,...liveCollections,...communityCollections,...communityEventCollections,...eventPlanCollections, ...eventSendCollections,...credentialCollections,...certificateCollections,...ticketCollections,...sequenceCollections,...loyaltyCollections,...schedulingCollections,...meetingCollections,...offerCollections,...documentCollections,...estimateCollections,...invoiceCollections,...emailCollections,...checkoutCollections,...catalogCollections];
   for (const key of additions) state[key] ??= fresh[key];
   for (const stage of state.stages) {
     stage.pipelineId ||= salesPipeline;
@@ -198,6 +201,7 @@ const fields = {
   ...storeFields,
   ...webinarFields,
   ...qrFields,
+  ...liveFields,
   pranchetaFiles: pranchetaFileRecord,
   appointments: (s, d) => appointmentRecord(s, d, { date, contactId, req }),
   ...schedulingFields,
@@ -331,7 +335,6 @@ const engine = createEngine({ add, now,
   companyAction: (state, contact, type, config) => companyWorkflow(state, contact, type, config, { save: (key, data, id) => executeCommand(state, { type: 'save', key, id, data }, { workspace: engineWorkspace }) }),
   appointmentNote: (state, contact, config) => noteOnAppointment(state, contact, config),
   freeSlots: (state, serviceId) => upcomingSlots(state, serviceId),
-  dialerAdd: (state, contact) => phoneCommand(state, 'dialer-queue-add', { contactIds: [contact.id], by: 'workflow' }, { add, run, now, engine }) > 0,
   zonedTime: (day, time, zone) => zonedInstant(day, time, zone),
   bookAppointment: (state, contact, config) => bookForContact(state, contact, config, { save: (key, data) => executeCommand(state, { type: 'save', key, data }, { workspace: engineWorkspace }) }),
   adjustScore: (state, contact, delta, reason, depth = 0) => changeScore(state, contact, delta, reason, { emit: (st, event, c) => engine.emit(st, event, c), depth }),
@@ -471,22 +474,10 @@ function executeCommand(s, command, { workspace = 'demo', trackClick = true } = 
   if (type === 'tracking-google-lead-key') return newGoogleLeadKey(s);
   // Server only: a lead from a Google Ads lead form webhook or from Meta Lead Ads.
   if (type === 'ad-form-lead') return adFormLead(s, d, { add, run, now });
-  // Telefonia (2.4): numbers, calls and the IVR (phone-model.mjs). Only phone-number-save comes from the browser.
   // T.2 Conectores: connections (sealed by the server), webhook and polling events. Server only.
   if (type.startsWith('connector-')) { const out = connectorCommand(s, type, d, { add, run, now }); if (out !== undefined) return out; }
   // Notificações push: the devices of the team (app mobile) and of contacts (portal). Server only.
   if (type.startsWith('push-')) { const out = pushCommand(s, type, d, { now }); if (out !== undefined) return out; }
-  // Voice AI: the agent booked a free time the caller chose (same save as the screens).
-  if (type === 'voice-book') {
-    const call = (s.calls || []).find(row => row.id === d.callId);
-    const contact = call && s.contacts.find(row => row.id === call.contactId);
-    if (!call?.voice?.serviceId || !contact) return { error: 'sem serviço para marcar' };
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(d.day)) || !/^\d{2}:\d{2}$/.test(String(d.time))) return { error: 'horário inválido' };
-    const at = zonedInstant(String(d.day), String(d.time), s.profile?.timezone || 'America/Sao_Paulo');
-    const made = bookForContact(s, contact, { serviceId: call.voice.serviceId, start: new Date(at).toISOString() }, { save: (key, data) => executeCommand(s, { type: 'save', key, data }, { workspace }) });
-    return made.error ? { error: made.error } : { id: made.id };
-  }
-  if (type.startsWith('phone-') || type.startsWith('ivr-') || type.startsWith('dialer-') || type === 'voice-turn') { const out = phoneCommand(s, type, d, { add, run, now, engine }); if (out !== undefined) return out; }
   // Server only: an e-mail that arrived at the sub-account's inbound address (Resend). It is the same as a
   // contact's message in Conversas (Cliente respondeu) and also fires "E-mail recebido". Never twice.
   if (type === 'email-inbound') {
@@ -656,6 +647,12 @@ function executeCommand(s, command, { workspace = 'demo', trackClick = true } = 
   }
   // Produção (production-model.mjs): demandas e equipe padrão. `command.person` vem do servidor (routes/action.mjs).
   if (type.startsWith('demand-') || type === 'production-team-save') { const out = productionCommand(s, { ...command, data:d }, { add, now, uid, workspace }); if (out !== undefined) return out; }
+  // Conteúdo automático (content-model.mjs): perfil, quadro, rodadas pedidas e os três fluxos prontos. content-apply e
+  // content-art-file são só do servidor (fora de authorization.mjs, então /api/action recusa).
+  if (typeof type === 'string' && type.startsWith('content-')) {
+    const out = contentCommand(s, { ...command, data: d }, { add, now, uid, run, save: (key, data, itemId = '') => executeCommand(s, { type: 'save', key, id: itemId, data }, { workspace }) });
+    if (out !== undefined) return out;
+  }
   if (type === 'chat-start' || type === 'chat-send') return chatCommand(s, { ...command, data:d }, { add, now, run });
   if (type === 'blog-view') return blogView(s, id);
   if (type === 'offer-checkout') return offerCheckout(s, id, d, { add, run });
@@ -701,6 +698,7 @@ function executeCommand(s, command, { workspace = 'demo', trackClick = true } = 
   if (typeof type === 'string' && type.startsWith('checkout-')) return checkoutCommand(s, { ...command, data:d }, { workspace });
   if (['webinar-register','webinar-attend','webinar-reminders'].includes(type)) return webinarCommand(s, { ...command, data:d }, { add, run, now });
   if (type === 'qr-scan') return qrScan(s, id, d);
+  if (typeof type === 'string' && type.startsWith('live-')) return liveCommand(s, { ...command, data: d }, { add, run, now });
   if (mediaCommandTypes.includes(type)) return mediaCommand(s, type, d, remove);
   // Server-only (not in the client command list): records written after the bytes landed in R2.
   if (type === 'media-stored') return storedFile(s, d, workspace);
@@ -926,6 +924,7 @@ function remove(s, key, id) {
     storeBeforeDelete(s, key, id);
     if (key === 'resources') for (const service of s.services || []) service.resourceIds = (service.resourceIds || []).filter(r => r !== id);
     webinarBeforeDelete(s, key, id);
+    liveBeforeDelete(s, key, id);
     mediaBeforeDelete(s, key, id);
     offerBeforeDelete(s, key, id);
     academyBeforeDelete(s, key, id);

@@ -11,7 +11,7 @@ import { NEXT_ROUTE } from './next-route.mjs';
 
 export function createReputationRoutes(deps) {
   const {
-    store, ready, error, workspaceSegment, allowSign, change, clientPortal, flushLater, moveVideoToR2, payload, publicAccountPolicy, publicBase, sendVideo
+    store, ready, error, workspaceSegment, allowSign, change, clientPortal, flushLater, moveVideoToR2, payload, publicAccountPolicy, publicBase, clientBase = req => publicBase(req), sendVideo
   } = deps;
   const reviewPagePath = new RegExp(`^/avaliar/${workspaceSegment}(?:/([0-9a-f]{48}))?/?$`);
   const reviewApi = new RegExp(`^/api/avaliar/${workspaceSegment}$`);
@@ -29,7 +29,7 @@ export function createReputationRoutes(deps) {
       const widget = state.reviewWidgets?.find(row => row.id === widgetId && row.active);
       if (part) {
         res.writeHead(widget ? 200 : 404, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'public, max-age=300', 'Access-Control-Allow-Origin': '*' });
-        return res.end(method === 'HEAD' || !widget ? undefined : widgetLoader({ origin: publicBase(req), workspace, widgetId }));
+        return res.end(method === 'HEAD' || !widget ? undefined : widgetLoader({ origin: await clientBase(req, workspace, state), workspace, widgetId }));
       }
       if (!widget) throw error('Este widget não está ativo.', 404);
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=120', 'Content-Security-Policy': widgetCsp, 'Referrer-Policy': 'no-referrer' });

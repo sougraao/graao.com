@@ -1,6 +1,7 @@
 // Course builder, 6.3: editors for quizzes, assignments, submodules and live sessions, and the panel where the
 // team corrects assignment deliveries. courses.js renders them and forwards clicks and inputs here.
 import { icon } from './icons.js';
+import { clientOrigin } from './app-link.js';
 import { h, fmt } from './screens.js';
 import { themePresets, themeStyle, themeTokens } from './community-data.js';
 
@@ -165,7 +166,7 @@ export function lookPanel(c, draft) {
 
 export function checkoutPanel(c, draft, courseId) {
   const offer = draft.offerId && c.s.offers.find(row => row.id === draft.offerId);
-  const link = offer ? `${location.origin}/oferta/${c.workspace}/${offer.id}` : '';
+  const link = offer ? `${clientOrigin(c)}/oferta/${c.workspace}/${offer.id}` : '';
   return `<h2>Checkout</h2><p class="co-hint">Uma página de venda do curso com pagamento por Pix ou cartão (AbacatePay). Quem paga recebe acesso ao curso no portal automaticamente.</p>
     ${offer ? `<section class="cx-block"><h3>${h(offer.title)}</h3><p>${offer.type === 'free' ? 'Gratuito' : money(offer.price)} · ${offer.status === 'published' ? '<span class="badge green">Publicada</span>' : '<span class="badge">Rascunho</span>'}</p>
         <label>Link do checkout<input readonly value="${h(link)}"></label>

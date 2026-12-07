@@ -217,9 +217,23 @@
     "status": "escrito"
   },
   {
+    "grupo": "ia",
+    "artigo": "pergunte-a-subconta",
+    "titulo": "Conversar com a IA dentro da subconta",
+    "fase": "extra",
+    "status": "escrito"
+  },
+  {
     "grupo": "marketing",
     "artigo": "planejador-social",
     "titulo": "Planejador social",
+    "fase": "F2",
+    "status": "escrito"
+  },
+  {
+    "grupo": "marketing",
+    "artigo": "conteudo-automatico",
+    "titulo": "Conteúdo automático",
     "fase": "F2",
     "status": "escrito"
   },
@@ -256,6 +270,13 @@
     "artigo": "formularios",
     "titulo": "Formulários",
     "fase": "F2",
+    "status": "escrito"
+  },
+  {
+    "grupo": "sites",
+    "artigo": "lives-youtube-superchat",
+    "titulo": "Transmissões ao vivo no YouTube, SuperChat PIX e QR Code na tela",
+    "fase": "extra",
     "status": "escrito"
   },
   {
@@ -329,9 +350,23 @@
     "status": "escrito"
   },
   {
+    "grupo": "conversas",
+    "artigo": "ligacoes",
+    "titulo": "Registrar ligações e ver o histórico",
+    "fase": "extra",
+    "status": "escrito"
+  },
+  {
     "grupo": "ia",
     "artigo": "pergunte-ao-graao",
     "titulo": "Criar demandas e mencionar pessoas pelo Pergunte ao Graao",
+    "fase": "extra",
+    "status": "escrito"
+  },
+  {
+    "grupo": "agencia",
+    "artigo": "grupos-de-marcas",
+    "titulo": "Juntar várias subcontas num relatório de grupo de marcas",
     "fase": "extra",
     "status": "escrito"
   }

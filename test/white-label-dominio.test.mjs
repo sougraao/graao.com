@@ -119,6 +119,55 @@ test('Saving another domain adds the new one and takes the old one off the hosti
   assert.deepEqual(log, [['add', 'umcaracaramelo.com.br'], ['add', 'app.umcaracaramelo.com.br'], ['remove', 'umcaracaramelo.com.br'], ['remove', 'app.umcaracaramelo.com.br']]);
 });
 
+// Produção, 03/12: o domínio de uma agência foi salvo com a conexão desligada. Ligada depois, salvar o mesmo endereço não muda
+// nada e o domínio nunca entrava no projeto: a tela pedia "salve de novo" para sempre.
+test('Checking a saved domain that is not on the hosting adds it there', async t => {
+  const { makeServer } = await import('../server.mjs');
+  const { createSqliteStore } = await import('../storage.mjs');
+  const added = [];
+  const hosting = { configured: true, add: async host => { added.push(host); return true; }, remove: async () => true,
+    status: async host => ({ domain: host, hosting: true, added: added.includes(host), verification: [] }) };
+  const { server, host } = makeServer({ allowLocalAccess: true, auth: null, store: createSqliteStore(':memory:'), port: 0, hosting });
+  await new Promise(resolve => server.listen(0, host, resolve));
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const call = (op, body) => fetch(`http://${host}:${server.address().port}/api/agency/${op}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(r => r.json());
+  await call('action', { type: 'company', data: { name: 'Agência X', timezone: 'America/Sao_Paulo', primary: '#ff4f9a', secondary: '#c4a7ff', domain: 'agenciax.app.br' } });
+  added.length = 0; // a conexão estava desligada quando o endereço foi salvo
+  const { result } = await call('domain-status', {});
+  assert.deepEqual(added, ['agenciax.app.br']);
+  assert.equal(result.added, true);
+  assert.equal((await call('domain-status', {})).result.added, true);
+  assert.deepEqual(added, ['agenciax.app.br'], 'já no projeto, verificar de novo não adiciona outra vez');
+});
+
+// "Já em uso" contava como adicionado mesmo quando o domínio estava em outro projeto ou outra conta da Vercel:
+// a tela pedia para salvar de novo e ninguém via o motivo.
+test('A domain in use by another Vercel project is not counted as added, and the check shows why', async t => {
+  const inUse = { error: { code: 'domain_already_in_use', message: 'The domain "app.agenciax.app.br" is already in use by another project.' } };
+  const elsewhere = async (url, init) => {
+    if ((init.method || 'GET') === 'POST') return { ok: false, status: 409, json: async () => inUse };
+    return { ok: false, status: 404, json: async () => ({ error: { code: 'not_found' } }) };
+  };
+  await assert.rejects(hostingDomains({ token: 't', project: 'prj_1', fetch: elsewhere }).add('app.agenciax.app.br'), /another project/);
+  const mine = async (url, init) => (init.method || 'GET') === 'POST' ? { ok: false, status: 409, json: async () => inUse } : { ok: true, status: 200, json: async () => ({ name: 'app.a.com.br' }) };
+  assert.equal(await hostingDomains({ token: 't', project: 'prj_1', fetch: mine }).add('app.a.com.br'), true, 'já neste projeto conta como adicionado');
+
+  const { makeServer } = await import('../server.mjs');
+  const { createSqliteStore } = await import('../storage.mjs');
+  const hosting = { configured: true, add: async () => { throw Object.assign(new Error(inUse.error.message), { status: 502 }); }, remove: async () => true,
+    status: async host => ({ domain: host, hosting: true, added: false, verification: [] }) };
+  const { server, host } = makeServer({ allowLocalAccess: true, auth: null, store: createSqliteStore(':memory:'), port: 0, hosting });
+  await new Promise(resolve => server.listen(0, host, resolve));
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const call = (op, body) => fetch(`http://${host}:${server.address().port}/api/agency/${op}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(r => r.json());
+  await call('action', { type: 'company', data: { name: 'Agência X', timezone: 'America/Sao_Paulo', primary: '#ff4f9a', secondary: '#c4a7ff', domain: 'app.agenciax.app.br' } });
+  const { result } = await call('domain-status', {});
+  assert.equal(result.added, false);
+  assert.match(result.problem, /another project/);
+  const agency = await (await import('node:fs/promises')).readFile(new URL('../ui/agency.js', import.meta.url), 'utf8');
+  assert.match(agency, /s\.problem/, 'a tela mostra o motivo que a hospedagem deu');
+});
+
 // Desde o PR 188 a raiz é a página inicial do graao; no domínio da agência ela abria a marca da plataforma.
 test('The root of an agency domain opens its branded login; graao.com keeps the home page', async t => {
   const http = await import('node:http');

@@ -3,7 +3,7 @@
 import { createHash } from 'node:crypto';
 
 export const qrCollections = ['qrCodes'];
-export const qrTypes = ['url', 'form', 'store', 'blog', 'webinar', 'review', 'whatsapp', 'phone', 'email', 'sms'];
+export const qrTypes = ['url', 'form', 'store', 'blog', 'webinar', 'live', 'review', 'whatsapp', 'phone', 'email', 'sms'];
 
 const fail = (message, status = 400) => { throw Object.assign(new Error(message), { status }); };
 const str = (value, limit = 240) => typeof value === 'string' ? value.trim().slice(0, limit) : '';
@@ -16,8 +16,8 @@ export const qrFields = {
     const row = { name: str(d.name, 80) || fail('Dê um nome ao QR Code.'), type, active: d.active !== false, fg: hex(d.fg, '#101828'), bg: hex(d.bg, '#ffffff'),
       url: '', targetId: '', phone: '', email: '', subject: '', message: '' };
     if (type === 'url') { row.url = str(d.url, 1000); if (!/^https?:\/\/[^\s"'<>]+$/i.test(row.url)) fail('Use um endereço que comece com https://'); }
-    if (['form', 'store', 'blog', 'webinar'].includes(type)) {
-      const key = { form: 'forms', store: 'stores', blog: 'blogs', webinar: 'webinars' }[type];
+    if (['form', 'store', 'blog', 'webinar', 'live'].includes(type)) {
+      const key = { form: 'forms', store: 'stores', blog: 'blogs', webinar: 'webinars', live: 'liveSessions' }[type];
       row.targetId = str(d.targetId, 40);
       if (!s[key]?.some(item => item.id === row.targetId)) fail('Escolha para onde o QR Code leva.');
     }
@@ -30,9 +30,9 @@ export const qrFields = {
 
 // Where a scan goes. Internal targets resolve to their public pages; missing ones return ''.
 export function qrTarget(s, qr, { base, workspace }) {
-  const path = { form: `/form/${workspace}/${qr.targetId}`, store: `/loja/${workspace}/${qr.targetId}`, blog: `/b/${workspace}/${qr.targetId}`, webinar: `/w/${workspace}/${qr.targetId}` }[qr.type];
+  const path = { form: `/form/${workspace}/${qr.targetId}`, store: `/loja/${workspace}/${qr.targetId}`, blog: `/b/${workspace}/${qr.targetId}`, webinar: `/w/${workspace}/${qr.targetId}`, live: `/ao-vivo/${workspace}/${qr.targetId}` }[qr.type];
   if (path) {
-    const key = { form: 'forms', store: 'stores', blog: 'blogs', webinar: 'webinars' }[qr.type];
+    const key = { form: 'forms', store: 'stores', blog: 'blogs', webinar: 'webinars', live: 'liveSessions' }[qr.type];
     return s[key]?.some(item => item.id === qr.targetId && item.active) ? base + path : '';
   }
   if (qr.type === 'review') return `${base}/avaliar/${workspace}`;

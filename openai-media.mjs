@@ -60,3 +60,29 @@ export async function videoStatus(connection, id) {
 
 /** The finished MP4. */
 export const videoContent = (connection, id) => call(connection, `/videos/${encodeURIComponent(id)}/content`, { timeout: 120000, raw: true });
+
+// Voz dos SuperChats nas lives: /v1/audio/speech (gpt-4o-mini-tts) em MP3, para tocar dentro do OBS, onde a voz do
+// navegador costuma ficar muda. A resposta não traz o uso; ele é estimado pelo texto (cerca de 4 caracteres por
+// token de entrada; fala de ~14 caracteres por segundo, ~21 tokens de áudio por segundo).
+export const speechModel = 'gpt-4o-mini-tts';
+export const speechVoices = ['nova', 'coral', 'shimmer', 'sage', 'alloy', 'ash', 'echo', 'onyx', 'fable'];
+export async function speak(connection, { text, voice = 'nova' }) {
+  const input = String(text || '').slice(0, 600);
+  const started = Date.now();
+  const audio = await call(connection, '/audio/speech', {
+    method: 'POST', timeout: 30000, raw: true,
+    body: {
+      model: speechModel,
+      voice: speechVoices.includes(voice) ? voice : 'nova',
+      input,
+      instructions: 'Fale em português do Brasil, com energia e simpatia de apresentador de live, lendo a mensagem de quem apoiou.',
+      response_format: 'mp3'
+    }
+  });
+  connection.onUsage?.({
+    model: speechModel,
+    usage: { input_tokens: Math.ceil(input.length / 4), output_tokens: Math.ceil(input.length / 14 * 21) },
+    ms: Date.now() - started
+  });
+  return audio;
+}

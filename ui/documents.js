@@ -2,6 +2,7 @@
 // the block editor (palette, A4 page, properties), with variables and a preview as the client will see
 // it. Sending and signing come in item 1.3 (docs/implementation/05-documentos-contratos.md).
 import { icon } from './icons.js';
+import { clientOrigin } from './app-link.js';
 import { h, fmt, pageShell, search } from './screens.js';
 import { crmTabs } from './crm.js';
 import { designStage, mountDesignStage } from './design-workspace.js';
@@ -452,8 +453,8 @@ function sendDialog(c, d) {
 
 function linksDialog(links) {
   return `<div class="co-form"><p>Pronto. Se o e-mail estiver configurado, cada pessoa já recebeu o link. Você também pode copiar e mandar por onde preferir:</p>
-    <ul class="dc-send-list">${links.map(link => `<li><b data-no-translate="1">${h(link.name)}</b><div class="dc-link-row"><input readonly value="${h(location.origin + link.path)}" aria-label="Link de ${h(link.name)}">
-      <button type="button" class="secondary" data-dc-copy="${h(location.origin + link.path)}">Copiar</button></div></li>`).join('')}</ul>
+    <ul class="dc-send-list">${links.map(link => `<li><b data-no-translate="1">${h(link.name)}</b><div class="dc-link-row"><input readonly value="${h(clientOrigin(env.c) + link.path)}" aria-label="Link de ${h(link.name)}">
+      <button type="button" class="secondary" data-dc-copy="${h(clientOrigin(env.c) + link.path)}">Copiar</button></div></li>`).join('')}</ul>
     <p class="dim">Os links são pessoais: quem abre assina em nome do destinatário.</p>
     <div class="co-form-actions"><button type="button" class="primary" data-act="close">Fechar</button></div></div>`;
 }
@@ -783,7 +784,7 @@ export function installDocuments(environment) {
       const result = await mutate({ type: 'document-link', id: ds.id, data: { recipientId: ds.recipient, notify: action === 'resend' } });
       render();
       if (action === 'resend') { flash('Link novo enviado. O anterior deixou de funcionar.'); return; }
-      const url = location.origin + result.path;
+      const url = clientOrigin(c) + result.path;
       try { await navigator.clipboard.writeText(url); flash('Link novo copiado. O anterior deixou de funcionar.'); }
       catch { dialog('Novo link', linksDialog([{ name: doc.recipients.find(row => row.id === ds.recipient)?.name || '', path: result.path }])); }
       return;

@@ -10,7 +10,7 @@ import { NEXT_ROUTE } from './next-route.mjs';
 
 export function createEmailRoutes(deps) {
   const {
-    store, ready, error, spaceId, privateSpace, stamp, campaignMail, emailDomainApi, flushLater, inboundFetch, payload, publicAccountPolicy, publicBase, recordAudit, sendingAddress, socialRow, testHits, workspaceAccess
+    store, ready, error, spaceId, privateSpace, stamp, campaignMail, emailDomainApi, flushLater, inboundFetch, payload, publicAccountPolicy, publicBase, clientBase = req => publicBase(req), recordAudit, sendingAddress, socialRow, testHits, workspaceAccess
   } = deps;
   return async function emailRoute({ req, res, p, method, id, json }) {
     if (p === '/api/email/campaign/test' && method === 'POST') {
@@ -26,7 +26,7 @@ export function createEmailRoutes(deps) {
       if (!design.blocks.length) throw error('O e-mail está vazio.', 400);
       const contact = state.contacts.find(row => row.email) || { name: 'Ana Souza', email: to, company: 'Exemplo' };
       const values = mergeValues(contact, state.profile), business = state.profile?.name || '';
-      const testOrigin = publicBase(req), sentAt = Math.floor(Date.now() / 1000);
+      const testOrigin = await clientBase(req, id, state), sentAt = Math.floor(Date.now() / 1000);
       const { html, text } = renderEmail({ ...design, preheader: fillText(String(body.preheader || ''), values), business, values,
         countdownSrc: timerId => `${testOrigin}/cd/${id}/${timerId}.gif?s=${sentAt}` });
       await campaignMail.sendTest({ to, subject: fillText(String(body.subject || '').slice(0, 200), values) || '(sem assunto)', html, text,

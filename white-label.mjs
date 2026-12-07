@@ -69,8 +69,10 @@ export function hostingDomains({ token = process.env.VERCEL_API_TOKEN, project =
     async add(host) {
       if (!configured || !host) return false;
       const result = await call(`/v10/projects/${encodeURIComponent(project)}/domains`, { method: 'POST', body: JSON.stringify({ name: host }) });
-      // Already on this project counts as added.
-      if (result.ok || (result.status === 409 && result.body?.error?.code === 'domain_already_in_use')) return true;
+      if (result.ok) return true;
+      // "Already in use" counts as added only when it is this project: in another project or Vercel account it was not added.
+      if (result.status === 409 && result.body?.error?.code === 'domain_already_in_use'
+        && (await call(`/v9/projects/${encodeURIComponent(project)}/domains/${encodeURIComponent(host)}`)).ok) return true;
       fail(result.body?.error?.message || 'A hospedagem não aceitou o domínio.', 502);
     },
     /** Takes a domain the agency no longer uses off the project. Already gone counts as removed. */

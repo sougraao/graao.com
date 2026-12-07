@@ -2,7 +2,7 @@ import { AUDIT_IN_DOCUMENT } from './agency-audit.mjs';
 import { usageSummary } from './ui/ai-data.js';
 import { sanitizeFiscal } from './tax-id.mjs';
 import { desktopDefaults, desktopOf, publishDesktop, saveDesktop } from './agency-desktop.mjs';
-import { mobileDefaults, mobileOf, publishMobile, saveMobileLook, saveMobileStore } from './agency-mobile.mjs';
+import { mobileDefaults, mobileOf, publishMobile, saveMobileIcon, saveMobileLook } from './agency-mobile.mjs';
 import { createHash, randomBytes } from 'node:crypto';
 import { isAssetUrl } from './asset-store.mjs';
 import { defaults, metrics, uid, now } from './model.mjs';
@@ -159,6 +159,13 @@ export function hydrateAgency(state, id) {
   for (const [key] of subFeatures) state.subFeatures[key] ??= { on: {}, rebill: [] };
   // Labs used to be on/off switches for the agency itself; they are now a mode per feature offered to sub-accounts.
   state.labs = Object.fromEntries(labCatalog.map(([key]) => [key, labModes.some(([mode]) => mode === state.labs?.[key]) ? state.labs[key] : 'off']));
+  // Lives virou módulo próprio (antes vinha junto de Sites): quem tinha Sites numa lista de permissões, de usuário
+  // ou de plano, ganha Lives uma vez. A marca impede que volte depois de alguém tirar Lives de propósito.
+  if (!state.livesModule) {
+    for (const user of state.users || []) if (Array.isArray(user.permissions) && user.permissions.includes('sites') && !user.permissions.includes('lives')) user.permissions = [...user.permissions, 'lives'];
+    for (const plan of state.plans || []) if (Array.isArray(plan.modules) && plan.modules.includes('sites') && !plan.modules.includes('lives')) plan.modules = [...plan.modules, 'lives'];
+    state.livesModule = true;
+  }
   return hydrateProspecting(state);
 }
 
@@ -318,6 +325,10 @@ export function executeAgency(state, command, { accountIds = [], actor, sharedSn
       }
       // "Acessa a Produção" só vale para funções de conta; as de agência seguem as permissões de módulos (spec 11.1).
       if (key === 'users' && agencyLevel(clean.role)) Object.assign(clean, { accounts: [], production: false });
+      // Quem não manda o Chat com IA (API, versão antiga da tela) mantém o que o dono liberou.
+      if (key === 'users' && d.askAi === undefined) clean.askAi = id ? state.users.find(user => user.id === id)?.askAi === true : false;
+      // Idem para as ações pelo chat: só o dono libera, e salvar sem o campo não tira.
+      if (key === 'users' && d.askAct === undefined) clean.askAct = id ? state.users.find(user => user.id === id)?.askAct === true : false;
       if (key === 'users' && d.permissionMode !== undefined) {
         clean.permissionMode = one(d.permissionMode, ['', 'inherit', 'restricted', 'none'], 'permission mode');
       }
@@ -677,9 +688,9 @@ export function executeAgency(state, command, { accountIds = [], actor, sharedSn
       log('Desktop app settings saved', state.desktopApp.appName);
       return 'desktop';
     }
-    case 'mobile-app-store': {
-      saveMobileStore(state, d);
-      log('Mobile app store data saved', state.mobileApp.appName);
+    case 'mobile-app-icon': {
+      saveMobileIcon(state, d);
+      log('Mobile app icon saved', state.mobileApp.appName);
       return 'mobile';
     }
     case 'mobile-app-publish': {
@@ -1161,6 +1172,8 @@ export function agencyForWorkspace(agency, workspace, includePermissions = false
   const applies = item => !item.accounts?.length || item.accounts.includes(workspace);
   return {
     brand: platformBrand, name: agency.company.name, primary: agency.company.primary, secondary: agency.company.secondary || defaultSecondary, accent: agency.company.accent || defaultAccent, logo: agency.company.logo, logoDisplay: agency.company.logoDisplay || 'mark-name',
+    // White Label: the links the sub-account sends to its clients use this domain (ui/app-link.js clientOrigin).
+    domain: agency.company.domain || '',
     menuLinks: agency.menuLinks.filter(l => l.showOn !== 'Agency' && applies(l)).map(({ id, title, url: href, icon, openIn }) => ({ id, title, url: href, icon, openIn })),
     announcements: agency.announcements.filter(a => a.published && applies(a)).map(({ id, title, body, tone }) => ({ id, title, body, tone })),
     users: agency.users.filter(user => String(user.role || '').startsWith('Agency') || user.accounts?.includes(workspace))
@@ -1194,7 +1207,7 @@ export function productionPushGone(agency, endpoints) {
 }
 
 export function userAccess(agency, userId) {
-  if (!userId) return { role: 'Agency Owner', agency: true, settings: true, accounts: null, modules: null, permissionMode: 'unspecified', name: agency.profile.name || 'Agency Owner', production: true };
+  if (!userId) return { role: 'Agency Owner', agency: true, settings: true, accounts: null, modules: null, permissionMode: 'unspecified', name: agency.profile.name || 'Agency Owner', production: true, ask: true, act: true };
   const user = agency.users.find(u => u.id === userId);
   if (!user) return null;
   const name = `${user.first} ${user.last}`;
@@ -1205,6 +1218,10 @@ export function userAccess(agency, userId) {
   const role = user.role;
   const agencyMember = ['Agency Owner', 'Agency Admin', 'Agency User'].includes(role);
   const production = agencyMember ? modules === null || modules.includes('production') : user.production === true;
+  // Chat com IA das subcontas (Pergunte ao <subconta>): o dono libera pessoa a pessoa; quem é dono já tem.
+  const ask = role === 'Agency Owner' || user.askAi === true;
+  // Ações pelo chat: também só o dono libera, e sem o Chat com IA a opção não vale.
+  const act = ask && (role === 'Agency Owner' || user.askAct === true);
   return { role, agency: agencyMember, settings: role === 'Agency Owner' || role === 'Agency Admin',
-    accounts: agencyMember ? null : Array.isArray(user.accounts) ? user.accounts : [], modules, permissionMode, name, production };
+    accounts: agencyMember ? null : Array.isArray(user.accounts) ? user.accounts : [], modules, permissionMode, name, production, ask, act };
 }

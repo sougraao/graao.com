@@ -17,7 +17,9 @@ const readModules = {
   // Só leitura: demanda e equipe mudam só pelos comandos abaixo, nunca pelo `save` genérico (fora de writeModules).
   demands: 'production', productionFlows: 'production', productionTeam: 'production',
   // A contagem de demandas e a versão dos fluxos também são da Produção: quem não a tem não as recebe.
-  demandSeq: 'production', productionFlowsVersion: 'production'
+  demandSeq: 'production', productionFlowsVersion: 'production',
+  // Conteúdo automático: só leitura; o perfil, as pesquisas e o quadro mudam só pelos comandos content-* abaixo.
+  contentStudio: 'marketing', contentRadars: 'marketing', contentCards: 'marketing'
 };
 const productionRecords = Object.keys(readModules).filter(key => readModules[key] === 'production');
 
@@ -43,6 +45,9 @@ const commandModules = {
   'event-plan-duplicate': 'marketing', 'event-plan-orchestrate': 'marketing',
   'event-message-preview': 'marketing', 'event-message-schedule': 'marketing', 'event-message-cancel': 'marketing', 'event-message-retry': 'marketing', 'event-groups-save': 'marketing', 'event-send-settings': 'marketing',
   'prancheta-export-media': 'marketing', 'prancheta-to-social': 'marketing', 'prancheta-template': 'marketing',
+  'content-settings': 'marketing', 'content-idea': 'marketing', 'content-card': 'marketing', 'content-move': 'marketing', 'content-adjust': 'marketing',
+  'content-priority': 'marketing', 'content-lesson': 'marketing', 'content-lesson-remove': 'marketing', 'content-run': 'marketing', 'content-setup': 'marketing',
+  'content-photo': 'marketing', 'content-photo-remove': 'marketing', 'content-results': 'marketing', 'content-review': 'marketing',
   message: 'conversations', thread: 'conversations', 'team-message': 'team-chat',
   'manual-action': 'conversations', 'conversation-sla': 'conversations', 'dismiss-sla': 'conversations',
   pipeline: 'opportunities', stage: 'opportunities', import: 'contacts',
@@ -54,6 +59,8 @@ const commandModules = {
   'chat-start': 'sites', 'chat-send': 'sites', 'blog-view': 'sites',
   'store-checkout': 'payments', 'payment-link-checkout': 'payments', 'webinar-register': 'sites', 'webinar-attend': 'sites',
   'webinar-reminders': 'sites', 'qr-scan': 'sites',
+  'live-superchat-create': 'lives', 'live-superchat-state': 'lives', 'live-overlay-control': 'lives', 'live-qr-create': 'lives',
+  'live-poll-save': 'lives', 'live-raffle-draw': 'lives', 'live-alert': 'lives', 'live-raffle-clear': 'lives', 'live-goal-adjust': 'lives', 'live-payment-link-create': 'lives',
   'community-event-ticket': 'memberships', 'community-event-joined': 'memberships', 'community-event-reminders': 'memberships',
   'community-plan-invoice': 'memberships', 'community-welcome': 'memberships', 'community-newsletter': 'memberships', 'community-activity': 'memberships', 'portal-login': 'memberships', 'course-activity': 'memberships', 'offer-access': 'memberships', 'credential-issue': 'memberships', 'credential-revoke': 'memberships',
   'ticket-create': 'conversations', 'ticket-update': 'conversations', 'ticket-note': 'conversations', 'ticket-reply': 'conversations', 'ticket-settings': 'conversations', 'sequence-enroll': 'marketing', 'sequence-remove': 'marketing', 'seo-settings': 'reputation', 'seo-audit': 'reputation', 'visibility-settings': 'reputation', 'visibility-run': 'reputation', 'meeting-transcript': 'calendars', 'meeting-summary': 'calendars', 'meeting-tasks': 'calendars', 'meeting-note': 'calendars', 'scheduling-settings': 'calendars', 'scheduling-book': 'calendars', 'field-status': 'calendars', 'loyalty-settings': 'marketing', 'loyalty-adjust': 'marketing', 'loyalty-redeem': 'marketing', 'preferences-settings': 'settings', 'preferences-link': 'contacts', 'preferences-save': 'contacts', 'contact-restore': 'contacts', 'contact-trash-purge': 'contacts', 'contact-trash-empty': 'contacts',
@@ -71,7 +78,7 @@ const agencySettingsCommands = new Set([
   'sub-feature', 'email-domain', 'email-domain-status', 'email-domain-accounts', 'email-domain-remove', 'affiliate-pixel', 'profile',
   'company', 'fiscal', 'billing-plan', 'wallet', 'auto-recharge', 'system-email', 'labs', 'ai-defaults', 'compliance',
   'api-key', 'api-key-delete', 'private-integration', 'private-integration-delete', 'resell',
-  'addon-request', 'addon-cancel', 'affiliate-pay', 'mobile-app', 'mobile-app-store', 'mobile-app-publish', 'desktop-app', 'desktop-app-publish', 'integration',
+  'addon-request', 'addon-cancel', 'affiliate-pay', 'mobile-app', 'mobile-app-icon', 'mobile-app-publish', 'desktop-app', 'desktop-app-publish', 'integration',
   'app-install', 'app-uninstall', 'app-resell', 'production-flow-save', 'production-flow-duplicate', 'production-flow-archive', 'production-flow-delete'
 ]);
 const agencySettingsRecords = new Set(['users', 'plans', 'menuLinks', 'announcements']);
@@ -127,6 +134,20 @@ export function requireAgencyCommand(actor, command, agency) {
       (command.data?.role === 'Agency Owner' || agency.users.find(user => user.id === command.id)?.role === 'Agency Owner')) {
     throw denies('Somente o proprietário pode conceder ou alterar o papel de proprietário.');
   }
+  // O Chat com IA das subcontas usa a chave da OpenAI do dono: só o dono libera ou tira.
+  if (command.type === 'save' && command.key === 'users' && actor.role !== 'Agency Owner' && command.data?.askAi !== undefined) {
+    const wanted = [true, 'on', 'true'].includes(command.data.askAi);
+    if (wanted !== (agency.users.find(user => user.id === command.id)?.askAi === true)) {
+      throw denies('Só o dono da agência libera o Chat com IA das subcontas.');
+    }
+  }
+  // As ações pelo chat também valem pela chave da OpenAI do dono: só ele libera ou tira.
+  if (command.type === 'save' && command.key === 'users' && actor.role !== 'Agency Owner' && command.data?.askAct !== undefined) {
+    const wanted = [true, 'on', 'true'].includes(command.data.askAct);
+    if (wanted !== (agency.users.find(user => user.id === command.id)?.askAct === true)) {
+      throw denies('Só o dono da agência libera ações pelo chat.');
+    }
+  }
 }
 
 export function requireWorkspaceCommand(access, command) {
@@ -138,6 +159,8 @@ export function requireWorkspaceCommand(access, command) {
   requireModule(access, module);
   if (type === 'dashboard-report') requireModule(access, 'reporting', ...snapshotSources);
   if (type === 'event-plan-orchestrate') requireModule(access, 'contacts', 'calendars');
+  // Ligar os fluxos de Conteúdo automático grava fluxos: precisa também de Automações.
+  if (type === 'content-setup') requireModule(access, 'automation');
   // O envio sai pelo WhatsApp da subconta.
   if (/^event-(message|send|groups)-/.test(type)) requireModule(access, 'conversations');
 }
@@ -200,7 +223,7 @@ export function workspaceView(access, state) {
   const eventSends = hasModule(access, 'marketing') && hasModule(access, 'conversations') ? eventSendsView(state.eventSends) : [];
   // The ledger and production outboxes are plumbing between the state and their tables; browsers never get them.
   if (access.modules === null) {
-    const { ledgerOutbox: _outbox, productionOutbox: _queue, ...visible } = state;
+    const { ledgerOutbox: _outbox, productionOutbox: _queue, menuOrders: _menuOrders, ...visible } = state;
     if (!hasModule(access, 'production')) for (const key of productionRecords) delete visible[key];
     if (visible.knowledgeBases) visible.knowledgeBases = knowledgeView(visible.knowledgeBases);
     return { state: state.eventSends?.length ? { ...visible, eventSends } : visible, metrics: metrics(state) };

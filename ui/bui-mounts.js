@@ -6,7 +6,7 @@
 import { recommendationCard } from './beautiful-ui.js';
 import { codeBlock, filterTable, fineTuneCard, flowchart, insightCards, mention, monoValue, recordsTable } from './beautiful-ui-more.js';
 import { pickedIds, setPicked } from './crm.js';
-import { actionSpec, triggerSpec } from './workflow-data.js';
+import { actionSpec, stepLabel, triggerLabel, triggerSpec } from './workflow-data.js';
 
 const parse = (text, fallback) => { try { return JSON.parse(text); } catch { return fallback; } };
 const DAY = 86400000;
@@ -261,13 +261,13 @@ function mountWorkflowPreviews(root, c) {
     const steps = [];
     const edges = [];
     const triggers = (row.triggers || []).slice(0, 2);
-    triggers.forEach((t, i) => steps.push({ id: `t${i}`, row: 0, x: triggers.length === 1 ? 0.5 : 0.28 + i * 0.44, w: 270, kind: { label: 'Gatilho', hue: '#9a5cff' }, hue: '#9a5cff', title: triggerSpec(t.type)?.label || t.type, caption: t.name || triggerSpec(t.type)?.group || '' }));
+    triggers.forEach((t, i) => steps.push({ id: `t${i}`, row: 0, x: triggers.length === 1 ? 0.5 : 0.28 + i * 0.44, w: 270, kind: { label: 'Gatilho', hue: '#9a5cff' }, hue: '#9a5cff', title: triggerLabel(t.type), caption: t.name || triggerSpec(t.type)?.group || '' }));
     if (!triggers.length) steps.push({ id: 't0', row: 0, x: 0.5, w: 270, kind: { label: 'Gatilho', hue: '#9a5cff' }, hue: '#9a5cff', title: 'Sem gatilho', caption: 'Inicia só manualmente' });
     const top = (row.steps || []).slice(0, 4);
     top.forEach((s, i) => {
       const spec = actionSpec(s.type);
       const branch = Boolean(spec?.branch);
-      steps.push({ id: `s${i}`, row: i + 1, x: 0.5, w: 300, kind: { label: branch ? 'Se / Senão' : spec?.group || 'Ação', hue: branch ? '#f09a2f' : '#3d9aff' }, hue: branch ? '#f09a2f' : '#3d9aff', title: spec?.label || s.type, caption: s.name || (branch ? 'Divide o caminho' : '') });
+      steps.push({ id: `s${i}`, row: i + 1, x: 0.5, w: 300, kind: { label: branch ? 'Se / Senão' : spec?.group || 'Ação', hue: branch ? '#f09a2f' : '#3d9aff' }, hue: branch ? '#f09a2f' : '#3d9aff', title: stepLabel(s.type), caption: s.name || (branch ? 'Divide o caminho' : '') });
       if (i === 0) (triggers.length ? triggers : [0]).forEach((_, k) => edges.push({ from: `t${k}`, to: 's0' }));
       else edges.push({ from: `s${i - 1}`, to: `s${i}` });
     });
