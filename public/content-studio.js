@@ -5,7 +5,7 @@ import { icon } from './icons.js';
 import { badge, fmt, h, pageShell } from './screens.js';
 import { ask } from './ask.js';
 import { defaultBoard } from './brand-data.js';
-import { artImageModes, artQualities, boardColumns, columnName, contentFlows, contentFormats, contentGoals, contentLimits as max, contentSteps, formatName } from './content-data.js';
+import { artExtras, artImageModes, artQualities, boardColumns, columnName, contentFlows, contentFormats, contentGoals, contentLimits as max, contentSteps, formatName, slidesWithImages } from './content-data.js';
 
 const ui = { section: 'board', radar: '' };
 const sections = [['board', 'Quadro', 'list'], ['research', 'Pesquisa do dia', 'search'], ['profile', 'Perfil e fontes', 'sliders']];
@@ -109,6 +109,9 @@ function research(c) {
     ${radar.skipped?.length ? `<details class="ct-skipped"><summary>Assuntos deixados de fora (${radar.skipped.length})</summary><ul>${radar.skipped.map(item => `<li><b>${h(item.title)}</b> · ${h(item.reason)}</li>`).join('')}</ul></details>` : ''}`;
 }
 
+/** Quantas imagens pagas a arte de um card gera agora, pela escolha do perfil. */
+const paidImages = (card, mode) => slidesWithImages(card, mode || 'none').length;
+
 function profileForm(c) {
   const { profile, sources, art } = studioOf(c);
   const voice = defaultBoard(c.s.brandBoards)?.voice || {};
@@ -139,9 +142,14 @@ function profileForm(c) {
       <div class="field-grid">${area('reddit', 'Comunidades do Reddit', lines(sources.reddit), 'Uma por linha.', 2)}${area('instagram', 'Perfis do Instagram', lines(sources.instagram), 'Um por linha.', 2)}</div>
       ${area('sourceAvoid', 'O que não pesquisar', sources.avoid, '', 2)}
     </div></section>
-    <section class="set-section"><header class="set-head"><h2>Arte</h2><p class="dim">O carrossel sai nas cores e fontes da marca padrão, editável na Prancheta. Imagens geradas por IA custam mais.</p></header><div class="set-body">
-      <div class="field-grid"><label>Imagens<select name="images">${artImageModes.map(([id, name]) => `<option value="${id}"${(art.images || 'cover') === id ? ' selected' : ''}>${h(name)}</option>`).join('')}</select></label>
+    <section class="set-section"><header class="set-head"><h2>Arte</h2><p class="dim">O carrossel sai nas cores e fontes da marca padrão, editável na Prancheta. Descreva o estilo da marca para as imagens seguirem o mesmo visual.</p></header><div class="set-body">
+      ${area('artStyle', 'Estilo visual em uma frase', art.style, 'Ex.: foto editorial em luz natural, tons quentes, muito respiro.', 2)}
+      ${area('artCover', 'Como é a capa de referência', art.cover, 'Descreva a capa que melhor representa a marca: enquadramento, luz, onde fica o título.', 2)}
+      ${area('artNever', 'O que nunca aparece na arte', lines(art.never), 'Um por linha. Ex.: banco de imagem com gente sorrindo para a câmera.', 3)}
+      <fieldset class="ct-checks ct-extras"><legend>Enfeites permitidos</legend><small class="dim">Só marque o que aparece nas referências da marca. Sem nada marcado, a arte fica só com foto, título e texto.</small>${artExtras.map(([id, name]) => `<label><input type="checkbox" name="extras" value="${id}"${(art.extras || []).includes(id) ? ' checked' : ''}> ${h(name)}</label>`).join('')}</fieldset>
+      <div class="field-grid"><label>Imagens com IA<select name="images">${artImageModes.map(([id, name]) => `<option value="${id}"${(art.images || 'none') === id ? ' selected' : ''}>${h(name)}</option>`).join('')}</select></label>
         <label>Qualidade das imagens<select name="quality">${artQualities.map(([id, name]) => `<option value="${id}"${(art.quality || 'medium') === id ? ' selected' : ''}>${h(name)}</option>`).join('')}</select></label></div>
+      <label class="switch-row"><span><b>As automações podem gerar imagens pagas</b><br><small class="dim">Cada imagem é cobrada na OpenAI de quem salvou a automação. Desligado, a automação monta a arte sem imagem e você gera depois em "Montar arte agora".</small></span><input type="checkbox" name="paidAuto"${art.paidAuto ? ' checked' : ''}></label>
     </div></section>
     <footer class="set-foot"><p class="form-status" role="alert"></p><button class="primary">Salvar perfil</button></footer>
   </form>
@@ -299,6 +307,8 @@ export function installContentStudio({ c, mutate, flash, dialog, close, render, 
       if (act === 'posted') { dialog(`Postado: card #${card.number}`, simpleForm('posted', id, `<label>Link do post<input name="link" type="url" value="${h(card.link || '')}" placeholder="https://www.instagram.com/p/..."></label>`, 'Salvar')); return; }
       if (act === 'art') {
         if (card.pranchetaId && !await ask('Montar a arte de novo?', { text: 'A arte nova vira outro arquivo na Prancheta; a atual continua lá.', ok: 'Montar de novo' })) return;
+        const paid = paidImages(card, studioOf(c).art.images);
+        if (paid && !await ask(`Gerar ${paid} imagem${paid === 1 ? '' : 'ns'} com IA?`, { text: `Cada imagem é cobrada na sua OpenAI. Para montar sem imagem, mude "Imagens com IA" para "Nenhuma" no perfil de conteúdo.`, ok: 'Gerar e montar' })) return;
         await mutate({ type: 'content-run', id, data: { step: 'art', cardId: id } });
         reopen(id); flash('Arte na fila. Ela aparece na Prancheta em alguns minutos.');
         return;
@@ -337,7 +347,7 @@ export function installContentStudio({ c, mutate, flash, dialog, close, render, 
           profile: { about: f.get('about'), audience: f.get('audience'), offer: f.get('offer'), handle: f.get('handle'), vocative: f.get('vocative'), tone: f.get('tone'), cta: f.get('cta'),
             use: listOf(f.get('use')), avoid: listOf(f.get('avoid')), forbidden: f.get('forbidden'), hooks: f.get('hooks'), notes: f.get('notes'), postsPerDay: Number(f.get('postsPerDay')), formats: f.getAll('formats'), freebies },
           sources: { terms: listOf(f.get('terms')), sites: listOf(f.get('sites')), youtube: listOf(f.get('youtube')), reddit: listOf(f.get('reddit')), instagram: listOf(f.get('instagram')), avoid: f.get('sourceAvoid') },
-          art: { images: f.get('images'), quality: f.get('quality') } } });
+          art: { images: f.get('images'), quality: f.get('quality'), paidAuto: f.has('paidAuto'), style: f.get('artStyle'), cover: f.get('artCover'), never: listOf(f.get('artNever')), extras: f.getAll('extras') } } });
         render(); flash('Perfil de conteúdo salvo.');
       }
       if (kind === 'lesson') { await mutate({ type: 'content-lesson', data: { rule: f.get('rule') } }); render(); flash('Lição guardada.'); }

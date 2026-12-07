@@ -4,7 +4,7 @@
 import { denies } from './authorization.mjs';
 import { cardOf, contentSummary, studioOf } from './content-model.mjs';
 import { liveGoalProgress } from './live-model.mjs';
-import { artImageModes, artQualities, columnName, contentColumns, contentFormats, formatName } from './ui/content-data.js';
+import { artExtras, artImageModes, artQualities, columnName, contentColumns, contentFormats, formatName, slidesWithImages } from './ui/content-data.js';
 import { countsAsRaised } from './ui/live-data.js';
 
 const fail = (message, status = 400) => { throw denies(message, status); };
@@ -367,12 +367,16 @@ const contentTools = [
     freebies: texts('Materiais do "Comenta PALAVRA", cada um como "PALAVRA: o que a pessoa recebe". Sem material cadastrado, a IA não usa "Comenta".'),
     searchTerms: texts('Termos que a pesquisa do dia busca (até 10).'), sites: texts('Sites para acompanhar.'), youtube: texts('Canais do YouTube.'), reddit: texts('Comunidades do Reddit.'),
     instagram: texts('Perfis do Instagram.'), avoidSources: text('Assuntos ou fontes que a pesquisa não usa.'),
-    images: choice(artImageModes.map(([id]) => id), 'Imagens da arte: cover (só a capa), all (uma por slide) ou none (só o fundo da marca).'), quality: choice(artQualities.map(([id]) => id), 'Qualidade das imagens.')
+    images: choice(artImageModes.map(([id]) => id), 'Imagens com IA na arte (pagas, cobradas na OpenAI): none (nenhuma, o padrão), cover (só a capa) ou all (uma por slide).'), quality: choice(artQualities.map(([id]) => id), 'Qualidade das imagens.'),
+    paidAuto: flag('Se as automações podem gerar imagens pagas sozinhas. Só mande true quando a pessoa disser com todas as letras que pode, depois de saber que cada imagem é cobrada na OpenAI de quem salvou a automação.'),
+    artStyle: text('Estilo visual da marca em uma frase (ex.: "foto editorial em luz natural, tons quentes, muito respiro").'), artCover: text('Como é a capa de referência da marca.'),
+    artNever: texts('O que nunca aparece na arte, um item por linha.'), artExtras: texts(`Enfeites permitidos na arte (lista inteira; vazia tira todos): ${artExtras.map(([id, name]) => `${id} (${name})`).join(', ')}. Só os que aparecem nas referências da marca.`)
   }, [], async ({ args, act }) => {
     const profile = {}, sources = {}, art = {};
     for (const [key] of profileFields) if (args[key] !== undefined) profile[key] = key === 'freebies' ? args.freebies.map(freebieOf).filter(Boolean) : args[key];
     for (const [arg, key] of sourceFields) if (args[arg] !== undefined) sources[key] = args[arg];
-    for (const key of ['images', 'quality']) if (args[key] !== undefined) art[key] = args[key];
+    for (const key of ['images', 'quality', 'paidAuto']) if (args[key] !== undefined) art[key] = args[key];
+    for (const [arg, key] of [['artStyle', 'style'], ['artCover', 'cover'], ['artNever', 'never'], ['artExtras', 'extras']]) if (args[arg] !== undefined) art[key] = args[arg];
     await act({ type: 'content-settings', data: { ...(Object.keys(profile).length && { profile }), ...(Object.keys(sources).length && { sources }), ...(Object.keys(art).length && { art }) } });
     return { success: true };
   }),
@@ -565,7 +569,11 @@ const cards = {
       const nameIn = (list, id) => list.find(([key]) => key === id)?.[1].toLowerCase() || id;
       const labels = [...profileFields.filter(([key]) => args[key] !== undefined).map(([key, label]) => key === 'postsPerDay' ? `${label}: ${args.postsPerDay}` : label),
         ...sourceFields.filter(([arg]) => args[arg] !== undefined).map(([, , label]) => label),
-        args.images && `imagens da arte: ${nameIn(artImageModes, args.images)}`, args.quality && `qualidade das imagens: ${nameIn(artQualities, args.quality)}`].filter(Boolean);
+        args.images && `imagens da arte: ${nameIn(artImageModes, args.images)}${args.images === 'none' ? '' : ' (pagas, na OpenAI)'}`, args.quality && `qualidade das imagens: ${nameIn(artQualities, args.quality)}`,
+        args.paidAuto === true && 'permitir que as automações gerem imagens pagas (cada imagem é cobrada na OpenAI de quem salvou a automação)',
+        args.paidAuto === false && 'proibir imagens pagas nas automações', args.artStyle !== undefined && 'estilo visual', args.artCover !== undefined && 'capa de referência',
+        args.artNever !== undefined && 'o que nunca aparece na arte', args.artExtras !== undefined && `enfeites da arte: ${args.artExtras.length ? args.artExtras.map(id => nameIn(artExtras, id)).join(', ') : 'nenhum'}`].filter(Boolean);
+      if (args.artExtras && args.artExtras.some(id => !artExtras.some(([key]) => key === id))) fail(`Enfeites aceitos: ${artExtras.map(([id]) => id).join(', ')}.`);
       if (!labels.length) fail('Diga o que mudar no perfil de conteúdo.');
       if (args.freebies && args.freebies.some(item => !freebieOf(item))) fail('Escreva cada material como "PALAVRA: o que a pessoa recebe".');
       return `Salvar no conteúdo automático: ${labels.join(', ')}`;
@@ -608,7 +616,10 @@ const cards = {
       if (!args.cardId) fail('Diga qual card aprovado vai para a arte (campo "cardId").');
       const card = refs?.has(args.cardId) ? null : contentCardOf(state, args.cardId);
       if (card && !['approved', 'ready'].includes(card.column)) fail('A arte é feita para cards aprovados. Aprove o card antes.', 409);
-      return `Montar a arte d${contentCardLine(state, refs, args.cardId)} na Prancheta com a sua OpenAI`;
+      const mode = state.contentStudio?.art?.images || 'none';
+      const paid = card ? slidesWithImages(card, mode).length : mode === 'none' ? 0 : null;
+      const images = paid === 0 ? ', sem imagem com IA' : paid ? `, gerando ${paid} imagem${paid === 1 ? '' : 'ns'} paga${paid === 1 ? '' : 's'}` : ', gerando imagens pagas';
+      return `Montar a arte d${contentCardLine(state, refs, args.cardId)} na Prancheta com a sua OpenAI${images}`;
     }
   },
   setup_content_automation: {
@@ -616,7 +627,9 @@ const cards = {
       if (args.time !== undefined && !/^([01]\d|2[0-3]):[0-5]\d$/.test(args.time)) fail('Horário no formato HH:MM, como 07:00.');
       const prior = (state.workflows || []).some(row => row.contentFlow);
       const verb = args.active === false ? (prior ? 'Atualizar e desligar' : 'Criar desligadas') : prior ? 'Atualizar e ligar' : 'Ligar';
-      return `${verb} as automações de conteúdo: pesquisa às ${args.time || '07:00'} ${args.weekdays ? 'de segunda a sexta' : 'todo dia'}, copy logo depois da pesquisa e arte quando um card for aprovado · usam a sua OpenAI`;
+      const art = state.contentStudio?.art || {};
+      const images = art.paidAuto && art.images && art.images !== 'none' ? 'com imagens pagas' : 'sem imagem paga';
+      return `${verb} as automações de conteúdo: pesquisa às ${args.time || '07:00'} ${args.weekdays ? 'de segunda a sexta' : 'todo dia'}, copy logo depois da pesquisa e arte (${images}) quando um card for aprovado · usam a sua OpenAI`;
     }
   },
   enroll_contact_in_workflow: {

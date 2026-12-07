@@ -113,6 +113,13 @@ export default {
   servidor: servidorConteudo,
   passos: [
     { nome: 'perfil', acao: preencherPerfil, destacar: 'form[data-ct-form="settings"] .set-section >> nth=0' },
+    { nome: 'estilo-da-arte', acao: async page => {
+      const form = page.locator('form[data-ct-form="settings"]');
+      await form.locator('textarea[name="artStyle"]').fill('Foto editorial em luz natural, tons quentes, muito respiro.');
+      await form.locator('textarea[name="artCover"]').fill('Close de um sorriso, título grande no terço de baixo.');
+      await form.locator('textarea[name="artNever"]').fill('banco de imagem com gente sorrindo para a câmera\ndente branco demais');
+      await form.locator('label.switch-row:has(input[name="paidAuto"])').scrollIntoViewIfNeeded();
+    }, destacar: 'form[data-ct-form="settings"] label.switch-row:has(input[name="paidAuto"])' },
     { nome: 'ligar-automacao', acao: async page => {
       await page.locator('form[data-ct-form="settings"] button.primary').click();
       await page.waitForTimeout(600);

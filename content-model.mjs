@@ -5,7 +5,7 @@
 import { brandVoicePrompt, defaultBoard } from './ui/brand-data.js';
 import { artDocument } from './content-art.mjs';
 import { pranchetaFileRecord } from './prancheta-model.mjs';
-import { artImageModes, artQualities, cardText, columnName, contentColumns, contentFlows, contentFormats, contentGoals, contentLimits as max, topicKey, voiceIssues } from './ui/content-data.js';
+import { artExtras, artImageModes, artQualities, cardText, columnName, contentColumns, contentFlows, contentFormats, contentGoals, contentLimits as max, topicKey, voiceIssues } from './ui/content-data.js';
 
 export const contentCollections = ['contentRadars', 'contentCards'];
 
@@ -43,7 +43,9 @@ export const studioDefaults = () => ({
   profile: { about: '', audience: '', offer: '', handle: '', cta: '', vocative: '', tone: '', use: [], avoid: [], forbidden: '', hooks: '', notes: '',
     freebies: [], postsPerDay: 2, formats: ['carrossel', 'post-unico', 'reels'], lessons: [] },
   sources: { terms: [], sites: [], youtube: [], reddit: [], instagram: [], avoid: '' },
-  art: { images: 'cover', quality: 'medium' },
+  // Imagem com IA é paga: nenhuma por padrão, e as automações só geram com `paidAuto` (o "pode" da pessoa).
+  // `style`, `cover` e `never` são o estilo visual da conta (o estilo/visual.md do kit); `extras`, os enfeites permitidos.
+  art: { images: 'none', quality: 'medium', paidAuto: false, style: '', cover: '', never: [], extras: [] },
   aiKey: null, seq: 0, runs: {}
 });
 
@@ -96,7 +98,13 @@ function cleanSources(prior, d) {
   return out;
 }
 function cleanArt(prior, d) {
-  return { images: one(d.images ?? prior.images, artImageModes, 'cover'), quality: one(d.quality ?? prior.quality, artQualities, 'medium') };
+  const out = { ...prior, images: one(d.images ?? prior.images, artImageModes, 'none'), quality: one(d.quality ?? prior.quality, artQualities, 'medium') };
+  if (d.paidAuto !== undefined) out.paidAuto = d.paidAuto === true;
+  if (d.style !== undefined) out.style = str(d.style, max.style);
+  if (d.cover !== undefined) out.cover = str(d.cover, max.style);
+  if (d.never !== undefined) out.never = lines(d.never, max.never, 200);
+  if (d.extras !== undefined) out.extras = list(d.extras, artExtras.length, 20).filter(id => artExtras.some(([key]) => key === id));
+  return out;
 }
 
 /** O que falta para a IA escrever: sem quem é a marca e o público, ela inventaria. */
@@ -419,7 +427,10 @@ export function rewriteRequest(s, cardId, note) {
   return { request: { note: str(note, max.note), card: postView(card), profile: profileFor(s, studio), voice: brandVoicePrompt(defaultBoard(s.brandBoards)) } };
 }
 
-/** Arte: o card aprovado, a marca (cores, fontes e logo) e quantas imagens gerar. */
+/**
+ * Arte: o card aprovado, a marca (cores, fontes e logo), o estilo visual e quantas imagens gerar. `auto` é a automação:
+ * sem a permissão de imagem paga do perfil, ela monta a arte sem imagem e avisa no card (`blocked`).
+ */
 export function artRequest(s, cardId, options = {}) {
   const studio = studioOf(s);
   const card = (s.contentCards || []).find(row => row.id === cardId);
@@ -427,8 +438,11 @@ export function artRequest(s, cardId, options = {}) {
   if (!['approved', 'ready'].includes(card.column)) return { problem: `o card #${card.number} não está aprovado` };
   if (!card.slides?.length && !card.caption) return { problem: `o card #${card.number} não tem texto` };
   const board = defaultBoard(s.brandBoards);
+  const wanted = one(options.images || studio.art.images, artImageModes, 'none');
+  const blocked = options.auto && wanted !== 'none' && !studio.art.paidAuto ? wanted : '';
   return { request: {
-    card: postView(card), number: card.number, images: one(options.images || studio.art.images, artImageModes, 'cover'), quality: one(options.quality || studio.art.quality, artQualities, 'medium'),
+    card: postView(card), number: card.number, images: blocked ? 'none' : wanted, blocked, quality: one(options.quality || studio.art.quality, artQualities, 'medium'),
+    visual: { style: studio.art.style, cover: studio.art.cover, never: studio.art.never },
     brand: { name: board?.name || s.profile?.name || '', colors: (board?.colors || []).map(({ role, hex }) => ({ role, hex })), fonts: board?.fonts || { heading: 'Inter', body: 'Inter' } },
     handle: studio.profile.handle || '', profile: { about: profileFor(s, studio).about, audience: profileFor(s, studio).audience }
   } };
@@ -520,12 +534,13 @@ export function applyContent(s, d, { add, now, uid, run }) {
       const board = defaultBoard(s.brandBoards);
       const images = (Array.isArray(d.images) ? d.images : []).map(item => ({ slide: Math.round(Number(item?.slide)), src: String(item?.src || '') }))
         .filter(item => Number.isInteger(item.slide) && item.slide >= 0 && /^\/m\/[\w-]+\/[\w-]+$/.test(item.src)).slice(0, max.slides);
-      const art = artDocument(card, { board, handle: studio.profile.handle, images, logo: board?.logo || '' });
+      const art = artDocument(card, { board, handle: studio.profile.handle, images, logo: board?.logo || '', extras: studio.art.extras });
       const record = pranchetaFileRecord(s, { name: art.document.name, format: art.format, width: art.width, height: art.height,
         document: art.document, tags: ['Conteúdo automático', `#${card.number}`] });
       const file = add(s, 'pranchetaFiles', { ...record, updated: stamp(now), source: 'content', contentCardId: card.id });
       card.pranchetaId = file.id;
       remember(card, `arte montada na Prancheta: ${art.slides} slide(s), ${images.length} imagem(ns) com IA`, now);
+      if (d.blocked) remember(card, 'sem imagem com IA: as automações não têm permissão para gerar imagem paga (Marketing → Conteúdo automático → Arte). Peça "Montar arte agora" para gerar com a sua OpenAI', now);
       if (card.column === 'approved') moveCard(s, card, 'ready', { why: 'arte pronta na Prancheta', now, run });
       done('art', 'ok', `card #${card.number}: arte na Prancheta`);
       return { pranchetaId: file.id, number: card.number, slides: art.slides, images: images.length };

@@ -1,6 +1,8 @@
 // Conteúdo automático: o documento da Prancheta montado a partir de um card aprovado. Um frame de carrossel
 // (1080 × 1350 por slide, exportado de uma vez pelo editor), com o texto aprovado em camadas editáveis, as cores e as
 // fontes da marca padrão e as imagens que a IA gerou. A IA nunca reescreve o texto aqui: o que foi aprovado vai igual.
+// Enfeites (barra, número do slide, "deslize", botão) só entram quando a pessoa marca em `extras`: sem referência da
+// marca pedindo, o kit manda deixar de fora.
 import { colorOf } from './ui/brand-data.js';
 
 export const SLIDE_W = 1080, SLIDE_H = 1350, REELS_H = 1920;
@@ -72,10 +74,12 @@ const fade = color => ({ type: 'GRADIENT_LINEAR', angle: 0, opacity: 1, visible:
 
 /**
  * O documento do editor para um card: carrossel (um slide por página), post único (um quadro) ou capa de Reels.
- * `images` é a lista de { slide, src } (src em /m/<subconta>/<arquivo>), `logo` o logo da marca (data URL).
+ * `images` é a lista de { slide, src } (src em /m/<subconta>/<arquivo>), `logo` o logo da marca (data URL) e `extras`
+ * os enfeites permitidos: bar, counter, swipe e pill.
  */
-export function artDocument(card, { board = null, handle = '', images = [], logo = '' } = {}) {
+export function artDocument(card, { board = null, handle = '', images = [], logo = '', extras = [] } = {}) {
   const palette = artPalette(board);
+  const allow = new Set(Array.isArray(extras) ? extras : []);
   const kind = card.format === 'reels' ? 'reels' : card.format === 'post-unico' ? 'single' : 'carousel';
   const slides = (card.slides?.length ? card.slides : [{ title: card.hook || card.title, text: card.thesis || '' }]).slice(0, kind === 'carousel' ? 10 : 1);
   const count = slides.length, height = kind === 'reels' ? REELS_H : SLIDE_H;
@@ -105,17 +109,18 @@ export function artDocument(card, { board = null, handle = '', images = [], logo
       const bodySize = 34, bodyH = body ? textHeight(body, bodySize, width, Math.round(bodySize * 1.4)) : 0;
       const bottom = height - 150;
       const bodyY = bottom - bodyH, titleY = bodyY - (body ? 32 : 0) - titleH;
-      b.rect('Barra de destaque', x, titleY - 44, 96, 12, [solid(palette.accent)], { cornerRadius: 6 });
+      if (allow.has('bar')) b.rect('Barra de destaque', x, titleY - 44, 96, 12, [solid(palette.accent)], { cornerRadius: 6 });
       b.text('Título da capa', x, titleY, width, title, { size, weight: 800, family: palette.heading, color: palette.text, lineHeight: 1.08 });
       if (body) b.text('Apoio da capa', x, bodyY, width, body, { size: bodySize, family: palette.body, color: palette.text, lineHeight: 1.4 });
     } else {
       // Slides do meio e o último: número, título, texto e, se houver, a foto num cartão embaixo.
-      b.text('Número do slide', x, 96, 300, `${String(index + 1).padStart(2, '0')}/${String(count).padStart(2, '0')}`, { size: 26, weight: 700, family: palette.body, color: palette.accent, spacing: 2 });
+      if (allow.has('counter')) b.text('Número do slide', x, 96, 300, `${String(index + 1).padStart(2, '0')}/${String(count).padStart(2, '0')}`, { size: 26, weight: 700, family: palette.body, color: palette.accent, spacing: 2 });
       const size = titleSize(title, false);
       // Sem foto, o bloco de texto (e o botão do último slide) fica no meio do slide, e não colado no topo.
       const titleH = title ? textHeight(title, size, width, Math.round(size * 1.12), true) : 0;
       const bodyH = body ? textHeight(body, 36, width, Math.round(36 * 1.45)) : 0;
-      const blockH = titleH + (title && body ? 36 : 0) + bodyH + (last && word ? 56 + 96 : 0);
+      const pill = allow.has('pill');
+      const blockH = titleH + (title && body ? 36 : 0) + bodyH + (last && word ? 56 + (pill ? 96 : 48) : 0);
       const top = picture ? 170 : Math.max(170, Math.round((height - blockH) / 2) - 20);
       const titleNode = title ? b.text('Título', x, top, width, title, { size, weight: 800, family: palette.heading, color: palette.text, lineHeight: 1.12 }) : null;
       const bodyY = titleNode ? titleNode.y + titleNode.height + 36 : top;
@@ -125,16 +130,21 @@ export function artDocument(card, { board = null, handle = '', images = [], logo
         const photoTop = Math.max(after + 48, 640);
         b.rect('Foto do slide', x, photoTop, width, Math.max(260, height - 150 - photoTop), [image(`foto-${index + 1}`)], { cornerRadius: 28 });
       }
-      if (last && word) {
+      if (last && word && pill) {
         const pillY = Math.min(height - 290, picture ? Math.max(after + 56, 760) : after + 56);
         b.rect('Botão Comenta', x, pillY, Math.min(width, 120 + word.length * 26), 96, [solid(palette.accent)], { cornerRadius: 48 });
         b.text('Texto do botão', x + 48, pillY + 26, Math.min(width, 120 + word.length * 26) - 96, word.toUpperCase(), { size: 34, weight: 800, family: palette.heading, color: palette.onAccent, spacing: 1 });
+      } else if (last && word && !/comenta/i.test(`${title}
+${body}`)) {
+        // Sem o botão, a chamada vira uma linha de texto na cor de destaque (só se o slide ainda não a tiver).
+        const lineY = Math.min(height - 250, picture ? Math.max(after + 56, 760) : after + 56);
+        b.text('Chamada Comenta', x, lineY, width, word.toUpperCase(), { size: 40, weight: 800, family: palette.heading, color: palette.accent, spacing: 1 });
       }
       if (last && docImages.logo) b.rect('Logo', left + SLIDE_W - MARGIN - 120, 80, 120, 120, [image('logo', 'FIT')]);
     }
-    // Rodapé: o @ da marca e, menos no último, o convite para deslizar.
+    // Rodapé: o @ da marca e, se permitido e menos no último, o convite para deslizar.
     if (at) b.text('Perfil', x, height - 100, 600, at, { size: 26, weight: 600, family: palette.body, color: picture && first ? palette.text : palette.muted });
-    if (kind === 'carousel' && !last && count > 1) b.text('Deslize', left + SLIDE_W - MARGIN - 300, height - 100, 300, 'deslize →', { size: 26, weight: 600, family: palette.body, color: palette.accent, align: 'RIGHT' });
+    if (allow.has('swipe') && kind === 'carousel' && !last && count > 1) b.text('Deslize', left + SLIDE_W - MARGIN - 300, height - 100, 300, 'deslize →', { size: 26, weight: 600, family: palette.body, color: palette.accent, align: 'RIGHT' });
   });
 
   const name = `#${card.number || ''} ${card.title || 'Conteúdo'}`.trim().slice(0, 150);
@@ -150,11 +160,5 @@ export function artDocument(card, { board = null, handle = '', images = [], logo
   };
 }
 
-/** Os slides que recebem imagem com IA, pela escolha do perfil ("só a capa", "uma por slide" ou "nenhuma"). */
-export function slidesWithImages(card, mode) {
-  const total = card.format === 'carrossel' ? Math.min(10, card.slides?.length || 1) : 1;
-  if (mode === 'none') return [];
-  if (mode === 'all') return Array.from({ length: total }, (_, index) => index).filter(index => index === 0 || index < total - 1);
-  return [0];
-}
-
+// Quais slides recebem imagem fica em ui/content-data.js, para a tela avisar quantas imagens pagas vão sair.
+export { slidesWithImages } from './ui/content-data.js';

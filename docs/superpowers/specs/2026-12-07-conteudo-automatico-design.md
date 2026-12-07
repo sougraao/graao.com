@@ -91,7 +91,9 @@ sessão, nunca do navegador, como em `save workflows`.
 - Ajuste: reescreve um card com o pedido da pessoa e mantém o card em "Texto para aprovar".
 - Arte: um plano por slide (descrição da imagem em inglês, com luz e matéria) e uma imagem por slide pela
   `gpt-image-1` em retrato, conforme a escolha "nenhuma / só a capa / todas". As imagens ficam em Arquivos como
-  públicas e a Prancheta as lê pelo endereço `/m/<subconta>/<arquivo>`.
+  públicas e a Prancheta as lê pelo endereço `/m/<subconta>/<arquivo>`. O plano segue o estilo visual da conta
+  (frase do estilo, capa de referência e o que nunca aparece, como o `estilo/visual.md` do kit). Barra de destaque,
+  número do slide, "deslize" e botão do "Comenta" só entram quando a pessoa marca em "Enfeites permitidos".
 
 ### Chat da subconta
 
@@ -112,8 +114,10 @@ o perfil e as fontes, e o estado das três automações com o botão para ligar.
 
 ## Decisões minhas (o usuário pediu que eu seguisse com as minhas escolhas)
 
-- Imagens com IA: o padrão é **só a capa**, para o custo de OpenAI de cada subconta ficar baixo; a subconta pode
-  escolher "todas" ou "nenhuma".
+- Imagens com IA: o padrão é **nenhuma**, porque imagem é paga. A regra do kit vale: no automático, imagem paga só
+  com o "pode" da pessoa, que é a opção "As automações podem gerar imagens pagas" (desligada por padrão). Sem ela, a
+  automação monta a arte sem imagem e avisa no card. Pedida na tela, a arte avisa quantas imagens vai gerar e pede
+  confirmação; pelo chat, o cartão de confirmação diz quantas imagens pagas vão sair.
 - Dois posts por dia como padrão, como no kit.
 - O horário padrão da pesquisa é 07:00, no fuso da subconta.
 - Arte de cards em "Aprovado" também pode ser pedida a qualquer hora pelo chat ou pela tela.

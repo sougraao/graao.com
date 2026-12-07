@@ -1,0 +1,89 @@
+---
+title: Gerar conteúdo automático para as redes
+description: A IA pesquisa as pautas do dia, escreve os posts no tom da marca e monta o carrossel na Prancheta. Você aprova cada etapa e nada é postado sozinho.
+modulo: marketing
+sidebar:
+  order: 5
+  badge: { text: Novo, variant: tip }
+---
+
+import { Steps, Aside, CardGrid, LinkCard } from '@astrojs/starlight/components';
+import Print from '../../../components/Print.astro';
+import Requisitos from '../../../components/Requisitos.astro';
+import Automacao from '../../../components/Automacao.astro';
+
+O Conteúdo automático faz o trabalho de todo dia das redes da subconta em três etapas. Primeiro, a IA pesquisa o que está em alta para o público e dá uma nota de calor a cada assunto. Depois, escreve os posts do dia no tom da marca. Por último, monta o carrossel na Prancheta, nas cores e no estilo da marca. Você aprova o texto, confere a arte e decide quando postar.
+
+<Requisitos permissao="Acesso ao módulo Marketing na subconta; para ligar as automações, também ao módulo Automações" integracoes={['Chave da OpenAI conectada nas configurações da agência (a pesquisa, a copy e a arte usam a OpenAI de quem pediu ou de quem ligou a automação)']} />
+
+## Passo a passo
+
+<Steps>
+
+1. No menu da subconta, abra **Marketing** → **Conteúdo automático** e a aba **Perfil e fontes**. Em **A marca**, preencha **Quem é a marca** e **Para quem fala**: sem os dois, a IA não roda. Complete o tom, as palavras que a marca usa e evita e os **Materiais do "Comenta PALAVRA"**. Em **Fontes da pesquisa**, escreva os termos de busca e os sites que a pesquisa acompanha.
+
+   <Print src="docs/marketing/conteudo-automatico/01-perfil.a24f000c.webp" alt="Aba Perfil e fontes com a seção A marca preenchida para a Clínica Sorriso Leve." />
+
+2. Na seção **Arte**, descreva o visual da marca: o **Estilo visual em uma frase**, **Como é a capa de referência** e **O que nunca aparece na arte**. Em **Enfeites permitidos**, marque só o que aparece nas referências da marca. Sem nada marcado, a arte sai só com foto, título e texto. Em **Imagens com IA**, escolha se a arte leva imagem gerada por IA. Deixe **As automações podem gerar imagens pagas** desligado se a automação não deve gastar com imagem sem você pedir. Clique em **Salvar perfil**.
+
+   <Print src="docs/marketing/conteudo-automatico/02-estilo-da-arte.2ffe0dc1.webp" alt="Seção Arte com o estilo visual, o que nunca aparece, os enfeites desmarcados e a opção As automações podem gerar imagens pagas em destaque, desligada." />
+
+3. Clique em **Ligar automação**. Escolha o **Horário da pesquisa** e os **Dias** e clique em **Ligar automação**. O graao cria três automações: a pesquisa do dia no horário marcado, a copy logo depois da pesquisa e a arte quando você aprova um card.
+
+   <Print src="docs/marketing/conteudo-automatico/03-ligar-automacao.87bfded6.webp" alt="Janela Automação do conteúdo com o horário 07:00, Todo dia e Automações ligadas marcada." />
+
+4. Na aba **Pesquisa do dia**, veja os assuntos que a IA achou. Cada um mostra a nota de calor (de 0 a 100), o ângulo, o gancho, os cuidados e as fontes com data. Os assuntos mais quentes viram ideias no quadro. Para rodar a pesquisa fora do horário, clique em **Pesquisar agora**.
+
+   <Print src="docs/marketing/conteudo-automatico/04-pesquisa-do-dia.7bf9a1ea.webp" alt="Pesquisa do dia com o assunto mais quente, de calor 88, com ângulo, gancho, cuidado e duas fontes." />
+
+5. Na aba **Quadro**, os posts escritos esperam em **Texto para aprovar**. Para escrever antes da automação, clique em **Escrever agora**.
+
+   <Print src="docs/marketing/conteudo-automatico/05-quadro.276ddf94.webp" alt="Quadro com as colunas Ideias, Texto para aprovar, Aprovado, fazer arte, Pronto para postar e Postado, com dois cards esperando aprovação." />
+
+6. Clique num card para ler os slides, a legenda e as fontes. Se o texto estiver bom, clique em **Aprovar texto**. O card vai para **Aprovado, fazer arte** e a automação monta o carrossel na Prancheta.
+
+   <Print src="docs/marketing/conteudo-automatico/06-card-para-aprovar.80516d05.webp" alt="Card aberto com os sete slides do carrossel, a legenda, o Comenta GUIA e as fontes." />
+
+7. Se quiser mudar algo, clique em **Pedir ajuste** e escreva o que mudar. A IA reescreve o card. Marque **Guardar como lição** para a IA seguir a regra nos próximos textos também.
+
+   <Print src="docs/marketing/conteudo-automatico/07-pedir-ajuste.81e47987.webp" alt="Janela Pedir ajuste com o pedido de um gancho mais curto e a opção Guardar como lição." />
+
+8. Quando a arte fica pronta, o card vai para **Pronto para postar**. Clique em **Abrir na Prancheta** para conferir e exportar os slides. Depois, clique em **Criar rascunho no Planejador** para agendar o post. Quando publicar, clique em **Marcar como postado** e cole o link do post.
+
+   <Print src="docs/marketing/conteudo-automatico/08-arte-pronta.2ec972f7.webp" alt="Card em Pronto para postar, com a arte montada na Prancheta." />
+
+</Steps>
+
+<Aside type="caution">
+Imagem gerada por IA é paga e é cobrada na OpenAI. Por padrão, a arte sai sem imagem. Com **As automações podem gerar imagens pagas** desligado, a automação monta a arte sem imagem e avisa no histórico do card. Para gerar a imagem nesse caso, clique em **Montar arte agora** ou **Refazer arte**: o graao diz quantas imagens vai gerar e pede sua confirmação.
+</Aside>
+
+<Aside type="tip">
+Tudo isso também funciona pelo chat da subconta. Peça, por exemplo, "aprova o card 3", "pede um gancho mais curto no card 5" ou "guarda a lição: nunca citar número sem fonte". O chat mostra o que vai fazer e só faz depois que você confirma.
+</Aside>
+
+## Automações ligadas
+
+<Automacao gatilhos={['Horário do dia', 'Pesquisa do dia pronta', 'Card de conteúdo mudou de coluna']} acoes={['Pesquisar pautas do dia', 'Escrever posts do dia', 'Montar arte na Prancheta']} />
+
+## Perguntas frequentes
+
+**O graao posta sozinho nas redes?**
+Não. O Conteúdo automático pesquisa, escreve e monta a arte. Aprovar o texto, conferir a arte e publicar são sempre com você.
+
+**De onde vem a nota de calor?**
+A IA soma quatro notas: novidade (até 25), sinal de que o assunto está crescendo (até 30), interesse do público da marca (até 25) e conversa nas redes (até 20). Todo assunto vem com a fonte e a data. Confira a fonte antes de postar.
+
+**Descartei um card. Perdi o texto?**
+Não. Descartar leva o card para o **Arquivo**, com o motivo. De lá, você pode usar **Trazer de volta**.
+
+**Por que a arte saiu sem a barra, o número do slide e o "deslize"?**
+Esses enfeites só entram quando você marca em **Enfeites permitidos**. Sem nada marcado, a arte fica só com foto, título e texto, para seguir o estilo da marca.
+
+## Veja também
+
+<CardGrid>
+  <LinkCard title="Planejar e publicar posts nas redes sociais" href="/marketing/planejador-social/" description="Agende o post que saiu do Conteúdo automático." />
+  <LinkCard title="Conversar com a IA dentro da subconta" href="/ia/pergunte-a-subconta/" description="Aprove, ajuste e rode as etapas pelo chat." />
+  <LinkCard title="Gatilhos" href="/automacoes/gatilhos/" description="Os gatilhos do conteúdo automático no editor de fluxos." />
+</CardGrid>

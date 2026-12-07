@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { blank, execute } from '../model.mjs';
 import { requireWorkspaceCommand, workspaceView } from '../authorization.mjs';
 import { artDocument, slidesWithImages } from '../content-art.mjs';
-import { contentSummary, flowDrafts, researchRequest, writeRequest } from '../content-model.mjs';
+import { artRequest, contentSummary, flowDrafts, researchRequest, writeRequest } from '../content-model.mjs';
 import { voiceIssues } from '../ui/content-data.js';
 import { actionSpec, triggerSpec } from '../ui/workflow-data.js';
 
@@ -107,7 +107,7 @@ test('Research result: radar sorted by heat, hot topics become ideas once, and t
 test('Write and art results: cards wait for approval, approving starts the art flow, the art is an editable carousel', () => {
   const s = blank('Agência');
   s.brandBoards = [{ id: 'b1', name: 'Marca', isDefault: true, colors: [{ role: 'background', hex: '#0B0B0F' }, { role: 'accent', hex: '#FF6B1A' }], fonts: { heading: 'Poppins', body: 'Inter' }, voice: {} }];
-  run(s, 'content-settings', { profile });
+  run(s, 'content-settings', { profile, art: { images: 'all' } });
   run(s, 'content-setup', { aiKey: key });
   run(s, 'content-apply', { action: 'research', radar: { topics: [topic('Quente', 85), topic('Outro', 80)], skipped: [], notes: '' } });
   const [idea] = s.contentCards;
@@ -124,9 +124,11 @@ test('Write and art results: cards wait for approval, approving starts the art f
   assert.equal(art.status, 'Waiting');
   const queued = s.workflowOutbox.find(row => row.kind === 'ai' && row.action === 'content_art');
   assert.equal(queued.cardId, idea.id);
-  assert.equal(queued.request.images, 'cover');
+  assert.equal(queued.request.images, 'none', 'automation without the paid-image permission makes no AI image');
+  assert.equal(queued.request.blocked, 'all');
 
-  const made = run(s, 'content-apply', { action: 'art', cardId: idea.id, images: [{ slide: 0, src: '/m/demo/file-1' }, { slide: 1, src: 'https://evil.example/x.png' }] });
+  const made = run(s, 'content-apply', { action: 'art', cardId: idea.id, blocked: 'all', images: [{ slide: 0, src: '/m/demo/file-1' }, { slide: 1, src: 'https://evil.example/x.png' }] });
+  assert.ok(idea.history.some(row => /permissão para gerar imagem paga/.test(row.text)), 'the card says why there is no image');
   const file = s.pranchetaFiles.find(row => row.id === made.pranchetaId);
   assert.equal(idea.column, 'ready');
   assert.equal(idea.pranchetaId, file.id);
@@ -139,7 +141,8 @@ test('Write and art results: cards wait for approval, approving starts the art f
   assert.deepEqual(Object.values(doc.images), ['/m/demo/file-1'], 'only images served by the account');
   const texts = Object.values(doc.nodes).filter(node => node.type === 'TEXT').map(node => node.text);
   for (const slide of idea.slides) assert.ok(texts.includes(slide.title), `approved text kept: ${slide.title}`);
-  assert.ok(texts.includes('COMENTA GUIA'));
+  const names = Object.values(doc.nodes).map(node => node.name);
+  for (const extra of ['Barra de destaque', 'Número do slide', 'Deslize', 'Botão Comenta']) assert.ok(!names.includes(extra), `no ${extra} unless allowed`);
   assert.ok(Object.values(doc.nodes).filter(node => node.type === 'TEXT').every(node => ['Poppins', 'Inter'].includes(node.fontFamily)));
 });
 
@@ -154,6 +157,32 @@ test('Art document and image choice for each format', () => {
   assert.deepEqual(slidesWithImages({ format: 'carrossel', slides: [1, 2, 3, 4] }, 'all'), [0, 1, 2]);
   assert.deepEqual(slidesWithImages({ format: 'carrossel', slides: [1, 2, 3] }, 'cover'), [0]);
   assert.deepEqual(slidesWithImages({ format: 'carrossel', slides: [1] }, 'none'), []);
+
+  const carousel = { number: 8, title: 'Guia', format: 'carrossel', word: 'GUIA', slides: [{ title: 'Capa', text: 'Apoio' }, { title: 'Meio', text: 'Texto' }, { title: 'Fim', text: 'Salva este post' }] };
+  const plainNames = Object.values(artDocument(carousel).document.nodes).map(node => node.name);
+  assert.ok(plainNames.includes('Chamada Comenta') && !plainNames.includes('Botão Comenta'), 'without the pill, the call is a text line');
+  const dressed = Object.values(artDocument(carousel, { extras: ['bar', 'counter', 'swipe', 'pill'] }).document.nodes).map(node => node.name);
+  for (const extra of ['Barra de destaque', 'Número do slide', 'Deslize', 'Botão Comenta']) assert.ok(dressed.includes(extra), extra);
+});
+
+test('Paid images: none by default, the automation needs the permission, a request by the person does not', () => {
+  const s = blank('Agência');
+  run(s, 'content-settings', { profile });
+  assert.equal(s.contentStudio.art.images, 'none');
+  assert.equal(s.contentStudio.art.paidAuto, false);
+  const id = run(s, 'content-idea', { title: 'Ideia' });
+  const card = s.contentCards.find(row => row.id === id);
+  Object.assign(card, { column: 'approved', slides: [{ title: 'Capa', text: 'Apoio' }] });
+  run(s, 'content-settings', { art: { images: 'cover', style: 'Foto editorial em luz natural', cover: 'Close no produto', never: 'logo grande\nfundo branco', extras: ['pill', 'brilho'] } });
+  assert.deepEqual(s.contentStudio.art.never, ['logo grande', 'fundo branco']);
+  assert.deepEqual(s.contentStudio.art.extras, ['pill']);
+  assert.deepEqual(artRequest(s, id, { auto: true }).request, { ...artRequest(s, id, { auto: true }).request, images: 'none', blocked: 'cover' });
+  const asked = artRequest(s, id).request;
+  assert.equal(asked.images, 'cover', 'the person asked on the screen or in the chat');
+  assert.equal(asked.blocked, '');
+  assert.deepEqual(asked.visual, { style: 'Foto editorial em luz natural', cover: 'Close no produto', never: ['logo grande', 'fundo branco'] });
+  run(s, 'content-settings', { art: { paidAuto: true } });
+  assert.equal(artRequest(s, id, { auto: true }).request.images, 'cover');
 });
 
 test('Automation catalog, daily trigger without contact and the voice check', () => {

@@ -32,7 +32,7 @@ test('Content automation end to end: research, the write flow, approval, the art
   const until = async check => { for (let i = 0; i < 150; i++) { const s = await state(); if (check(s)) return s; await new Promise(resolve => setTimeout(resolve, 20)); } assert.fail('timed out'); };
 
   assert.match((await act({ type: 'content-run', data: { step: 'research' } })).error, /perfil de conteúdo/);
-  await act({ type: 'content-settings', data: { profile: { about: 'Agência de marketing', audience: 'Freelancers', handle: 'agencia', postsPerDay: 2 }, art: { images: 'cover', quality: 'low' } } });
+  await act({ type: 'content-settings', data: { profile: { about: 'Agência de marketing', audience: 'Freelancers', handle: 'agencia', postsPerDay: 2 }, art: { images: 'cover', quality: 'low', paidAuto: true } } });
   await act({ type: 'content-setup', data: { time: '07:00' } });
   assert.match((await act({ type: 'content-apply', data: { action: 'research', radar: { topics: [] } } })).error, /Unknown operation/);
   await act({ type: 'content-run', data: { step: 'research', topics: 6 } });

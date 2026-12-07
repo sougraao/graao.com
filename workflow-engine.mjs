@@ -1523,7 +1523,7 @@ export function createEngine({ add, now, preferencePath = null, makeAffiliate = 
       case 'content_art': {
         const ref = text(c.card).trim().replace(/^#/, '');
         const card = (s.contentCards || []).find(row => row.id === ref || String(row.number) === ref);
-        const built = card ? artRequest(s, card.id, { images: c.images, quality: c.quality }) : { problem: 'card de conteúdo não encontrado' };
+        const built = card ? artRequest(s, card.id, { images: c.images, quality: c.quality, auto: true }) : { problem: 'card de conteúdo não encontrado' };
         return { names: contentVars[node.type], payload: { cardId: card?.id || '', request: built.request }, problem: built.problem || '' };
       }
       default: return { names: [], payload: {}, problem: 'ação de IA desconhecida' };

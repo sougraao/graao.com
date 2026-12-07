@@ -12,13 +12,16 @@ export const columnName = id => contentColumns.find(([key]) => key === id)?.[1] 
 export const contentFormats = [['carrossel', 'Carrossel'], ['post-unico', 'Post único'], ['reels', 'Roteiro de Reels']];
 export const formatName = id => contentFormats.find(([key]) => key === id)?.[1] || id;
 export const contentGoals = [['alcance', 'Alcance'], ['comentario', 'Comentário'], ['venda', 'Venda']];
-export const artImageModes = [['cover', 'Só a capa'], ['all', 'Uma por slide'], ['none', 'Nenhuma (fundo da marca)']];
+export const artImageModes = [['none', 'Nenhuma (fundo da marca)'], ['cover', 'Só a capa'], ['all', 'Uma por slide']];
+// Elementos de enfeite que a arte só põe quando a pessoa marca (o kit proíbe o que não está nas referências da marca).
+export const artExtras = [['bar', 'Barra de destaque acima do título da capa'], ['counter', 'Número do slide (01/08)'], ['swipe', '"deslize →" no rodapé'],
+  ['pill', 'Botão "Comenta PALAVRA" no último slide']];
 export const artQualities = [['medium', 'Média'], ['low', 'Baixa (mais barata)'], ['high', 'Alta']];
 export const contentSteps = [['research', 'Pesquisa do dia'], ['write', 'Copy do dia'], ['art', 'Arte na Prancheta']];
 
 export const contentLimits = {
   cards: 600, radars: 60, topics: 10, slides: 10, lessons: 60, freebies: 12, list: 12, history: 60, adjustments: 20,
-  title: 200, hook: 200, slideTitle: 160, slideText: 700, art: 600, caption: 3000, thesis: 400, text: 1500, note: 1000,
+  title: 200, hook: 200, style: 600, never: 12, slideTitle: 160, slideText: 700, art: 600, caption: 3000, thesis: 400, text: 1500, note: 1000,
   postsPerDay: 5, contentFiles: 240
 };
 
@@ -44,6 +47,14 @@ export function voiceIssues(text, avoid = []) {
   for (const mark of aiMarks) if (plain.includes(fold(mark))) issues.push(`marca de IA: "${mark}"`);
   for (const word of avoid || []) if (String(word).trim() && plain.includes(fold(word).trim())) issues.push(`palavra evitada: "${String(word).trim()}"`);
   return [...new Set(issues)];
+}
+
+/** Os slides que recebem imagem com IA, pela escolha do perfil ("só a capa", "uma por slide" ou "nenhuma"). */
+export function slidesWithImages(card, mode) {
+  const total = card.format === 'carrossel' ? Math.min(10, card.slides?.length || 1) : 1;
+  if (mode === 'none') return [];
+  if (mode === 'all') return Array.from({ length: total }, (_, index) => index).filter(index => index === 0 || index < total - 1);
+  return [0];
 }
 
 /** O texto inteiro de um card, para conferir a voz. */

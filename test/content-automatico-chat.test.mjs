@@ -43,7 +43,10 @@ test('pelo chat: perfil, ideia, texto, aprovação e descarte, cada um só depoi
   const { state, tools, commands } = setup();
   const settings = await propose(tools, 'save_content_settings', { about: 'Cafeteria de bairro em Curitiba', audience: 'Quem trabalha perto', postsPerDay: 2,
     searchTerms: ['café especial'], freebies: ['ROTEIRO: guia de cafés da cidade'], images: 'all' });
-  assert.equal(settings.line, 'Salvar no conteúdo automático: quem é a marca, público, posts por dia: 2, materiais do "Comenta", termos de busca, imagens da arte: uma por slide');
+  assert.equal(settings.line, 'Salvar no conteúdo automático: quem é a marca, público, posts por dia: 2, materiais do "Comenta", termos de busca, imagens da arte: uma por slide (pagas, na OpenAI)');
+  const look = await propose(tools, 'save_content_settings', { paidAuto: true, artStyle: 'Foto editorial em luz natural', artNever: ['gente sorrindo para a câmera'], artExtras: ['pill'] });
+  assert.equal(look.line, 'Salvar no conteúdo automático: permitir que as automações gerem imagens pagas (cada imagem é cobrada na OpenAI de quem salvou a automação), estilo visual, o que nunca aparece na arte, enfeites da arte: botão "comenta palavra" no último slide');
+  assert.equal((await tools.run('save_content_settings', { artExtras: ['brilho'] }, [])).result.ok, false);
   assert.equal((await tools.run('save_content_settings', { freebies: ['sem palavra'] }, [])).result.ok, false);
   assert.equal((await tools.run('save_content_settings', {}, [])).result.ok, false);
   assert.equal(commands.length, 0, 'propor não muda nada');
@@ -54,10 +57,14 @@ test('pelo chat: perfil, ideia, texto, aprovação e descarte, cada um só depoi
   const prioritized = await propose(tools, 'prioritize_content_card', { cardId: '$1', priority: false }, [idea]);
   assert.equal(prioritized.line, 'Tirar a prioridade do card criado acima (Por que o café coado voltou)');
 
-  const results = await tools.execute([settings, idea]);
-  assert.deepEqual(results.map(row => row.ok), [true, true]);
+  const results = await tools.execute([settings, idea, look]);
+  assert.deepEqual(results.map(row => row.ok), [true, true, true]);
   assert.equal(results[1].kind, 'card');
   assert.equal(proposalHref(results[1].kind, results[1].id), '#marketing/content');
+  assert.equal(state.contentStudio.art.paidAuto, true);
+  assert.equal(state.contentStudio.art.style, 'Foto editorial em luz natural');
+  assert.deepEqual(state.contentStudio.art.never, ['gente sorrindo para a câmera']);
+  assert.deepEqual(state.contentStudio.art.extras, ['pill']);
   assert.equal(state.contentStudio.profile.about, 'Cafeteria de bairro em Curitiba');
   assert.deepEqual(state.contentStudio.profile.freebies, [{ word: 'ROTEIRO', material: 'guia de cafés da cidade' }]);
   assert.deepEqual(state.contentStudio.sources.terms, ['café especial']);
@@ -109,13 +116,15 @@ test('pelo chat: ajuste, etapas e automações entram na fila com a OpenAI de qu
   assert.equal((await tools.run('run_content_step', { step: 'art', cardId: '1' }, [])).result.ok, false, 'arte só de card aprovado');
   execute(state, { type: 'content-move', id, data: { to: 'approved' } });
   const art = await propose(tools, 'run_content_step', { step: 'art', cardId: '1' });
-  assert.equal(art.line, 'Montar a arte do card #1 "Coado em casa" na Prancheta com a sua OpenAI');
+  assert.equal(art.line, 'Montar a arte do card #1 "Coado em casa" na Prancheta com a sua OpenAI, sem imagem com IA');
+  execute(state, { type: 'content-settings', data: { art: { images: 'cover' } } });
+  assert.equal((await propose(tools, 'run_content_step', { step: 'art', cardId: '1' })).line, 'Montar a arte do card #1 "Coado em casa" na Prancheta com a sua OpenAI, gerando 1 imagem paga');
   await tools.execute([art]);
   assert.deepEqual(state.workflowOutbox.at(-1), { kind: 'content', action: 'art', cardId: id, aiKey: null });
 
   assert.equal((await tools.run('setup_content_automation', { time: '7h' }, [])).result.ok, false);
   const setupFlows = await propose(tools, 'setup_content_automation', { time: '06:30', weekdays: true });
-  assert.equal(setupFlows.line, 'Ligar as automações de conteúdo: pesquisa às 06:30 de segunda a sexta, copy logo depois da pesquisa e arte quando um card for aprovado · usam a sua OpenAI');
+  assert.equal(setupFlows.line, 'Ligar as automações de conteúdo: pesquisa às 06:30 de segunda a sexta, copy logo depois da pesquisa e arte (sem imagem paga) quando um card for aprovado · usam a sua OpenAI');
   const [done] = await tools.execute([setupFlows]);
   assert.equal(done.ok, true);
   const flows = state.workflows.filter(row => row.contentFlow);

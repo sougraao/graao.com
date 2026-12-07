@@ -2056,7 +2056,7 @@ export function makeServer({
               images.push({ slide, src: `/m/${workspace}/${fileId}` });
             }
           }
-          const out = await apply({ action: 'art', cardId: target, images });
+          const out = await apply({ action: 'art', cardId: target, images, blocked: request.blocked || '' });
           vars = { arte_link: documentMail.linkOf({ path: `/app?workspace=${workspace}#prancheta/editor/${out.pranchetaId}` }), arte_id: out.pranchetaId };
         }
       }
