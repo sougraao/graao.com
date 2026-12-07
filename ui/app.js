@@ -21,7 +21,7 @@ import { installLedger } from './ledger.js';
 import { formatTaxId } from './tax-id.js';
 import { afterStudioRender, exportStudioProject, installStudio, studioBlock } from './studio.js';
 import { studioTemplates } from './studio-data.js';
-import { mountNavOrder, orderedNavItems, rememberNav, savedNav, sidebar, sideBrand } from './sidebar.js';
+import { installNavReorder, orderedNavItems, rememberNav, savedNav, sidebar, sideBrand } from './sidebar.js';
 import { topbar } from './topbar.js';
 import { crmEntityNames, crmEvents, crmForm, crmTabs, customInputs } from './crm.js';
 import { socialEvents } from './social.js';
@@ -194,10 +194,12 @@ async function api(path,body){
 }
 async function load(){
   const workspace = c.workspace;
+  const previousMenuOrder = c.menuOrder;
   try {
     const data = await api(url('/api/state'));
     if (workspace === c.workspace) {
-      Object.assign(c,{s:data.state,m:data.metrics,workspaces:data.workspaces,features:data.features,agency:data.agency,access:data.access,account:data.account,menuOrder:data.menuOrder||[],billingNotice:data.billingNotice||''});
+      Object.assign(c,{s:data.state,m:data.metrics,workspaces:data.workspaces,features:data.features,agency:data.agency,access:data.access,account:data.account,billingNotice:data.billingNotice||''});
+      if (c.menuOrder === previousMenuOrder) c.menuOrder = data.menuOrder || [];
       // A próxima abertura já carrega com a marca desta agência (app.html).
       rememberBrand(c.agency);
     }
@@ -212,7 +214,9 @@ const launchpadOff = () => c.s?.launchpad?.hidden === true;
 const can = module => !c.access?.modules || c.access.modules.includes(module);
 const liveTabIds = ['lives', 'live'];
 setTabGate((key, id) => key !== 'sites' || (liveTabIds.includes(id) ? can('lives') : can('sites')));
-const homeHash = () => orderedNavItems(workspaceNav().defaults, c.menuOrder)[0]?.href || '';
+const pendingMenuOrders = new Map();
+const currentMenuOrder = () => pendingMenuOrders.get(c.workspace) ?? c.menuOrder;
+const homeHash = () => orderedNavItems(workspaceNav().defaults, currentMenuOrder())[0]?.href || '';
 const entryHash = () => {
   const mobileStart = mobileShell.start();
   return mobileStart && allowedView(mobileStart) ? `#${mobileStart}` : homeHash();
@@ -360,35 +364,65 @@ function route(){ const [key,tab,project]=location.hash.slice(1).split('/');
   if(view==='settings'&&nextTab==='connectors'){ if(c.connectorStatus?.workspace!==c.workspace) c.connectorStatus=null; render(); void refreshConnectors(); return; }
   render(); }
 const iconBtn=(name,label,attributes='',cls='icon-btn')=>`<button class="${cls}" aria-label="${tr(label)}" title="${tr(label)}" ${attributes}>${i(name,17)}</button>`;
-const navItem=([id,pt,ico])=>({href:`#${id}`,label:tr(pt),icon:ico,current:c.view===id});
+const navItem=([id,pt,ico])=>({href:`#${id}`,label:tr(pt),icon:ico,current:c.view===id,reorderable:true});
 // Pergunte ao <subconta> entra logo depois do Painel, para quem o dono da agência liberou o Chat com IA.
 const askName=()=>askTitle(c.s?.profile?.name);
 const withAsk=list=>{
   if(!allowedView('ask')) return list;
-  const item={href:'#ask',label:tr(askName()),icon:'spark',current:c.view==='ask'};
+  const item={href:'#ask',label:tr(askName()),icon:'spark',current:c.view==='ask',reorderable:true};
   const at=list.findIndex(row=>row.href==='#dashboard');
   return at<0?[item,...list]:[...list.slice(0,at+1),item,...list.slice(at+1)];
 };
 function workspaceNav(){
   const items=nav.slice(0,-1).map((n,k)=>[n,k]).filter(([n])=>allowedView(n[0]));
-  const links=(c.agency?.menuLinks||[]).map(l=>l.openIn==='Inside the app'?{href:`#link/${l.id}`,label:tr(l.title),icon:l.icon,current:c.view==='link'&&c.tab===l.id}:{href:l.url,label:tr(l.title),icon:l.icon,external:true});
+  const links=(c.agency?.menuLinks||[]).map(l=>l.openIn==='Inside the app'?{href:`#link/${l.id}`,label:tr(l.title),icon:l.icon,current:c.view==='link'&&c.tab===l.id,reorderable:allowedView('conversations')}:{href:l.url,label:tr(l.title),icon:l.icon,external:true});
   const primary=withAsk(items.filter(([,k])=>k<7).map(([n])=>navItem(n)));
   const growth=items.filter(([,k])=>k>=7).map(([n])=>navItem(n));
   const settings=allowedView('settings')?[navItem(nav.at(-1))]:[];
   const shortcuts=links.filter(link=>link.external);
-  const internal=allowedView('conversations')?links.filter(link=>!link.external):[];
+  const internal=links.filter(link=>link.reorderable);
   return {primary,growth,settings,links,shortcuts,defaults:[...primary,...growth,...internal,...settings]};
 }
+const workspaceBrand = () => c.agency?.name && !['My Agency','Minha agência'].includes(c.agency.name) ? c.agency.name : brandName(c.agency?.brand);
 function appSidebar(brand){
   const {primary,growth,settings,links,shortcuts,defaults}=workspaceNav();
-  const ordered=Boolean(c.menuOrder?.length);
+  const order=currentMenuOrder();
+  const ordered=Boolean(order?.length);
   const groups=ordered
-    ? [{title:'Módulos',items:orderedNavItems(defaults,c.menuOrder)},{title:'Atalhos',items:shortcuts}]
+    ? [{title:'Módulos',items:orderedNavItems(defaults,order)},{title:'Atalhos',items:shortcuts}]
     : [{title:'Principal',items:primary},{title:'Crescimento',items:growth},{title:'Atalhos',items:links}];
   return sidebar({label:tr('Navegação'),home:c.access?.agency?'#agency/dashboard':homeHash(),brand,mark:c.agency?.logo?`<img class="ag-logo" src="${h(c.agency.logo)}" alt="">`:logo,show:sideBrand(brand!==brandName(c.agency?.brand)||c.agency?.logo?c.agency:null),
     account:{name:c.s.profile.name,caption:tr('Subconta · trocar'),attr:'data-act="workspaces"',tip:tr('Trocar de workspace')},
-    toggle:'data-act="nav"',open:c.navOpen,groups,customize:defaults.length>1||ordered,
+    toggle:'data-act="nav"',open:c.navOpen,groups,
     footer:[...(c.access?.agency?[{href:'#agency/dashboard',label:tr('Visão da agência'),icon:'users'}]:[]),...(ordered?[]:settings)]});
+}
+function repaintMenuOrder(focus){
+  const side=app.querySelector(':scope > .shell > .g-side');
+  if (!side || c.mode==='agency') return;
+  const scroll=side.querySelector('.side-nav').scrollTop;
+  side.outerHTML=appSidebar(workspaceBrand());
+  const current=app.querySelector(':scope > .shell > .g-side');
+  current.querySelector('.side-nav').scrollTop=scroll;
+  app.querySelector('.crumbs a.crumb')?.setAttribute('href',homeHash());
+  if (focus) current.querySelector(`a[data-menu-item][href="${CSS.escape(focus)}"]`)?.focus({preventScroll:true});
+}
+async function saveNavOrder(order,focus){
+  const workspace=c.workspace;
+  const defaults=workspaceNav().defaults;
+  const isDefault=order.length===defaults.length&&order.every((href,index)=>href===defaults[index].href);
+  const next=isDefault?[]:order;
+  pendingMenuOrders.set(workspace,next);
+  repaintMenuOrder(focus);
+  try {
+    const {menuOrder}=await api(url('/api/workspace/menu-order'),{order:next});
+    if(c.workspace===workspace) c.menuOrder=menuOrder;
+  } catch (error) {
+    if(c.workspace===workspace){
+      pendingMenuOrders.delete(workspace);
+      repaintMenuOrder();
+      flash(tr('Não foi possível salvar a ordem dos menus.'),true);
+    }
+  } finally { pendingMenuOrders.delete(workspace); }
 }
 function appTopbar(){
   const session = c.access?.session;
@@ -429,8 +463,7 @@ function render(){
   renderedView = viewKey;
   // Painel da demanda: guarda o campo com foco, o texto não salvo e a rolagem para devolver depois do desenho.
   const productionSpot = c.view === 'production' ? panelSpot(document) : null;
-  const agencyName=c.agency?.name&&!['My Agency','Minha agência'].includes(c.agency.name)?c.agency.name:'';
-  const brand=agencyName||brandName(c.agency?.brand), customLink=c.agency?.menuLinks.find(l=>l.id===c.tab);
+  const brand=workspaceBrand(), customLink=c.agency?.menuLinks.find(l=>l.id===c.tab);
   const active=nav.find(x=>x[0]===c.view);
   document.title=brand;
   // In the agency's app the colors come from the app's theme.
@@ -523,14 +556,6 @@ function dialog(title,body,{form='',description='',buttons='',key='',id=''}={}){
       if(ev.clientY<r.top||ev.clientY>r.bottom||ev.clientX<r.left||ev.clientX>r.right)close();
     }
   });
-}
-function editMenuOrder(){
-  dialog(tr('Reorganizar menus'),'<ol class="menu-order"></ol>',{
-    form:'menu-order',
-    description:tr('O primeiro menu abre ao entrar nesta subconta.'),
-    buttons:`<button class="secondary menu-order-reset" type="button" data-menu-reset>${h(tr('Restaurar ordem padrão'))}</button><button class="primary" type="submit">${h(tr('Salvar'))}</button>`
-  });
-  mountNavOrder(G('#dialog .menu-order'),workspaceNav().defaults,c.menuOrder);
 }
 const list=(arr)=>arr.map(item=>Array.isArray(item)?item:[item,item]);
 function field(label,key,v='',type='text',required=false,options=[]){
@@ -937,7 +962,6 @@ document.addEventListener('click',async ev=>{
     if(d.delete){dialog('Excluir este registro?',`<p>${d.delete==='contacts'?'O contato vai para a Lixeira com mensagens, tarefas, oportunidades, agendamentos e faturas associadas. Você pode restaurá-lo por 60 dias.':'Isso remove o registro deste workspace.'}</p>`,{form:'delete',key:d.delete,id:d.id,buttons:'<button class="secondary" type="button" data-act="close">Cancelar</button><button class="danger">Excluir</button>'});return;}
     if(d.callFilter!==undefined){c.callFilter=d.callFilter;render();return;}
     switch(d.act){
-      case 'menu-order': editMenuOrder(); break;
       case 'start-manual': {
         const first = manualQueue(c).find(item => item.status === 'Pending');
         if (first) manualDetails(first.id,true);
@@ -1231,21 +1255,6 @@ document.addEventListener('submit',async ev=>{
     } else if(name==='delete'){await mutate({type:'delete',key:f.dataset.key,id:f.dataset.id});msg='Registro excluído.';}
     else if(name==='fiscal'){await mutate({type:'fiscal',data:readFiscal(data)});msg='Cadastro fiscal salvo.';}
     else if(name==='profile'){await mutate({type:'profile',data});await load();msg='Perfil da empresa salvo.';}
-    else if(name==='menu-order'){
-      const workspace=c.workspace;
-      const order=fd.getAll('menu');
-      const defaults=workspaceNav().defaults;
-      const isDefault=order.length===defaults.length&&order.every((href,index)=>href===defaults[index].href);
-      const {menuOrder}=await api(url('/api/workspace/menu-order'),{order:isDefault?[]:order});
-      if(c.workspace===workspace){
-        c.menuOrder=menuOrder;
-        if(f.isConnected) close();
-        render();
-        G('[data-act="menu-order"]')?.focus();
-        flash(tr('Ordem dos menus salva.'));
-      }
-      return;
-    }
     else if(name==='launchpad-hide'){
       await mutate({type:'launchpad',data:{hidden:true}});c.launchpadReturn='';
       close();flash('Guia de configuração desativado. Para reativar, vá em Configurações › Perfil da empresa.');
@@ -1369,6 +1378,7 @@ if(viewPath){
   catch(e){app.innerHTML=`<div class="boot"><h1>Página indisponível</h1><p>${h(e.message)}</p><a href="/app">Voltar para a plataforma</a></div>`;}
 }else{
   installDashboardControls({ c,dialog,close,render,load,mutate,flash,go,download:downloads });
+  installNavReorder(app,{enabled:()=>!pendingMenuOrders.has(c.workspace),save:saveNavOrder});
   agencyEnv = { app, overlay, api, flash, openWorkspace: useWorkspace, onBrandColorChange: (primary, secondary, accent) => {
     if (!c.agency || c.workspace.startsWith('user-')) return;
     c.agency.primary = primary;
