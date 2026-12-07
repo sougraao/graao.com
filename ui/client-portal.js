@@ -19,7 +19,10 @@ export function portalAdminScreen(c) {
 
 const button = (action, label, glyph, id = '', cls = 'secondary', disabled = false) =>
   `<button type="button" class="${cls}" data-portal-action="${action}" data-portal-id="${h(id)}" ${disabled ? 'disabled' : ''}>${icon(glyph,16)} ${label}</button>`;
+// The address the clients get: the agency's White Label domain, from the server (mailOrigin); without it, this one.
 const portalUrl = portal => new URL(portal.path, portal.mailOrigin || location.origin).href;
+// "Abrir portal" is for the team: it opens on the address of this panel, where the team is already signed in.
+const teamUrl = portal => new URL(portal.path, location.origin).href;
 const enabledStatus = portal => portal.settings.enabled ? 'Ativo' : 'Desativado';
 const memberStatus = member => member.revokedAt ? 'Revogado' : member.joinedAt ? 'Ativo' : member.invitedAt ? 'Convidado' : 'Aguardando acesso';
 
@@ -41,7 +44,7 @@ function overview(portal) {
       <button type="button" class="cp-hero-cta" data-portal-action="app">Saiba mais</button>
     </section>
     <div class="cp-section-title cp-dashboard-title"><div><h2>Painel</h2><p>Gerencie as atividades do portal do cliente</p></div>
-      <a class="secondary" href="${h(url)}" target="_blank" rel="noopener">${icon('external',15)} Abrir portal</a></div>
+      <a class="secondary" href="${h(teamUrl(portal))}" target="_blank" rel="noopener">${icon('external',15)} Abrir portal</a></div>
     <section class="cp-card cp-gateway" aria-labelledby="cp-gateway-title">
       <h3 id="cp-gateway-title">Um acesso protegido para interagir com seus clientes</h3>
       <div class="cp-gateway-grid">

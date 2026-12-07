@@ -71,6 +71,7 @@ import { createSqliteStore, supabaseFromEnv } from './storage.mjs';
 import { accountProfile, authFromEnv } from './auth.mjs';
 import { generatePage, revisePage, suggestSeo } from './studio-ai.mjs';
 import { validDesign } from './ui/studio-design.js';
+import { appOrigin } from './ui/app-link.js';
 import { designAgent, replyAsAgent } from './agent-ai.mjs';
 import { createOpenAI, openAIEmbeddings, openAIModel, questionEmbedMs } from './openai.mjs';
 import { dropVectors, indexBase, indexError, indexMessages, indexTarget, pendingIndexes, retrievalRun, searchKnowledge, settleIndex, staleIndexMs } from './knowledge-index.mjs';
@@ -369,8 +370,10 @@ export function makeServer({
   const onCourseActivity = async (workspace, data) => { await change(workspace, { type: 'course-activity', data }); flushLater(workspace); };
   // A member signed in to the portal: "Login no portal do cliente" (first sign-in = signup).
   const onPortalLogin = async (workspace, data) => { await change(workspace, { type: 'portal-login', data }); flushLater(workspace); };
+  // The portal address for the sub-account's clients: its agency's White Label domain, or '' without one.
+  const portalOrigin = async state => appOrigin((await loadAgency(state.agencyId || AGENCY_ID).catch(() => null))?.company?.domain, '');
   const clientPortal = makeClientPortal({ ...portalOptions, store, onCourseActivity, onLogin: onPortalLogin, loadState: workspace => store.load(workspace),
-    extraCourses: (workspace, state, memberId) => community.includedCourses(workspace, state, memberId) });
+    extraCourses: (workspace, state, memberId) => community.includedCourses(workspace, state, memberId), linkOrigin: portalOrigin });
   // A member confirmed or paid an event: find or create the contact and fire "Inscrição em evento da comunidade".
   const onEventJoin = async (workspace, { eventId, memberId, paid }) => {
     const member = (await clientPortal.directory(workspace)).members?.find(row => row.id === memberId);
@@ -1752,8 +1755,9 @@ export function makeServer({
     const due = await community.dueReminders(workspace, state, at);
     if (!due.length) return 0;
     const members = new Map(((await clientPortal.directory(workspace)).members || []).map(row => [row.id, row]));
+    const origin = await portalOrigin(state) || base;
     const items = due.map(row => { const member = members.get(row.memberId);
-      return member && { eventId: row.eventId, start: row.start, email: member.email, name: member.name, contactId: member.contactId || '', link: `${base}/portal/${workspace}` }; }).filter(Boolean);
+      return member && { eventId: row.eventId, start: row.start, email: member.email, name: member.name, contactId: member.contactId || '', link: `${origin}/portal/${workspace}` }; }).filter(Boolean);
     if (!items.length) return 0;
     const result = await change(workspace, { type: 'community-event-reminders', data: { items } });
     return Number(result.id) || 0;
@@ -1765,10 +1769,11 @@ export function makeServer({
     const due = await community.dueNewsletters(workspace, state, at);
     if (!due.length) return 0;
     const members = new Map(((await clientPortal.directory(workspace)).members || []).map(row => [row.id, row]));
+    const origin = await portalOrigin(state) || base;
     const items = due.flatMap(digest => digest.memberIds.map(id => members.get(id)).filter(member => member?.email && !member.revokedAt).map(member => ({
       email: member.email, name: member.name, contactId: member.contactId || '', subject: `Novidades da comunidade ${digest.groupName}`,
       body: [`Oi${member.name ? `, ${member.name.split(' ')[0]}` : ''}! Veja o que movimentou a comunidade ${digest.groupName}:`, '',
-        ...digest.posts.map(post => `• ${post.title} (${post.likes} curtidas, ${post.comments} comentários)`), '', `Entre para participar: ${base}/portal/${workspace}`].join('\n') })));
+        ...digest.posts.map(post => `• ${post.title} (${post.likes} curtidas, ${post.comments} comentários)`), '', `Entre para participar: ${origin}/portal/${workspace}`].join('\n') })));
     if (!items.length) return 0;
     const result = await change(workspace, { type: 'community-newsletter', data: { items } });
     return Number(result.id) || 0;
