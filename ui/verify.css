@@ -2,7 +2,7 @@
 .vf-gate { position: fixed; inset: 0; z-index: 1000; overflow: auto; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; padding: 32px 16px; background: var(--g-canvas); color: var(--g-ink); font-family: var(--font-ui); }
 .vf-brand { font-size: 28px; font-weight: 700; letter-spacing: -0.02em; background: var(--g-grad-logo); -webkit-background-clip: text; background-clip: text; color: transparent; }
 :root[data-marca=agencia] .vf-brand { background: none; color: var(--g-ink); }
-.vf-brand-logo { display: block; width: 64px; height: 64px; object-fit: cover; border-radius: 16px; }
+.vf-brand-logo { display: block; width: auto; height: 64px; max-width: 220px; object-fit: contain; border-radius: 12px; }
 .vf-card { width: min(440px, 100%); background: var(--g-surface); border: 1px solid var(--g-line); border-radius: var(--g-r-lg); box-shadow: var(--g-shadow); padding: 28px; display: grid; gap: 14px; }
 .vf-card h1 { margin: 0; font-size: 22px; line-height: 1.25; }
 .vf-card p { margin: 0; line-height: 1.5; }

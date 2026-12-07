@@ -631,9 +631,61 @@ export const domainBrand = () => {
   const data = typeof document === 'undefined' ? null : document.documentElement.dataset;
   return data?.marca === 'agencia' ? { name: data.marcaNome || '', logo: data.marcaLogo || '' } : null;
 };
+/**
+ * White Label em graao.com: o carregamento vem antes de o app saber de quem é a conta. A marca da agência da última
+ * abertura fica guardada neste navegador e o app.html a põe no <html> como data-marca="conta" (só para o carregamento).
+ */
+const SAVED_BRAND = 'graao.marca';
+// Sem marca própria: o nome padrão de uma agência nova e o do próprio graao (a agência da plataforma se chama "graao").
+const defaultAgencyNames = ['my agency', 'minha agência', 'graao', 'go workspace'];
+let savedBrand;
+/** Guarda o nome e o logotipo da agência aberta; sem nome próprio (subconta pessoal, agência nova), volta o graao. */
+export const rememberBrand = agency => {
+  if (typeof localStorage === 'undefined') return;
+  const name = String(agency?.name || '').trim();
+  const value = name && !defaultAgencyNames.includes(name.toLowerCase()) ? JSON.stringify({ name, logo: agency.logo || '' }) : '';
+  if (value === savedBrand) return;
+  savedBrand = value;
+  try { if (value) localStorage.setItem(SAVED_BRAND, value); else localStorage.removeItem(SAVED_BRAND); }
+  catch { try { localStorage.removeItem(SAVED_BRAND); } catch { /* sem armazenamento: o carregamento fica com o graao */ } }
+};
+/** Ao sair ou trocar de conta: a próxima pessoa neste navegador não vê a marca da anterior. */
+export const forgetBrand = () => {
+  savedBrand = undefined;
+  try { localStorage.removeItem(SAVED_BRAND); } catch { /* sem armazenamento */ }
+};
+/**
+ * Onde o logotipo entra no ícone quadrado da aba: inteiro e centralizado, na proporção dele. Um logotipo horizontal
+ * ocupa a largura toda e sobra transparente em cima e embaixo, em vez de ser esticado ou recortado.
+ */
+export const faviconFit = (width, height, size = 64) => {
+  const scale = Math.min(size / width, size / height);
+  const w = Math.round(width * scale), h = Math.round(height * scale);
+  return { x: Math.round((size - w) / 2), y: Math.round((size - h) / 2), w, h };
+};
+/** O logotipo desenhado num PNG quadrado e transparente de 64 px, para o ícone da aba (graao.js setFaviconLogo). */
+export const logoFavicon = (src, { size = 64, doc = globalThis.document, Img = globalThis.Image } = {}) => new Promise((resolve, reject) => {
+  const image = new Img();
+  image.onload = () => {
+    if (!image.naturalWidth || !image.naturalHeight) return reject(new Error('logo'));
+    try {
+      const fit = faviconFit(image.naturalWidth, image.naturalHeight, size);
+      const canvas = doc.createElement('canvas');
+      canvas.width = canvas.height = size;
+      canvas.getContext('2d').drawImage(image, fit.x, fit.y, fit.w, fit.h);
+      resolve(canvas.toDataURL('image/png'));
+    } catch (error) { reject(error); }
+  };
+  image.onerror = () => reject(new Error('logo'));
+  image.src = src;
+});
+const loadingBrand = () => {
+  const data = typeof document === 'undefined' ? null : document.documentElement.dataset;
+  return data?.marca === 'conta' && data.marcaNome ? { name: data.marcaNome, logo: data.marcaLogo || '' } : domainBrand();
+};
 export const bootScreen = title => {
-  const marca = domainBrand();
-  // No domínio da agência: o logotipo e o nome dela, sem o gato nem as piadas do graao.
+  const marca = loadingBrand();
+  // No domínio da agência ou com a marca guardada: o logotipo e o nome dela, sem o gato nem as piadas do graao.
   if (marca) {
     const mark = marca.logo ? `<img class="boot-logo" src="${escText(marca.logo)}" alt="">` : '';
     const line = title === 'Abrindo o graao…' && marca.name ? `Abrindo ${marca.name}…` : tr(title);

@@ -1,7 +1,7 @@
 import {tabAccountId} from './account-guard.js';
 import {askLabels, askTitle} from './account-ask-data.js';
 import {rodapeHtml} from './rodape.js';
-import {icon as i, logo, brandName, bootScreen, domainBrand} from './icons.js';
+import {icon as i, logo, brandName, bootScreen, domainBrand, rememberBrand} from './icons.js';
 import {nav,h,avatar,screens,publicView,money,fitLogo,setTabGate} from './screens.js';
 import { conversationSections, manualQueue, manualType, slaRecords, SLA_CHANNELS } from './conversations.js';
 import { createInboxFollower, patchInbox } from './inbox-live.js';
@@ -76,7 +76,7 @@ import { contactScore, installTracking } from './tracking.js';
 import { installOrders } from './orders.js';
 import { installCatalog } from './catalog.js';
 import { installPrancheta } from './prancheta.js';
-import { applyBrandColor, setThemeAccount } from './graao.js';
+import { applyBrandColor, setFaviconLogo, setThemeAccount } from './graao.js';
 import { installReports } from './reports.js';
 import './phone-input.js';
 import { clickWith, mountBeautifulUI } from './bui-mounts.js';
@@ -196,7 +196,11 @@ async function load(){
   const workspace = c.workspace;
   try {
     const data = await api(url('/api/state'));
-    if (workspace === c.workspace) Object.assign(c,{s:data.state,m:data.metrics,workspaces:data.workspaces,features:data.features,agency:data.agency,access:data.access,account:data.account,billingNotice:data.billingNotice||''});
+    if (workspace === c.workspace) {
+      Object.assign(c,{s:data.state,m:data.metrics,workspaces:data.workspaces,features:data.features,agency:data.agency,access:data.access,account:data.account,billingNotice:data.billingNotice||''});
+      // A próxima abertura já carrega com a marca desta agência (app.html).
+      rememberBrand(c.agency);
+    }
   } catch (e) {
     if (e.code !== 'ACCOUNT_SUSPENDED') throw e;
     if (workspace === c.workspace) Object.assign(c,{s:null,m:null,account:e.account});
@@ -422,6 +426,8 @@ function render(){
   // In the agency's app the colors come from the app's theme.
   if (mobileShell.active()) applyBrandColor();
   else applyBrandColor(c.agency?.primary, c.agency?.secondary, c.agency?.accent);
+  // White Label: o logotipo da agência no ícone da aba, como no topo do menu.
+  setFaviconLogo(mobileShell.active() ? '' : c.agency?.logo);
   const notices=(c.agency?.announcements||[]).filter(a=>!sessionDismissed.has(a.id)).map(a=>`<div class="ag-banner ${a.tone==='Warning'?'warn':a.tone==='Success'?'ok':''}" role="status"><b>${h(a.title)}</b><span>${h(a.body)}</span><button class="icon-btn" data-dismiss-notice="${h(a.id)}" aria-label="Dispensar aviso">${i('close',15)}</button></div>`).join('');
   const screenHtml=c.view==='link'?(customLink?`<div class="ag-frame"><iframe src="${h(customLink.url)}" title="${h(customLink.title)}" referrerpolicy="no-referrer" sandbox="allow-scripts allow-forms allow-same-origin allow-popups"></iframe><p class="dim">Se a página ficar em branco, o site não permite incorporação. <a class="text-link" href="${h(customLink.url)}" target="_blank" rel="noopener">Abrir em nova aba</a></p></div>`:'<div class="page"><p>Este link não está mais disponível.</p></div>'):screens[c.view](c);
   app.innerHTML=`<div class="shell ${c.navOpen?'wide':''}">${mobileShell.active()?'':appSidebar(brand)}<div class="workspace">${mobileShell.active()?mobileShell.header():appTopbar()}${c.access?.name&&!c.access.session&&actingUser()?`<div class="ag-banner acting" role="status"><b>Agindo como ${h(c.access.name)}</b><span>Módulos e subcontas seguem as permissões deste usuário.</span><button class="secondary" data-act="stop-acting">Parar</button></div>`:''}${notices}${c.launchpadReturn && c.view!=='launchpad' && allowedView('launchpad') ?`<div class="lp-return"><a href="#launchpad/${h(c.launchpadReturn)}">${i('left',14)} Voltar ao guia</a><span>Continue a configuração. Seu progresso será reconhecido ao voltar.</span><button class="icon-btn" aria-label="Fechar lembrete do guia" data-act="launchpad-dismiss">${i('close',14)}</button></div>` : ''}<main id="screen" class="screen${c.view==='ask'?' screen-ask-chat':''}">${c.billingNotice==='past_due'?`<div class="page-notice"><p class="surface padded ag-warn" role="status">${h(tr('O pagamento do plano desta subconta foi recusado. Confira o cartão ou fale com a sua agência para não perder o acesso.'))}</p></div>`:''}${screenHtml}${rodapeHtml(brand)}</main></div></div>`;
