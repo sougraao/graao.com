@@ -369,13 +369,18 @@ test('SaaS Configurator, sub-account feature switches, email domain and app rese
   assert.equal((await action(local, { type: 'saas-rebilling', data: { ...rebill, email: 1.5 } })).body.agency.saas.rebilling.email, 1.5);
   assert.deepEqual((await action(local, { type: 'saas-account', id: ws, data: { enabled: true } })).body.agency.saas.accounts, [ws]);
 
-  // Number Intelligence starts off: rebilling it is refused until it is enabled; disabling clears rebilling.
-  assert.equal((await action(local, { type: 'sub-feature', id: 'number-intelligence', data: { account: ws, field: 'rebill', value: true } })).status, 400);
-  await action(local, { type: 'sub-feature', id: 'number-intelligence', data: { account: ws, field: 'on', value: true } });
-  let agency = (await action(local, { type: 'sub-feature', id: 'number-intelligence', data: { account: ws, field: 'rebill', value: true } })).body.agency;
-  assert.deepEqual(agency.subFeatures['number-intelligence'].rebill, [ws]);
-  agency = (await action(local, { type: 'sub-feature', id: 'number-intelligence', data: { account: ws, field: 'on', value: false } })).body.agency;
-  assert.deepEqual(agency.subFeatures['number-intelligence'].rebill, []);
+  // Number Intelligence left with telephony: the setting no longer exists.
+  assert.equal((await action(local, { type: 'sub-feature', id: 'number-intelligence', data: { account: ws, field: 'on', value: true } })).status, 404);
+  // A switched-off feature refuses rebilling until it is enabled again; disabling clears rebilling.
+  await action(local, { type: 'sub-feature', id: 'domain-purchase', data: { account: ws, field: 'on', value: false } });
+  assert.equal((await action(local, { type: 'sub-feature', id: 'domain-purchase', data: { account: ws, field: 'rebill', value: true } })).status, 400);
+  await action(local, { type: 'sub-feature', id: 'domain-purchase', data: { account: ws, field: 'on', value: true } });
+  let agency = (await action(local, { type: 'sub-feature', id: 'domain-purchase', data: { account: ws, field: 'rebill', value: true } })).body.agency;
+  assert.deepEqual(agency.subFeatures['domain-purchase'].rebill, [ws]);
+  assert.equal(agency.subFeatures['number-intelligence'], undefined);
+  agency = (await action(local, { type: 'sub-feature', id: 'domain-purchase', data: { account: ws, field: 'on', value: false } })).body.agency;
+  assert.deepEqual(agency.subFeatures['domain-purchase'].rebill, []);
+  await action(local, { type: 'sub-feature', id: 'domain-purchase', data: { account: ws, field: 'on', value: true } });
   // Premium features start on, so rebilling is allowed right away.
   assert.equal((await action(local, { type: 'sub-feature', id: 'workflow-premium', data: { account: ws, field: 'rebill', value: true } })).status, 200);
 

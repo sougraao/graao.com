@@ -147,6 +147,8 @@ export function hydrateAgency(state, id) {
   state.saas.unitCosts ??= {}; state.saas.rebill ??= {}; state.saas.lowBalance ??= 20;
   for (const [key, , , cost] of walletProducts) state.saas.unitCosts[key] ??= cost;
   for (const [key] of subFeatures) state.subFeatures[key] ??= { on: {}, rebill: [] };
+  // Number Intelligence (consulta de linha antes de SMS) saiu com a telefonia: agências antigas ainda guardam a chave.
+  delete state.subFeatures['number-intelligence'];
   // Labs used to be on/off switches for the agency itself; they are now a mode per feature offered to sub-accounts.
   state.labs = Object.fromEntries(labCatalog.map(([key]) => [key, labModes.some(([mode]) => mode === state.labs?.[key]) ? state.labs[key] : 'off']));
   // Lives virou módulo próprio (antes vinha junto de Sites): quem tinha Sites numa lista de permissões, de usuário
