@@ -35,6 +35,44 @@ const item = ({ href, label, icon, current, external }) => {
   return `<a class="nav-link${current ? ' current' : ''}" href="${esc(href)}" data-tip="${esc(text)}" aria-label="${esc(text)}"${current ? ' aria-current="page"' : ''}${external ? ' target="_blank" rel="noopener"' : ''}>${i(icon, 18)}<span class="side-text">${esc(text)}</span>${external ? `<span class="side-ext">${i('external', 13)}</span>` : ''}</a>`;
 };
 
+export function orderedNavItems(items, order = []) {
+  const remaining = new Map(items.map(entry => [entry.href, entry]));
+  const sorted = [];
+  for (const href of order) {
+    if (!remaining.has(href)) continue;
+    sorted.push(remaining.get(href));
+    remaining.delete(href);
+  }
+  return [...sorted, ...remaining.values()];
+}
+
+export function mountNavOrder(list, defaults, order) {
+  let items = orderedNavItems(defaults, order);
+  function draw() {
+    list.innerHTML = items.map(({ href, label, icon }, index) => {
+      const moveButton = (step, text, glyph, disabled) => `<button type="button" class="icon-btn" data-menu-move="${step}" aria-label="${esc(`${tr(text)} · ${label}`)}" title="${esc(tr(text))}"${disabled ? ' disabled' : ''}>${i(glyph, 16, step === -1 ? 'menu-order-up' : '')}</button>`;
+      const first = index === 0;
+      return `<li data-menu-index="${index}"><input type="hidden" name="menu" value="${esc(href)}">${i(icon, 17)}<span class="menu-order-label">${esc(label)}</span>${first ? `<span class="menu-order-home">${esc(tr('Página inicial'))}</span>` : ''}<span class="menu-order-actions">${moveButton('first', 'Tornar página inicial', 'home', first)}${moveButton(-1, 'Mover para cima', 'chevron', first)}${moveButton(1, 'Mover para baixo', 'chevron', index === items.length - 1)}</span></li>`;
+    }).join('');
+  }
+  list.addEventListener('click', event => {
+    const button = event.target.closest('[data-menu-move]');
+    if (!button) return;
+    const step = button.dataset.menuMove;
+    const from = Number(button.closest('li').dataset.menuIndex);
+    const to = step === 'first' ? 0 : from + Number(step);
+    items.splice(to, 0, ...items.splice(from, 1));
+    draw();
+    const row = list.children[to];
+    (row.querySelector(`[data-menu-move="${step}"]:enabled`) || row.querySelector('button:enabled'))?.focus();
+  });
+  list.closest('form').querySelector('[data-menu-reset]').addEventListener('click', () => {
+    items = [...defaults];
+    draw();
+  });
+  draw();
+}
+
 /**
  * Como a marca aparece no topo do menu: 'mark-name' (isotipo e nome), 'name' ou 'mark'.
  * A marca do graao (agency null) aparece só com o gato; a da agência segue a escolha feita em
@@ -59,6 +97,7 @@ export const sideBrand = agency => {
  * @param {boolean} o.open      whether the sidebar is expanded
  * @param {{title:string, items:object[]}[]} o.groups
  * @param {object[]} o.footer
+ * @param {boolean} [o.customize] show the sub-account menu order editor
  */
 export function sidebar(o) {
   const groups = o.groups.filter(g => g.items.length).map(g =>
@@ -76,6 +115,6 @@ export function sidebar(o) {
     <div class="side-head"><a class="logo logo-${show}" href="${esc(o.home)}" aria-label="${esc(o.brand)}">${mark}${word}</a>${toggle}</div>
     <button class="side-account" ${o.account.attr} data-tip="${esc(tr(o.account.tip))}" aria-label="${esc(tr(o.account.tip))}: ${esc(o.account.name)}">${avatar}<span class="side-text side-account-text"><b>${esc(o.account.name)}</b><small>${esc(tr(o.account.caption))}</small></span><span class="side-text side-updown">${i('updown', 15)}</span></button>
     <nav class="side-nav" aria-label="${esc(tr('Módulos'))}">${groups}</nav>
-    <div class="side-foot">${o.footer.map(item).join('')}</div>
+    <div class="side-foot">${o.footer.map(item).join('')}${o.customize ? `<button type="button" class="nav-link" data-act="menu-order" data-tip="${esc(tr('Reorganizar menus'))}" aria-label="${esc(tr('Reorganizar menus'))}" aria-haspopup="dialog">${i('sort', 18)}<span class="side-text">${esc(tr('Reorganizar menus'))}</span></button>` : ''}</div>
   </aside>`;
 }
