@@ -374,10 +374,16 @@ export function makeServer({
   const onCourseActivity = async (workspace, data) => { await change(workspace, { type: 'course-activity', data }); flushLater(workspace); };
   // A member signed in to the portal: "Login no portal do cliente" (first sign-in = signup).
   const onPortalLogin = async (workspace, data) => { await change(workspace, { type: 'portal-login', data }); flushLater(workspace); };
-  // The portal address for the sub-account's clients: its agency's White Label domain, or '' without one.
-  const portalOrigin = async state => appOrigin((await loadAgency(state.agencyId || AGENCY_ID).catch(() => null))?.company?.domain, '');
+  // White Label: the address the sub-account's clients get (the portal, signing and payment pages, offers, forms,
+  // widgets...): its agency's domain (Configurações › Dados da empresa), or '' without one.
+  const clientOrigin = async state => state ? appOrigin((await loadAgency(state.agencyId || AGENCY_ID).catch(() => null))?.company?.domain, '') : '';
+  // The same for a sub-account by id. A personal space has no agency of its own: it keeps the platform address.
+  const workspaceOrigin = async (workspace, state) => {
+    if (privateSpace.test(workspace)) return '';
+    try { return await clientOrigin(state || await store.load(workspace)); } catch { return ''; }
+  };
   const clientPortal = makeClientPortal({ ...portalOptions, store, onCourseActivity, onLogin: onPortalLogin, loadState: workspace => store.load(workspace),
-    extraCourses: (workspace, state, memberId) => community.includedCourses(workspace, state, memberId), linkOrigin: portalOrigin });
+    extraCourses: (workspace, state, memberId) => community.includedCourses(workspace, state, memberId), linkOrigin: clientOrigin });
   // A member confirmed or paid an event: find or create the contact and fire "Inscrição em evento da comunidade".
   const onEventJoin = async (workspace, { eventId, memberId, paid }) => {
     const member = (await clientPortal.directory(workspace)).members?.find(row => row.id === memberId);
@@ -1521,6 +1527,9 @@ export function makeServer({
   const socialSecrets = async (workspace, mutate) => { await socialRow(`social-${workspace}`); return store.change(`social-${workspace}`, mutate); };
   // No trailing slash: OAuth providers compare redirect_uri byte for byte, and "//api/..." never matches the registered one.
   const publicBase = req => (process.env.SOCIAL_PUBLIC_URL || `${req.headers['x-forwarded-proto'] || 'http'}://${req.headers['x-forwarded-host'] || req.headers.host}`).replace(/\/+$/, '');
+  // The base of a link the sub-account sends to its clients: its agency's White Label domain and, without one, this
+  // server's public address. OAuth callbacks, webhooks and the team's own links keep publicBase.
+  const clientBase = async (req, workspace, state) => (await workspaceOrigin(workspace, state)) || publicBase(req);
   // A Vercel alias may send the OAuth callback through the apex while the app is open on www.
   // Keep the opener origin in the short-lived OAuth state, but never accept an arbitrary target.
   const socialPopupOrigin = (req, requested = '') => {
@@ -1770,7 +1779,7 @@ export function makeServer({
     const due = await community.dueReminders(workspace, state, at);
     if (!due.length) return 0;
     const members = new Map(((await clientPortal.directory(workspace)).members || []).map(row => [row.id, row]));
-    const origin = await portalOrigin(state) || base;
+    const origin = await clientOrigin(state) || base;
     const items = due.map(row => { const member = members.get(row.memberId);
       return member && { eventId: row.eventId, start: row.start, email: member.email, name: member.name, contactId: member.contactId || '', link: `${origin}/portal/${workspace}` }; }).filter(Boolean);
     if (!items.length) return 0;
@@ -1784,7 +1793,7 @@ export function makeServer({
     const due = await community.dueNewsletters(workspace, state, at);
     if (!due.length) return 0;
     const members = new Map(((await clientPortal.directory(workspace)).members || []).map(row => [row.id, row]));
-    const origin = await portalOrigin(state) || base;
+    const origin = await clientOrigin(state) || base;
     const items = due.flatMap(digest => digest.memberIds.map(id => members.get(id)).filter(member => member?.email && !member.revokedAt).map(member => ({
       email: member.email, name: member.name, contactId: member.contactId || '', subject: `Novidades da comunidade ${digest.groupName}`,
       body: [`Oi${member.name ? `, ${member.name.split(' ')[0]}` : ''}! Veja o que movimentou a comunidade ${digest.groupName}:`, '',
@@ -2005,7 +2014,11 @@ export function makeServer({
     const items = (await change(workspace, { type: 'workflow-outbox-take' })).id || [];
     const results = [], aiResults = [];
     const fromAddress = items.some(item => ['document', 'document-owner', 'review-email', 'email'].includes(item.kind)) ? await sendingAddress(workspace) : '';
-    const absolute = item => (item.path && !item.origin ? String(item.body || '').split(item.path).join(documentMail.linkOf(item)) : item.body);
+    // White Label: links go out with the agency's domain when it has one, also those queued by automations (no address)
+    // and those built with an address saved before the domain existed (review and booking settings).
+    const origin = items.some(item => item.path) ? await workspaceOrigin(workspace, state) : '';
+    const linkOf = item => documentMail.linkOf(origin ? { ...item, origin } : item);
+    const absolute = item => (item.path ? String(item.body || '').split(item.origin ? `${item.origin}${item.path}` : item.path).join(linkOf(item)) : item.body);
     for (const item of items) {
       if (item.kind === 'webhook') results.push({ runId: item.runId, kind: 'webhook', text: await deliverWebhook(item) });
       if (item.kind === 'ai') { const answered = await workflowAIStep(workspace, state, item); if (answered) aiResults.push(answered); }
@@ -2053,7 +2066,7 @@ export function makeServer({
         results.push({ runId: item.runId, kind: 'email', text: typeof outcome === 'string' ? outcome : 'pedido de avaliação enviado' });
       }
       if (item.kind === 'document' || item.kind === 'document-owner') {
-        const message = documentMessage(item, documentMail.linkOf(item)), outcomes = [];
+        const message = documentMessage(item, linkOf(item)), outcomes = [];
         if (item.kind === 'document-owner' || item.channels?.includes('email')) {
           outcomes.push(await documentMail.email(item.email, message, `doc-${workspace}-${item.docId || item.estimateId || item.invoiceId || item.checkoutId || item.giftCardId}-${item.recipientId || 'owner'}-${item.event || (item.final ? 'final' : 'request')}-${String(item.path || '').slice(-12)}`, { fromName: item.fromName || (fromAddress ? state.profile?.name || '' : ''), replyTo: item.replyTo, fromAddress }));
         }
@@ -2626,12 +2639,12 @@ if (window.opener) { window.opener.postMessage(m, ${JSON.stringify(base)}); wind
   // Rotas por domínio (P2.1): cada módulo recebe o que vive neste fechamento e devolve NEXT_ROUTE quando a rota não é dele.
   const platformMonitor = createPlatformMonitor({ store, env: platformEnv, request: platformRequest, mailer: documentMail, pushEnv, pushRequest });
   const platformRoute = createPlatformRoutes({ monitor: platformMonitor, verifiedUser, agencyOwnerId, auth, localAccess, error, payload });
-  const socialRoute = createSocialRoutes({ platformMonitor, store, auth, localAccess, redirectToR2, ready, root, error, spaceId, privateSpace, stamp, socialFilePath, socialInvitePath, socialApprovePath, accountIsActive, approvalView, brandVoiceOf, callbackPath, change, content, fileBytes, inviteAttach, meteredAI, openAI, payload, publicAccountPolicy, publicBase, routeMetaAccounts, runAllSocial, runSocial, socialActor, socialPopup, socialRow, socialSecrets, startSocialOAuth, validateApproval, validateInvite, whatsapp, workspaceAccess });
+  const socialRoute = createSocialRoutes({ platformMonitor, store, auth, localAccess, redirectToR2, ready, root, error, spaceId, privateSpace, stamp, socialFilePath, socialInvitePath, socialApprovePath, accountIsActive, approvalView, brandVoiceOf, callbackPath, change, content, fileBytes, inviteAttach, meteredAI, openAI, payload, publicAccountPolicy, publicBase, clientBase, routeMetaAccounts, runAllSocial, runSocial, socialActor, socialPopup, socialRow, socialSecrets, startSocialOAuth, validateApproval, validateInvite, whatsapp, workspaceAccess });
   const adsRoute = createAdsRoutes({ store, localAccess, error, spaceId, privateSpace, stamp, adsAccess, adsCallbackPath, adsPopup, adsView, payload, publicBase, recordAudit, runAds, socialActor, socialPopupOrigin, socialRow, workspaceAccess });
-  const runCommand = createCommandRunner({ store, r2, messageMedia, clearVideoChunks, documentMail, error, privateSpace, mailSent, deliveryFailure, accountIsActive, change, deliverMetaMessage, emailLater, eventSendsLater, flushLater, listWorkspaces, publicBase, recordAudit, sendingAddress, whatsapp, workspaceAccess, ensureFlows, loadAgency });
+  const runCommand = createCommandRunner({ store, r2, messageMedia, clearVideoChunks, documentMail, error, privateSpace, mailSent, deliveryFailure, accountIsActive, change, deliverMetaMessage, emailLater, eventSendsLater, flushLater, listWorkspaces, publicBase, clientBase, recordAudit, sendingAddress, whatsapp, workspaceAccess, ensureFlows, loadAgency });
   const actionRoute = createActionRoutes({ error, spaceId, privateSpace, payload, workspaceAccess, runCommand });
   const mcpRoute = createMcpRoutes({ store, ready, root, auth, localAccess, error, spaceId, privateSpace, payload, runCommand, publicBase, stamp, recordAudit, listWorkspaces, access, apiCredential, changeAgency, loadAgency, requireWorkspaceAccess, workspaceAccess });
-  const emailRoute = createEmailRoutes({ store, ready, error, spaceId, privateSpace, stamp, campaignMail, emailDomainApi, flushLater, inboundFetch, payload, publicAccountPolicy, publicBase, recordAudit, sendingAddress, socialRow, testHits, workspaceAccess });
+  const emailRoute = createEmailRoutes({ store, ready, error, spaceId, privateSpace, stamp, campaignMail, emailDomainApi, flushLater, inboundFetch, payload, publicAccountPolicy, publicBase, clientBase, recordAudit, sendingAddress, socialRow, testHits, workspaceAccess });
   const metaRoute = createMetaRoutes({ store, ready, error, change, flushLater, metaFetch, metaRoutesRow, metaSender, publicAccountPolicy });
   const googleRoute = createGoogleRoutes({ store, ready, localAccess, error, spaceId, privateSpace, stamp, workspaceSegment, flushLater, googleCache, googleCallbackPath, googleData, googlePopup, googleView, payload, publicAccountPolicy, publicBase, recordAudit, searchCache, socialActor, socialRow, workspaceAccess });
   const gbpRoute = createGbpRoutes({ store, error, spaceId, change, flushLater, gbpAccess, gbpStatus, payload, recordAudit, workspaceAccess });
@@ -2640,20 +2653,20 @@ if (window.opener) { window.opener.postMessage(m, ${JSON.stringify(base)}); wind
   const billingRoute = createBillingRoutes({ abacate, accessContext, verifiedUser, canOpen, changeAgency, recordAudit, error, pausedError, publicBase, retryPolicyOf, spaceId,
     store, access, requireCapability, workspaceAccess, listWorkspaces });
   const storePageRoute = createStorePageRoutes({ store, ready, error, publicAccountPolicy, publicPreview, storePath, withPixels });
-  const storeApiRoute = createStoreApiRoutes({ store, ready, error, abacate, allowSign, allowTracking, allowPurchase, allowQuote, change, flushLater, payload, publicAccountPolicy, publicBase, storeApi });
+  const storeApiRoute = createStoreApiRoutes({ store, ready, error, abacate, allowSign, allowTracking, allowPurchase, allowQuote, change, flushLater, payload, publicAccountPolicy, publicBase, clientBase, storeApi });
   const pranchetaRoute = createPranchetaRoutes({ store, error, access, change, changeAgency, loadAgency, payload, requireActiveAccount, workspaceAccess });
-  const portalRoute = createPortalRoutes({ store, auth, ready, root, error, portalApi, portalPage, abacate, change, clientPortal, community, flushLater, grantOffer, payload, publicAccountPolicy, publicBase, requireActiveAccount, workspaceAccess });
-  const documentRoute = createDocumentRoutes({ store, ready, root, error, workspaceSegment, abacate, allowSign, change, flushLater, payload, publicAccountPolicy, publicBase });
-  const affiliateRoute = createAffiliateRoutes({ store, ready, error, workspaceSegment, allowSign, change, flushLater, payload, publicAccountPolicy, publicBase, referralsOf });
+  const portalRoute = createPortalRoutes({ store, auth, ready, root, error, portalApi, portalPage, abacate, change, clientPortal, community, flushLater, grantOffer, payload, publicAccountPolicy, publicBase, clientBase, requireActiveAccount, workspaceAccess });
+  const documentRoute = createDocumentRoutes({ store, ready, root, error, workspaceSegment, abacate, allowSign, change, flushLater, payload, publicAccountPolicy, publicBase, clientBase });
+  const affiliateRoute = createAffiliateRoutes({ store, ready, error, workspaceSegment, allowSign, change, flushLater, payload, publicAccountPolicy, publicBase, clientBase, referralsOf });
   const offerPageRoute = createOfferPageRoutes({ store, ready, error, workspaceSegment, clientPortal, publicAccountPolicy, withPixels });
-  const offerApiRoute = createOfferApiRoutes({ store, ready, error, workspaceSegment, abacate, change, grantOffer, payload, publicAccountPolicy, publicBase });
-  const paymentLinkRoute = createPaymentLinkRoutes({ store, ready, error, workspaceSegment, abacate, allowPurchase, change, payload, publicAccountPolicy, publicBase, clientPortal, withPixels });
+  const offerApiRoute = createOfferApiRoutes({ store, ready, error, workspaceSegment, abacate, change, grantOffer, payload, publicAccountPolicy, publicBase, clientBase });
+  const paymentLinkRoute = createPaymentLinkRoutes({ store, ready, error, workspaceSegment, abacate, allowPurchase, change, payload, publicAccountPolicy, publicBase, clientBase, clientPortal, withPixels });
   const bookingRoute = createBookingRoutes({ store, ready, error, workspaceSegment, allowSign, change, flushLater, formBody, leave, publicAccountPolicy, withPixels });
   const preferenceRoute = createPreferenceRoutes({ store, ready, error, workspaceSegment, change, flushLater, formBody, publicAccountPolicy });
   const agencyAppRoute = createAgencyAppRoutes({ store, auth, ready, error, loadAgency });
   const certificateRoute = createCertificateRoutes({ store, ready, error, workspaceSegment, publicAccountPolicy });
   const shareRoute = createShareRoutes({ store, ready, error, workspaceSegment, brandWorkspaces, publicAccountPolicy });
-  const blogRoute = createBlogRoutes({ store, ready, error, workspaceSegment, brandVoiceOf, change, content, meteredAI, openAI, payload, publicAccountPolicy, publicBase, publicPreview, withPixels, workspaceAccess });
+  const blogRoute = createBlogRoutes({ store, ready, error, workspaceSegment, brandVoiceOf, change, content, meteredAI, openAI, payload, publicAccountPolicy, publicBase, clientBase, publicPreview, withPixels, workspaceAccess });
   const chatRoute = createChatRoutes({ store, ready, error, workspaceSegment, change, payload, publicAccountPolicy, workspaceAccess });
   const formRoute = createFormRoutes({ store, ready, error, workspaceSegment, change, formBody, leave, publicAccountPolicy, withPixels, workspaceAccess });
   const workflowHookRoute = createWorkflowHookRoutes({ store, ready, error, workspaceSegment, change, flushLater, payload, publicAccountPolicy });
@@ -2673,11 +2686,11 @@ if (window.opener) { window.opener.postMessage(m, ${JSON.stringify(base)}); wind
   const phoneRoute = createPhoneRoutes();
   const inboxRoute = createInboxRoutes({ store, error, spaceId, privateSpace, workspaceAccess });
   const whatsappRoute = createWhatsappRoutes({ messageMedia, error, spaceId, whatsapp, waha, payload, publicBase, listWorkspaces, requireActiveAccount, webhookBlockReason, access, workspaceAccess });
-  const siteRoute = createSiteRoutes({ store, ready, error, workspaceSegment, trackingPath, allowTracking, change, changeSite, flushLater, formFields, publicAccountPolicy, publicBase, siteDoc, studioGuard, trackingLog, withPixels, publicGtm });
-  const webinarRoute = createWebinarRoutes({ store, ready, error, workspaceSegment, change, payload, publicAccountPolicy, publicBase, publicPreview });
-  const qrRoute = createQrRoutes({ store, ready, workspaceSegment, change, publicAccountPolicy, publicBase });
-  const liveRoute = createLiveRoutes({ store, ready, error, workspaceSegment, abacate, allowPurchase, change, payload, publicAccountPolicy, publicBase, publicPreview, liveBus, spaceId, privateSpace, workspaceAccess, liveVoice });
-  const reputationRoute = createReputationRoutes({ store, ready, error, workspaceSegment, allowSign, change, clientPortal, flushLater, moveVideoToR2, payload, publicAccountPolicy, publicBase, sendVideo });
+  const siteRoute = createSiteRoutes({ store, ready, error, workspaceSegment, trackingPath, allowTracking, change, changeSite, flushLater, formFields, publicAccountPolicy, publicBase, clientBase, siteDoc, studioGuard, trackingLog, withPixels, publicGtm });
+  const webinarRoute = createWebinarRoutes({ store, ready, error, workspaceSegment, change, payload, publicAccountPolicy, publicBase, clientBase, publicPreview });
+  const qrRoute = createQrRoutes({ store, ready, workspaceSegment, change, publicAccountPolicy, publicBase, clientBase });
+  const liveRoute = createLiveRoutes({ store, ready, error, workspaceSegment, abacate, allowPurchase, change, payload, publicAccountPolicy, publicBase, clientBase, publicPreview, liveBus, spaceId, privateSpace, workspaceAccess, liveVoice });
+  const reputationRoute = createReputationRoutes({ store, ready, error, workspaceSegment, allowSign, change, clientPortal, flushLater, moveVideoToR2, payload, publicAccountPolicy, publicBase, clientBase, sendVideo });
   const inviteRoute = createInviteRoutes({ store, accessContext, verifiedUser, changeAgency, error });
   const verifyRoute = createVerifyRoutes({ store, accessContext, verifiedUser, changeAgency, loadFresh, whatsapp, phoneVerify, payload, error, publicBase });
   // A sessão do dono de uma agência, para ler a chave da OpenAI dele (o Pergunte ao <subconta> usa a chave do dono).

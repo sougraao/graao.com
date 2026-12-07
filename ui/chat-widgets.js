@@ -1,5 +1,6 @@
 // Sites → Chat: library of chat widgets, the editor with a live preview, install code and insights.
 import { icon } from './icons.js';
+import { clientOrigin } from './app-link.js';
 import { h, pageShell, utabs } from './screens.js';
 import { siteTabs } from './forms.js';
 import { chatCss, chatDefaults, chatPanel, chatTypes, fieldModes } from './chat-widget-data.js';
@@ -11,7 +12,7 @@ let env = null;
 const badge = (label, tone = '') => `<span class="badge ${tone}">${h(label)}</span>`;
 const when = iso => iso ? new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(iso)) : '—';
 const typeName = type => chatTypes.find(([id]) => id === type)?.[1] || type;
-const snippet = (c, widget) => `<script src="${location.origin}/chat/${c.workspace}/${widget.id}/widget.js" async></script>`;
+const snippet = (c, widget) => `<script src="${clientOrigin(c)}/chat/${c.workspace}/${widget.id}/widget.js" async></script>`;
 const demoUrl = (c, widget) => `/chat/${c.workspace}/${widget.id}/demo`;
 
 function stats(c, widget, days) {

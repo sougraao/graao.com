@@ -1,5 +1,6 @@
 // Calendários → Serviços, Recursos, Serviço em campo e Página de agendamento (6b.6).
 import { icon } from './icons.js';
+import { clientOrigin } from './app-link.js';
 import { badge, h, pageShell } from './screens.js';
 import { ask } from './ask.js';
 import { destinationField, readDestination } from './destination-field.js';
@@ -19,7 +20,7 @@ const dayOf = (c, iso) => new Intl.DateTimeFormat('en-CA', { timeZone: zone(c), 
 const clock = (c, iso) => new Intl.DateTimeFormat('pt-BR', { timeZone: zone(c), hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(iso));
 const ui = { day: '', staff: '' };
 const staffName = (c, id) => conf(c).staff.find(p => p.id === id)?.name || '';
-const bookingUrl = c => `${location.origin}/agendar/${c.workspace || new URLSearchParams(location.search).get('workspace') || 'demo'}`;
+const bookingUrl = c => `${clientOrigin(c)}/agendar/${c.workspace || new URLSearchParams(location.search).get('workspace') || 'demo'}`;
 const empty = (title, text, act, label) => `<div class="surface empty-state sch-empty">${icon('cal', 22)}<b>${title}</b><p class="dim">${text}</p>${act ? `<button type="button" class="primary" data-sch="${act}">${icon('plus', 15)} ${label}</button>` : ''}</div>`;
 
 function servicesView(c) {
@@ -153,7 +154,7 @@ export function installScheduling({ c, mutate, flash, dialog, close, render }) {
       if (form.dataset.schForm === 'settings') {
         const hours = Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map(w => [w, f.has(`open${w}`) ? [f.get(`from${w}`), f.get(`to${w}`)] : []]));
         const staff = [...form.querySelectorAll('[name="staffName"]')].map(el => ({ id: el.dataset.id, name: el.value.trim() })).filter(p => p.name);
-        await mutate({ type: 'scheduling-settings', data: { enabled: f.has('enabled'), title: f.get('title'), intro: f.get('intro'), step: Number(f.get('step')), leadMinutes: Number(f.get('leadMinutes')), horizonDays: Number(f.get('horizonDays')), hours, staff, origin: location.origin } });
+        await mutate({ type: 'scheduling-settings', data: { enabled: f.has('enabled'), title: f.get('title'), intro: f.get('intro'), step: Number(f.get('step')), leadMinutes: Number(f.get('leadMinutes')), horizonDays: Number(f.get('horizonDays')), hours, staff, origin: clientOrigin(c) } });
         render(); flash('Agenda salva.');
       }
     } catch (error) { if (status) status.textContent = error.message; else flash(error.message, true); }

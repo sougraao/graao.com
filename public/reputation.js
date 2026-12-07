@@ -1,6 +1,7 @@
 // Reputação: overview, reviews (reply by hand or with AI), review requests with personal links, and the
 // settings of the public review page, its QR code and the request messages.
 import { icon } from './icons.js';
+import { clientOrigin } from './app-link.js';
 import { h, pageShell } from './screens.js';
 import { qrSvg } from './qr.js';
 import { aiTool } from './content-ai.js';
@@ -35,7 +36,7 @@ const filters = { score: '', replied: '', query: '' };
 const dateFormat = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Sao_Paulo' });
 const when = iso => (iso ? dateFormat.format(new Date(iso)) : '—');
 const stars = score => `<span class="rp-stars" aria-label="${score} de 5 estrelas">${'★'.repeat(score)}<span>${'★'.repeat(5 - score)}</span></span>`;
-const reviewLink = c => `${location.origin}/avaliar/${c.workspace}`;
+const reviewLink = c => `${clientOrigin(c)}/avaliar/${c.workspace}`;
 const pill = (text, tone = '') => `<span class="badge ${tone}">${h(text)}</span>`;
 
 function stats(c) {
@@ -224,7 +225,7 @@ function listings(c) {
 }
 
 function widgetCode(c, widget) {
-  return `<script src="${location.origin}/rw/${c.workspace}/${widget.id}/widget.js" async></script>`;
+  return `<script src="${clientOrigin(c)}/rw/${c.workspace}/${widget.id}/widget.js" async></script>`;
 }
 
 function widgets(c) {
@@ -269,7 +270,7 @@ function widgetForm(row = {}) {
 function videos(c) {
   const collectors = c.s.videoCollectors || [], list = c.s.videoTestimonials || [];
   const collectorName = id => collectors.find(row => row.id === id)?.name || 'Coletor excluído';
-  const link = row => `${location.origin}/depoimento/${c.workspace}/${row.id}`;
+  const link = row => `${clientOrigin(c)}/depoimento/${c.workspace}/${row.id}`;
   const collectorRows = collectors.map(row => `<article class="surface rp-collector">
       <div><b>${h(row.name)}</b> ${row.active ? pill('Ativo', 'green') : pill('Pausado')}<p class="dim">${h(row.question)} · até ${row.maxSeconds} s</p></div>
       <div class="rp-widget-actions"><button type="button" class="secondary" data-rp-act="copy" data-value="${h(link(row))}">${icon('copy', 14)} Copiar link</button>

@@ -1,6 +1,7 @@
 // Pagamentos → Orçamentos: list (status tabs with counts, period, search), the draft editor with a live
 // preview, and the read-only view of a sent estimate (link, answers, invoice and audit trail).
 import { icon } from './icons.js';
+import { clientOrigin } from './app-link.js';
 import { h, fmt, pageShell, search } from './screens.js';
 import { crmTabs } from './crm.js';
 import { invoicePaymentState, invoiceStateLabels } from './invoice-data.js';
@@ -115,7 +116,7 @@ export function estimatesScreen(c) {
 /* ───────── Ações ───────── */
 
 const linkDialog = path => `<div class="co-form"><p>Se o e-mail estiver configurado, o cliente já recebeu o link. Você também pode copiar e mandar por onde preferir:</p>
-  <div class="dc-link-row"><input readonly value="${h(location.origin + path)}" aria-label="Link do orçamento"><button type="button" class="secondary" data-dc-copy="${h(location.origin + path)}">Copiar</button></div>
+  <div class="dc-link-row"><input readonly value="${h(clientOrigin(env.c) + path)}" aria-label="Link do orçamento"><button type="button" class="secondary" data-dc-copy="${h(clientOrigin(env.c) + path)}">Copiar</button></div>
   <p class="dim">O link é pessoal: quem abre aprova em nome do cliente.</p><div class="co-form-actions"><button type="button" class="primary" data-act="close">Fechar</button></div></div>`;
 const payload = d => ({ title: d.title, contactId: d.contactId, opportunityId: d.opportunityId, issueDate: d.issueDate, expiresAt: d.expiresAt, items: d.items, notes: d.notes, terms: d.terms,
   autoInvoice: d.autoInvoice !== false, invoiceDueDays: d.invoiceDueDays ?? 7 });
@@ -190,7 +191,7 @@ export function installEstimates(environment) {
           const result = await mutate({ type: 'estimate-link', id: row.id, data: { notify: ds.esAct === 'resend' } });
           render();
           if (ds.esAct === 'resend') { flash('Link novo enviado. O anterior deixou de funcionar.'); return; }
-          try { await navigator.clipboard.writeText(location.origin + result.path); flash('Link novo copiado. O anterior deixou de funcionar.'); } catch { dialog('Novo link', linkDialog(result.path)); }
+          try { await navigator.clipboard.writeText(clientOrigin(c) + result.path); flash('Link novo copiado. O anterior deixou de funcionar.'); } catch { dialog('Novo link', linkDialog(result.path)); }
           return;
         }
         case 'accepted': await mutate({ type: 'estimate-status', id: row.id, data: { status: 'accepted' } }); render(); flash(row.autoInvoice ? 'Orçamento aceito e faturado.' : 'Orçamento marcado como aceito.'); return;

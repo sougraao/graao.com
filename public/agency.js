@@ -289,7 +289,7 @@ export function startAgency(env) {
 
   // ---- Brand groups: one report over several sub-accounts ----------------
   const groups = () => D().brandGroups || [];
-  const groupLink = g => g.share?.id && (!g.share.expires || Date.parse(g.share.expires) > Date.now()) ? `${location.origin}/marcas/${g.share.id}` : '';
+  const groupLink = g => g.share?.id && (!g.share.expires || Date.parse(g.share.expires) > Date.now()) ? `${appOrigin(D().company?.domain, location.origin)}/marcas/${g.share.id}` : '';
   pages['brand-groups'] = () => {
     const open = A.bg?.id && groups().find(g => g.id === A.bg.id);
     if (open) {
