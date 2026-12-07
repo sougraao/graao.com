@@ -8,6 +8,7 @@ import { canMessage } from './preference-model.mjs';
 import { liveWorkflowAlert } from './live-model.mjs';
 import { slaRecords } from './ui/conversation-sla.js';
 import { connectorStep } from './ui/connectors-data.js';
+import { artRequest, markContentRun, researchRequest, writeRequest } from './content-model.mjs';
 import { actionSpec, aiExtractFields, aiOptions, aiVariableName, allActions, allTriggers, eachStep, removedSteps, splitPercent, stepLabel, triggerSpec, upgradeWorkflow } from './ui/workflow-data.js';
 
 const fail = (message, status = 400) => { throw Object.assign(new Error(message), { status }); };
@@ -158,6 +159,9 @@ const MAX_LOOP = 50, MAX_RUN_STEPS = 1000;
 const MAX_STEPS = 120, MAX_DEPTH = 4, CONDITIONS = ['tag', 'field', 'dnd', 'stage', 'opportunity_status', 'replied', 'submitted', 'trigger', 'var'];
 const AI_TIMEOUT = 10 * 60000, VIDEO_TIMEOUT = 40 * 60000;
 const scheduledTypes = allTriggers.filter(item => item.scheduled).map(item => item.type);
+// Conteúdo automático: as variáveis que cada etapa sempre devolve (não há nome a escolher).
+export const contentVars = { content_research: ['pesquisa_pautas', 'pesquisa_melhor', 'pesquisa_calor', 'ideias_criadas'], content_write: ['cards_escritos'], content_art: ['arte_link', 'arte_id'] };
+const contentFlowKeys = ['research', 'write', 'art', 'review'];
 
 /* ───────── Validação ───────── */
 
@@ -255,13 +259,15 @@ export function workflowRecord(s, d) {
       if (step.type === 'ai_intent' && aiOptions(step.config.intents).length < 2) fail(`${spec.label}: informe pelo menos duas intenções.`);
       if (step.type === 'ai_extract' && !aiExtractFields(step.config.fields).length) fail(`${spec.label}: informe os dados a extrair, um por linha.`);
       if (step.type === 'custom_code' && customCodeLines(step.config.code).error) fail(`${spec.label}: ${customCodeLines(step.config.code).error}.`);
-      if (spec?.ai && step.type !== 'ai_extract' && !aiVariableName(step.config.variable)) fail(`${spec.label}: informe o nome da variável.`);
+      if (spec?.ai && !spec.fixedVars && step.type !== 'ai_extract' && !aiVariableName(step.config.variable)) fail(`${spec.label}: informe o nome da variável.`);
     });
   }
   // Set only by the server from the saving user's session; the run checks it against the workspace's agency.
   const key = d.aiKey && typeof d.aiKey === 'object' && typeof d.aiKey.session === 'string' ? { session: str(d.aiKey.session, 80), user: str(d.aiKey.user, 80), agency: str(d.aiKey.agency, 120) } : null;
   return { name: str(d.name, 240) || fail('Dê um nome ao fluxo.'), triggers, steps, active: publishing, folderId: d.folderId || '', allowReentry: d.allowReentry !== false, fired: prior?.fired || {},
-    aiKey: ai ? key || prior?.aiKey || null : null };
+    aiKey: ai ? key || prior?.aiKey || null : null,
+    // Um dos três fluxos prontos de Conteúdo automático: religar pela tela ou pelo chat atualiza este, não cria outro.
+    ...(contentFlowKeys.includes(d.contentFlow) ? { contentFlow: d.contentFlow } : {}) };
 }
 
 /* ───────── Grafo ───────── */
@@ -443,6 +449,8 @@ export function createEngine({ add, now, preferencePath = null, makeAffiliate = 
       case 'product_review': return (!c.storeId || c.storeId === ctx.storeId) && (!c.rating || Number(ctx.rating) <= Number(c.rating));
       case 'abandoned_checkout': return (!c.storeId || c.storeId === ctx.storeId) && (!c.status || c.status === ctx.status);
       case 'inbound_webhook': return ctx.triggerId === trigger.id;
+      case 'content_radar_ready': return !(Number(c.minHeat) > 0) || Number(ctx.heat) >= Number(c.minHeat);
+      case 'content_card_moved': return (!c.to || c.to === ctx.to) && (!c.format || c.format === ctx.format);
       case 'ai_usage_alert': return !c.level || c.level === ctx.level;
       case 'service_booked': return (!c.serviceId || c.serviceId === ctx.serviceId) && (!c.kind || c.kind === ctx.kind);
       case 'subscription_status': return !c.status || c.status === ctx.status;
@@ -1399,12 +1407,19 @@ export function createEngine({ add, now, preferencePath = null, makeAffiliate = 
           run.vars = { ...(run.vars || {}), ...Object.fromEntries(request.names.map(name => [name, ''])) };
           run.results.push(`${label}: (teste) IA não executada, variáveis vazias`); trace('pulada no teste'); run.at = node.next; continue;
         }
+        // Nada a fazer agora (a meta de posts do dia já foi escrita, por exemplo): o fluxo termina aqui, sem erro.
+        if (request.skip) {
+          run.results.push(`${label}: ${request.skip}; fluxo encerrado`); trace(request.skip);
+          run.status = 'Completed'; run.at = ''; run.finished = now(); run.wakeAt = ''; run.waitFor = null; return;
+        }
         if (request.problem) {
           run.results.push(`${label}: erro: ${request.problem}`); trace(`erro: ${request.problem}`);
           if (c.stopOnError) { run.status = 'Failed'; run.at = ''; run.finished = now(); return; }
           run.at = node.next; continue;
         }
         outbox(s, { kind: 'ai', runId: run.id, stepId: id, workflowId: run.workflowId, action: node.type, ...request.payload });
+        // Conteúdo automático: a tela mostra a etapa rodando e se atualiza até o resultado chegar.
+        if (contentVars[node.type]) markContentRun(s, node.type.replace('content_', ''));
         run.status = 'Waiting'; run.waitFor = { type: 'ai', step: id }; run.wakeAt = new Date(Date.now() + (node.type === 'ai_video_generate' ? VIDEO_TIMEOUT : AI_TIMEOUT)).toISOString(); run.at = node.next;
         run.results.push(`${label}: aguardando a IA`); trace('aguardando a IA');
         return;
@@ -1494,6 +1509,22 @@ export function createEngine({ add, now, preferencePath = null, makeAffiliate = 
         const input = botInput(s, contact, { channel: botChannel(s, contact, c.channel), serviceId: c.serviceId });
         return { names: [variable], payload: { variable, agentId: c.agentId || '', input, query: botQuery(s, contact) },
           problem: !agent ? 'agente não encontrado' : !agent.published ? 'o agente não está publicado' : '' };
+      }
+      // Conteúdo automático: o pedido sai do estado de agora (perfil, fontes, pesquisas e quadro); a IA roda no servidor
+      // (content-studio-ai.mjs) e o resultado volta ao estado pelo comando interno content-apply.
+      case 'content_research': {
+        const built = researchRequest(s, { topics: c.topics });
+        return { names: contentVars[node.type], payload: { request: built.request, ideaHeat: Number(c.ideaHeat ?? 70), maxIdeas: Number(c.maxIdeas ?? 3) }, problem: built.problem || '' };
+      }
+      case 'content_write': {
+        const built = writeRequest(s, { count: c.count, minHeat: c.minHeat });
+        return { names: contentVars[node.type], payload: { request: built.request }, problem: built.problem || '', skip: built.done ? `nada a escrever: ${built.done}` : '' };
+      }
+      case 'content_art': {
+        const ref = text(c.card).trim().replace(/^#/, '');
+        const card = (s.contentCards || []).find(row => row.id === ref || String(row.number) === ref);
+        const built = card ? artRequest(s, card.id, { images: c.images, quality: c.quality, auto: true }) : { problem: 'card de conteúdo não encontrado' };
+        return { names: contentVars[node.type], payload: { cardId: card?.id || '', request: built.request }, problem: built.problem || '' };
       }
       default: return { names: [], payload: {}, problem: 'ação de IA desconhecida' };
     }
@@ -1783,7 +1814,10 @@ export function createEngine({ add, now, preferencePath = null, makeAffiliate = 
         workflow.fired ??= {};
         if (workflow.fired[trigger.id] === today) continue;
         if (trigger.type === 'scheduler' && c.frequency === 'weekly' && c.weekday !== weekday) continue;
+        if (trigger.type === 'daily_schedule' && ((c.frequency === 'weekly' && c.weekday !== weekday) || (c.frequency === 'weekdays' && ['0', '6'].includes(weekday)))) continue;
         workflow.fired[trigger.id] = today;
+        // "Horário do dia": uma execução sem contato (a pesquisa do dia, por exemplo).
+        if (trigger.type === 'daily_schedule') { if (enroll(s, workflow, { contactId: '', triggerId: trigger.id, date: today, depth: 1 }, triggerSpec(trigger.type).label)) fired++; continue; }
         let contacts = [];
         if (trigger.type === 'scheduler') contacts = s.contacts.filter(row => c.tag && (row.tags || []).some(tag => lower(tag) === lower(c.tag)));
         if (trigger.type === 'birthday_reminder') { const target = shift(today, Number(c.days) || 0).slice(5); contacts = s.contacts.filter(row => String(row.custom?.[c.field] || '').slice(5, 10) === target); }

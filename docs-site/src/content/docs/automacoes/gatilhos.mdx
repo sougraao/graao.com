@@ -137,6 +137,14 @@ O gatilho é o evento que inicia o workflow. A lista abaixo segue os grupos do e
 | **Pontuação do lead mudou** | Quando a pontuação do contato muda. Com um mínimo, dispara só quando a pontuação chega a esse valor. |
 | **Post social publicado** | Quando o Social Planner termina de publicar um post (agendado, recorrente, da fila evergreen ou do RSS). Use `{{trigger.url}}`, `{{trigger.summary}}` e `{{trigger.networks}}`. |
 
+## Conteúdo
+
+| Gatilho | Para que serve |
+| --- | --- |
+| **Horário do dia** | Uma vez por dia (ou só nos dias úteis, ou num dia da semana), no horário escolhido, no fuso da subconta. Não tem contato: use ações que não precisam de contato, como Pesquisar pautas do dia. `{{trigger.date}}` traz a data. |
+| **Pesquisa do dia pronta** | Quando a pesquisa do dia termina e grava as pautas em Marketing → Conteúdo automático (pela automação, pela tela ou pelo chat). Não tem contato. Use `{{trigger.topics}}` (quantas pautas), `{{trigger.best}}` (a mais quente) e `{{trigger.heat}}` (o calor dela, de 0 a 100). |
+| **Card de conteúdo mudou de coluna** | Quando um card do quadro de Conteúdo automático muda de coluna, pela tela, pelo chat ou pela IA. Não tem contato. Use `{{trigger.number}}`, `{{trigger.title}}`, `{{trigger.from}}` e `{{trigger.to}}`; `{{trigger.cardId}}` vai para Montar arte na Prancheta. |
+
 ## Agendamentos
 
 | Gatilho | Para que serve |

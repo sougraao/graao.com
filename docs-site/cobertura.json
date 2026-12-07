@@ -232,6 +232,13 @@
   },
   {
     "grupo": "marketing",
+    "artigo": "conteudo-automatico",
+    "titulo": "Conteúdo automático",
+    "fase": "F2",
+    "status": "escrito"
+  },
+  {
+    "grupo": "marketing",
     "artigo": "planejador-de-eventos",
     "titulo": "Planejar um evento e enviar as mensagens",
     "fase": "extra",

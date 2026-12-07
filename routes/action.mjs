@@ -63,6 +63,12 @@ export function createCommandRunner(deps) {
       }
       command.data = { ...command.data, aiKey: who.session ? { session: who.session.id, user: who.userId || '', agency: who.agencyId || '' } : null };
     }
+    // Conteúdo automático: a pesquisa, a copy e a arte pedidas na tela ou no chat (e os fluxos ligados por lá) usam a
+    // OpenAI de quem pediu, sempre a da sessão; um aiKey mandado pelo navegador é descartado.
+    if (['content-settings', 'content-run', 'content-adjust', 'content-setup'].includes(command.type)) {
+      const { aiKey: _fromClient, ...data } = command.data && typeof command.data === 'object' && !Array.isArray(command.data) ? command.data : {};
+      command.data = { ...data, ...(who.session && { aiKey: { session: who.session.id, user: who.userId || '', agency: who.agencyId || '' } }) };
+    }
     // Whose OpenAI reads the live's SuperChats aloud: the saving user, and only when the AI voice is on.
     if (command.type === 'save' && command.key === 'liveSessions' && command.data && typeof command.data === 'object') {
       const { voiceKey: _fromClient, ...data } = command.data;
@@ -138,10 +144,10 @@ export function createCommandRunner(deps) {
         if (state.workflowOutbox?.length) flushLater(id);
       }
     }
-    if (!privateSpace.test(id) && ['save','delete','import','opportunity-import','opportunity-move','pipeline','pipeline-settings','pipeline-duplicate','pipeline-delete','stage-delete','smart-tag','smart-tag-delete','profile','launchpad','bulk','workflow-enroll','workflow-restore','workflow-move'].includes(command.type)) {
+    if (!privateSpace.test(id) && ['save','delete','import','opportunity-import','opportunity-move','pipeline','pipeline-settings','pipeline-duplicate','pipeline-delete','stage-delete','smart-tag','smart-tag-delete','profile','launchpad','bulk','workflow-enroll','workflow-restore','workflow-move','content-setup'].includes(command.type)) {
       const account = (await listWorkspaces(who.agencyId)).find(w => w.id === id)?.name || id;
       const label = command.type === 'bulk' ? `Bulk ${command.data?.operation || ''} on ${command.data?.object || ''}`.trim() : '';
-      await recordAudit(who, command.type === 'delete' ? `Deleted ${command.key}` : command.type === 'save' ? `Saved ${command.key}` : label || `Ran ${command.type}`, account);
+      await recordAudit(who, command.type === 'delete' ? `Deleted ${command.key}` : command.type === 'save' ? `Saved ${command.key}` : command.type === 'content-setup' ? 'Saved workflows (conteúdo automático)' : label || `Ran ${command.type}`, account);
     }
     if (state.workflowOutbox?.length) flushLater(id);
     if (command.type === 'email-campaign-schedule') emailLater(id);
