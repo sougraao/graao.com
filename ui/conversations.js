@@ -13,7 +13,21 @@ const sections = [
   ['trigger-links','Links de rastreamento'], ['analytics','Análises'], ['settings','Configurações']
 ];
 
+/** O que a pessoa vê em Conversas: as conversas com clientes (`conversations`), o Chat interno (`team-chat`) ou os dois.
+ * `modules` que não é lista é acesso total. */
+export const chatScope = modules => ({
+  clients: !Array.isArray(modules) || modules.includes('conversations'),
+  team: !Array.isArray(modules) || modules.includes('team-chat')
+});
+
 export function conversationPage(c, inbox) {
+  // Quem tem só o Chat interno (um designer, por exemplo): a página é o chat, sem as abas do atendimento.
+  if (!chatScope(c.access?.modules).clients) return pageShell({
+    title: 'Chat interno',
+    desc: 'Converse com a equipe desta subconta. Os clientes não veem estas mensagens.',
+    className: 'conversations-page is-inbox',
+    content: inbox(c)
+  });
   const selected = { folders: 'snippets', 'link-analysis': 'trigger-links', 'analytics-sla': 'analytics' }[c.tab] || c.tab;
   const activeKey = conversationSections.includes(c.tab) ? selected : '';
   const panel = panels[c.tab];

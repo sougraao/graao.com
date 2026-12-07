@@ -887,7 +887,7 @@ export function createEngine({ add, now, preferencePath = null, makeAffiliate = 
         const out = liveWorkflowAlert(s, { liveId: c.liveId, name: text(c.name || ''), message: text(c.message || ''), pin: c.pin === 'yes' }, { add, now });
         return out.problem ? `erro: ${out.problem}` : 'alerta enviado para a live';
       }
-      case 'internal_notification': add(s, 'teamMessages', { author: 'Automação', body: `${run.name}: ${text(c.body)}`.slice(0, 2000) }); return 'enviada ao chat interno';
+      case 'internal_notification': add(s, 'teamMessages', { author: 'Automação', kind: 'automation', body: `${run.name}: ${text(c.body)}`.slice(0, 2000) }); return 'enviada ao chat interno';
       case 'create_task': {
         const due = new Date(Date.now() + (Number(c.dueDays) || 0) * 864e5).toISOString();
         const task = add(s, 'tasks', { title: text(c.title).slice(0, 240) || 'Tarefa do fluxo', contactId: contact?.id || '', due, done: false, owner: text(c.owner).slice(0, 80), notes: '' });
