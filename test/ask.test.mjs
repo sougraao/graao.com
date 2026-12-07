@@ -55,3 +55,10 @@ test('the dialog is served and styled on every page that uses it', () => {
   assert.match(staticFiles.get('/ask.css') || '', /css/);
   for (const page of ['app.html', 'client-portal.html', 'prancheta-editor.html']) assert.match(readFileSync(join(root, 'ui', page), 'utf8'), /href="\/ask\.css"/, page);
 });
+
+test('a question opened over another sheet stays solid and blurs the sheet below', () => {
+  // Excluir dentro de Editar serviço: com o vidro, a folha de baixo aparecia nítida através da pergunta.
+  const glass = readFileSync(join(root, 'ui', 'liquid-glass.css'), 'utf8');
+  assert.match(glass, /:root:root dialog\.ask\{background:var\(--ask-bg\)\}/);
+  assert.match(glass, /:root:root dialog\.ask::backdrop\{[^}]*backdrop-filter:blur\(/);
+});
