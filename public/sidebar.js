@@ -30,9 +30,10 @@ export function rememberNav(area, open) {
 // Panel glyph: official lucide-animated panel-left-close / panel-left-open matching sidebar state.
 const panelIcon = open => i(open ? 'panelClose' : 'panel', 18, 'panel-icon');
 
-const item = ({ href, label, icon, current, external }) => {
+const item = ({ href, label, icon, current, external, reorderable }) => {
   const text = tr(label);
-  return `<a class="nav-link${current ? ' current' : ''}" href="${esc(href)}" data-tip="${esc(text)}" aria-label="${esc(text)}"${current ? ' aria-current="page"' : ''}${external ? ' target="_blank" rel="noopener"' : ''}>${i(icon, 18)}<span class="side-text">${esc(text)}</span>${external ? `<span class="side-ext">${i('external', 13)}</span>` : ''}</a>`;
+  const glyph = i(icon, 18);
+  return `<a class="nav-link${current ? ' current' : ''}" href="${esc(href)}" data-tip="${esc(text)}" aria-label="${esc(text)}"${current ? ' aria-current="page"' : ''}${external ? ' target="_blank" rel="noopener"' : ''}${reorderable ? ' data-menu-item draggable="false"' : ''}>${reorderable ? `<span class="side-menu-grip">${glyph}</span>` : glyph}<span class="side-text">${esc(text)}</span>${external ? `<span class="side-ext">${i('external', 13)}</span>` : ''}</a>`;
 };
 
 export function orderedNavItems(items, order = []) {
@@ -46,31 +47,105 @@ export function orderedNavItems(items, order = []) {
   return [...sorted, ...remaining.values()];
 }
 
-export function mountNavOrder(list, defaults, order) {
-  let items = orderedNavItems(defaults, order);
-  function draw() {
-    list.innerHTML = items.map(({ href, label, icon }, index) => {
-      const moveButton = (step, text, glyph, disabled) => `<button type="button" class="icon-btn" data-menu-move="${step}" aria-label="${esc(`${tr(text)} · ${label}`)}" title="${esc(tr(text))}"${disabled ? ' disabled' : ''}>${i(glyph, 16, step === -1 ? 'menu-order-up' : '')}</button>`;
-      const first = index === 0;
-      return `<li data-menu-index="${index}"><input type="hidden" name="menu" value="${esc(href)}">${i(icon, 17)}<span class="menu-order-label">${esc(label)}</span>${first ? `<span class="menu-order-home">${esc(tr('Página inicial'))}</span>` : ''}<span class="menu-order-actions">${moveButton('first', 'Tornar página inicial', 'home', first)}${moveButton(-1, 'Mover para cima', 'chevron', first)}${moveButton(1, 'Mover para baixo', 'chevron', index === items.length - 1)}</span></li>`;
-    }).join('');
+export function moveNavItem(items, source, target, after) {
+  const from = items.indexOf(source), at = items.indexOf(target);
+  const to = at + Number(after) - Number(from < at);
+  if (from < 0 || at < 0 || from === at || from === to) return items;
+  const order = [...items];
+  order.splice(from, 1);
+  order.splice(to, 0, source);
+  return order;
+}
+
+/** Install on the stable app root, since the sidebar links are replaced when the current page renders. */
+export function installNavReorder(root, { enabled, save }) {
+  const selector = 'a[data-menu-item]';
+  let drag = null, suppressClick = false;
+
+  function destination(state, scroll = false) {
+    const { x, y, rail, nav, items } = state;
+    const bounds = rail.getBoundingClientRect(), viewport = nav.getBoundingClientRect();
+    if (x < bounds.left || x > bounds.right || y < viewport.top || y > bounds.bottom) return null;
+    if (scroll && y <= viewport.bottom) {
+      const edge = 32;
+      if (y < viewport.top + edge) nav.scrollTop -= 9;
+      else if (y > viewport.bottom - edge) nav.scrollTop += 9;
+    }
+    const visible = items.flatMap(link => {
+      const rect = link.getBoundingClientRect();
+      if (!nav.contains(link)) return y > viewport.bottom ? [{ link, mid: rect.top + rect.height / 2 }] : [];
+      const top = Math.max(viewport.top, rect.top), bottom = Math.min(viewport.bottom, rect.bottom);
+      return bottom - top >= 6 ? [{ link, mid: (top + bottom) / 2 }] : [];
+    });
+    const next = visible.find(item => y < item.mid);
+    const target = next || visible.at(-1);
+    if (!target) return null;
+    const after = !next;
+    const order = moveNavItem(items, state.source, target.link, after);
+    return order === items ? null : { link: target.link, after, order };
   }
-  list.addEventListener('click', event => {
-    const button = event.target.closest('[data-menu-move]');
-    if (!button) return;
-    const step = button.dataset.menuMove;
-    const from = Number(button.closest('li').dataset.menuIndex);
-    const to = step === 'first' ? 0 : from + Number(step);
-    items.splice(to, 0, ...items.splice(from, 1));
-    draw();
-    const row = list.children[to];
-    (row.querySelector(`[data-menu-move="${step}"]:enabled`) || row.querySelector('button:enabled'))?.focus();
+
+  function end() {
+    if (!drag) return;
+    const { pointer, frame, source, rail, marker } = drag;
+    drag = null;
+    cancelAnimationFrame(frame);
+    delete source.dataset.menuDragging;
+    delete rail.dataset.menuDragging;
+    if (marker) delete marker.dataset.menuDrop;
+    if (root.hasPointerCapture(pointer)) root.releasePointerCapture(pointer);
+  }
+
+  function preview() {
+    if (!drag.source.isConnected) { end(); return; }
+    const drop = destination(drag, true);
+    if (drag.marker && drag.marker !== drop?.link) delete drag.marker.dataset.menuDrop;
+    drag.marker = drop?.link;
+    if (drop) drop.link.dataset.menuDrop = drop.after ? 'after' : 'before';
+    drag.frame = requestAnimationFrame(preview);
+  }
+
+  root.addEventListener('pointerdown', event => {
+    if (!event.isPrimary) return;
+    end();
+    suppressClick = false;
+    if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || !enabled()) return;
+    const source = event.target.closest(selector);
+    if (!source || event.pointerType === 'touch' && !event.target.closest('.side-menu-grip')) return;
+    const rail = source.closest('.g-side');
+    const items = [...rail.querySelectorAll(selector)];
+    if (items.length < 2) return;
+    drag = { source, rail, items, nav: rail.querySelector('.side-nav'), pointer: event.pointerId, startX: event.clientX, startY: event.clientY, x: event.clientX, y: event.clientY, frame: 0, marker: null };
   });
-  list.closest('form').querySelector('[data-menu-reset]').addEventListener('click', () => {
-    items = [...defaults];
-    draw();
+  addEventListener('pointermove', event => {
+    if (drag?.pointer !== event.pointerId) return;
+    drag.x = event.clientX;
+    drag.y = event.clientY;
+    if (drag.frame || Math.hypot(drag.x - drag.startX, drag.y - drag.startY) < 6) return;
+    if (!drag.source.isConnected) { end(); return; }
+    root.setPointerCapture(event.pointerId);
+    drag.source.dataset.menuDragging = '';
+    drag.rail.dataset.menuDragging = '';
+    suppressClick = true;
+    preview();
   });
-  draw();
+  addEventListener('pointerup', event => {
+    if (drag?.pointer !== event.pointerId) return;
+    const drop = drag.frame && drag.source.isConnected && destination({ ...drag, x: event.clientX, y: event.clientY });
+    const focus = drag.source === document.activeElement ? drag.source.getAttribute('href') : '';
+    end();
+    if (drop) save(drop.order.map(link => link.getAttribute('href')), focus);
+  });
+  addEventListener('pointercancel', event => { if (drag?.pointer === event.pointerId) end(); });
+  root.addEventListener('lostpointercapture', event => { if (event.target === root && drag?.pointer === event.pointerId) end(); });
+  addEventListener('blur', end);
+  addEventListener('keydown', event => { if (event.key === 'Escape') end(); });
+  root.addEventListener('click', event => {
+    if (!suppressClick || event.detail === 0) return;
+    suppressClick = false;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  }, true);
 }
 
 /**
@@ -97,7 +172,6 @@ export const sideBrand = agency => {
  * @param {boolean} o.open      whether the sidebar is expanded
  * @param {{title:string, items:object[]}[]} o.groups
  * @param {object[]} o.footer
- * @param {boolean} [o.customize] show the sub-account menu order editor
  */
 export function sidebar(o) {
   const groups = o.groups.filter(g => g.items.length).map(g =>
@@ -115,6 +189,6 @@ export function sidebar(o) {
     <div class="side-head"><a class="logo logo-${show}" href="${esc(o.home)}" aria-label="${esc(o.brand)}">${mark}${word}</a>${toggle}</div>
     <button class="side-account" ${o.account.attr} data-tip="${esc(tr(o.account.tip))}" aria-label="${esc(tr(o.account.tip))}: ${esc(o.account.name)}">${avatar}<span class="side-text side-account-text"><b>${esc(o.account.name)}</b><small>${esc(tr(o.account.caption))}</small></span><span class="side-text side-updown">${i('updown', 15)}</span></button>
     <nav class="side-nav" aria-label="${esc(tr('Módulos'))}">${groups}</nav>
-    <div class="side-foot">${o.footer.map(item).join('')}${o.customize ? `<button type="button" class="nav-link" data-act="menu-order" data-tip="${esc(tr('Reorganizar menus'))}" aria-label="${esc(tr('Reorganizar menus'))}" aria-haspopup="dialog">${i('sort', 18)}<span class="side-text">${esc(tr('Reorganizar menus'))}</span></button>` : ''}</div>
+    ${o.footer.length ? `<div class="side-foot">${o.footer.map(item).join('')}</div>` : ''}
   </aside>`;
 }

@@ -140,17 +140,14 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--g-brand);outline-of
 .shell:not(.wide) .side-foot{padding:8px 0 0}
 .shell:not(.wide) .side-foot::before{left:16px;right:16px}
 
-.menu-order{display:grid;gap:2px;max-height:min(56dvh,480px);overflow:auto;overscroll-behavior:contain;margin:0;padding:0;list-style:none}
-.menu-order li{display:flex;align-items:center;gap:10px;min-height:44px;padding:3px 6px 3px 10px;border-radius:var(--r-control)}
-.menu-order li:hover{background:var(--g-spot-hover-bg)}
-.menu-order li>svg{flex:none;color:var(--g-faint)}
-.menu-order-label{flex:1;min-width:0;font-weight:550;overflow-wrap:anywhere}
-.menu-order-home{font-size:12px;color:var(--g-faint);text-align:right}
-.menu-order-actions{display:flex;flex:none;gap:2px}
-.menu-order-actions .icon-btn{width:34px;height:34px}
-.menu-order-actions .icon-btn:disabled{opacity:.4;cursor:default}
-.menu-order-up{rotate:180deg}
-.menu-order-reset{margin-inline-end:auto}
+.g-side .nav-link[data-menu-item]{cursor:grab;user-select:none;-webkit-touch-callout:none}
+.side-menu-grip{position:relative;display:grid;place-items:center;flex:none;touch-action:none}
+.side-menu-grip::after{content:'';position:absolute;inset:-7px -3px}
+.g-side[data-menu-dragging],.g-side[data-menu-dragging] .nav-link{cursor:grabbing}
+.g-side .nav-link[data-menu-dragging]{opacity:.45}
+.g-side .nav-link[data-menu-drop]::after{content:'';position:absolute;inset-inline:3px;height:2px;border-radius:2px;background:var(--g-brand);pointer-events:none}
+.g-side .nav-link[data-menu-drop="before"]::after{top:1px}
+.g-side .nav-link[data-menu-drop="after"]::after{bottom:1px}
 
 /* Tooltip for the collapsed rail */
 .g-tip{position:fixed;z-index:60;left:0;top:0;padding:6px 10px;border-radius:var(--r-control);background:var(--g-ink);color:var(--g-surface);font-size:12.5px;font-weight:650;letter-spacing:-.005em;white-space:nowrap;pointer-events:none;box-shadow:0 8px 24px -8px rgba(15,19,26,.5);opacity:0;transform:translate(var(--tx,0),var(--ty,0)) translateX(-4px) scale(.96);transform-origin:left center;transition:opacity .14s ease,transform .24s var(--ease-out)}
