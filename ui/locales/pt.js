@@ -1534,7 +1534,6 @@ export default {
   "Loja excluída.": "Loja excluída.",
   "Loja salva.": "Loja salva.",
   "Lojas": "Lojas",
-  "Look up the line type and carrier of phone numbers before sending SMS.": "Consulta o tipo de linha e a operadora do número antes de enviar SMS.",
   "Lost": "Perdida",
   "Maior ou igual a": "Maior ou igual a",
   "Maior que": "Maior que",

@@ -202,7 +202,6 @@ export const walletProducts = [
 
 // Per-sub-account switches shown on Settings tabs: [key, title, description, enabled by default].
 export const subFeatures = [
-  ['number-intelligence', 'Number Intelligence', 'Look up the line type and carrier of phone numbers before sending SMS.', false],
   ['workflow-premium', 'Workflow - Premium Features', 'Premium triggers and actions in the workflow builder of each sub-account.', true],
   ['external-ai', 'Workflow - External AI Models', 'Workflow actions that call external AI models from a sub-account.', true],
   ['domain-purchase', 'Domain Purchase', 'Let sub-accounts buy domains from inside Sites settings.', true]
