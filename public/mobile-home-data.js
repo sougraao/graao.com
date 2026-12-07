@@ -17,7 +17,7 @@ export function homeData(state, { allowed = () => true, name = '', now = new Dat
   const hour = hourAt(now, timezone), today = dayAt(now.toISOString(), timezone);
   const format = (instant, options) => new Intl.DateTimeFormat(locale, { timeZone: timezone, ...options }).format(new Date(instant));
   const contacts = new Map((state.contacts || []).map(row => [row.id, row]));
-  const blocks = [allowed('conversations') && 'replies', allowed('calendars') && 'agenda', allowed('contacts') && 'tasks', allowed('opportunities') && 'deals'].filter(Boolean);
+  const blocks = [allowed('client-chats') && 'replies', allowed('calendars') && 'agenda', allowed('contacts') && 'tasks', allowed('opportunities') && 'deals'].filter(Boolean);
 
   const waiting = new Map();
   if (blocks.includes('replies')) for (const message of state.messages || []) {

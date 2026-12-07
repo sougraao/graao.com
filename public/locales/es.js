@@ -10250,5 +10250,8 @@ export default {
   "Tela": "Pantalla",
   "Demanda": "Demanda",
   "Escreva um comentário. Use @ para mencionar.": "Escriba un comentario. Use @ para mencionar.",
-  "Pergunte ao Graao. Use @ para pessoas e clientes, # para telas.": "Pregunte al Graao. Use @ para personas y clientes, # para pantallas."
+  "Pergunte ao Graao. Use @ para pessoas e clientes, # para telas.": "Pregunte al Graao. Use @ para personas y clientes, # para pantallas.",
+  "Conversas com clientes": "Conversaciones con clientes",
+  "Converse com a equipe desta subconta. Os clientes não veem estas mensagens.": "Converse con el equipo de esta subcuenta. Los clientes no ven estos mensajes.",
+  "Converse com um ou mais contatos.": "Converse con uno o más contactos."
 };
