@@ -1053,7 +1053,8 @@ function enhanceSelect(select) {
   const sync = () => {
     const opt = select.options[select.selectedIndex] || select.options[0];
     const text = opt ? (opt.textContent.trim() || opt.label || '') : '';
-    valSpan.textContent = text || 'Selecione…';
+    // data-short: o texto curto da opção no botão fechado (o código do país no telefone); a lista mostra o texto inteiro.
+    valSpan.textContent = opt?.dataset.short || text || 'Selecione…';
     const isPlaceholder = !opt || (opt.value === '' && /^selecione|^escolh|^—$|^-$|^$/i.test(text));
     if (isPlaceholder) valSpan.dataset.placeholder = '';
     else delete valSpan.dataset.placeholder;
