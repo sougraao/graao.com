@@ -13,6 +13,8 @@ dialog.ag-wide{width:min(760px,calc(100vw - 24px))}
 .ag-domain-status{display:grid;gap:6px;margin-top:6px}
 .ag-domain-status:empty{display:none}
 .ag-domain-status .table-shell{display:block;overflow-x:auto;margin-top:4px}
+/* A tabela de registros cabe na coluna do campo: o valor do TXT quebra em linhas em vez de passar da borda e sumir. */
+.ag-domain-status .table-shell table{min-width:0}
 .ag-domain-status code{word-break:break-all;user-select:all}
 .ag-domain-status td:nth-child(-n+2) code,.ag-domain-status td:first-child{white-space:nowrap;word-break:normal}
 .ag-two{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:12px;margin-bottom:17px}
