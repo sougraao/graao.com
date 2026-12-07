@@ -39,7 +39,7 @@ export function createStorePageRoutes(deps) {
 
 export function createStoreApiRoutes(deps) {
   const {
-    store, ready, error, abacate, allowSign, allowTracking, allowPurchase = () => true, allowQuote = () => true, change, flushLater, payload, publicAccountPolicy, publicBase, storeApi
+    store, ready, error, abacate, allowSign, allowTracking, allowPurchase = () => true, allowQuote = () => true, change, flushLater, payload, publicAccountPolicy, publicBase, clientBase = req => publicBase(req), storeApi
   } = deps;
   const clientIp = req => String(req.headers?.['x-forwarded-for'] || req.socket?.remoteAddress || '').split(',')[0].trim().slice(0, 64);
   return async function storeApiRoute({ req, p, method, json }) {
@@ -87,7 +87,7 @@ export function createStoreApiRoutes(deps) {
       const order = result.state.orders.find(item => item.id === result.id), shop = result.state.stores.find(item => item.id === storeId);
       let payUrl = '';
       if (shop.payment.method === 'AbacatePay') {
-        const origin = publicBase(req), back = `${origin}/loja/${workspace}/${storeId}`;
+        const origin = publicBase(req), back = `${await clientBase(req, workspace, result.state)}/loja/${workspace}/${storeId}`;
         payUrl = await abacate.chargeInvoice(result.state.agencyId || AGENCY_ID, workspace, order.invoiceId, origin, { returnUrl: back, completionUrl: back })
           .then(payment => payment.url).catch(() => '');
       }

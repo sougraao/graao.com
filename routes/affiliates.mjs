@@ -10,7 +10,7 @@ import { NEXT_ROUTE } from './next-route.mjs';
 const affiliateCookie = workspace => `graao_af_${workspace.replace(/[^\w-]/g, '')}`;
 
 export function createAffiliateRoutes(deps) {
-  const { store, ready, error, workspaceSegment, allowSign, change, flushLater, payload, publicAccountPolicy, publicBase, referralsOf } = deps;
+  const { store, ready, error, workspaceSegment, allowSign, change, flushLater, payload, publicAccountPolicy, publicBase, clientBase = req => publicBase(req), referralsOf } = deps;
   const affiliateLink = new RegExp(`^/r/${workspaceSegment}/([a-z0-9]{3,20})(?:/([0-9a-f-]{36}))?/?$`);
   const affiliatePagePath = new RegExp(`^/afiliados/${workspaceSegment}(?:/([0-9a-f]{48}))?/?$`);
   const affiliateSignupApi = new RegExp(`^/api/afiliados/${workspaceSegment}/signup$`);
@@ -25,8 +25,9 @@ export function createAffiliateRoutes(deps) {
       if (!clicked) throw error('Este link de afiliado não está ativo.', 404);
       const cookie = affiliateCookie(workspace);
       const current = referralsOf(req)[workspace];
-      const headers = { 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer',
-        Location: clicked.destination.startsWith('/') ? publicBase(req) + clicked.destination : clicked.destination };
+      // A page of the sub-account opens on the address that was clicked (the agency's domain or this one), where the
+      // referral cookie below is set.
+      const headers = { 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', Location: clicked.destination };
       // First touch: an earlier referral keeps its credit while it is still valid.
       if (!current || Date.now() - current.at > clicked.cookieDays * 864e5) {
         const secure = String(req.headers['x-forwarded-proto'] || '').includes('https') || publicBase(req).startsWith('https') ? '; Secure' : '';
@@ -45,7 +46,7 @@ export function createAffiliateRoutes(deps) {
       if (token) {
         const portal = affiliatePortal(state, portalTokenHash(token));
         if (!portal) throw error('Este link de painel não é válido. Peça um novo à empresa.', 404);
-        page = renderPortal(state, portal, { workspace, origin: publicBase(req) });
+        page = renderPortal(state, portal, { workspace, origin: await clientBase(req, workspace, state) });
       } else page = renderSignup(state, { workspace });
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Content-Security-Policy': affiliatePageCsp, 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex' });
       return res.end(method === 'HEAD' ? undefined : page);

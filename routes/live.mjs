@@ -21,7 +21,7 @@ const ONLY_MODES = ['alerts', 'qr', 'pinned', 'goal', 'ranking', 'poll', 'raffle
 export function createLiveRoutes(deps) {
   const {
     store, ready, error, workspaceSegment, abacate, allowPurchase = () => true,
-    change, payload, publicAccountPolicy, publicBase, publicPreview, liveBus,
+    change, payload, publicAccountPolicy, publicBase, clientBase = req => publicBase(req), publicPreview, liveBus,
     spaceId, privateSpace, workspaceAccess, liveVoice, serverless = Boolean(process.env.VERCEL)
   } = deps;
 
@@ -64,7 +64,7 @@ export function createLiveRoutes(deps) {
       const state = await store.load(workspace);
       const live = state.liveSessions?.find(row => row.id === liveId);
       if (!live?.active) throw error('Esta live não está disponível.', 404);
-      const snap = publicLiveState(state, liveId, { base: publicBase(req), workspace });
+      const snap = publicLiveState(state, liveId, { base: await clientBase(req, workspace, state), workspace });
       const mark = String(url.searchParams.get('mark') || '');
       res.setHeader?.('Cache-Control', 'no-store');
       return json(mark && mark === snap.mark ? { mark, unchanged: true } : { ...snap, html: renderPublicFragments(snap, live.color) });
@@ -83,8 +83,8 @@ export function createLiveRoutes(deps) {
       const abacateReady = await abacate.connected(agencyId, workspace);
       const status = ['pago', 'voltou'].includes(url.searchParams.get('status')) ? url.searchParams.get('status') : '';
       const superchats = (state.liveSuperchats || []).filter(row => row.liveId === live.id);
-      const snapshot = overlaySnapshot(state, liveId, { base: publicBase(req), workspace });
-      const view = publicLiveState(state, liveId, { base: publicBase(req), workspace });
+      const snapshot = overlaySnapshot(state, liveId, { base: await clientBase(req, workspace, state), workspace });
+      const view = publicLiveState(state, liveId, { base: await clientBase(req, workspace, state), workspace });
       const brand = { name: state.profile?.name || '', logo: accountLogo(state) };
       const html = renderPublicLivePage(live, superchats, { workspace, abacateReady, status, snapshot, view, brand });
       res.writeHead(200, {
@@ -116,7 +116,7 @@ export function createLiveRoutes(deps) {
         data: { name: input.name, email: input.email, amount: input.amount, message: input.message }
       });
       const origin = publicBase(req);
-      const back = `${origin}/ao-vivo/${encodeURIComponent(workspace)}/${encodeURIComponent(liveId)}`;
+      const back = `${await clientBase(req, workspace)}/ao-vivo/${encodeURIComponent(workspace)}/${encodeURIComponent(liveId)}`;
       const payment = await abacate.chargeInvoice(agencyId, workspace, created.id.invoiceId, origin, {
         returnUrl: `${back}?status=voltou`,
         completionUrl: `${back}?status=pago`
@@ -138,7 +138,7 @@ export function createLiveRoutes(deps) {
         id: liveId,
         data: { liveId, optionId: input.optionId }
       });
-      const snap = overlaySnapshot(result.state, liveId, { base: publicBase(req), workspace });
+      const snap = overlaySnapshot(result.state, liveId, { base: await clientBase(req, workspace, result.state), workspace });
       return json({ ok: true, poll: snap?.poll || null });
     }
 
@@ -179,7 +179,7 @@ export function createLiveRoutes(deps) {
       await ready;
       const [, workspace, liveId] = overlay;
       const { state } = await loadAuthorizedOverlay(workspace, liveId, url);
-      const snapshot = overlaySnapshot(state, liveId, { base: publicBase(req), workspace });
+      const snapshot = overlaySnapshot(state, liveId, { base: await clientBase(req, workspace, state), workspace });
       const onlyParam = String(url.searchParams.get('only') || '');
       const only = ONLY_MODES.includes(onlyParam) ? onlyParam : '';
       const html = renderOverlayPage(snapshot, {
@@ -205,7 +205,7 @@ export function createLiveRoutes(deps) {
       await ready;
       const [, workspace, liveId] = ovState;
       const { state } = await loadAuthorizedOverlay(workspace, liveId, url);
-      const snapshot = overlaySnapshot(state, liveId, { base: publicBase(req), workspace });
+      const snapshot = overlaySnapshot(state, liveId, { base: await clientBase(req, workspace, state), workspace });
       const mark = String(url.searchParams.get('mark') || '');
       if (mark && mark === snapshot.mark) return json({ mark, unchanged: true });
       return json(snapshot);
@@ -216,7 +216,7 @@ export function createLiveRoutes(deps) {
       await ready;
       const [, workspace, liveId] = ovStream;
       const { state } = await loadAuthorizedOverlay(workspace, liveId, url);
-      const base = publicBase(req);
+      const base = await clientBase(req, workspace, state);
       let lastMark = '';
       res.writeHead(200, {
         'Content-Type': 'text/event-stream; charset=utf-8',

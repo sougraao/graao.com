@@ -9,7 +9,7 @@ import { NEXT_ROUTE } from './next-route.mjs';
 
 export function createBlogRoutes(deps) {
   const {
-    store, ready, error, workspaceSegment, brandVoiceOf, change, content, meteredAI, openAI, payload, publicAccountPolicy, publicBase,
+    store, ready, error, workspaceSegment, brandVoiceOf, change, content, meteredAI, openAI, payload, publicAccountPolicy, publicBase, clientBase = req => publicBase(req),
     publicPreview, withPixels, workspaceAccess
   } = deps;
   const blogPath = new RegExp(`^/b/${workspaceSegment}/([0-9a-f-]{36})(?:/([a-z0-9-]{1,80}|rss\\.xml))?/?$`);
@@ -24,7 +24,7 @@ export function createBlogRoutes(deps) {
       const blog = state.blogs?.find(item => item.id === blogId);
       const preview = await publicPreview(req, res, url, workspace);
       if (!blog || (!blog.active && !preview)) throw error('Este blog não está publicado.',404);
-      const base = `/b/${workspace}/${blogId}`, origin = publicBase(req);
+      const base = `/b/${workspace}/${blogId}`, origin = await clientBase(req, workspace, state);
       const html = (status, page) => { const [headers, body] = withPixels(state, workspace, { 'Content-Type':'text/html; charset=utf-8', 'Referrer-Policy':'strict-origin-when-cross-origin', 'Cache-Control':'no-store',
         'Content-Security-Policy':"default-src 'none'; style-src 'unsafe-inline'; img-src 'self' https: data:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'" }, page); res.writeHead(status, headers); return res.end(method === 'HEAD' ? undefined : body); };
       if (slug === 'rss.xml') {

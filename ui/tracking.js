@@ -2,6 +2,7 @@
 // Meta on the Graao public pages, events received) and Configurações → Pontuação de leads (rules that add
 // or remove points when a contact does something, using the workflow triggers and their filters).
 import { icon as i } from './icons.js';
+import { clientOrigin } from './app-link.js';
 import { badge, fmt, h, pageShell } from './screens.js';
 import { refSources, triggerSpec, triggerSummary } from './workflow-data.js';
 import { scoreBand, scoreEvents, scoreStarters } from './scoring-data.js';
@@ -38,7 +39,7 @@ const table = (cols, rows, nothing) => `<div class="surface table-shell"><table>
 const metric = (title, value, note = '') => `<div class="surface metric"><span>${title}</span><b>${value}</b>${note ? `<small class="dim">${note}</small>` : ''}</div>`;
 const code = (text, label, file = '') => `<div class="tk-code" data-bui-code-wrap><pre data-bui-code="${h(file || (label && !/copiar/i.test(label) ? label : 'codigo-do-site.html'))}"><code>${h(text)}</code></pre><button type="button" class="secondary" data-tk-act="copy" data-value="${h(text)}">${i('copy', 15)} ${label || 'Copiar código'}</button></div>`;
 
-const scriptUrl = c => `${location.origin}/t/${c.workspace}.js`;
+const scriptUrl = c => `${clientOrigin(c)}/t/${c.workspace}.js`;
 const scriptTag = c => `<script src="${scriptUrl(c)}" async></script>`;
 const pagePath = url => { try { const u = new URL(url); return `${u.hostname.replace(/^www\./, '')}${u.pathname}`; } catch { return url || '—'; } };
 
