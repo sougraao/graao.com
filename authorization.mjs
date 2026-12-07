@@ -54,6 +54,8 @@ const commandModules = {
   'chat-start': 'sites', 'chat-send': 'sites', 'blog-view': 'sites',
   'store-checkout': 'payments', 'payment-link-checkout': 'payments', 'webinar-register': 'sites', 'webinar-attend': 'sites',
   'webinar-reminders': 'sites', 'qr-scan': 'sites',
+  'live-superchat-create': 'lives', 'live-superchat-state': 'lives', 'live-overlay-control': 'lives', 'live-qr-create': 'lives',
+  'live-poll-save': 'lives', 'live-raffle-draw': 'lives', 'live-alert': 'lives', 'live-raffle-clear': 'lives', 'live-goal-adjust': 'lives', 'live-payment-link-create': 'lives',
   'community-event-ticket': 'memberships', 'community-event-joined': 'memberships', 'community-event-reminders': 'memberships',
   'community-plan-invoice': 'memberships', 'community-welcome': 'memberships', 'community-newsletter': 'memberships', 'community-activity': 'memberships', 'portal-login': 'memberships', 'course-activity': 'memberships', 'offer-access': 'memberships', 'credential-issue': 'memberships', 'credential-revoke': 'memberships',
   'ticket-create': 'conversations', 'ticket-update': 'conversations', 'ticket-note': 'conversations', 'ticket-reply': 'conversations', 'ticket-settings': 'conversations', 'sequence-enroll': 'marketing', 'sequence-remove': 'marketing', 'seo-settings': 'reputation', 'seo-audit': 'reputation', 'visibility-settings': 'reputation', 'visibility-run': 'reputation', 'meeting-transcript': 'calendars', 'meeting-summary': 'calendars', 'meeting-tasks': 'calendars', 'meeting-note': 'calendars', 'scheduling-settings': 'calendars', 'scheduling-book': 'calendars', 'field-status': 'calendars', 'loyalty-settings': 'marketing', 'loyalty-adjust': 'marketing', 'loyalty-redeem': 'marketing', 'preferences-settings': 'settings', 'preferences-link': 'contacts', 'preferences-save': 'contacts', 'contact-restore': 'contacts', 'contact-trash-purge': 'contacts', 'contact-trash-empty': 'contacts',
@@ -209,7 +211,7 @@ export function workspaceView(access, state) {
   const eventSends = hasModule(access, 'marketing') && hasModule(access, 'conversations') ? eventSendsView(state.eventSends) : [];
   // The ledger and production outboxes are plumbing between the state and their tables; browsers never get them.
   if (access.modules === null) {
-    const { ledgerOutbox: _outbox, productionOutbox: _queue, ...visible } = state;
+    const { ledgerOutbox: _outbox, productionOutbox: _queue, menuOrders: _menuOrders, ...visible } = state;
     if (!hasModule(access, 'production')) for (const key of productionRecords) delete visible[key];
     if (visible.knowledgeBases) visible.knowledgeBases = knowledgeView(visible.knowledgeBases);
     return { state: state.eventSends?.length ? { ...visible, eventSends } : visible, metrics: metrics(state) };

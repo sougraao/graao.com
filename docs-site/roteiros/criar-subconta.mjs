@@ -5,7 +5,18 @@ export default {
   subconta: 'Clínica Sorriso Leve',
   rota: '#agency/accounts',
   passos: [
-    { nome: 'lista-de-subcontas', destacar: 'main >> role=button[name="Criar subconta"]' },
+    // Um setup de conta da agência antes do primeiro print, para o campo Setup inicial mostrar mais que Começar em branco.
+    { nome: 'lista-de-subcontas', acao: async page => {
+      await page.goto(page.url().replace(/#.*$/, '#agency/snapshots'));
+      await page.locator('main').getByRole('button', { name: 'Criar setup' }).first().click();
+      const d = page.locator('dialog[open]');
+      await d.locator('input[name="name"]').fill('Clínica odontológica');
+      await d.locator('select[name="workspace"]').selectOption({ label: 'Clínica Sorriso Leve' });
+      await d.getByRole('button', { name: 'Criar setup' }).click();
+      await page.locator('main').getByText('Clínica odontológica').first().waitFor();
+      await page.goto(page.url().replace(/#.*$/, '#agency/accounts'));
+      await page.locator('main').getByRole('button', { name: 'Criar subconta' }).waitFor();
+    }, destacar: 'main >> role=button[name="Criar subconta"]' },
     { nome: 'dados-da-subconta', acao: async page => {
       await page.locator('main').getByRole('button', { name: 'Criar subconta' }).click();
       const d = page.locator('dialog[open]');

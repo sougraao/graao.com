@@ -266,6 +266,13 @@
     "status": "escrito"
   },
   {
+    "grupo": "sites",
+    "artigo": "lives-youtube-superchat",
+    "titulo": "Transmissões ao vivo no YouTube, SuperChat PIX e QR Code na tela",
+    "fase": "extra",
+    "status": "escrito"
+  },
+  {
     "grupo": "conversas",
     "artigo": "responder",
     "titulo": "Responder uma conversa",
@@ -346,6 +353,13 @@
     "grupo": "ia",
     "artigo": "pergunte-ao-graao",
     "titulo": "Criar demandas e mencionar pessoas pelo Pergunte ao Graao",
+    "fase": "extra",
+    "status": "escrito"
+  },
+  {
+    "grupo": "agencia",
+    "artigo": "grupos-de-marcas",
+    "titulo": "Juntar várias subcontas num relatório de grupo de marcas",
     "fase": "extra",
     "status": "escrito"
   }

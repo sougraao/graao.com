@@ -2,7 +2,7 @@
 // as subcontas. No celular o menu expandido cobre a tela, então ali ele abre sempre recolhido e não guarda nada.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { rememberNav, savedNav } from '../ui/sidebar.js';
+import { moveNavItem, orderedNavItems, rememberNav, savedNav } from '../ui/sidebar.js';
 
 function browser(width) {
   const saved = new Map();
@@ -43,4 +43,21 @@ test('sem acesso ao armazenamento o menu usa o padrão', t => {
   Object.defineProperty(globalThis, 'localStorage', { configurable: true, get() { throw new Error('bloqueado'); } });
   assert.equal(savedNav('agencia', true), true);
   assert.doesNotThrow(() => rememberNav('agencia', false));
+});
+
+test('a ordem pessoal ignora menus indisponíveis e acrescenta módulos novos', () => {
+  const menus = ['#dashboard', '#conversations', '#contacts', '#settings'].map(href => ({ href }));
+  const saved = ['#launchpad', '#contacts', '#conversations', '#contacts'];
+  assert.deepEqual(orderedNavItems(menus, saved).map(item => item.href), ['#contacts', '#conversations', '#dashboard', '#settings']);
+  assert.deepEqual(orderedNavItems(menus, []), menus);
+});
+
+test('o arraste reposiciona o item entre menus sem alterar a lista de origem', () => {
+  const menus = ['#dashboard', '#conversations', '#contacts', '#settings'];
+  assert.deepEqual(moveNavItem(menus, '#settings', '#dashboard', false), ['#settings', '#dashboard', '#conversations', '#contacts']);
+  assert.deepEqual(moveNavItem(menus, '#dashboard', '#settings', true), ['#conversations', '#contacts', '#settings', '#dashboard']);
+  assert.deepEqual(moveNavItem(menus, '#dashboard', '#contacts', false), ['#conversations', '#dashboard', '#contacts', '#settings']);
+  assert.equal(moveNavItem(menus, '#dashboard', '#conversations', false), menus);
+  assert.equal(moveNavItem(menus, '#dashboard', '#dashboard', true), menus);
+  assert.equal(moveNavItem(menus, '#dashboard', '#agency/dashboard', true), menus);
 });

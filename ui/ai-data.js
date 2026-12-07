@@ -29,6 +29,7 @@ export const usageKinds = [
   ['conversations', 'Conversas (sugestões e resumos)'],
   ['kb-index', 'Bases de conhecimento (indexação)'],
   ['ask', 'Chat com IA nas subcontas'],
+  ['live-voice', 'Lives (voz dos SuperChats)'],
   ['other', 'Outros usos de IA']
 ];
 
@@ -37,7 +38,7 @@ export const usageKinds = [
 export const modelPrices = [
   ['gpt-5-nano', 0.05, 0.40], ['gpt-5-mini', 0.25, 2.00], ['gpt-5', 1.25, 10.00],
   ['gpt-4.1-nano', 0.10, 0.40], ['gpt-4.1-mini', 0.40, 1.60], ['gpt-4.1', 2.00, 8.00],
-  ['gpt-4o-mini-transcribe', 1.25, 5.00], ['gpt-4o-transcribe', 2.50, 10.00], ['gpt-4o-mini', 0.15, 0.60], ['gpt-4o', 2.50, 10.00], ['o4-mini', 1.10, 4.40], ['o3', 2.00, 8.00],
+  ['gpt-4o-mini-transcribe', 1.25, 5.00], ['gpt-4o-mini-tts', 0.60, 12.00], ['gpt-4o-transcribe', 2.50, 10.00], ['gpt-4o-mini', 0.15, 0.60], ['gpt-4o', 2.50, 10.00], ['o4-mini', 1.10, 4.40], ['o3', 2.00, 8.00],
   ['text-embedding-3-small', 0.02, 0]
 ];
 

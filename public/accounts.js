@@ -3,7 +3,7 @@
 import { setTabAccount } from './account-guard.js';
 import { ask } from './ask.js';
 import { tr } from './i18n.js';
-import { icon as i } from './icons.js';
+import { forgetBrand, icon as i } from './icons.js';
 import { toast } from './toast.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
@@ -90,6 +90,8 @@ export function installAccounts({ session, beforeLeave = async () => {} }) {
     try { place = JSON.parse(store.get(placeKey(id))); } catch { /* sem lugar guardado */ }
     if (place?.workspace) store.set('go.workspace', place.workspace); else store.remove('go.workspace');
     store.remove('go.user');
+    // A outra conta pode ser de outra agência: o carregamento volta ao graao até ela abrir (app.html).
+    forgetBrand();
     announce({ id, name });
     history.replaceState(null, '', cleanAddress(/^#[\w/-]+$/.test(place?.hash || '') ? place.hash : new URL(url, location.href).hash));
     location.reload();
@@ -125,6 +127,7 @@ export function installAccounts({ session, beforeLeave = async () => {} }) {
     if (result.account) { enter(result.account, result.url, list?.others.find(row => row.id === result.account)?.name); return; }
     store.remove('go.workspace');
     store.remove('go.user');
+    forgetBrand();
     announce(null);
     location.assign(result.url);
   }

@@ -25,5 +25,28 @@ export default {
       await page.locator('dialog[open]').getByRole('button', { name: 'Criar' }).click();
       await page.locator('dialog[open]').waitFor({ state: 'hidden' }).catch(() => {});
     }, espera: 1200, destacar: 'main >> text=Marina Lopes' },
+    { nome: 'so-lives', acao: async page => {
+      await page.locator('main').getByRole('button', { name: 'Adicionar usuário' }).click();
+      const d = page.locator('dialog[open]');
+      await d.locator('input[name="first"]').fill('Rafael');
+      await d.locator('input[name="last"]').fill('Costa');
+      await d.locator('input[name="email"]').fill('rafael.costa@agenciademo.exemplo.test');
+      await d.locator('select[name="role"]').selectOption('Account User');
+      await d.getByLabel('Academia Pulso Forte').check();
+      await d.getByLabel('Lives', { exact: true }).check();
+      await d.locator('select[name="permissionMode"]').selectOption('restricted');
+      // Lives marcado e Sites e Funis desmarcado aparecem juntos no print.
+      await d.getByLabel('Lives', { exact: true }).evaluate(no => no.scrollIntoView({ block: 'center' }));
+    }, destacar: 'dialog[open] label:has-text("Lives")' },
+    { nome: 'so-lives-na-subconta', acao: async page => {
+      await page.locator('dialog[open]').getByRole('button', { name: 'Criar' }).click();
+      await page.locator('dialog[open]').waitFor({ state: 'hidden' }).catch(() => {});
+      await page.locator('main tr', { hasText: 'Rafael Costa' }).getByRole('button', { name: 'Agir como' }).click();
+      await page.waitForLoadState('networkidle');
+      // Com as permissões do Rafael, a Academia Pulso Forte abre em Sites só com a aba Lives.
+      const id = await page.evaluate(async () => (await (await fetch('/api/workspaces')).json()).workspaces.find(w => w.name === 'Academia Pulso Forte').id);
+      await page.goto(page.url().replace(/workspace=[^&#]+/, `workspace=${id}`).replace(/#.*$/, '#sites'), { waitUntil: 'networkidle' });
+      await page.locator('[data-lv-new]').first().waitFor();
+    }, espera: 1200, destacar: 'main [role="tablist"], main .utabs, main nav' },
   ],
 };

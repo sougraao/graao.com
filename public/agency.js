@@ -1,4 +1,4 @@
-import { brandHighlight, brandIcon, icon as i, logo, brandName, bootScreen, domainBrand, shcLayers } from './icons.js';
+import { brandHighlight, brandIcon, icon as i, logo, brandName, bootScreen, domainBrand, rememberBrand, shcLayers } from './icons.js';
 import { rodapeHtml } from './rodape.js';
 import { desktopPage, desktopPreview, readDesktop } from './agency-desktop.js';
 import { createMobileCreator } from './agency-mobile.js';
@@ -8,7 +8,7 @@ import { labCatalog, labModes } from './labs-data.js';
 import { rememberNav, savedNav, sidebar, sideBrand } from './sidebar.js';
 import { aiCostChart, growthChart, heroMetric } from './agency-charts.js';
 import { topbar } from './topbar.js';
-import { applyBrandColor } from './graao.js';
+import { applyBrandColor, setFaviconLogo } from './graao.js';
 import { tr, translateDom, getLanguage } from './i18n.js';
 import { fitLogo, money, utabs } from './screens.js';
 import { colorPicker, mountColorPicker } from './color-picker.js';
@@ -88,7 +88,7 @@ export function startAgency(env) {
   function close() { const d = G('#dialog'); if (d?.open) d.close(); overlay.innerHTML = ''; if (returnFocus?.isConnected) returnFocus.focus(); }
   function dialog(title, body, { form = '', id = '', submit = 'Salvar', wide = false, description = '' } = {}) {
     returnFocus = document.activeElement;
-    overlay.innerHTML = `<dialog id="dialog" class="${wide ? 'ag-wide' : ''}" aria-labelledby="modal-title"><header><div><h2 id="modal-title">${h(tr(title))}</h2>${description ? `<p>${h(tr(description))}</p>` : ''}</div><button class="icon-btn" aria-label="${h(tr('Fechar diálogo'))}" data-close-dialog>${i('close', 17)}</button></header>${form
+    overlay.innerHTML = `<dialog id="dialog" class="ag-dialog${wide ? ' ag-wide' : ''}" aria-labelledby="modal-title"><header><div><h2 id="modal-title">${h(tr(title))}</h2>${description ? `<p>${h(tr(description))}</p>` : ''}</div><button class="icon-btn" aria-label="${h(tr('Fechar diálogo'))}" data-close-dialog>${i('close', 17)}</button></header>${form
       ? `<form data-ag-form="${form}" data-id="${h(id)}"><div class="modal-body">${body}<p class="form-status" role="alert"></p></div><footer><button type="button" class="secondary" data-close-dialog>Cancelar</button><button class="primary">${h(submit)}</button></footer></form>`
       : `<div class="modal-body">${body}</div>`}</dialog>`;
     const d = G('#dialog'); d.showModal(); installHandlePrefill(d); d.addEventListener('cancel', ev => { ev.preventDefault(); close(); });
@@ -525,12 +525,12 @@ export function startAgency(env) {
   }
 
   const assetLabelsPt = {
-    pipelines: 'Pipelines', stages: 'Etapas', workflows: 'Workflows', forms: 'Formulários', pages: 'Páginas',
-    snippetFolders: 'Pastas de snippets', snippets: 'Snippets', triggerLinks: 'Links de gatilho',
-    courses: 'Cursos', agents: 'Agentes de IA', studioProjects: 'Sites do Studio', workflowFolders: 'Pastas de workflow',
+    pipelines: 'Pipelines', stages: 'Etapas', workflows: 'Fluxos de trabalho', forms: 'Formulários', pages: 'Páginas',
+    snippetFolders: 'Pastas de respostas rápidas', snippets: 'Respostas rápidas', triggerLinks: 'Links de gatilho',
+    courses: 'Cursos', agents: 'Agentes de IA', studioProjects: 'Sites do Studio', workflowFolders: 'Pastas de fluxos de trabalho',
     customFields: 'Campos personalizados', customValues: 'Valores personalizados', tags: 'Tags', services: 'Calendários',
     knowledgeBases: 'Bases de conhecimento', emailTemplates: 'Modelos de e-mail', documentTemplates: 'Contratos e documentos',
-    chatWidgets: 'Chat widgets', brandBoards: 'Brand boards'
+    chatWidgets: 'Chats do site', brandBoards: 'Marcas'
   };
   // Collections that follow the records using them and never show up on their own in the asset picker.
   const snapshotHelperKeys = ['stages', 'workflowFolders', 'snippetFolders'];
@@ -1257,6 +1257,10 @@ Authorization: Bearer &lt;sua-chave&gt;</pre></div>`,
     const page = pages[A.page] || pages.dashboard;
     document.title = domainBrand()?.name || 'graao';
     applyBrandColor(D().company.primary, D().company.secondary, D().company.accent);
+    // A próxima abertura já carrega com o nome e o logotipo da agência (app.html); só grava quando mudam.
+    rememberBrand(D().company);
+    // O painel da agência usa a marca do graao (o gato no ícone da aba); no domínio da agência, o logotipo dela.
+    setFaviconLogo(domainBrand()?.logo || '');
     // The menu stays put while the page redraws: same markup keeps the very same element (no flash, no
     // replayed indicator); a changed one at least keeps where it was scrolled.
     const oldSide = app.querySelector(':scope > .shell > .sidebar'), oldSideHtml = sideHtml;
@@ -1588,7 +1592,7 @@ Authorization: Bearer &lt;sua-chave&gt;</pre></div>`,
         case 'prospect-report': { const p = D().prospects.find(x => x.id === id); dialog('Relatório de auditoria', prospectReport(p) + `<div class="inline-gap">${btn('Baixar HTML', 'prospect-download', `data-id="${id}"`, 'primary', 'download')}</div>`, { wide: true }); break; }
         case 'prospect-download': { const p = D().prospects.find(x => x.id === id); download(`${p.name.replace(/[^\w-]+/g, '-')}-auditoria.html`, reportHtml(p), 'text/html'); break; }
         case 'prospect-convert': dialog('Criar subconta para este prospect', `<label>Setup inicial<select name="snapshotId"><option value="">Começar em branco</option>${D().snapshots.map(s => `<option value="${s.id}">${h(s.name)}</option>`).join('')}</select></label>`, { form: 'prospect-convert', id, submit: 'Criar subconta' }); break;
-        case 'snapshot-create': dialog('Criar setup', `<label>Nome do setup<input name="name" required maxlength="100"></label>${oneAccount('Subconta de origem')}${snapshotAssetGroups.map(([group, keys]) => `<fieldset class="ag-checks"><legend>${h(group)}</legend>${keys.filter(k => k !== 'stages' && k !== 'snippetFolders').map(k => `<label class="check"><input type="checkbox" name="include" value="${k}" checked> ${h(assetLabelsPt[k] || k)}</label>`).join('')}</fieldset>`).join('')}<p class="dim">Contatos, conversas e pagamentos nunca são incluídos. Etapas acompanham os pipelines e pastas acompanham workflows e snippets. Páginas, fluxos e chats entram desligados.</p>`, { form: 'snapshot-create', submit: 'Criar setup' }); break;
+        case 'snapshot-create': dialog('Criar setup', `<label>Nome do setup<input name="name" required maxlength="100"></label>${oneAccount('Subconta de origem')}${snapshotAssetGroups.map(([group, keys]) => `<fieldset class="ag-checks"><legend>${h(group)}</legend>${keys.filter(k => k !== 'stages' && k !== 'snippetFolders').map(k => `<label class="check"><input type="checkbox" name="include" value="${k}" checked> ${h(assetLabelsPt[k] || k)}</label>`).join('')}</fieldset>`).join('')}<p class="dim">Contatos, conversas e pagamentos nunca são incluídos. Etapas acompanham os pipelines e pastas acompanham os fluxos de trabalho e as respostas rápidas. Páginas, fluxos e chats entram desligados.</p>`, { form: 'snapshot-create', submit: 'Criar setup' }); break;
         case 'snapshot-load': { const s = D().snapshots.find(x => x.id === id); dialog(`Carregar “${s.name}”`, loadWizard(s), { form: 'snapshot-load', id, submit: 'Carregar setup', wide: true }); break; }
         case 'snapshot-preview': {
           const form = b.closest('form'), out = form.querySelector('[data-snap-conflicts]'), picked = loadPicks(form);

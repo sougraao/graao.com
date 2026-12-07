@@ -24,6 +24,7 @@ export const refSources = {
   workflows: s => s.workflows.map(row => [row.id, row.name]),
   chats: s => (s.chatWidgets || []).map(row => [row.id, row.name]),
   webinars: s => (s.webinars || []).map(row => [row.id, row.name]),
+  lives: s => (s.liveSessions || []).map(row => [row.id, row.title]),
   communities: s => (s.communities || []).map(row => [row.id, row.name]),
   privateChannels: s => (s.communities || []).flatMap(group => (group.channels || []).filter(channel => channel.private).map(channel => [`${group.id}:${channel.id}`, `${group.name} · #${channel.name}`])),
   courses: s => (s.courses || []).map(row => [row.id, row.name]),
@@ -126,6 +127,18 @@ export const triggerCatalog = [
     ] },
     { type: 'chat_started', label: 'Chat do site iniciado', icon: 'chat', fields: [f('widgetId', 'Chat', 'ref', { source: 'chats', empty: 'Qualquer chat' })] },
     { type: 'webinar_registered', label: 'Inscrição em webinar', icon: 'play', fields: [f('webinarId', 'Webinar', 'ref', { source: 'webinars', empty: 'Qualquer webinar' })] },
+    { type: 'live_superchat_received', label: 'SuperChat recebido na live', icon: 'pay', description: 'Quando um SuperChat de uma live é pago pelo PIX ou lançado à mão no estúdio. SuperChats de teste e alertas de automação não contam. Quem enviou com e-mail vira o contato do fluxo. Use {{trigger.name}}, {{trigger.amount}}, {{trigger.message}} e {{trigger.live}}.', fields: [
+      f('liveId', 'Live', 'ref', { source: 'lives', empty: 'Qualquer live' }),
+      f('minAmount', 'Valor mínimo (R$)', 'number', { placeholder: 'Qualquer valor' }),
+      f('source', 'Origem', 'select', { options: [any('Qualquer origem'), ['pix', 'PIX'], ['manual', 'Lançado à mão'], ['youtube', 'YouTube']] })
+    ] },
+    { type: 'live_goal_reached', label: 'Meta da live atingida', icon: 'award', description: 'Uma vez, quando a meta de uma live chega ao alvo (se o alvo mudar, vale de novo para o novo alvo). O contato é quem mandou o SuperChat que completou a meta, quando houver. Use {{trigger.live}}, {{trigger.target}} e {{trigger.current}}.', fields: [
+      f('liveId', 'Live', 'ref', { source: 'lives', empty: 'Qualquer live' })
+    ] },
+    { type: 'live_status_changed', label: 'Live começou ou terminou', icon: 'play', description: 'Quando uma live passa a Ao vivo ou a Encerrada no estúdio. Não tem contato: use ações internas, como Mostrar alerta na live, Notificação interna ou Disparar evento. Use {{trigger.live}} e {{trigger.status}}.', fields: [
+      f('liveId', 'Live', 'ref', { source: 'lives', empty: 'Qualquer live' }),
+      f('status', 'Quando a live', 'select', { options: [any('Começar ou terminar'), ['live', 'Começar (Ao vivo)'], ['ended', 'Terminar (Encerrada)']] })
+    ] },
     { type: 'preferences_changed', label: 'Preferências de comunicação mudaram', icon: 'lock', description: 'Quando o contato muda canais ou assuntos na central de preferências.', fields: [f('all', 'Saiu de tudo?', 'select', { options: [any('Qualquer mudança'), ['yes', 'Saiu de todas as comunicações'], ['no', 'Ajustou canais ou assuntos']] })] },
     { type: 'loyalty_reward_redeemed', label: 'Recompensa de fidelidade resgatada', icon: 'gift', description: 'Quando um contato troca pontos por uma recompensa. Use {{trigger.code}} para o código.', fields: [f('rewardId', 'Recompensa', 'ref', { source: 'rewards', empty: 'Qualquer recompensa' })] },
     { type: 'loyalty_tier_changed', label: 'Nível de fidelidade mudou', icon: 'gift', description: 'Quando o contato sobe de nível no programa de fidelidade. Use {{trigger.tier}}.', fields: [f('tier', 'Novo nível', 'text', { placeholder: 'Qualquer nível' })] },
@@ -565,6 +578,12 @@ export const actionCatalog = [
     { type: 'meta_audience', label: 'Público personalizado da Meta', icon: 'users', description: 'Inclui ou tira o contato (e-mail e telefone com hash SHA-256) de um público personalizado da Meta, para anunciar para ele ou excluí-lo dos anúncios. O ID do público fica no Gerenciador de Públicos. Precisa do Meta Ads conectado em Marketing → Anúncios.', fields: [
       f('op', 'O que fazer', 'select', { options: [['add', 'Incluir no público'], ['remove', 'Tirar do público']] }),
       f('audienceId', 'ID do público personalizado', 'text', { required: true, placeholder: 'ex.: 23851234567890123' })
+    ] },
+    { type: 'live_show_alert', label: 'Mostrar alerta na live', icon: 'play', description: 'Coloca uma mensagem na tela do OBS de uma live ao vivo, como um SuperChat sem valor (não entra na arrecadação, na meta nem no ranking). Aceita variáveis, como "{{contact.first_name}} acabou de se inscrever!". Não precisa de contato.', fields: [
+      f('liveId', 'Live', 'ref', { source: 'lives', required: true, empty: 'Escolha a live' }),
+      f('name', 'Título do alerta', 'text', { placeholder: 'ex.: Novo inscrito (vazio = nome da live)' }),
+      f('message', 'Mensagem', 'textarea', { required: true, placeholder: 'ex.: {{contact.first_name}} acabou de comprar o curso!' }),
+      f('pin', 'Fixar na tela', 'select', { options: [['no', 'Não, só o alerta'], ['yes', 'Sim, fixar até trocar']] })
     ] }
   ] },
   { group: 'IA', items: [
@@ -799,6 +818,7 @@ export function stepSummary(step, s) {
     case 'loop': return c.mode === 'count' ? `${c.times || 0} vez(es)` : `Cada item de ${String(c.items || '').slice(0, 40) || '…'}`;
     case 'drip': return `${c.batch || 0} a cada ${c.amount || 1} ${({ minutes: 'min', hours: 'h', days: 'dia(s)' })[c.unit || 'hours']}`;
     case 'register_event': return ref('communityEvents', c.eventId);
+    case 'live_show_alert': return [ref('lives', c.liveId), c.pin === 'yes' ? 'fixado' : ''].filter(Boolean).join(' · ');
     case 'grant_channel_access': case 'revoke_channel_access': return ref('privateChannels', c.channel);
     case 'grant_offer': case 'revoke_offer': return ref('offers', c.offerId);
     case 'community_points': return [ref('communities', c.communityId), c.points ? `${c.points > 0 ? '+' : ''}${c.points} pts` : ''].filter(Boolean).join(' · ');
