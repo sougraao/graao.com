@@ -21,7 +21,7 @@ import { installLedger } from './ledger.js';
 import { formatTaxId } from './tax-id.js';
 import { afterStudioRender, exportStudioProject, installStudio, studioBlock } from './studio.js';
 import { studioTemplates } from './studio-data.js';
-import { rememberNav, savedNav, sidebar, sideBrand } from './sidebar.js';
+import { installNavReorder, orderedNavItems, rememberNav, savedNav, sidebar, sideBrand } from './sidebar.js';
 import { topbar } from './topbar.js';
 import { crmEntityNames, crmEvents, crmForm, crmTabs, customInputs } from './crm.js';
 import { socialEvents } from './social.js';
@@ -195,10 +195,12 @@ async function api(path,body){
 }
 async function load(){
   const workspace = c.workspace;
+  const previousMenuOrder = c.menuOrder;
   try {
     const data = await api(url('/api/state'));
     if (workspace === c.workspace) {
       Object.assign(c,{s:data.state,m:data.metrics,workspaces:data.workspaces,features:data.features,agency:data.agency,access:data.access,account:data.account,billingNotice:data.billingNotice||''});
+      if (c.menuOrder === previousMenuOrder) c.menuOrder = data.menuOrder || [];
       // A próxima abertura já carrega com a marca desta agência (app.html).
       rememberBrand(c.agency);
     }
@@ -207,13 +209,19 @@ async function load(){
     if (workspace === c.workspace) Object.assign(c,{s:null,m:null,account:e.account});
   }
 }
-// Guia de configuração desativado na subconta (Configurações › Perfil da empresa): some do menu e a entrada vai para o painel.
+// Guia de configuração desativado na subconta (Configurações › Perfil da empresa): some do menu.
 const launchpadOff = () => c.s?.launchpad?.hidden === true;
 // Lives é módulo próprio dentro de Sites: quem tem só Lives abre Sites direto na aba Lives; quem não tem não vê a aba.
 const can = module => !c.access?.modules || c.access.modules.includes(module);
 const liveTabIds = ['lives', 'live'];
 setTabGate((key, id) => key !== 'sites' || (liveTabIds.includes(id) ? can('lives') : can('sites')));
-const homeHash = () => allowedView('launchpad') ? '#launchpad' : '#dashboard';
+const pendingMenuOrders = new Map();
+const currentMenuOrder = () => pendingMenuOrders.get(c.workspace) ?? c.menuOrder;
+const homeHash = () => orderedNavItems(workspaceNav().defaults, currentMenuOrder())[0]?.href || '';
+const entryHash = () => {
+  const mobileStart = mobileShell.start();
+  return mobileStart && allowedView(mobileStart) ? `#${mobileStart}` : homeHash();
+};
 // A Produção não segue a lista de módulos (spec 11.1): vale o `production` que o servidor calculou.
 // O Chat com IA (Pergunte ao <subconta>) também não: vale o `ask` que o dono da agência liberou para a pessoa.
 const allowedView = id => id === 'ask' ? c.access?.ask === true : id === 'production' ? c.access?.production === true : id === 'my-demands' ? c.access?.agency !== true : id === 'launchpad' && launchpadOff() ? false : id === 'launchpad' || id === 'home' ? !c.access?.modules || c.access.modules.length > 0 : !c.access?.modules || c.access.modules.includes(id) || (id === 'sites' && c.access.modules.includes('lives')) || (id === 'prancheta' && (!c.access?.modules || c.access.modules.includes('marketing') || c.access.modules.includes('prancheta')));
@@ -300,13 +308,7 @@ function route(){ const [key,tab,project]=location.hash.slice(1).split('/');
     app.innerHTML = bootScreen('Abrindo o graao…');
     openingWorkspace ??= openInitialWorkspace()
       .then(() => {
-        if ((c.s || c.account) && c.mode !== 'agency') {
-          if ((!location.hash || location.hash === '#' || location.hash === '') && c.access?.agency && !mobileShell.active()) {
-            location.replace('#agency/dashboard');
-            return;
-          }
-          route();
-        }
+        if ((c.s || c.account) && c.mode !== 'agency') route();
       })
       .catch(e => {
         if (c.mode !== 'agency') app.innerHTML = `<div class="boot boot-error" role="alert"><h1>Não foi possível abrir o workspace</h1><p>${h(e.message)}</p><a class="primary" href="${h(location.pathname + location.search + location.hash)}">Tentar de novo</a></div>`;
@@ -314,21 +316,21 @@ function route(){ const [key,tab,project]=location.hash.slice(1).split('/');
       .finally(() => { openingWorkspace = null; });
     return;
   }
-  if ((!location.hash || location.hash === '#' || location.hash === '') && c.access?.agency && !mobileShell.active()) {
-    location.replace('#agency/dashboard');
-    return;
+  if (!key) {
+    const agencyHome = c.access?.agency && !mobileShell.active() && !new URLSearchParams(location.search).has('workspace');
+    const initial = agencyHome ? '#agency/dashboard' : entryHash();
+    if (initial) { location.replace(initial); return; }
   }
   if (key === 'ask-ai' || key === 'marketplace') { location.hash = '#dashboard'; return; }
   // Minhas demandas de quem abre a agência fica no painel da agência (spec 11.3).
   if (key === 'my-demands' && c.access?.agency) { location.replace('#agency/my-demands'); return; }
-  if (key === 'launchpad' && launchpadOff()) { location.replace('#dashboard'); return; }
   // The AI Studio now lives inside Sites: old links keep working.
   if (key === 'studio') { location.replace(tab === 'project' && project ? `#sites/editor/${project}` : tab === 'build' ? '#sites/build' : '#sites/funnels'); return; }
-  const requested = key || mobileShell.start() || 'launchpad';
   const view = key === 'link' && allowedView('conversations') ? 'link'
-    : Object.hasOwn(screens,requested) && allowedView(requested) ? requested
-      : nav.find(([item]) => allowedView(item))?.[0];
+    : Object.hasOwn(screens,key) && allowedView(key) ? key : '';
   if (!view) {
+    const initial = entryHash();
+    if (initial && initial !== location.hash) { location.replace(initial); return; }
     app.innerHTML = `<main class="boot boot-error"><h1>Nenhum módulo disponível</h1><p>Seu acesso a esta subconta está ativo. Solicite as permissões necessárias à sua agência.</p><div class="inline-gap"><button class="secondary" data-act="workspaces">Trocar de workspace</button>${c.access?.agency ? '<a class="secondary" href="#agency/dashboard">Visão da agência</a>' : ''}</div></main>`;
     return;
   }
@@ -363,23 +365,65 @@ function route(){ const [key,tab,project]=location.hash.slice(1).split('/');
   if(view==='settings'&&nextTab==='connectors'){ if(c.connectorStatus?.workspace!==c.workspace) c.connectorStatus=null; render(); void refreshConnectors(); return; }
   render(); }
 const iconBtn=(name,label,attributes='',cls='icon-btn')=>`<button class="${cls}" aria-label="${tr(label)}" title="${tr(label)}" ${attributes}>${i(name,17)}</button>`;
-const navItem=([id,pt,ico])=>({href:`#${id}`,label:tr(pt),icon:ico,current:c.view===id});
+const navItem=([id,pt,ico])=>({href:`#${id}`,label:tr(pt),icon:ico,current:c.view===id,reorderable:true});
 // Pergunte ao <subconta> entra logo depois do Painel, para quem o dono da agência liberou o Chat com IA.
 const askName=()=>askTitle(c.s?.profile?.name);
 const withAsk=list=>{
   if(!allowedView('ask')) return list;
-  const item={href:'#ask',label:tr(askName()),icon:'spark',current:c.view==='ask'};
+  const item={href:'#ask',label:tr(askName()),icon:'spark',current:c.view==='ask',reorderable:true};
   const at=list.findIndex(row=>row.href==='#dashboard');
   return at<0?[item,...list]:[...list.slice(0,at+1),item,...list.slice(at+1)];
 };
-function appSidebar(brand){
+function workspaceNav(){
   const items=nav.slice(0,-1).map((n,k)=>[n,k]).filter(([n])=>allowedView(n[0]));
-  const links=(c.agency?.menuLinks||[]).map(l=>l.openIn==='Inside the app'?{href:`#link/${l.id}`,label:tr(l.title),icon:l.icon,current:c.view==='link'&&c.tab===l.id}:{href:l.url,label:tr(l.title),icon:l.icon,external:true});
+  const links=(c.agency?.menuLinks||[]).map(l=>l.openIn==='Inside the app'?{href:`#link/${l.id}`,label:tr(l.title),icon:l.icon,current:c.view==='link'&&c.tab===l.id,reorderable:allowedView('conversations')}:{href:l.url,label:tr(l.title),icon:l.icon,external:true});
+  const primary=withAsk(items.filter(([,k])=>k<7).map(([n])=>navItem(n)));
+  const growth=items.filter(([,k])=>k>=7).map(([n])=>navItem(n));
+  const settings=allowedView('settings')?[navItem(nav.at(-1))]:[];
+  const shortcuts=links.filter(link=>link.external);
+  const internal=links.filter(link=>link.reorderable);
+  return {primary,growth,settings,links,shortcuts,defaults:[...primary,...growth,...internal,...settings]};
+}
+const workspaceBrand = () => c.agency?.name && !['My Agency','Minha agência'].includes(c.agency.name) ? c.agency.name : brandName(c.agency?.brand);
+function appSidebar(brand){
+  const {primary,growth,settings,links,shortcuts,defaults}=workspaceNav();
+  const order=currentMenuOrder();
+  const ordered=Boolean(order?.length);
+  const groups=ordered
+    ? [{title:'Módulos',items:orderedNavItems(defaults,order)},{title:'Atalhos',items:shortcuts}]
+    : [{title:'Principal',items:primary},{title:'Crescimento',items:growth},{title:'Atalhos',items:links}];
   return sidebar({label:tr('Navegação'),home:c.access?.agency?'#agency/dashboard':homeHash(),brand,mark:c.agency?.logo?`<img class="ag-logo" src="${h(c.agency.logo)}" alt="">`:logo,show:sideBrand(brand!==brandName(c.agency?.brand)||c.agency?.logo?c.agency:null),
     account:{name:c.s.profile.name,caption:tr('Subconta · trocar'),attr:'data-act="workspaces"',tip:tr('Trocar de workspace')},
-    toggle:'data-act="nav"',open:c.navOpen,
-    groups:[{title:tr('Principal'),items:withAsk(items.filter(([,k])=>k<7).map(([n])=>navItem(n)))},{title:tr('Crescimento'),items:items.filter(([,k])=>k>=7).map(([n])=>navItem(n))},{title:tr('Atalhos'),items:links}],
-    footer:[...(c.access?.agency?[{href:'#agency/dashboard',label:tr('Visão da agência'),icon:'users'}]:[]),...(allowedView('settings')?[navItem(nav.at(-1))]:[])]});
+    toggle:'data-act="nav"',open:c.navOpen,groups,
+    footer:[...(c.access?.agency?[{href:'#agency/dashboard',label:tr('Visão da agência'),icon:'users'}]:[]),...(ordered?[]:settings)]});
+}
+function repaintMenuOrder(focus){
+  const side=app.querySelector(':scope > .shell > .g-side');
+  if (!side || c.mode==='agency') return;
+  const scroll=side.querySelector('.side-nav').scrollTop;
+  side.outerHTML=appSidebar(workspaceBrand());
+  const current=app.querySelector(':scope > .shell > .g-side');
+  current.querySelector('.side-nav').scrollTop=scroll;
+  app.querySelector('.crumbs a.crumb')?.setAttribute('href',homeHash());
+  if (focus) current.querySelector(`a[data-menu-item][href="${CSS.escape(focus)}"]`)?.focus({preventScroll:true});
+}
+async function saveNavOrder(order,focus){
+  const workspace=c.workspace;
+  const defaults=workspaceNav().defaults;
+  const isDefault=order.length===defaults.length&&order.every((href,index)=>href===defaults[index].href);
+  const next=isDefault?[]:order;
+  pendingMenuOrders.set(workspace,next);
+  repaintMenuOrder(focus);
+  try {
+    const {menuOrder}=await api(url('/api/workspace/menu-order'),{order:next});
+    if(c.workspace===workspace) c.menuOrder=menuOrder;
+  } catch (error) {
+    if(c.workspace===workspace){
+      pendingMenuOrders.delete(workspace);
+      repaintMenuOrder();
+      flash(tr('Não foi possível salvar a ordem dos menus.'),true);
+    }
+  } finally { pendingMenuOrders.delete(workspace); }
 }
 function appTopbar(){
   const session = c.access?.session;
@@ -420,8 +464,7 @@ function render(){
   renderedView = viewKey;
   // Painel da demanda: guarda o campo com foco, o texto não salvo e a rolagem para devolver depois do desenho.
   const productionSpot = c.view === 'production' ? panelSpot(document) : null;
-  const agencyName=c.agency?.name&&!['My Agency','Minha agência'].includes(c.agency.name)?c.agency.name:'';
-  const brand=agencyName||brandName(c.agency?.brand), customLink=c.agency?.menuLinks.find(l=>l.id===c.tab);
+  const brand=workspaceBrand(), customLink=c.agency?.menuLinks.find(l=>l.id===c.tab);
   const active=nav.find(x=>x[0]===c.view);
   document.title=brand;
   // In the agency's app the colors come from the app's theme.
@@ -625,11 +668,11 @@ function switchingCover(name){
   document.body.append(cover);
   return cover;
 }
-async function useWorkspace(id, view=mobileShell.start()||'launchpad', name){
+async function useWorkspace(id, view, name){
   const cover=switchingCover(name||c.workspaces.find(w=>w.id===id)?.name);
   try { await enterWorkspace(id, view); } finally { cover.remove(); }
 }
-async function enterWorkspace(id, view){ leaveAgentEditor();stopSubWaPoll();c.reportDraft=null;c.workspace=id;c.launchpadReturn='';c.wa=null;c.pay=null;c.waPairOpen=false;c.choice='';c.thread='';c.chat=[];c.query='';c.tag='';c.conversationFilters={};c.inbox=undefined;c.dash=dashboardPreferences(id);c.pipeline='';c.opportunityFilters=undefined;c.opportunitySort=undefined;c.opportunityCard=undefined;c.opportunityList='';c.studio={brief:'',template:'landing',project:''};await load(); localStorage.setItem('go.workspace',id);const address=new URL(location.href);address.searchParams.set('workspace',id);history.replaceState(null,'',address);close();go(view); }
+async function enterWorkspace(id, view){ leaveAgentEditor();stopSubWaPoll();c.reportDraft=null;c.workspace=id;c.launchpadReturn='';c.wa=null;c.pay=null;c.waPairOpen=false;c.choice='';c.thread='';c.chat=[];c.query='';c.tag='';c.conversationFilters={};c.inbox=undefined;c.dash=dashboardPreferences(id);c.pipeline='';c.opportunityFilters=undefined;c.opportunitySort=undefined;c.opportunityCard=undefined;c.opportunityList='';c.studio={brief:'',template:'landing',project:''};await load(); localStorage.setItem('go.workspace',id);const address=new URL(location.href);address.searchParams.set('workspace',id);address.hash=view ? `#${view}` : entryHash();history.replaceState(null,'',address);close();route(); }
 function downloads(name,content,type='text/csv;charset=utf-8'){
   const data=typeof content==='string'?new Blob([content],{type}):content, a=document.createElement('a'), u=URL.createObjectURL(data);
   a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),3000);
@@ -1336,6 +1379,7 @@ if(viewPath){
   catch(e){app.innerHTML=`<div class="boot"><h1>Página indisponível</h1><p>${h(e.message)}</p><a href="/app">Voltar para a plataforma</a></div>`;}
 }else{
   installDashboardControls({ c,dialog,close,render,load,mutate,flash,go,download:downloads });
+  installNavReorder(app,{enabled:()=>!pendingMenuOrders.has(c.workspace),save:saveNavOrder});
   agencyEnv = { app, overlay, api, flash, openWorkspace: useWorkspace, onBrandColorChange: (primary, secondary, accent) => {
     if (!c.agency || c.workspace.startsWith('user-')) return;
     c.agency.primary = primary;

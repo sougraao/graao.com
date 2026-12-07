@@ -1162,6 +1162,8 @@ export function agencyForWorkspace(agency, workspace, includePermissions = false
   const applies = item => !item.accounts?.length || item.accounts.includes(workspace);
   return {
     brand: platformBrand, name: agency.company.name, primary: agency.company.primary, secondary: agency.company.secondary || defaultSecondary, accent: agency.company.accent || defaultAccent, logo: agency.company.logo, logoDisplay: agency.company.logoDisplay || 'mark-name',
+    // White Label: the links the sub-account sends to its clients use this domain (ui/app-link.js clientOrigin).
+    domain: agency.company.domain || '',
     menuLinks: agency.menuLinks.filter(l => l.showOn !== 'Agency' && applies(l)).map(({ id, title, url: href, icon, openIn }) => ({ id, title, url: href, icon, openIn })),
     announcements: agency.announcements.filter(a => a.published && applies(a)).map(({ id, title, body, tone }) => ({ id, title, body, tone })),
     users: agency.users.filter(user => String(user.role || '').startsWith('Agency') || user.accounts?.includes(workspace))

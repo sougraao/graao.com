@@ -362,5 +362,12 @@
     "titulo": "Criar demandas e mencionar pessoas pelo Pergunte ao Graao",
     "fase": "extra",
     "status": "escrito"
+  },
+  {
+    "grupo": "agencia",
+    "artigo": "grupos-de-marcas",
+    "titulo": "Juntar várias subcontas num relatório de grupo de marcas",
+    "fase": "extra",
+    "status": "escrito"
   }
 ]

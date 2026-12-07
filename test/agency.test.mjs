@@ -298,6 +298,30 @@ test('Account users only reach their sub-accounts and permitted modules; agency 
   assert.ok(log.some(entry => entry.actor === 'Ana Lima' && entry.action === 'Saved contacts'));
 });
 
+test('Sub-account menu order is private to the current user and workspace', async t => {
+  const local = await start(); t.after(local.close);
+  const other = (await local.call('/api/agency/accounts', { name: 'Outra subconta' })).body.result;
+  const member = (await action(local, { type: 'save', key: 'users', data: {
+    first: 'Ana', last: 'Lima', email: 'ana@example.test', role: 'Account User', accounts: ['demo'], permissions: ['contacts']
+  } })).body.result;
+  const asMember = { 'X-Go-User': member };
+  const state = (id = 'demo', headers) => local.call(`/api/state?workspace=${id}`, undefined, headers);
+  const save = (order, headers, id = 'demo') => local.call(`/api/workspace/menu-order?workspace=${id}`, { order }, headers);
+
+  assert.deepEqual((await state()).body.menuOrder, []);
+  const saved = await Promise.all([save(['#conversations', '#dashboard']), save(['#contacts'], asMember)]);
+  assert.ok(saved.every(result => result.status === 200));
+  assert.deepEqual((await state()).body.menuOrder, ['#conversations', '#dashboard']);
+  assert.deepEqual((await state('demo', asMember)).body.menuOrder, ['#contacts']);
+  assert.deepEqual((await state(other)).body.menuOrder, []);
+  assert.equal((await save(['#contacts'], asMember, other)).status, 403);
+  assert.equal((await save(['https://example.test'])).status, 400);
+  assert.equal('menuOrders' in (await state()).body.state, false);
+  assert.deepEqual((await save([], asMember)).body.menuOrder, []);
+  assert.deepEqual((await state('demo', asMember)).body.menuOrder, []);
+  assert.deepEqual((await state()).body.menuOrder, ['#conversations', '#dashboard']);
+});
+
 test('Reselling, plans, affiliate payouts and announcements feed the dashboard and sub-accounts', async t => {
   const local = await start(); t.after(local.close);
   const plan = (await action(local, { type: 'save', key: 'plans', data: { name: 'Growth', price: 199 } })).body.result;

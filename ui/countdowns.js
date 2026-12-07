@@ -1,6 +1,7 @@
 // Marketing → Contadores: countdown timers for e-mails (animated GIF) and pages (embed code).
 // Follows GoHighLevel's /marketing/countdown-timer; the names, texts and look are Graao's.
 import { icon } from './icons.js';
+import { clientOrigin } from './app-link.js';
 import { h, pageShell } from './screens.js';
 import { DEFAULT_STYLE, TEMPLATES, countdownMarkup, describeTimer, durationMinutes, embedCode } from './countdown-data.js';
 import { ask } from './ask.js';
@@ -8,7 +9,8 @@ import { tr } from './i18n.js';
 
 const cd = { draft: null, id: '' };
 const field = (label, control, hint = '') => `<label class="em-field"><span>${h(label)}</span>${control}${hint ? `<small class="dim">${hint}</small>` : ''}</label>`;
-const gifUrl = (c, id) => `${location.origin}/cd/${c.workspace}/${id}.gif`;
+// A prévia do painel abre aqui; o endereço que vai para e-mails e sites é o dos clientes (domínio da agência).
+const gifPath = (c, id) => `/cd/${c.workspace}/${id}.gif`;
 const localNow = offsetDays => { const d = new Date(Date.now() + offsetDays * 864e5); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); };
 
 export function countdownScreen(c, ctx) {
@@ -17,9 +19,9 @@ export function countdownScreen(c, ctx) {
       const ended = row.mode === 'date' && Date.parse(row.endAt) <= Date.now();
       return `<article class="surface padded cd-card"><div class="cd-card-head"><div><h2>${h(row.name)}</h2><p class="dim">${row.mode === 'evergreen' ? 'Evergreen' : 'Data fixa'} · ${h(describeTimer(row))}${ended ? ' · <b>encerrado</b>' : ''}</p></div>
         <span class="inline-gap"><button type="button" class="secondary" data-cd-act="edit" data-id="${h(row.id)}">${icon('edit', 15)} Editar</button><button type="button" class="icon-btn" data-cd-act="delete" data-id="${h(row.id)}" title="Excluir" aria-label="Excluir ${h(row.name)}">${icon('trash', 15)}</button></span></div>
-        <img class="cd-gif" src="${h(gifUrl(c, row.id))}?v=${encodeURIComponent(row.updated || row.created)}" alt="Prévia de ${h(row.name)}" width="400" height="122" loading="lazy">
-        <div class="cd-uses"><div><b>No e-mail</b><p class="dim">Use o bloco <b>Contador</b> no construtor de e-mails, ou a imagem:</p><span class="inline-gap"><button type="button" class="secondary" data-cd-copy="${h(gifUrl(c, row.id))}">${icon('copy', 14)} Copiar endereço da imagem</button></span></div>
-          <div><b>Em páginas e sites</b><p class="dim">Cole o código no seu site ou num bloco de código HTML:</p><span class="inline-gap"><button type="button" class="secondary" data-cd-copy="${h(embedCode(location.origin, c.workspace, row.id, row.name))}">${icon('copy', 14)} Copiar código</button><a class="secondary" href="/cd/${h(c.workspace)}/${h(row.id)}" target="_blank" rel="noopener">${icon('external', 14)} Abrir</a></span></div></div></article>`;
+        <img class="cd-gif" src="${h(gifPath(c, row.id))}?v=${encodeURIComponent(row.updated || row.created)}" alt="Prévia de ${h(row.name)}" width="400" height="122" loading="lazy">
+        <div class="cd-uses"><div><b>No e-mail</b><p class="dim">Use o bloco <b>Contador</b> no construtor de e-mails, ou a imagem:</p><span class="inline-gap"><button type="button" class="secondary" data-cd-copy="${h(clientOrigin(c) + gifPath(c, row.id))}">${icon('copy', 14)} Copiar endereço da imagem</button></span></div>
+          <div><b>Em páginas e sites</b><p class="dim">Cole o código no seu site ou num bloco de código HTML:</p><span class="inline-gap"><button type="button" class="secondary" data-cd-copy="${h(embedCode(clientOrigin(c), c.workspace, row.id, row.name))}">${icon('copy', 14)} Copiar código</button><a class="secondary" href="/cd/${h(c.workspace)}/${h(row.id)}" target="_blank" rel="noopener">${icon('external', 14)} Abrir</a></span></div></div></article>`;
     }).join('')}</div>`
     : `<div class="surface padded empty">${icon('clock', 22)}<strong>Nenhum contador ainda</strong><p>Crie uma contagem regressiva para uma oferta e use em e-mails e páginas.</p><button type="button" class="primary" data-cd-act="new">Novo contador</button></div>`;
   return pageShell({ title: 'Marketing', desc: 'Contagens regressivas para e-mails e páginas: a imagem do e-mail se atualiza a cada abertura.',

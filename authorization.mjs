@@ -217,7 +217,7 @@ export function workspaceView(access, state) {
   const eventSends = hasModule(access, 'marketing') && hasModule(access, 'conversations') ? eventSendsView(state.eventSends) : [];
   // The ledger and production outboxes are plumbing between the state and their tables; browsers never get them.
   if (access.modules === null) {
-    const { ledgerOutbox: _outbox, productionOutbox: _queue, ...visible } = state;
+    const { ledgerOutbox: _outbox, productionOutbox: _queue, menuOrders: _menuOrders, ...visible } = state;
     if (!hasModule(access, 'production')) for (const key of productionRecords) delete visible[key];
     if (visible.knowledgeBases) visible.knowledgeBases = knowledgeView(visible.knowledgeBases);
     return { state: state.eventSends?.length ? { ...visible, eventSends } : visible, metrics: metrics(state) };

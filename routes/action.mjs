@@ -26,7 +26,7 @@ export function createActionRoutes({ error, spaceId, privateSpace, payload, work
 // cleanup, audit and queues. The screens (/api/action) and the MCP server both write through here.
 export function createCommandRunner(deps) {
   const {
-    store, r2, messageMedia, clearVideoChunks, documentMail, error, privateSpace, mailSent, deliveryFailure, accountIsActive, change, deliverMetaMessage, emailLater, eventSendsLater, flushLater, listWorkspaces, publicBase, recordAudit, sendingAddress, whatsapp, workspaceAccess, ensureFlows, loadAgency
+    store, r2, messageMedia, clearVideoChunks, documentMail, error, privateSpace, mailSent, deliveryFailure, accountIsActive, change, deliverMetaMessage, emailLater, eventSendsLater, flushLater, listWorkspaces, publicBase, clientBase = req => publicBase(req), recordAudit, sendingAddress, whatsapp, workspaceAccess, ensureFlows, loadAgency
   } = deps;
   // Comentário de demanda (spec 5.6 e 5.7): o texto chega conferido e as pessoas mencionadas saem daqui, nunca do navegador.
   async function checkComment(who, id, command) {
@@ -78,7 +78,7 @@ export function createCommandRunner(deps) {
     if (command.type === 'phone-number-save' && command.data && typeof command.data === 'object') {
       command.data = { ...command.data, voiceKey: command.data.mode === 'voice_ai' && who.session ? { session: who.session.id, user: who.userId || '', agency: who.agencyId || '' } : null };
     }
-    if (['document-send', 'document-link', 'estimate-send', 'estimate-link', 'invoice-send', 'invoice-from-template', 'checkout-remind', 'email-campaign-schedule', 'message', 'review-request', 'reputation-settings'].includes(command.type)) command.data = { ...(command.data && typeof command.data === 'object' ? command.data : {}), origin: publicBase(req) };
+    if (['document-send', 'document-link', 'estimate-send', 'estimate-link', 'invoice-send', 'invoice-from-template', 'checkout-remind', 'email-campaign-schedule', 'message', 'review-request', 'reputation-settings'].includes(command.type)) command.data = { ...(command.data && typeof command.data === 'object' ? command.data : {}), origin: await clientBase(req, id) };
     const removedVideo = command.type === 'delete' && command.key === 'videoTestimonials' ? (await store.load(id)).videoTestimonials?.find(row => row.id === command.id) : null;
     const dropsFiles = (command.type === 'delete' && command.key === 'files') || command.type === 'media-empty-trash';
     const keysBefore = dropsFiles && r2 ? r2KeysOf((await store.load(id)).files) : null;
