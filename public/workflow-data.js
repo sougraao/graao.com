@@ -2,6 +2,7 @@
 // filters, actions with their fields, condition subjects and operators, and template variables.
 import { tr } from './i18n.js';
 import { connectorActionGroups, connectorTriggerGroups } from './connectors-data.js';
+import { artImageModes, artQualities, contentColumns, contentFormats } from './content-data.js';
 
 // Field kinds: text, textarea, number, select (static options), ref (options from workspace records), tags, time, datetime, conditions.
 const f = (key, label, kind = 'text', extra = {}) => ({ key, label, kind, ...extra });
@@ -268,6 +269,21 @@ export const triggerCatalog = [
       f('status', 'Resultado', 'select', { options: [['published', 'Publicado'], ['failed', 'Falhou'], any('Publicado ou falhou')] }),
       f('network', 'Rede', 'select', { options: [any('Qualquer rede'), ...socialNetworks] }),
       f('categoryId', 'Categoria', 'ref', { source: 'socialCategories', empty: 'Qualquer categoria' })
+    ] }
+  ] },
+  // Conteúdo automático (Marketing → Conteúdo automático): o horário que abre o dia, a pesquisa pronta e o card que mudou de coluna. Sem contato.
+  { group: 'Conteúdo', items: [
+    { type: 'daily_schedule', label: 'Horário do dia', icon: 'clock', scheduled: true, description: 'Uma vez por dia (ou só nos dias úteis, ou num dia da semana), no horário escolhido, no fuso da subconta. Não tem contato: use ações que não precisam de contato, como Pesquisar pautas do dia. {{trigger.date}} traz a data.', fields: [
+      f('frequency', 'Frequência', 'select', { options: [['daily', 'Todo dia'], ['weekdays', 'Dias úteis (segunda a sexta)'], ['weekly', 'Toda semana']] }),
+      f('weekday', 'Dia da semana', 'select', { options: weekdays, when: { frequency: 'weekly' } }),
+      f('time', 'Horário', 'time', { value: '07:00' })
+    ] },
+    { type: 'content_radar_ready', label: 'Pesquisa do dia pronta', icon: 'spark', description: 'Quando a pesquisa do dia termina e grava as pautas em Marketing → Conteúdo automático (pela automação, pela tela ou pelo chat). Não tem contato. Use {{trigger.topics}} (quantas pautas), {{trigger.best}} (a mais quente) e {{trigger.heat}} (o calor dela, de 0 a 100).', fields: [
+      f('minHeat', 'Só se a pauta mais quente tiver calor de pelo menos', 'number', { min: 0, max: 100, value: 0 })
+    ] },
+    { type: 'content_card_moved', label: 'Card de conteúdo mudou de coluna', icon: 'flow', description: 'Quando um card do quadro de Conteúdo automático muda de coluna, pela tela, pelo chat ou pela IA. Não tem contato. Use {{trigger.number}}, {{trigger.title}}, {{trigger.from}} e {{trigger.to}}; {{trigger.cardId}} vai para Montar arte na Prancheta.', fields: [
+      f('to', 'Foi para a coluna', 'select', { options: [any('Qualquer coluna'), ...contentColumns] }),
+      f('format', 'Formato', 'select', { options: [any('Qualquer formato'), ...contentFormats] })
     ] }
   ] },
   { group: 'Agendamentos', items: [
@@ -586,6 +602,23 @@ export const actionCatalog = [
       f('pin', 'Fixar na tela', 'select', { options: [['no', 'Não, só o alerta'], ['yes', 'Sim, fixar até trocar']] })
     ] }
   ] },
+  // Conteúdo automático: as três etapas do kit (pesquisa, copy e arte). Gravam no quadro de conteúdo; nada é postado.
+  { group: 'Conteúdo', items: [
+    { type: 'content_research', label: 'Pesquisar pautas do dia', icon: 'spark', ai: true, fixedVars: true, description: 'A IA pesquisa na web as notícias e discussões do dia para o perfil de conteúdo da subconta (Marketing → Conteúdo automático), dá a cada pauta uma nota de calor de 0 a 100, sempre com fonte e data, e grava a pesquisa. As pautas mais quentes viram ideias no quadro. Nada é postado. Guarda {{vars.pesquisa_pautas}}, {{vars.pesquisa_melhor}}, {{vars.pesquisa_calor}} e {{vars.ideias_criadas}}. Usa a OpenAI de quem salvou o fluxo.', fields: [
+      f('topics', 'Quantas pautas pesquisar', 'number', { min: 3, max: 10, value: 7 }),
+      f('ideaHeat', 'Virar ideia no quadro a partir do calor', 'number', { min: 0, max: 100, value: 70 }),
+      f('maxIdeas', 'No máximo quantas ideias novas', 'number', { min: 0, max: 5, value: 3 })
+    ] },
+    { type: 'content_write', label: 'Escrever posts do dia', icon: 'spark', ai: true, fixedVars: true, description: 'A IA escolhe as melhores pautas (primeiro as ideias priorizadas do quadro, depois a pesquisa do dia) e escreve os posts no tom do perfil de conteúdo e das lições: gancho, slides, legenda e fontes. Os cards vão para Texto para aprovar; nada é postado. Respeita a meta de posts por dia. Guarda {{vars.cards_escritos}} (os números dos cards). Usa a OpenAI de quem salvou o fluxo.', fields: [
+      f('count', 'Quantos posts (0 = a meta do perfil)', 'number', { min: 0, max: 5, value: 0 }),
+      f('minHeat', 'Só pautas da pesquisa com calor de pelo menos', 'number', { min: 0, max: 100, value: 60 })
+    ] },
+    { type: 'content_art', label: 'Montar arte na Prancheta', icon: 'spark', ai: true, fixedVars: true, description: 'Monta o carrossel de um card aprovado na Prancheta, num frame de carrossel com um slide de 1080 × 1350 para cada parte: texto em camadas editáveis, cores, fontes e estilo visual da marca. Imagens geradas por IA são pagas: a automação só gera com a permissão ligada no perfil de conteúdo (Arte → As automações podem gerar imagens pagas); sem ela, monta sem imagem e avisa no card. O card vai para Pronto para postar e a pessoa confere antes de mandar ao Planejador social. Guarda {{vars.arte_link}} e {{vars.arte_id}}. Usa a OpenAI de quem salvou o fluxo.', fields: [
+      f('card', 'Card (número ou id, aceita variáveis)', 'text', { required: true, value: '{{trigger.cardId}}' }),
+      f('images', 'Imagens com IA', 'select', { options: [any('Como no perfil de conteúdo'), ...artImageModes] }),
+      f('quality', 'Qualidade das imagens', 'select', { options: [any('Como no perfil de conteúdo'), ...artQualities] })
+    ] }
+  ] },
   { group: 'IA', items: [
     { type: 'conversation_ai', label: 'Bot de IA na conversa', icon: 'chat', ai: true, description: 'Um agente de IA publicado lê a conversa com o contato e responde à última mensagem dele, com a base de conhecimento do agente. Ele passa a conversa para a equipe quando o cliente pede uma pessoa ou quando não sabe responder, encerra quando o cliente se despede e, com um serviço escolhido, oferece horários livres e marca o escolhido. A resposta fica em {{vars.nome}}.', fields: [
       f('agentId', 'Agente (publicado)', 'ref', { source: 'agents', required: true, empty: 'Escolha o agente' }),
@@ -830,6 +863,9 @@ export function stepSummary(step, s) {
     case 'company_clear': return ({ all: 'Todos os campos', contact: 'Telefone, e-mail e site', address: 'Endereço completo' })[c.field] || c.field || '';
     case 'email_verify': return c.invalidTag ? `Inválido → tag ${c.invalidTag}` : '→ vars.email_status';
     case 'marketing_audit': return `→ vars.${c.variable || 'auditoria'}`;
+    case 'content_research': return `${c.topics || 7} pautas · ideia a partir de ${c.ideaHeat ?? 70}`;
+    case 'content_write': return Number(c.count) ? `${c.count} post(s)` : 'meta do perfil';
+    case 'content_art': return [String(c.card || '').startsWith('{{') ? 'card do gatilho' : `card ${c.card || '…'}`, (artImageModes.find(([key]) => key === c.images) || [])[1]].filter(Boolean).join(' · ');
     case 'merge_contact': return `${({ email: 'Mesmo e-mail', phone: 'Mesmo telefone' })[c.by] || 'Mesmo e-mail ou telefone'} · ${c.keep === 'oldest' ? 'mantém o mais antigo' : 'mantém este'}`;
     case 'list_format': return c.variable ? `→ vars.${c.variable}` : '';
     case 'whatsapp_window': return `→ vars.${c.variable || 'janela_whatsapp'}`;

@@ -30,7 +30,7 @@ export function createOfferPageRoutes(deps) {
 }
 
 export function createOfferApiRoutes(deps) {
-  const { store, ready, error, workspaceSegment, abacate, change, grantOffer, payload, publicAccountPolicy, publicBase } = deps;
+  const { store, ready, error, workspaceSegment, abacate, change, grantOffer, payload, publicAccountPolicy, publicBase, clientBase = req => publicBase(req) } = deps;
   const offerApi = new RegExp(`^/api/offer/${workspaceSegment}/([0-9a-f-]{36})$`);
   return async function offerApiRoutes({ req, p, method, json }) {
     const offerCall = p.match(offerApi);
@@ -50,7 +50,7 @@ export function createOfferApiRoutes(deps) {
         const { emailed } = await grantOffer(workspace, offerId, result.id);
         return json({ enrolled:true, emailed });
       }
-      const origin = publicBase(req), page = `${origin}/oferta/${workspace}/${offerId}`;
+      const origin = publicBase(req), page = `${await clientBase(req, workspace)}/oferta/${workspace}/${offerId}`;
       const payment = await abacate.chargeInvoice(agencyId, workspace, result.id, origin, { returnUrl:`${page}?status=voltou`, completionUrl:`${page}?status=pago` });
       return json({ payUrl:payment.url });
     }

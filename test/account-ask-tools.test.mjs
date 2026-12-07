@@ -96,7 +96,7 @@ test('a escrita vira proposta com a linha do servidor e não roda', async () => 
 test('toda escrita do catálogo do MCP sabe dizer o que faz; as que criam dizem o quê', () => {
   for (const tool of mcpTools.filter(t => t.access !== 'read')) assert.equal(typeof tool.describe, 'function', tool.name);
   assert.deepEqual(Object.fromEntries(mcpTools.filter(t => t.creates).map(t => [t.name, t.creates])),
-    { create_social_post: 'post', create_contact: 'contact', create_task: 'task', create_opportunity: 'opportunity', create_appointment: 'appointment' });
+    { create_social_post: 'post', create_contact: 'contact', create_task: 'task', create_opportunity: 'opportunity', create_appointment: 'appointment', add_content_idea: 'card' });
 });
 
 test('linhas do cartão do catálogo: nomes do estado e datas no fuso da subconta', async () => {

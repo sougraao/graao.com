@@ -1,7 +1,7 @@
 import { icon as i, brandIcon } from './icons.js';
 import { tr } from './i18n.js';
 import { avatar, badge, date, empty, h, money, search, tabs } from './screens.js';
-import { slaRecords } from './conversations.js';
+import { chatScope, slaRecords } from './conversations.js';
 import { conversationAiBar } from './conversation-ai.js';
 import { messageParts, textPieces } from './message-media.js';
 import { composerAction, composerChannels, fixedRuleValues, inboxFilterFields, inboxRule, inboxSorts, replyChannel } from './inbox-data.js';
@@ -198,7 +198,7 @@ function navPanel(c, st, all) {
     <button class="secondary" data-act="import">${i('upload',16)} Importar</button>
     ${search(c.query,'Buscar conversas…')}
     <h3>Minha caixa</h3><ul>${boxes.map(([box,label,ico]) => item(box,label,ico)).join('')}</ul>
-    <ul>${item('team','Caixa da equipe','inbox')}${item('internal','Chat interno','chat')}</ul>
+    <ul>${item('team','Caixa da equipe','inbox')}${chatScope(c.access?.modules).team ? item('internal','Chat interno','chat') : ''}</ul>
     <h3>Visões</h3><ul>${c.s.inboxViews.map(v => item(`view:${v.id}`, v.name, 'filter',
       `<button class="icon-btn view-delete" data-inbox-delete-view="${v.id}" aria-label="Excluir a visão ${h(v.name)}" title="Excluir visão">${i('trash',14)}</button>`)).join('')}</ul>
     <button class="text-link create-view" data-inbox-create-view>${i('plus',14)} Criar visão</button></aside>`;
@@ -331,10 +331,11 @@ function contactPanel(c, st, all) {
     <nav class="contact-rail" aria-label="Seções do contato">${rail.map(([id,label,ico]) => `<button class="icon-btn ${st.panel === id ? 'selected' : ''}" data-inbox-panel="${id}" aria-pressed="${st.panel === id}" aria-label="${label}" title="${label}" ${t ? '' : 'disabled'}>${i(ico,17)}</button>`).join('')}</nav></aside>`;
 }
 
-function teamChat(c) {
+/** `alone`: a página é só o chat (quem não tem as conversas com clientes), sem o painel de caixas para abrir. */
+function teamChat(c, alone = false) {
   const mine = me(c);
   return `<section class="team-chat" aria-label="Chat interno"><div class="thread-list-head">
-      <button class="icon-btn" data-inbox-nav aria-label="${inboxState(c).nav ? 'Recolher' : 'Expandir'} painel de caixas">${i(inboxState(c).nav ? 'left' : 'right',16)}</button>
+      ${alone ? '' : `<button class="icon-btn" data-inbox-nav aria-label="${inboxState(c).nav ? 'Recolher' : 'Expandir'} painel de caixas">${i(inboxState(c).nav ? 'left' : 'right',16)}</button>`}
       <h2>Chat interno</h2><small>Visível só para a equipe deste workspace.</small></div>
     <div class="thread-messages">${c.s.teamMessages.map(m => `<div class="message ${m.author === mine ? 'outbound' : ''}">
       <small><b>${h(m.author)}</b> · ${date(m.created,c,true)}</small><p>${messageContent(m.body)}</p></div>`).join('') || empty('Nenhuma mensagem da equipe','Combine retornos e passe contexto sem que o contato veja.','chat')}</div>
@@ -344,6 +345,9 @@ function teamChat(c) {
 
 export function inboxPage(c) {
   const st = inboxState(c);
+  const scope = chatScope(c.access?.modules);
+  if (!scope.clients) return `<div class="conversation-page"><div class="inbox-shell internal">${teamChat(c, true)}</div></div>`;
+  if (!scope.team && st.box === 'internal') st.box = 'team';
   if (st.box.startsWith('view:') && !c.s.inboxViews.some(v => `view:${v.id}` === st.box)) st.box = 'team';
   const all = inboxThreads(c.s);
   const internal = st.box === 'internal';
@@ -368,9 +372,10 @@ export async function inboxClick(b, d, ctx) {
   if (d.inboxRuleRemove) { st.rules.splice(Number(d.inboxRuleRemove), 1); render(); return true; }
   if ('inboxRulesClear' in d) { st.rules = []; render(); return true; }
   if ('inboxNew' in d) {
-    dialog('Iniciar uma nova conversa', `<p>Converse com contatos ou alinhe o atendimento com a equipe.</p><div class="new-conversation">
+    const team = chatScope(c.access?.modules).team;
+    dialog('Iniciar uma nova conversa', `<p>${team ? 'Converse com contatos ou alinhe o atendimento com a equipe.' : 'Converse com um ou mais contatos.'}</p><div class="new-conversation">
       <button type="button" class="choice" data-act="new-thread">${i('contacts',22)}<strong>Mensagem para contatos</strong><span>Abra a conversa com um ou mais contatos.</span></button>
-      <button type="button" class="choice" data-inbox-box="internal">${i('users',22)}<strong>Mensagem para a equipe</strong><span>Fale com colegas no chat interno.</span></button></div>`);
+      ${team ? `<button type="button" class="choice" data-inbox-box="internal">${i('users',22)}<strong>Mensagem para a equipe</strong><span>Fale com colegas no chat interno.</span></button>` : ''}</div>`);
     return true;
   }
   if ('inboxFilter' in d) {

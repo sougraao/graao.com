@@ -5,7 +5,7 @@ import { paymentLinkCsp, paymentLinkPath, renderPaymentLinkPage, sellableLink } 
 import { NEXT_ROUTE } from './next-route.mjs';
 
 export function createPaymentLinkRoutes(deps) {
-  const { store, ready, error, workspaceSegment, abacate, allowPurchase = () => true, change, payload, publicAccountPolicy, publicBase, clientPortal, withPixels } = deps;
+  const { store, ready, error, workspaceSegment, abacate, allowPurchase = () => true, change, payload, publicAccountPolicy, publicBase, clientBase = req => publicBase(req), clientPortal, withPixels } = deps;
   const pagePath = new RegExp(`^/pagar/${workspaceSegment}/([0-9a-f-]{36})/?$`);
   const apiPath = new RegExp(`^/api/pagar/${workspaceSegment}/([0-9a-f-]{36})$`);
   const sellable = (state, linkId) => {
@@ -41,7 +41,7 @@ export function createPaymentLinkRoutes(deps) {
       const agencyId = current.agencyId || AGENCY_ID;
       if (!(await abacate.connected(agencyId, workspace))) throw error('O pagamento online deste link ainda não está disponível. Fale com a equipe.', 409);
       const result = await change(workspace, { type: 'payment-link-checkout', id: linkId, data: { name: input.name, email: input.email } });
-      const origin = publicBase(req), back = `${origin}${paymentLinkPath(workspace, linkId)}`;
+      const origin = publicBase(req), back = `${await clientBase(req, workspace, current)}${paymentLinkPath(workspace, linkId)}`;
       const payment = await abacate.chargeInvoice(agencyId, workspace, result.id, origin, { returnUrl: `${back}?status=voltou`, completionUrl: `${back}?status=pago` });
       return json({ payUrl: payment.url });
     }

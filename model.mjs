@@ -51,6 +51,7 @@ import { academyBeforeDelete } from './community-academy.mjs';
 import { offerBeforeDelete, offerAccessCommand, offerCheckout, offerCollections, offerFields } from './offer-model.mjs';
 import { pipelineCommand, stageColors } from './pipeline-model.mjs';
 import { createEngine, workflowRecord } from './workflow-engine.mjs';
+import { contentCommand, contentDefaults } from './content-model.mjs';
 import { pranchetaFileRecord, createCanonicalTemplates, checkPranchetaSave, applyPranchetaSave } from './prancheta-model.mjs';
 import { directories } from './ui/gbp-data.js';
 import { brandCollections, brandFields } from './brand-model.mjs';
@@ -76,6 +77,7 @@ export const defaults = {
   threads: [], teamMessages: [], inboxViews: [],
   dashboards:[defaultDashboard()], dashboardReports:[], customReports:[], studioProjects:[], pranchetaFiles:[],
   ...productionDefaults(),
+  ...contentDefaults(),
   ...Object.fromEntries([...crmCollections, ...socialCollections, ...productionCollections, ...chatCollections, ...blogCollections, ...storeCollections, ...webinarCollections, ...qrCollections, ...liveCollections, ...communityCollections, ...communityEventCollections, ...eventPlanCollections, ...eventSendCollections, ...credentialCollections, ...certificateCollections, ...ticketCollections, ...sequenceCollections, ...loyaltyCollections, ...schedulingCollections, ...meetingCollections, ...offerCollections, ...driveCollections, ...documentCollections, ...estimateCollections, ...invoiceCollections, ...emailCollections, ...checkoutCollections, ...catalogCollections].map(key => [key, []])),
   eventSendSettings: eventSendDefaults(),
   paymentSettings: paymentDefaults(),
@@ -101,6 +103,7 @@ export function hydrateWorkspace(state) {
   state.listings ??= {};
   state.wallet ??= walletDefaults(); state.labs ??= labsDefaults(); state.seo ??= seoDefaults(); state.seoAudits ??= []; state.visibility ??= visibilityDefaults(); state.visibilityRuns ??= [];
   for (const [key, value] of Object.entries(productionDefaults())) state[key] ??= value;
+  for (const [key, value] of Object.entries(contentDefaults())) state[key] ??= value;
   eventSendSettingsOf(state);
   affiliateSettings(state);
   adSettingsOf(state);
@@ -644,6 +647,12 @@ function executeCommand(s, command, { workspace = 'demo', trackClick = true } = 
   }
   // Produção (production-model.mjs): demandas e equipe padrão. `command.person` vem do servidor (routes/action.mjs).
   if (type.startsWith('demand-') || type === 'production-team-save') { const out = productionCommand(s, { ...command, data:d }, { add, now, uid, workspace }); if (out !== undefined) return out; }
+  // Conteúdo automático (content-model.mjs): perfil, quadro, rodadas pedidas e os três fluxos prontos. content-apply e
+  // content-art-file são só do servidor (fora de authorization.mjs, então /api/action recusa).
+  if (typeof type === 'string' && type.startsWith('content-')) {
+    const out = contentCommand(s, { ...command, data: d }, { add, now, uid, run, save: (key, data, itemId = '') => executeCommand(s, { type: 'save', key, id: itemId, data }, { workspace }) });
+    if (out !== undefined) return out;
+  }
   if (type === 'chat-start' || type === 'chat-send') return chatCommand(s, { ...command, data:d }, { add, now, run });
   if (type === 'blog-view') return blogView(s, id);
   if (type === 'offer-checkout') return offerCheckout(s, id, d, { add, run });

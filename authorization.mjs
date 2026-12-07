@@ -7,7 +7,7 @@ const moduleKeys = new Set(subAccountModules.map(([key]) => key));
 const readModules = {
   ...moduleOfRecord, fiscal: 'settings',
   messages: 'conversations', manualActions: 'conversations', threads: 'conversations',
-  teamMessages: 'conversations', inboxViews: 'conversations', conversationSla: 'conversations',
+  teamMessages: 'team-chat', inboxViews: 'conversations', conversationSla: 'conversations',
   linkTickets: 'conversations', linkClicks: 'conversations',
   runs: 'automation', deletedWorkflows: 'automation', submissions: 'sites',
   eventSendSettings: 'marketing', socialAccounts: 'marketing', socialPosts: 'marketing', socialImports: 'marketing',
@@ -17,7 +17,9 @@ const readModules = {
   // Só leitura: demanda e equipe mudam só pelos comandos abaixo, nunca pelo `save` genérico (fora de writeModules).
   demands: 'production', productionFlows: 'production', productionTeam: 'production',
   // A contagem de demandas e a versão dos fluxos também são da Produção: quem não a tem não as recebe.
-  demandSeq: 'production', productionFlowsVersion: 'production'
+  demandSeq: 'production', productionFlowsVersion: 'production',
+  // Conteúdo automático: só leitura; o perfil, as pesquisas e o quadro mudam só pelos comandos content-* abaixo.
+  contentStudio: 'marketing', contentRadars: 'marketing', contentCards: 'marketing'
 };
 const productionRecords = Object.keys(readModules).filter(key => readModules[key] === 'production');
 
@@ -43,7 +45,10 @@ const commandModules = {
   'event-plan-duplicate': 'marketing', 'event-plan-orchestrate': 'marketing',
   'event-message-preview': 'marketing', 'event-message-schedule': 'marketing', 'event-message-cancel': 'marketing', 'event-message-retry': 'marketing', 'event-groups-save': 'marketing', 'event-send-settings': 'marketing',
   'prancheta-export-media': 'marketing', 'prancheta-to-social': 'marketing', 'prancheta-template': 'marketing',
-  message: 'conversations', thread: 'conversations', 'team-message': 'conversations',
+  'content-settings': 'marketing', 'content-idea': 'marketing', 'content-card': 'marketing', 'content-move': 'marketing', 'content-adjust': 'marketing',
+  'content-priority': 'marketing', 'content-lesson': 'marketing', 'content-lesson-remove': 'marketing', 'content-run': 'marketing', 'content-setup': 'marketing',
+  'content-photo': 'marketing', 'content-photo-remove': 'marketing', 'content-results': 'marketing', 'content-review': 'marketing',
+  message: 'conversations', thread: 'conversations', 'team-message': 'team-chat',
   'manual-action': 'conversations', 'conversation-sla': 'conversations', 'dismiss-sla': 'conversations',
   pipeline: 'opportunities', stage: 'opportunities', import: 'contacts',
   'opportunity-import': 'opportunities', 'opportunity-move': 'opportunities',
@@ -81,6 +86,9 @@ const snapshotSources = ['contacts', 'opportunities', 'conversations', 'calendar
 const contactDirectory = ['conversations', 'opportunities', 'calendars', 'payments', 'automation', 'memberships'];
 
 export const denies = (message, status = 403) => Object.assign(new Error(message), { status });
+// Avisos das automações no Chat interno ("Lead pago: …"): trazem nome de lead, então ficam só com quem tem Conversas com
+// clientes. Os antigos não têm `kind`; o autor 'Automação' é o que o fluxo sempre gravou.
+export const isAutomationNotice = row => row?.kind === 'automation' || row?.author === 'Automação';
 // A Produção não segue a lista de módulos: vale só o `production` que userAccess e effectiveAccess calcularam (spec 11.1).
 export const hasModule = (access, module) => module === 'production' ? access.production === true
   : access.modules === null || access.modules?.includes(module) === true;
@@ -103,6 +111,8 @@ export function effectiveAccess(agency, rawActor, workspaceId, personal = false)
   const plan = personal ? null : agency.plans?.find(row => row.id === agency.accounts?.[workspaceId]?.plan);
   const planModules = Array.isArray(plan?.modules) ? merged(plan.modules).filter(module => moduleKeys.has(module)) : null;
   const modules = planModules === null ? actor.modules : planModules.filter(module => hasModule(actor, module));
+  // O Chat interno também é da equipe da agência: o plano SaaS não o corta.
+  if (planModules !== null && !planModules.includes('team-chat') && hasModule(actor, 'team-chat')) modules.push('team-chat');
   // A Produção é ferramenta interna da agência: o plano SaaS não a corta. Some numa subconta que não está ativa
   // ou que a pessoa (função de conta) não tem em `accounts`.
   const member = personal || actor.accounts == null || (Array.isArray(actor.accounts) && actor.accounts.includes(workspaceId));
@@ -149,6 +159,8 @@ export function requireWorkspaceCommand(access, command) {
   requireModule(access, module);
   if (type === 'dashboard-report') requireModule(access, 'reporting', ...snapshotSources);
   if (type === 'event-plan-orchestrate') requireModule(access, 'contacts', 'calendars');
+  // Ligar os fluxos de Conteúdo automático grava fluxos: precisa também de Automações.
+  if (type === 'content-setup') requireModule(access, 'automation');
   // O envio sai pelo WhatsApp da subconta.
   if (/^event-(message|send|groups)-/.test(type)) requireModule(access, 'conversations');
 }
@@ -223,6 +235,7 @@ export function workspaceView(access, state) {
   for (const [key, module] of Object.entries(readModules)) {
     if (hasModule(access, module) && Object.hasOwn(state, key)) view[key] = state[key];
   }
+  if (!hasModule(access, 'conversations') && Array.isArray(view.teamMessages)) view.teamMessages = view.teamMessages.filter(row => !isAutomationNotice(row));
   if (!hasModule(access, 'contacts') && contactDirectory.some(module => hasModule(access, module))) {
     const messaging = hasModule(access, 'conversations');
     view.contacts = state.contacts.map(({ id, name, email, phone, company, tags }) =>

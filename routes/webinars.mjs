@@ -6,7 +6,7 @@ import { calendarFile, registrationPage, roomPage } from '../ui/webinar-data.js'
 import { NEXT_ROUTE } from './next-route.mjs';
 
 export function createWebinarRoutes(deps) {
-  const { store, ready, error, workspaceSegment, change, payload, publicAccountPolicy, publicBase, publicPreview } = deps;
+  const { store, ready, error, workspaceSegment, change, payload, publicAccountPolicy, publicBase, clientBase = req => publicBase(req), publicPreview } = deps;
   const webinarPath = new RegExp(`^/w/${workspaceSegment}/([0-9a-f-]{36})(?:/(sala|agenda\\.ics))?/?$`);
   const webinarApi = new RegExp(`^/api/webinar/${workspaceSegment}/([0-9a-f-]{36})/register$`);
   return async function webinarRoutes({ req, res, p, method, url, json }) {
@@ -30,7 +30,7 @@ export function createWebinarRoutes(deps) {
       if (part === 'agenda.ics') {
         if (!session) throw error('Sessão não encontrada.',404);
         res.writeHead(200, { 'Content-Type':'text/calendar; charset=utf-8', 'Content-Disposition':'attachment; filename="webinar.ics"' });
-        return res.end(calendarFile(webinar, session, `${publicBase(req)}/w/${workspace}/${webinarId}/sala?t=${registration.token}`));
+        return res.end(calendarFile(webinar, session, `${await clientBase(req, workspace, state)}/w/${workspace}/${webinarId}/sala?t=${registration.token}`));
       }
       const now = Date.now();
       if (active && session && webinar.active && method === 'GET' && now >= Date.parse(session.start) - webinar.openBefore * 60000 && now < Date.parse(session.start) + session.duration * 60000)

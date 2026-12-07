@@ -17,8 +17,8 @@ const productionTitles = {
   ver_producao: 'Ver a Produção', ver_demandas: 'Listar demandas', criar_demanda: 'Criar demanda',
   mover_demanda: 'Mover demanda', comentar_demanda: 'Comentar demanda', alterar_demanda: 'Alterar demanda'
 };
-const createdKind = { contact: 'um contato criado', task: 'uma tarefa criada', opportunity: 'uma oportunidade criada', appointment: 'um compromisso criado', post: 'um post criado', demand: 'uma demanda criada' };
-const targets = [['contactId', 'contact'], ['taskId', 'task'], ['opportunityId', 'opportunity'], ['appointmentId', 'appointment'], ['postId', 'post'], ['workflowId', 'workflow']];
+const createdKind = { contact: 'um contato criado', task: 'uma tarefa criada', opportunity: 'uma oportunidade criada', appointment: 'um compromisso criado', post: 'um post criado', card: 'um card de conteúdo criado', demand: 'uma demanda criada' };
+const targets = [['contactId', 'contact'], ['taskId', 'task'], ['opportunityId', 'opportunity'], ['appointmentId', 'appointment'], ['postId', 'post'], ['workflowId', 'workflow'], ['cardId', 'card']];
 
 // Nenhuma exclusão pelo chat: é o caso mais caro de errar, e a tela continua fazendo.
 const erases = name => /delete|remove|excluir|apagar/i.test(name);

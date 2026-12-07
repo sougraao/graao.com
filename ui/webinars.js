@@ -1,5 +1,6 @@
 // Sites → Webinars: sessions, registration page, reminders and registrants.
 import { icon } from './icons.js';
+import { clientOrigin } from './app-link.js';
 import { h, pageShell } from './screens.js';
 import { siteTabs } from './forms.js';
 import { sessionEnd, whenLong } from './webinar-data.js';
@@ -80,7 +81,7 @@ function registrantsHtml(c, webinar) {
 
 function shareHtml(c, webinar) {
   if (!webinar.active) return `<div class="surface empty fb-integrate-off">${icon('lock', 24)}<strong>Abra as inscrições para compartilhar</strong><p>A página funciona depois de publicar.</p><button class="primary" data-wb-publish="on">Abrir inscrições</button></div>`;
-  const link = `${location.origin}${pageUrl(c, webinar)}`;
+  const link = `${clientOrigin(c)}${pageUrl(c, webinar)}`;
   return `<div class="fb-settings"><section class="surface padded"><h2>${icon('link', 16)} Página de inscrição</h2><div class="fb-copy"><input readonly value="${h(link)}" aria-label="Link de inscrição"><button class="secondary" data-wb-copy="${h(link)}">Copiar</button><a class="secondary" href="${h(link)}" target="_blank" rel="noopener">${icon('external', 14)} Abrir</a></div>
     <p class="dim">Crie um QR Code para esta página em Sites → QR Codes.</p></section></div>`;
 }

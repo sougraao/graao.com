@@ -21,7 +21,8 @@ export const agencyNavGroups = [['inicio', 'Início'], ['clientes', 'Clientes'],
 export const helpCenterUrl = 'https://doc.graao.com/';
 
 export const subAccountModules = [
-  ['dashboard', 'Painel'], ['conversations', 'Conversas'], ['calendars', 'Calendários'], ['contacts', 'Contatos'],
+  ['dashboard', 'Painel'], ['conversations', 'Conversas com clientes'], ['team-chat', 'Chat interno'],
+  ['calendars', 'Calendários'], ['contacts', 'Contatos'],
   ['opportunities', 'Oportunidades'], ['payments', 'Pagamentos'], ['ai-agents', 'Agentes de IA'],
   ['marketing', 'Marketing'], ['automation', 'Automação'], ['sites', 'Sites e Funis'], ['lives', 'Lives'], ['memberships', 'Área de Membros'],
   ['media', 'Arquivos e Mídia'], ['reputation', 'Reputação'], ['reporting', 'Relatórios'],

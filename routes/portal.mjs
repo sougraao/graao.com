@@ -12,7 +12,7 @@ import { NEXT_ROUTE } from './next-route.mjs';
 
 export function createPortalRoutes(deps) {
   const {
-    store, auth, ready, root, error, portalApi, portalPage, abacate, change, clientPortal, community, flushLater, grantOffer, payload, publicAccountPolicy, publicBase, requireActiveAccount, workspaceAccess
+    store, auth, ready, root, error, portalApi, portalPage, abacate, change, clientPortal, community, flushLater, grantOffer, payload, publicAccountPolicy, publicBase, clientBase = req => publicBase(req), requireActiveAccount, workspaceAccess
   } = deps;
   return async function portalRoute({ req, res, p, method, url, id, json, send, proto }) {
     const portalMatch = p.match(portalApi);
@@ -84,7 +84,7 @@ export function createPortalRoutes(deps) {
           const agencyId = state.agencyId || AGENCY_ID;
           if (!(await abacate.connected(agencyId, workspace))) throw error('A assinatura desta comunidade ainda não está disponível. Fale com a equipe.',409);
           const invoiceId = (await change(workspace,{ type:'community-plan-invoice', id:group.id, data:{ planId:plan.id, email:member.email, name:member.name, contactId:member.contactId || '', memberId:member.id } })).id;
-          const origin = publicBase(req), page = `${origin}/portal/${workspace}`;
+          const origin = publicBase(req), page = `${await clientBase(req, workspace, state)}/portal/${workspace}`;
           const payment = await abacate.chargeInvoice(agencyId, workspace, invoiceId, origin, { returnUrl:`${page}?plano=voltou`, completionUrl:`${page}?plano=pago` });
           await community.markPlanPending(workspace, courseId, member.id, invoiceId, input.answers);
           return json({ community: await community.read(workspace, await store.load(workspace), doc, member, courseId, {}), payUrl: payment.url });
@@ -95,7 +95,7 @@ export function createPortalRoutes(deps) {
           const agencyId = state.agencyId || AGENCY_ID;
           if (!(await abacate.connected(agencyId, workspace))) throw error('A venda de ingressos ainda não está disponível. Fale com a equipe.',409);
           const invoiceId = (await change(workspace,{ type:'community-event-ticket', id:event.id, data:{ email:member.email, name:member.name, contactId:member.contactId || '', memberId:member.id } })).id;
-          const origin = publicBase(req), page = `${origin}/portal/${workspace}`;
+          const origin = publicBase(req), page = `${await clientBase(req, workspace, state)}/portal/${workspace}`;
           const payment = await abacate.chargeInvoice(agencyId, workspace, invoiceId, origin, { returnUrl:`${page}?evento=voltou`, completionUrl:`${page}?evento=pago` });
           await community.markPending(workspace, courseId, event.id, member.id, invoiceId);
           return json({ community: await community.read(workspace, state, doc, member, courseId, {}), payUrl: payment.url });

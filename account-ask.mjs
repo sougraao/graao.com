@@ -7,6 +7,7 @@
 import { accountToolset } from './account-ask-tools.mjs';
 import { askTitle } from './ui/account-ask-data.js';
 import { subAccountModules } from './ui/agency-data.js';
+import { boardColumns, contentColumns } from './ui/content-data.js';
 
 const DAY = 864e5;
 const LIST = 12;
@@ -150,6 +151,17 @@ export function accountFacts({ view, metrics = {}, access, now = Date.now() }) {
     facts.reputation = { reviews, average, unanswered };
     lines.push(`Avaliações: ${reviews.length}, nota média ${average.toFixed(1).replace('.', ',')}, ${unanswered.length} sem resposta.`);
     for (const row of reviews.slice(0, 8)) lines.push(`- ${row.score} estrela(s) · ${clip(row.author, 60)} · ${f.day(row.created)} · "${clip(row.text, 140)}"${row.reply ? ' · respondida' : ''}`);
+  }
+
+  if (can(access, 'marketing') && ((s.contentCards || []).length || (s.contentRadars || []).length)) {
+    const cards = s.contentCards || [];
+    const count = Object.fromEntries(contentColumns.map(([id]) => [id, cards.filter(card => card.column === id).length]));
+    const waiting = cards.filter(card => card.column === 'review').sort((a, b) => (a.number || 0) - (b.number || 0));
+    const radar = (s.contentRadars || []).at(-1);
+    facts.content = { count, waiting, radar };
+    lines.push(`Conteúdo automático: ${boardColumns.map(([id, name]) => `${count[id]} em ${name}`).join(', ')}. Os cards são chamados pelo número (#N).`);
+    if (waiting.length) lines.push(`Esperando aprovação do texto: ${waiting.slice(0, LIST).map(card => `#${card.number} ${clip(card.title, 80)}`).join('; ')}.`);
+    if (radar) lines.push(`Última pesquisa do dia: ${radar.date}, ${radar.topics.length} assuntos${radar.topics[0] ? `, o mais quente: ${clip(radar.topics[0].title, 100)} (calor ${radar.topics[0].heat})` : ''}.`);
   }
 
   if (can(access, 'automation')) {

@@ -97,7 +97,9 @@ export function blankAgency() {
     subFeatures: Object.fromEntries(subFeatures.map(([key]) => [key, { on: {}, rebill: [] }])),
     emailServices: { domain: '', added: '', accounts: [] },
     apps: { installs: [], resell: {} },
-    productionFlows: presetFlows(), productionFlowsVersion: 'preset-1', productionPush: []
+    productionFlows: presetFlows(), productionFlowsVersion: 'preset-1', productionPush: [],
+    // O Chat interno virou módulo próprio (03/12); a marca diz que as permissões salvas já foram atualizadas.
+    teamChatSplit: true
   };
 }
 
@@ -119,6 +121,14 @@ export function hydrateAgency(state, id) {
   if (state.mobileApp && state.mobileApp.theme === undefined) state.mobileApp = { ...state.mobileApp, theme: null };
   // Agencies from before this option keep their sub-accounts running until they turn it on.
   if (!state.saas?.autoSuspend) state.saas = { ...fresh.saas, ...state.saas, autoSuspend: { ...fresh.saas.autoSuspend, enabled: false } };
+  // O Chat interno saiu de Conversas (03/12): quem tinha Conversas ganha também o Chat interno, uma vez só. Roda antes
+  // dos padrões abaixo, que trariam a marca preenchida. Depois dela, o dono que desmarcar o chat de alguém é obedecido.
+  if (!state.teamChatSplit) {
+    for (const user of state.users || []) {
+      if (Array.isArray(user.permissions) && user.permissions.includes('conversations') && !user.permissions.includes('team-chat')) user.permissions.push('team-chat');
+    }
+    state.teamChatSplit = true;
+  }
   for (const [key, value] of Object.entries(fresh)) {
     if (state[key] === undefined) state[key] = value;
     else if (value && typeof value === 'object' && !Array.isArray(value) && !['accounts', 'integrations', 'reselling', 'systemEmails', 'labs'].includes(key)) state[key] = { ...value, ...state[key] };
@@ -1164,6 +1174,8 @@ export function agencyForWorkspace(agency, workspace, includePermissions = false
   const applies = item => !item.accounts?.length || item.accounts.includes(workspace);
   return {
     brand: platformBrand, name: agency.company.name, primary: agency.company.primary, secondary: agency.company.secondary || defaultSecondary, accent: agency.company.accent || defaultAccent, logo: agency.company.logo, logoDisplay: agency.company.logoDisplay || 'mark-name',
+    // White Label: the links the sub-account sends to its clients use this domain (ui/app-link.js clientOrigin).
+    domain: agency.company.domain || '',
     menuLinks: agency.menuLinks.filter(l => l.showOn !== 'Agency' && applies(l)).map(({ id, title, url: href, icon, openIn }) => ({ id, title, url: href, icon, openIn })),
     announcements: agency.announcements.filter(a => a.published && applies(a)).map(({ id, title, body, tone }) => ({ id, title, body, tone })),
     users: agency.users.filter(user => String(user.role || '').startsWith('Agency') || user.accounts?.includes(workspace))

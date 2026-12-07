@@ -1,6 +1,7 @@
 // Agency presentations: gallery + the deck editor (ui/deck-editor.js).
 // Legacy (form-based) presentations are converted to the deck format the first time they are opened.
 import { icon } from './icons.js';
+import { appOrigin } from './app-link.js';
 import { createCanonicalPresentationTemplates, createBlankPresentation, createPresentationFromTemplate } from './presentation-data.js';
 import { isDeck, deckFromLegacy, createDeck } from './deck-model.js';
 import { renderSlideSvg } from './deck-render.js';
@@ -159,7 +160,7 @@ function openShareDialog(env, presId) {
   const presObj = (agency.presentations || []).find(p => p.id === presId);
   if (!presObj) return;
   const hasShare = presObj.share?.id && (!presObj.share.expires || Date.parse(presObj.share.expires) > Date.now());
-  const publicUrl = hasShare ? `${location.origin}/apresentacao/${presObj.share.id}` : '';
+  const publicUrl = hasShare ? `${appOrigin(agency.company?.domain, location.origin)}/apresentacao/${presObj.share.id}` : '';
   env.dialog('Compartilhar apresentação', `
     <p style="color:var(--muted);font-size:13px;margin-bottom:14px;">Gere um link público somente leitura para enviar ao cliente. Qualquer pessoa com o link abre a apresentação no navegador, sem login.</p>
     ${hasShare ? `

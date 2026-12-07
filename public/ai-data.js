@@ -19,6 +19,7 @@ export const usageKinds = [
   ['agent-test', 'Conversas com agentes'],
   ['agent-build', 'Construtor de agentes'],
   ['social', 'Redes sociais (legendas e textos)'],
+  ['content', 'Conteúdo automático (pesquisa, copy e arte)'],
   ['email', 'E-mail marketing'],
   ['blog', 'Blogs'],
   ['workflow', 'Automações (workflows)'],

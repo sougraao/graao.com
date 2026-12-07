@@ -3,7 +3,7 @@ import {askLabels, askTitle} from './account-ask-data.js';
 import {rodapeHtml} from './rodape.js';
 import {icon as i, logo, brandName, bootScreen, domainBrand, rememberBrand} from './icons.js';
 import {nav,h,avatar,screens,publicView,money,fitLogo,setTabGate} from './screens.js';
-import { conversationSections, manualQueue, manualType, slaRecords, SLA_CHANNELS } from './conversations.js';
+import { chatScope, conversationSections, manualQueue, manualType, slaRecords, SLA_CHANNELS } from './conversations.js';
 import { createInboxFollower, patchInbox } from './inbox-live.js';
 import { deliveryFailures, inboxChange, inboxClick, inboxPage, inboxSubmit, mediaFailed, mediaLoaded, threadMoved } from './inbox.js';
 import { dashboardPreferences, installDashboardControls, reportGrid } from './dashboard-controls.js';
@@ -54,6 +54,7 @@ import { installCertificates } from './certificates.js';
 import { installTickets } from './tickets.js';
 import { installSequences } from './sequences.js';
 import { installLoyalty } from './loyalty.js';
+import { installContentStudio } from './content-studio.js';
 import { installScheduling } from './scheduling.js';
 import { installMeetings } from './meetings.js';
 import { installSeo } from './seo.js';
@@ -223,7 +224,9 @@ const entryHash = () => {
 };
 // A Produção não segue a lista de módulos (spec 11.1): vale o `production` que o servidor calculou.
 // O Chat com IA (Pergunte ao <subconta>) também não: vale o `ask` que o dono da agência liberou para a pessoa.
-const allowedView = id => id === 'ask' ? c.access?.ask === true : id === 'production' ? c.access?.production === true : id === 'my-demands' ? c.access?.agency !== true : id === 'launchpad' && launchpadOff() ? false : id === 'launchpad' || id === 'home' ? !c.access?.modules || c.access.modules.length > 0 : !c.access?.modules || c.access.modules.includes(id) || (id === 'sites' && c.access.modules.includes('lives')) || (id === 'prancheta' && (!c.access?.modules || c.access.modules.includes('marketing') || c.access.modules.includes('prancheta')));
+// A página Conversas serve a dois módulos: as conversas com clientes (`client-chats`) e o Chat interno (`team-chat`).
+const chatView = id => { const scope = chatScope(c.access?.modules); return id === 'conversations' ? scope.clients || scope.team : id === 'client-chats' ? scope.clients : id === 'team-chat' ? scope.team : undefined; };
+const allowedView = id => chatView(id) ?? (id === 'ask' ? c.access?.ask === true : id === 'production' ? c.access?.production === true : id === 'my-demands' ? c.access?.agency !== true : id === 'launchpad' && launchpadOff() ? false : id === 'launchpad' || id === 'home' ? !c.access?.modules || c.access.modules.length > 0 : !c.access?.modules || c.access.modules.includes(id) || (id === 'sites' && c.access.modules.includes('lives')) || (id === 'prancheta' && (!c.access?.modules || c.access.modules.includes('marketing') || c.access.modules.includes('prancheta'))));
 // The agency's installed app (mobile-shell.js); outside it nothing changes.
 let mobileShell = { active: () => false, start: () => '', header: () => '', paint() {} };
 let agencyUI, agencyEnv, agencyLoading, openingWorkspace;
@@ -265,7 +268,7 @@ const sessionDismissed=new Set();
 const inboxContext=()=>({c,mutate,render,flash,dialog,close});
 async function mutate(command){ const workspace=c.workspace;const d=await api(url('/api/action'),command);if(workspace===c.workspace){c.s=d.state;c.m=d.metrics;}return d.id; }
 const go=(view,tab='')=>{const next=`#${view}${tab?`/${tab}`:''}`; if(location.hash===next) route(); else location.hash=next;};
-const validTabs={media:['trash','folder'],launchpad:['initial','marketing','sales','website','commerce'],contacts:crmTabs.contacts.map(t=>t[0]),conversations:['all','unread','recent','starred',...conversationSections],calendars:['calendar','appointments','services','resources','field','booking','meetings'],opportunities:crmTabs.opportunities.map(t=>t[0]),automation:['workflows','folder','smart','review','deleted','overview','builder','settings','enrollments','logs'],payments:[...crmTabs.payments.map(t=>t[0]),'document','estimate',...invoiceTabs],sites:['funnels','websites','forms','submissions','funnel','form','form-analytics','surveys','survey-analytics','survey-submissions','quizzes','quiz-analytics','quiz-submissions','chat-widget','chat-insights','chat','blogs','blog','post','blog-settings','stores','store','webinars','webinar','lives','live','qr-codes','qr','analytics','editor','build'],marketing:['social','events',...emailTabs,'countdown','affiliates','ads','loyalty','brand','prancheta'],prancheta:['files','editor','templates'],memberships:['portal','portal-members','portal-settings','courses','course','communities','community','offers','certificates'],reporting:['reports','attribution','google-ads','meta-ads','overview','calls','snapshots','new','editor'],studio:['recent','projects','starred','templates','project','build'],reputation:reputationTabs,production:productionTabs,'ai-agents':['agent','edit','knowledge','base','templates','logs','usage'],settings:crmTabs.settings.map(t=>t[0])};
+const validTabs={media:['trash','folder'],launchpad:['initial','marketing','sales','website','commerce'],contacts:crmTabs.contacts.map(t=>t[0]),conversations:['all','unread','recent','starred',...conversationSections],calendars:['calendar','appointments','services','resources','field','booking','meetings'],opportunities:crmTabs.opportunities.map(t=>t[0]),automation:['workflows','folder','smart','review','deleted','overview','builder','settings','enrollments','logs'],payments:[...crmTabs.payments.map(t=>t[0]),'document','estimate',...invoiceTabs],sites:['funnels','websites','forms','submissions','funnel','form','form-analytics','surveys','survey-analytics','survey-submissions','quizzes','quiz-analytics','quiz-submissions','chat-widget','chat-insights','chat','blogs','blog','post','blog-settings','stores','store','webinars','webinar','lives','live','qr-codes','qr','analytics','editor','build'],marketing:['social','content','events',...emailTabs,'countdown','affiliates','ads','loyalty','brand','prancheta'],prancheta:['files','editor','templates'],memberships:['portal','portal-members','portal-settings','courses','course','communities','community','offers','certificates'],reporting:['reports','attribution','google-ads','meta-ads','overview','calls','snapshots','new','editor'],studio:['recent','projects','starred','templates','project','build'],reputation:reputationTabs,production:productionTabs,'ai-agents':['agent','edit','knowledge','base','templates','logs','usage'],settings:crmTabs.settings.map(t=>t[0])};
 function leaveAgentEditor() {
   if (editor) void editor.flush();
   editor = null;
@@ -321,11 +324,13 @@ function route(){ const [key,tab,project]=location.hash.slice(1).split('/');
     if (initial) { location.replace(initial); return; }
   }
   if (key === 'ask-ai' || key === 'marketplace') { location.hash = '#dashboard'; return; }
+  // Quem tem só o Chat interno não tem as abas do atendimento: um link antigo (#conversations/tickets) volta para o chat.
+  if (key === 'conversations' && tab && !allowedView('client-chats') && allowedView('team-chat')) { location.replace('#conversations'); return; }
   // Minhas demandas de quem abre a agência fica no painel da agência (spec 11.3).
   if (key === 'my-demands' && c.access?.agency) { location.replace('#agency/my-demands'); return; }
   // The AI Studio now lives inside Sites: old links keep working.
   if (key === 'studio') { location.replace(tab === 'project' && project ? `#sites/editor/${project}` : tab === 'build' ? '#sites/build' : '#sites/funnels'); return; }
-  const view = key === 'link' && allowedView('conversations') ? 'link'
+  const view = key === 'link' && allowedView('client-chats') ? 'link'
     : Object.hasOwn(screens,key) && allowedView(key) ? key : '';
   if (!view) {
     const initial = entryHash();
@@ -364,7 +369,9 @@ function route(){ const [key,tab,project]=location.hash.slice(1).split('/');
   if(view==='settings'&&nextTab==='connectors'){ if(c.connectorStatus?.workspace!==c.workspace) c.connectorStatus=null; render(); void refreshConnectors(); return; }
   render(); }
 const iconBtn=(name,label,attributes='',cls='icon-btn')=>`<button class="${cls}" aria-label="${tr(label)}" title="${tr(label)}" ${attributes}>${i(name,17)}</button>`;
-const navItem=([id,pt,ico])=>({href:`#${id}`,label:tr(pt),icon:ico,current:c.view===id,reorderable:true});
+// Quem tem só o Chat interno vê o item Conversas com o nome do que ele abre (menu, título e busca).
+const navLabel=([id,pt])=>id==='conversations'&&!allowedView('client-chats')?'Chat interno':pt;
+const navItem=n=>({href:`#${n[0]}`,label:tr(navLabel(n)),icon:n[2],current:c.view===n[0],reorderable:true});
 // Pergunte ao <subconta> entra logo depois do Painel, para quem o dono da agência liberou o Chat com IA.
 const askName=()=>askTitle(c.s?.profile?.name);
 const withAsk=list=>{
@@ -375,7 +382,8 @@ const withAsk=list=>{
 };
 function workspaceNav(){
   const items=nav.slice(0,-1).map((n,k)=>[n,k]).filter(([n])=>allowedView(n[0]));
-  const links=(c.agency?.menuLinks||[]).map(l=>l.openIn==='Inside the app'?{href:`#link/${l.id}`,label:tr(l.title),icon:l.icon,current:c.view==='link'&&c.tab===l.id,reorderable:allowedView('conversations')}:{href:l.url,label:tr(l.title),icon:l.icon,external:true});
+  // Um link aberto dentro do app só abre para quem atende clientes (veja `route`): só ele entra na ordem dos menus.
+  const links=(c.agency?.menuLinks||[]).map(l=>l.openIn==='Inside the app'?{href:`#link/${l.id}`,label:tr(l.title),icon:l.icon,current:c.view==='link'&&c.tab===l.id,reorderable:allowedView('client-chats')}:{href:l.url,label:tr(l.title),icon:l.icon,external:true});
   const primary=withAsk(items.filter(([,k])=>k<7).map(([n])=>navItem(n)));
   const growth=items.filter(([,k])=>k>=7).map(([n])=>navItem(n));
   const settings=allowedView('settings')?[navItem(nav.at(-1))]:[];
@@ -426,7 +434,7 @@ async function saveNavOrder(order,focus){
 }
 function appTopbar(){
   const session = c.access?.session;
-  const active=nav.find(x=>x[0]===c.view), page=c.view==='link'?c.agency?.menuLinks.find(l=>l.id===c.tab)?.title||'Link':c.view==='my-demands'?tr('Minhas demandas'):c.view==='ask'?tr(askName()):tr(active?.[1]);
+  const active=nav.find(x=>x[0]===c.view), page=c.view==='link'?c.agency?.menuLinks.find(l=>l.id===c.tab)?.title||'Link':c.view==='my-demands'?tr('Minhas demandas'):c.view==='ask'?tr(askName()):tr(active&&navLabel(active));
   const profileLabel = session?.name || tr('Perfil do workspace');
   const profileText = session?.name?.slice(0, 2).toUpperCase() || 'gr';
   return topbar({crumbs:[{label:c.s.profile.name,href:homeHash()},{label:page}],search:'data-act="search"',
@@ -1104,7 +1112,7 @@ function mountGlobalSearch(){
     try{accounts=JSON.parse(localStorage.getItem('ag_db_v1')||'{}').accounts||[];}catch{}
     items=[...agNavList.map(([k,label])=>({label,keywords:k,run:{agGo:k}})),...accounts.map(a=>({label:a.name||'Subconta',keywords:'subconta',searchOnly:true,run:{agGo:'accounts'}}))];
   }else{
-    items=[...nav.filter(x=>allowedView(x[0])).map(([k,label])=>({label:tr(label),keywords:k,run:{go:k}})),
+    items=[...nav.filter(x=>allowedView(x[0])).map(n=>({label:tr(navLabel(n)),keywords:n[0],run:{go:n[0]}})),
       ...(allowedView('contacts')?c.s.contacts.map(x=>({label:x.name,keywords:`${x.email||''} ${x.phone||''} contato`,searchOnly:true,run:{edit:'contacts',id:x.id}})):[])];
   }
   const list=searchList({items,placeholder:'Buscar módulos e contatos…',label:'Buscar no workspace',limit:8,empty:['Nada encontrado','Tente outro nome de módulo ou contato'],onSelect:item=>clickWith(host,item.run)});
@@ -1166,7 +1174,7 @@ function globalSearch(value){
     G('#search-results').innerHTML = `<div class="quick-list">${navHits.map(([k, pt, ico]) => `<button class="secondary" data-ag-go="${k}">${i(ico, 17)} ${pt}</button>`).join('')}${accHits.map(a => `<button class="secondary" data-ag-go="accounts">${avatar(a.name)} ${h(a.name)}</button>`).join('')}</div>`;
     return;
   }
-  G('#search-results').innerHTML=`<div class="quick-list">${nav.filter(x=>allowedView(x[0])&&x.join(' ').toLowerCase().includes(q)).slice(0,8).map(([k,pt,ico])=>`<button class="secondary" data-go="${k}">${i(ico,17)} ${pt}</button>`).join('')}${q&&allowedView('contacts')?c.s.contacts.filter(x=>`${x.name} ${x.email}`.toLowerCase().includes(q)).slice(0,5).map(x=>`<button class="secondary" data-edit="contacts" data-id="${x.id}">${avatar(x.name)} ${h(x.name)}</button>`).join(''):''}</div>`;
+  G('#search-results').innerHTML=`<div class="quick-list">${nav.filter(x=>allowedView(x[0])&&x.join(' ').toLowerCase().includes(q)).slice(0,8).map(n=>`<button class="secondary" data-go="${n[0]}">${i(n[2],17)} ${tr(navLabel(n))}</button>`).join('')}${q&&allowedView('contacts')?c.s.contacts.filter(x=>`${x.name} ${x.email}`.toLowerCase().includes(q)).slice(0,5).map(x=>`<button class="secondary" data-edit="contacts" data-id="${x.id}">${avatar(x.name)} ${h(x.name)}</button>`).join(''):''}</div>`;
 }
 document.addEventListener('input', e => {
   const el = e.target;
@@ -1411,6 +1419,7 @@ if(viewPath){
   installTickets({ c, mutate, flash, dialog, close, render });
   installSequences({ c, mutate, flash, dialog, close, render });
   installLoyalty({ c, mutate, flash, dialog, close, render });
+  installContentStudio({ c, mutate, flash, dialog, close, render, load });
   installScheduling({ c, mutate, flash, dialog, close, render });
   installMeetings({ c, mutate, flash, dialog, close, render });
   installPreferences({ c, mutate, flash, render });

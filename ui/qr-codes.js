@@ -1,6 +1,7 @@
 // Sites → QR Codes: dynamic codes (the printed code points to graao, so the destination can change later),
 // design, downloads and scan analytics.
 import { icon } from './icons.js';
+import { clientOrigin } from './app-link.js';
 import { h, pageShell } from './screens.js';
 import { siteTabs } from './forms.js';
 import { qrSvg } from './qr.js';
@@ -14,7 +15,7 @@ const badge = (label, tone = '') => `<span class="badge ${tone}">${h(label)}</sp
 const when = iso => iso ? new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(iso)) : '—';
 const types = [['url', 'Site ou link', 'site'], ['form', 'Formulário', 'list'], ['store', 'Loja', 'box'], ['blog', 'Blog', 'note'], ['webinar', 'Webinar', 'play'], ['live', 'Live no YouTube', 'play'], ['review', 'Link de avaliação', 'star'], ['whatsapp', 'WhatsApp', 'chat'], ['phone', 'Ligação', 'phone'], ['sms', 'SMS', 'send'], ['email', 'E-mail', 'mail']];
 const typeName = type => types.find(([id]) => id === type)?.[1] || type;
-const dynamic = (c, qr) => `${location.origin}/q/${c.workspace}/${qr.id}`;
+const dynamic = (c, qr) => `${clientOrigin(c)}/q/${c.workspace}/${qr.id}`;
 const targets = (c, type) => ({ form: c.s.forms.map(row => [row.id, row.name, row.active]), store: c.s.stores.map(row => [row.id, row.name, row.active]), blog: c.s.blogs.map(row => [row.id, row.name, row.active]), webinar: c.s.webinars.map(row => [row.id, row.name, row.active]), live: (c.s.liveSessions || []).map(row => [row.id, row.name, row.active]) })[type] || [];
 
 function listView(c) {

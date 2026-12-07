@@ -5,6 +5,7 @@ import { siteTabs } from './forms.js';
 import { qrSvg } from './qr.js';
 import { ask } from './ask.js';
 import { createInboxFollower } from './inbox-live.js';
+import { clientOrigin } from './app-link.js';
 import {
   ALERT_POSITIONS,
   ANIMATIONS,
@@ -48,7 +49,7 @@ const superchatTone = {
 // Marcas (YouTube, AbacatePay) com a cor delas, no lugar do ícone genérico.
 const mark = (id, size = 16) => `<span class="lv-mark" style="--lv-mark:${brandHighlight(id)}">${brandIcon(id, size)}</span>`;
 const sourceLabel = { pix: 'PIX', manual: 'Manual', youtube: 'YouTube', workflow: 'Automação' };
-const publicUrl = (c, live) => `${location.origin}/ao-vivo/${c.workspace}/${live.id}`;
+const publicUrl = (c, live) => `${clientOrigin(c)}/ao-vivo/${c.workspace}/${live.id}`;
 const overlayUrl = (c, live, only = '') =>
   `${location.origin}/overlay/${c.workspace}/${live.id}?secret=${encodeURIComponent(live.overlay?.secret || '')}${only ? `&only=${only}` : ''}`;
 
@@ -65,7 +66,7 @@ function qrPreviewInfo(c, live) {
     const qr = (c.s.qrCodes || []).find(row => row.id === live.qr.qrId);
     if (qr) {
       return {
-        url: `${location.origin}/q/${c.workspace}/${qr.id}`,
+        url: `${clientOrigin(c)}/q/${c.workspace}/${qr.id}`,
         fg: qr.fg || '#101828',
         bg: qr.bg || '#ffffff',
         label: live.qr?.label || qr.name || 'QR Code'
