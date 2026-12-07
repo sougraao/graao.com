@@ -2,7 +2,7 @@
 // as subcontas. No celular o menu expandido cobre a tela, então ali ele abre sempre recolhido e não guarda nada.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { rememberNav, savedNav } from '../ui/sidebar.js';
+import { orderedNavItems, rememberNav, savedNav } from '../ui/sidebar.js';
 
 function browser(width) {
   const saved = new Map();
@@ -43,4 +43,11 @@ test('sem acesso ao armazenamento o menu usa o padrão', t => {
   Object.defineProperty(globalThis, 'localStorage', { configurable: true, get() { throw new Error('bloqueado'); } });
   assert.equal(savedNav('agencia', true), true);
   assert.doesNotThrow(() => rememberNav('agencia', false));
+});
+
+test('a ordem pessoal ignora menus indisponíveis e acrescenta módulos novos', () => {
+  const menus = ['#dashboard', '#conversations', '#contacts', '#settings'].map(href => ({ href }));
+  const saved = ['#launchpad', '#contacts', '#conversations', '#contacts'];
+  assert.deepEqual(orderedNavItems(menus, saved).map(item => item.href), ['#contacts', '#conversations', '#dashboard', '#settings']);
+  assert.deepEqual(orderedNavItems(menus, []), menus);
 });
