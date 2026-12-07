@@ -44,6 +44,7 @@ import { affiliatesScreen } from './affiliates.js';
 import { adsReportScreen, adsScreen, reportingAdsTabs } from './ads.js';
 import { brandScreen } from './brand.js';
 import { loyaltyScreen } from './loyalty.js';
+import { contentStudioScreen } from './content-studio.js';
 import { preferencesScreen } from './preferences.js';
 import { walletScreen } from './wallet.js';
 import { labsScreen } from './labs.js';
@@ -288,11 +289,12 @@ function payments(c){
 }
 function marketing(c){
   const t=c.tab||'social';
-  const marketingTabs = [['social','Planejador social'],['events','Eventos'],['email','E-mails'],['countdown','Contadores'],['affiliates','Afiliados'],['ads','Anúncios'],['loyalty','Fidelidade'],['brand','Marca']];
+  const marketingTabs = [['social','Planejador social'],['content','Conteúdo automático'],['events','Eventos'],['email','E-mails'],['countdown','Contadores'],['affiliates','Afiliados'],['ads','Anúncios'],['loyalty','Fidelidade'],['brand','Marca']];
   if(t==='affiliates') return affiliatesScreen(c,{ marketingTabs });
   if(t==='ads') return adsScreen(c,{ marketingTabs });
   if(t==='brand') return brandScreen(c,{ marketingTabs });
   if(t==='loyalty') return loyaltyScreen(c,{ marketingTabs });
+  if(t==='content') return contentStudioScreen(c,{ marketingTabs });
   if(t==='social') return socialPlanner(c,{ pageShell, utabs, marketingTabs });
   if(t==='events') return eventPlanner(c,{ pageShell, utabs, marketingTabs });
   if(t==='countdown') return countdownScreen(c,{ marketingTabs });

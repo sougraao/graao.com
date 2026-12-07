@@ -147,6 +147,14 @@ A ação é o que o workflow faz depois do gatilho: enviar uma mensagem, mudar u
 | **Público personalizado da Meta** | Inclui ou tira o contato (e-mail e telefone com hash SHA-256) de um público personalizado da Meta, para anunciar para ele ou excluí-lo dos anúncios. O ID do público fica no Gerenciador de Públicos. Precisa do Meta Ads conectado em Marketing → Anúncios. |
 | **Mostrar alerta na live** | Coloca uma mensagem na tela do OBS de uma live ao vivo, como um SuperChat sem valor (não entra na arrecadação, na meta nem no ranking). Aceita variáveis, como "`{{contact.first_name}}` acabou de se inscrever!". Não precisa de contato. |
 
+## Conteúdo
+
+| Ação | Para que serve |
+| --- | --- |
+| **Pesquisar pautas do dia** | A IA pesquisa na web as notícias e discussões do dia para o perfil de conteúdo da subconta (Marketing → Conteúdo automático), dá a cada pauta uma nota de calor de 0 a 100, sempre com fonte e data, e grava a pesquisa. As pautas mais quentes viram ideias no quadro. Nada é postado. Guarda `{{vars.pesquisa_pautas}}`, `{{vars.pesquisa_melhor}}`, `{{vars.pesquisa_calor}}` e `{{vars.ideias_criadas}}`. Usa a OpenAI de quem salvou o fluxo. |
+| **Escrever posts do dia** | A IA escolhe as melhores pautas (primeiro as ideias priorizadas do quadro, depois a pesquisa do dia) e escreve os posts no tom do perfil de conteúdo e das lições: gancho, slides, legenda e fontes. Os cards vão para Texto para aprovar; nada é postado. Respeita a meta de posts por dia. Guarda `{{vars.cards_escritos}}` (os números dos cards). Usa a OpenAI de quem salvou o fluxo. |
+| **Montar arte na Prancheta** | Monta o carrossel de um card aprovado na Prancheta, num frame de carrossel com um slide de 1080 × 1350 para cada parte: texto em camadas editáveis, cores e fontes da marca e imagens geradas por IA (só a capa, uma por slide ou nenhuma). O card vai para Pronto para postar e a pessoa confere antes de mandar ao Planejador social. Guarda `{{vars.arte_link}}` e `{{vars.arte_id}}`. Usa a OpenAI de quem salvou o fluxo. |
+
 ## IA
 
 | Ação | Para que serve |

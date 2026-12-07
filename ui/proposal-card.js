@@ -29,6 +29,7 @@ const ROUTES = {
   opportunity: () => '#opportunities',
   appointment: () => '#calendars/appointments',
   post: () => '#marketing/social',
+  card: () => '#marketing/content',
   workflow: id => id ? `#automation/builder/${encodeURIComponent(id)}` : '#automation/workflows',
   demand: id => id ? `#production/${encodeURIComponent(id)}` : '#production'
 };

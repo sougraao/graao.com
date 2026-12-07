@@ -17,7 +17,9 @@ const readModules = {
   // Só leitura: demanda e equipe mudam só pelos comandos abaixo, nunca pelo `save` genérico (fora de writeModules).
   demands: 'production', productionFlows: 'production', productionTeam: 'production',
   // A contagem de demandas e a versão dos fluxos também são da Produção: quem não a tem não as recebe.
-  demandSeq: 'production', productionFlowsVersion: 'production'
+  demandSeq: 'production', productionFlowsVersion: 'production',
+  // Conteúdo automático: só leitura; o perfil, as pesquisas e o quadro mudam só pelos comandos content-* abaixo.
+  contentStudio: 'marketing', contentRadars: 'marketing', contentCards: 'marketing'
 };
 const productionRecords = Object.keys(readModules).filter(key => readModules[key] === 'production');
 
@@ -43,6 +45,8 @@ const commandModules = {
   'event-plan-duplicate': 'marketing', 'event-plan-orchestrate': 'marketing',
   'event-message-preview': 'marketing', 'event-message-schedule': 'marketing', 'event-message-cancel': 'marketing', 'event-message-retry': 'marketing', 'event-groups-save': 'marketing', 'event-send-settings': 'marketing',
   'prancheta-export-media': 'marketing', 'prancheta-to-social': 'marketing', 'prancheta-template': 'marketing',
+  'content-settings': 'marketing', 'content-idea': 'marketing', 'content-card': 'marketing', 'content-move': 'marketing', 'content-adjust': 'marketing',
+  'content-priority': 'marketing', 'content-lesson': 'marketing', 'content-lesson-remove': 'marketing', 'content-run': 'marketing', 'content-setup': 'marketing',
   message: 'conversations', thread: 'conversations', 'team-message': 'conversations',
   'manual-action': 'conversations', 'conversation-sla': 'conversations', 'dismiss-sla': 'conversations',
   pipeline: 'opportunities', stage: 'opportunities', import: 'contacts',
@@ -149,6 +153,8 @@ export function requireWorkspaceCommand(access, command) {
   requireModule(access, module);
   if (type === 'dashboard-report') requireModule(access, 'reporting', ...snapshotSources);
   if (type === 'event-plan-orchestrate') requireModule(access, 'contacts', 'calendars');
+  // Ligar os fluxos de Conteúdo automático grava fluxos: precisa também de Automações.
+  if (type === 'content-setup') requireModule(access, 'automation');
   // O envio sai pelo WhatsApp da subconta.
   if (/^event-(message|send|groups)-/.test(type)) requireModule(access, 'conversations');
 }

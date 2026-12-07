@@ -2,7 +2,9 @@
 // screens get (workspaceView) and writes go through the same commands (/api/action), so a tool can never see or do
 // more than the key or person behind it.
 import { denies } from './authorization.mjs';
+import { cardOf, contentSummary, studioOf } from './content-model.mjs';
 import { liveGoalProgress } from './live-model.mjs';
+import { artImageModes, artQualities, columnName, contentColumns, contentFormats, formatName } from './ui/content-data.js';
 import { countsAsRaised } from './ui/live-data.js';
 
 const fail = (message, status = 400) => { throw denies(message, status); };
@@ -307,6 +309,126 @@ const liveTools = [
 ];
 catalog.push(...liveTools);
 
+// ---- Conteúdo automático (Marketing) --------------------------------------------------------
+// O quadro de conteúdo: a pesquisa do dia, os cards com o texto para aprovar e a arte na Prancheta. A IA do chat lê,
+// anota ideias, aprova, pede ajuste e roda as etapas; nada é postado daqui, e só a pessoa aprova (pelo cartão).
+const columnIds = contentColumns.map(([id]) => id);
+const formatIds = contentFormats.map(([id]) => id);
+const cardRef = text('Número do card (12 ou #12) ou o ID dele.');
+const contentCardOf = (state, ref) => { try { return cardOf(state, ref); } catch { return fail('Card de conteúdo não encontrado.', 404); } };
+const cardShape = card => ({
+  id: card.id, number: card.number, title: card.title, column: card.column, columnName: columnName(card.column), format: formatName(card.format),
+  goal: card.goal, heat: card.heat, priority: Boolean(card.priority), ...(card.word ? { word: card.word } : {}), ...(card.postAt ? { postAt: card.postAt } : {}),
+  ...(card.pranchetaId ? { pranchetaId: card.pranchetaId } : {}), ...(card.checks?.length ? { checks: card.checks } : {}), updated: card.updated
+});
+/** Os campos do perfil, das fontes e da arte que save_content_settings aceita: [campo, rótulo do cartão]. */
+const profileFields = [['about', 'quem é a marca'], ['audience', 'público'], ['offer', 'oferta'], ['handle', '@ do perfil'], ['cta', 'chamada final'],
+  ['vocative', 'como chama o público'], ['tone', 'tom'], ['use', 'palavras que usa'], ['avoid', 'palavras que evita'], ['forbidden', 'o que nunca dizer'],
+  ['hooks', 'ganchos que funcionam'], ['notes', 'observações'], ['postsPerDay', 'posts por dia'], ['formats', 'formatos'], ['freebies', 'materiais do "Comenta"']];
+const sourceFields = [['searchTerms', 'terms', 'termos de busca'], ['sites', 'sites', 'sites'], ['youtube', 'youtube', 'canais do YouTube'],
+  ['reddit', 'reddit', 'comunidades do Reddit'], ['instagram', 'instagram', 'perfis do Instagram'], ['avoidSources', 'avoid', 'o que não pesquisar']];
+const freebieOf = value => { const at = String(value).indexOf(':'); return at > 0 ? { word: value.slice(0, at).trim(), material: value.slice(at + 1).trim() } : null; };
+
+const contentTools = [
+  read('get_content_studio', 'marketing', 'Ver conteúdo automático', 'Mostra o conteúdo automático da subconta: quantos cards em cada coluna, os que esperam aprovação, a última pesquisa, se as três automações (pesquisa, copy e arte) estão ligadas, como foi a última rodada de cada etapa e o perfil, as fontes e a arte.', {},
+    ({ state }) => {
+      const studio = studioOf(state);
+      const { aiKey: _key, seq: _seq, runs: _runs, ...setup } = studio;
+      return { ...contentSummary(state), ...setup };
+    }),
+  read('list_content_cards', 'marketing', 'Listar cards de conteúdo', 'Lista os cards do quadro de conteúdo, os mais novos primeiro. Colunas: ideas (Ideias), review (Texto para aprovar), approved (Aprovado, fazer arte), ready (Pronto para postar), posted (Postado), archived (Arquivo).',
+    { column: choice(['all', ...columnIds], 'Só os cards desta coluna (padrão: todas menos o arquivo).'), query: text('Trecho do título.'), ...paging },
+    ({ state, args }) => {
+      const query = (args.query || '').toLowerCase();
+      const rows = (state.contentCards || []).filter(card => (args.column && args.column !== 'all' ? card.column === args.column : args.column === 'all' || card.column !== 'archived') && (!query || contains(card.title, query)))
+        .sort((a, b) => (b.number || 0) - (a.number || 0));
+      return page('cards', rows, args, cardShape);
+    }),
+  read('get_content_card', 'marketing', 'Ver card de conteúdo', 'Mostra um card de conteúdo inteiro: gancho, slides, legenda, fontes, pedidos de ajuste, o que mudou e a arte na Prancheta.',
+    { cardId: cardRef }, ({ state, args }) => {
+      const card = contentCardOf(state, args.cardId);
+      return { card: { ...cardShape(card), thesis: card.thesis, hook: card.hook, hooks: card.hooks, caption: card.caption, origin: card.origin, ...(card.material ? { material: card.material } : {}),
+        ...(card.link ? { link: card.link, postedAt: card.postedAt } : {}), ...(card.pranchetaId ? { art: `#prancheta/editor/${card.pranchetaId}` } : {}) },
+      slides: card.slides || [], sources: card.sources || [], adjustments: (card.adjustments || []).slice(-5), history: (card.history || []).slice(-8) };
+    }, ['cardId']),
+  read('get_content_research', 'marketing', 'Ver pesquisa do dia', 'Mostra a pesquisa de pautas de um dia (padrão: a mais recente): cada assunto com a nota de calor (0 a 100), as fontes com link e data, o ângulo, o gancho sugerido e os cuidados.',
+    { date: text('Dia da pesquisa, AAAA-MM-DD (padrão: a mais recente).') }, ({ state, args }) => {
+      const radars = state.contentRadars || [];
+      const radar = args.date ? radars.filter(row => row.date === args.date).at(-1) : radars.at(-1);
+      if (!radar) return { research: null, aviso: args.date ? 'Não houve pesquisa neste dia.' : 'Ainda não houve pesquisa. Rode a etapa "research" ou ligue as automações.' };
+      return { date: radar.date, origin: radar.origin, notes: radar.notes, topics: radar.topics.map(({ title, heat, what, why, angle, hook, format, word, care, sources }) =>
+        ({ title, heat, what, why, angle, hook, format: formatName(format), ...(word ? { word } : {}), ...(care ? { care } : {}), sources })), skipped: radar.skipped || [] };
+    }),
+  write('save_content_settings', 'marketing', 'Salvar perfil de conteúdo', 'Muda o perfil de conteúdo (quem é a marca, público, tom, palavras, posts por dia, formatos, materiais do "Comenta PALAVRA"), as fontes da pesquisa e o jeito da arte. Só os campos enviados mudam; uma lista enviada substitui a anterior.', {
+    about: text('Quem é a marca, em poucas frases.'), audience: text('Para quem a marca fala.'), offer: text('O que a marca vende.'), handle: text('@ do perfil no Instagram.'),
+    cta: text('Chamada final padrão.'), vocative: text('Como a marca chama o público (ex.: "pessoal").'), tone: text('Tom de voz.'), use: texts('Palavras e expressões que a marca usa.'),
+    avoid: texts('Palavras que a marca evita (a conferência de voz aponta).'), forbidden: text('O que a marca nunca diz.'), hooks: text('Ganchos que já funcionaram.'), notes: text('Outras observações.'),
+    postsPerDay: { type: 'integer', minimum: 1, maximum: 5, description: 'Quantos posts a copy do dia escreve (1 a 5).' }, formats: texts(`Formatos aceitos: ${formatIds.join(', ')}.`),
+    freebies: texts('Materiais do "Comenta PALAVRA", cada um como "PALAVRA: o que a pessoa recebe". Sem material cadastrado, a IA não usa "Comenta".'),
+    searchTerms: texts('Termos que a pesquisa do dia busca (até 10).'), sites: texts('Sites para acompanhar.'), youtube: texts('Canais do YouTube.'), reddit: texts('Comunidades do Reddit.'),
+    instagram: texts('Perfis do Instagram.'), avoidSources: text('Assuntos ou fontes que a pesquisa não usa.'),
+    images: choice(artImageModes.map(([id]) => id), 'Imagens da arte: cover (só a capa), all (uma por slide) ou none (só o fundo da marca).'), quality: choice(artQualities.map(([id]) => id), 'Qualidade das imagens.')
+  }, [], async ({ args, act }) => {
+    const profile = {}, sources = {}, art = {};
+    for (const [key] of profileFields) if (args[key] !== undefined) profile[key] = key === 'freebies' ? args.freebies.map(freebieOf).filter(Boolean) : args[key];
+    for (const [arg, key] of sourceFields) if (args[arg] !== undefined) sources[key] = args[arg];
+    for (const key of ['images', 'quality']) if (args[key] !== undefined) art[key] = args[key];
+    await act({ type: 'content-settings', data: { ...(Object.keys(profile).length && { profile }), ...(Object.keys(sources).length && { sources }), ...(Object.keys(art).length && { art }) } });
+    return { success: true };
+  }),
+  write('add_content_idea', 'marketing', 'Anotar ideia de conteúdo', 'Anota uma ideia na coluna Ideias do quadro de conteúdo. A copy do dia escreve primeiro as ideias priorizadas.',
+    { title: text('A ideia, em uma frase.'), hook: text('Gancho, se já tiver.'), notes: text('O que o post precisa dizer.'), format: choice(formatIds, 'Formato.'), priority: flag('Escrever esta antes das outras.') },
+    ['title'], async ({ args, act }) => ({ success: true, cardId: (await act({ type: 'content-idea', data: args })).id })),
+  write('move_content_card', 'marketing', 'Mover card de conteúdo', 'Aprova o texto (approved: a automação de arte monta o carrossel), volta para aprovação ou ideias, marca como pronto ou postado (com o link), descarta (archived, com o motivo) ou traz do arquivo (restore). Nada é postado nas redes por aqui.',
+    { cardId: cardRef, to: choice(['approved', 'review', 'ideas', 'ready', 'posted', 'archived', 'restore'], 'Para onde.'), note: text('Motivo (obrigatório para descartar).'), link: text('Link do post publicado (para posted).') },
+    ['cardId', 'to'], async ({ state, args, act }) => {
+      const card = contentCardOf(state, args.cardId);
+      await act({ type: 'content-move', id: card.id, data: { to: args.to, note: args.note, ...(args.link !== undefined && { link: args.link }) } });
+      return { success: true, cardId: card.id };
+    }),
+  write('adjust_content_card', 'marketing', 'Pedir ajuste no card', 'Pede um ajuste no texto de um card: ele volta para Texto para aprovar e a IA reescreve seguindo o pedido, com a OpenAI de quem confirmar.',
+    { cardId: cardRef, note: text('O que mudar, como a pessoa disse.') }, ['cardId', 'note'], async ({ state, args, act }) => {
+      const card = contentCardOf(state, args.cardId);
+      await act({ type: 'content-adjust', id: card.id, data: { note: args.note } });
+      return { success: true, cardId: card.id };
+    }),
+  write('edit_content_card', 'marketing', 'Editar card de conteúdo', 'Troca o texto de um card que ainda não foi postado. Só os campos enviados mudam; os slides enviados substituem os anteriores.', {
+    cardId: cardRef, title: text('Título.'), hook: text('Gancho (primeira frase).'), caption: text('Legenda.'),
+    slides: texts('Um item por slide, na ordem: a primeira linha é o título do slide e o resto é o texto.'), format: choice(formatIds, 'Formato.'),
+    word: text('Palavra do "Comenta PALAVRA" (precisa estar nos materiais cadastrados).'), postAt: text('Dia para postar, AAAA-MM-DD.')
+  }, ['cardId'], async ({ state, args, act }) => {
+    const card = contentCardOf(state, args.cardId);
+    const { cardId: _ref, slides, ...fields } = args;
+    const data = { ...fields, ...(slides && { slides: slides.map((item, index) => {
+      const [title, ...rest] = String(item).split('\n');
+      return { title: title.trim(), text: rest.join('\n').trim(), art: card.slides?.[index]?.art || '' };
+    }) }) };
+    await act({ type: 'content-card', id: card.id, data });
+    return { success: true, cardId: card.id };
+  }),
+  write('prioritize_content_card', 'marketing', 'Priorizar card de conteúdo', 'Põe ou tira a prioridade de um card: a copy do dia escreve primeiro as ideias priorizadas.',
+    { cardId: cardRef, priority: flag('Falso tira a prioridade (padrão: verdadeiro).') }, ['cardId'], async ({ state, args, act }) => {
+      const card = contentCardOf(state, args.cardId);
+      await act({ type: 'content-priority', id: card.id, data: { priority: args.priority !== false } });
+      return { success: true, cardId: card.id };
+    }),
+  write('add_content_lesson', 'marketing', 'Guardar lição de conteúdo', 'Guarda uma regra que a IA segue nas próximas pesquisas e textos, a partir de um comentário da pessoa (ex.: "não usar números sem fonte").',
+    { rule: text('A regra, curta e clara.'), said: text('O que a pessoa disse, nas palavras dela.') }, ['rule'],
+    async ({ args, act }) => ({ success: true, lessonId: (await act({ type: 'content-lesson', data: args })).id })),
+  write('run_content_step', 'marketing', 'Rodar etapa de conteúdo', 'Roda agora uma etapa do conteúdo automático, com a OpenAI de quem confirmar: research (pesquisa do dia), write (escreve os posts que faltam para a meta do dia) ou art (monta o carrossel de um card aprovado na Prancheta). O resultado chega no quadro em alguns minutos.',
+    { step: choice(['research', 'write', 'art'], 'A etapa.'), cardId: text('Card aprovado, para a arte (número ou ID).'), topics: { type: 'integer', minimum: 3, maximum: 10, description: 'Quantos assuntos a pesquisa traz (padrão 7).' },
+      count: { type: 'integer', minimum: 1, maximum: 5, description: 'Quantos posts escrever (padrão: o que falta para a meta do dia).' } },
+    ['step'], async ({ state, args, act }) => {
+      const card = args.step === 'art' ? contentCardOf(state, args.cardId || fail('Diga qual card aprovado vai para a arte.')) : null;
+      await act({ type: 'content-run', ...(card && { id: card.id }), data: { step: args.step, ...(card && { cardId: card.id }), ...(args.topics && { topics: args.topics }), ...(args.count && { count: args.count }) } });
+      return { success: true, step: args.step, aviso: 'Etapa na fila: o resultado aparece no quadro de conteúdo em alguns minutos.' };
+    }),
+  write('setup_content_automation', 'marketing', 'Ligar automações de conteúdo', 'Cria ou atualiza as três automações do conteúdo automático: a pesquisa do dia no horário marcado, a copy logo depois da pesquisa e a arte quando um card é aprovado. Usam a OpenAI de quem confirmar. Pede também a permissão de Automações.',
+    { time: text('Horário da pesquisa, HH:MM no fuso da subconta (padrão 07:00).'), weekdays: flag('Só de segunda a sexta.'), active: flag('Falso cria as automações desligadas.') },
+    [], async ({ args, act }) => ({ success: true, workflows: (await act({ type: 'content-setup', data: { time: args.time, weekdays: args.weekdays === true, active: args.active !== false } })).id }))
+];
+catalog.push(...contentTools);
+
 async function note({ args, act }) {
   const { id } = await act({ type: 'message', data: { contactId: args.contactId, body: args.body, channel: 'Note', direction: 'Outbound' } });
   return { success: true, messageId: id };
@@ -317,7 +439,7 @@ async function note({ args, act }) {
 // Portuguese, from the arguments and the state (names, dates in the sub-account's time zone), never from text the
 // model wrote about the action. `refs`: Map "$n" → { kind, title } for what an earlier item of the same proposal
 // creates. `creates`: what the tool makes; its result carries `${creates}Id`.
-const createdAbove = { contact: 'o contato criado acima', task: 'a tarefa criada acima', opportunity: 'a oportunidade criada acima', appointment: 'o compromisso criado acima', post: 'o post criado acima' };
+const createdAbove = { contact: 'o contato criado acima', task: 'a tarefa criada acima', opportunity: 'a oportunidade criada acima', appointment: 'o compromisso criado acima', post: 'o post criado acima', card: 'o card criado acima' };
 const shortText = (value, size = 160) => {
   const clean = String(value ?? '').replace(/\s+/g, ' ').trim();
   return clean.length > size ? `${clean.slice(0, size - 1)}…` : clean;
@@ -342,6 +464,11 @@ const contactLine = (state, refs, id) => (refs?.has(id) ? createdLine(refs.get(i
 const postLine = (state, refs, id) => (refs?.has(id) ? createdLine(refs.get(id)) : `o post ${quoted(rowOf(state, 'socialPosts', id, 'Post').summary, 80)}`);
 const stageLine = (state, id) => (state.stages.find(row => row.id === id) || fail('Etapa não encontrada.', 404)).name;
 const opportunityLine = (state, refs, id) => (refs?.has(id) ? createdLine(refs.get(id)) : `a oportunidade ${quoted(rowOf(state, 'opportunities', id, 'Oportunidade').title, 80)}`);
+const contentCardLine = (state, refs, ref) => {
+  if (refs?.has(ref)) return createdLine(refs.get(ref));
+  const card = contentCardOf(state, ref);
+  return `o card #${card.number} ${quoted(card.title || 'sem título', 80)}`;
+};
 const statusName = { Open: 'aberta', Won: 'ganha', Lost: 'perdida', Abandoned: 'abandonada' };
 const channelName = { WhatsApp: 'WhatsApp', Email: 'e-mail', Instagram: 'Instagram', Facebook: 'Facebook' };
 
@@ -432,6 +559,65 @@ const cards = {
   draw_live_raffle: { describe: ({ args, state }) => `Sortear um nome na live ${quoted(liveOf(state, args.liveId).title, 100)} e mostrar no OBS` },
   control_live_overlay: {
     describe: ({ args, state }) => `${{ pause: 'Pausar os alertas', resume: 'Voltar a mostrar os alertas', 'clear-screen': 'Limpar a tela' }[args.action]} no OBS da live ${quoted(liveOf(state, args.liveId).title, 100)}`
+  },
+  save_content_settings: {
+    describe: ({ args }) => {
+      const nameIn = (list, id) => list.find(([key]) => key === id)?.[1].toLowerCase() || id;
+      const labels = [...profileFields.filter(([key]) => args[key] !== undefined).map(([key, label]) => key === 'postsPerDay' ? `${label}: ${args.postsPerDay}` : label),
+        ...sourceFields.filter(([arg]) => args[arg] !== undefined).map(([, , label]) => label),
+        args.images && `imagens da arte: ${nameIn(artImageModes, args.images)}`, args.quality && `qualidade das imagens: ${nameIn(artQualities, args.quality)}`].filter(Boolean);
+      if (!labels.length) fail('Diga o que mudar no perfil de conteúdo.');
+      if (args.freebies && args.freebies.some(item => !freebieOf(item))) fail('Escreva cada material como "PALAVRA: o que a pessoa recebe".');
+      return `Salvar no conteúdo automático: ${labels.join(', ')}`;
+    }
+  },
+  add_content_idea: {
+    creates: 'card',
+    describe: ({ args }) => [`Anotar a ideia ${quoted(args.title, 120)} em Ideias`, args.format && `formato ${formatName(args.format)}`, args.priority && 'com prioridade'].filter(Boolean).join(' · ')
+  },
+  move_content_card: {
+    describe: ({ args, state, refs }) => {
+      const card = refs?.has(args.cardId) ? null : contentCardOf(state, args.cardId);
+      const name = contentCardLine(state, refs, args.cardId);
+      if (args.to === 'archived' && !String(args.note || '').trim()) fail('Diga o motivo do descarte (campo "note").');
+      if (card && args.to === 'approved' && !(card.caption || card.slides?.some(slide => slide.title || slide.text))) fail('Este card ainda não tem texto para aprovar.', 409);
+      if (card && args.to === 'restore' && card.column !== 'archived') fail('Só um card do arquivo pode voltar.', 409);
+      const artFlow = (state.workflows || []).some(row => row.contentFlow === 'art' && row.active);
+      const head = { approved: `Aprovar o texto d${name}`, review: `Voltar ${name} para Texto para aprovar`, ideas: `Voltar ${name} para Ideias`,
+        ready: `Marcar ${name} como pronto para postar`, posted: `Marcar ${name} como postado`, archived: `Descartar ${name}`, restore: `Trazer ${name} de volta do arquivo` }[args.to];
+      return [head, args.to === 'approved' && artFlow && 'a automação monta a arte na Prancheta', args.note && `${args.to === 'archived' ? 'motivo' : 'comentário'}: ${quoted(args.note)}`,
+        args.link && `link: ${shortText(args.link, 120)}`].filter(Boolean).join(' · ');
+    }
+  },
+  adjust_content_card: { describe: ({ args, state, refs }) => `Pedir ajuste n${contentCardLine(state, refs, args.cardId)}: ${quoted(args.note)} · a IA reescreve com a sua OpenAI` },
+  edit_content_card: {
+    describe: ({ args, state, refs }) => {
+      const changes = [args.title !== undefined && `título ${quoted(args.title, 80)}`, args.hook !== undefined && 'gancho', args.caption !== undefined && 'legenda',
+        args.slides && `${args.slides.length} slide${args.slides.length === 1 ? '' : 's'}`, args.format && `formato ${formatName(args.format)}`,
+        args.word !== undefined && (args.word ? `"Comenta ${shortText(args.word, 30).toUpperCase()}"` : 'sem "Comenta"'), args.postAt !== undefined && (args.postAt ? `postar em ${args.postAt.split('-').reverse().slice(0, 2).join('/')}` : 'sem dia para postar')].filter(Boolean);
+      if (!changes.length) fail('Diga o que mudar no card.');
+      return [`Editar ${contentCardLine(state, refs, args.cardId)}`, ...changes].join(' · ');
+    }
+  },
+  prioritize_content_card: { describe: ({ args, state, refs }) => `${args.priority === false ? 'Tirar a prioridade d' : 'Priorizar '}${args.priority === false ? contentCardLine(state, refs, args.cardId) : contentCardLine(state, refs, args.cardId)}` },
+  add_content_lesson: { describe: ({ args }) => `Guardar a lição do conteúdo automático: ${quoted(args.rule)}` },
+  run_content_step: {
+    describe: ({ args, state, refs }) => {
+      if (args.step === 'research') return `Rodar agora a pesquisa do dia (${args.topics || 7} assuntos) com a sua OpenAI`;
+      if (args.step === 'write') return `Escrever agora ${args.count ? `${args.count} post${args.count === 1 ? '' : 's'}` : 'os posts que faltam para a meta do dia'} com a sua OpenAI`;
+      if (!args.cardId) fail('Diga qual card aprovado vai para a arte (campo "cardId").');
+      const card = refs?.has(args.cardId) ? null : contentCardOf(state, args.cardId);
+      if (card && !['approved', 'ready'].includes(card.column)) fail('A arte é feita para cards aprovados. Aprove o card antes.', 409);
+      return `Montar a arte d${contentCardLine(state, refs, args.cardId)} na Prancheta com a sua OpenAI`;
+    }
+  },
+  setup_content_automation: {
+    describe: ({ args, state }) => {
+      if (args.time !== undefined && !/^([01]\d|2[0-3]):[0-5]\d$/.test(args.time)) fail('Horário no formato HH:MM, como 07:00.');
+      const prior = (state.workflows || []).some(row => row.contentFlow);
+      const verb = args.active === false ? (prior ? 'Atualizar e desligar' : 'Criar desligadas') : prior ? 'Atualizar e ligar' : 'Ligar';
+      return `${verb} as automações de conteúdo: pesquisa às ${args.time || '07:00'} ${args.weekdays ? 'de segunda a sexta' : 'todo dia'}, copy logo depois da pesquisa e arte quando um card for aprovado · usam a sua OpenAI`;
+    }
   },
   enroll_contact_in_workflow: {
     describe: ({ args, state, refs }) => `Inscrever ${contactLine(state, refs, args.contactId)} no fluxo ${shortText(rowOf(state, 'workflows', args.workflowId, 'Fluxo').name, 80)}`
