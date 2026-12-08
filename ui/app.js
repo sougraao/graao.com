@@ -5,7 +5,7 @@ import {icon as i, logo, brandName, bootScreen, domainBrand, rememberBrand} from
 import {nav,h,avatar,screens,publicView,money,fitLogo,setTabGate} from './screens.js';
 import { chatScope, conversationSections, manualQueue, manualType, slaRecords, SLA_CHANNELS } from './conversations.js';
 import { createInboxFollower, patchInbox } from './inbox-live.js';
-import { deliveryFailures, inboxChange, inboxClick, inboxPage, inboxSubmit, mediaFailed, mediaLoaded, teamEnterSends, threadMoved } from './inbox.js';
+import { deliveryFailures, inboxChange, inboxClick, inboxPage, inboxSubmit, installTeamChat, mediaFailed, mediaLoaded, teamEnterSends, threadMoved } from './inbox.js';
 import { dashboardPreferences, installDashboardControls, reportGrid } from './dashboard-controls.js';
 import { drawDashboardGauges } from './dashboard.js';
 import { launchpadGuide } from './launchpad.js';
@@ -1432,6 +1432,7 @@ if(viewPath){
   installEmailMarketing({ c, mutate, flash, dialog, close, render, api, url, load });
   installReputation({ c, api, url, mutate, flash, dialog, close, render });
   installProduction({ c, api, url, mutate, flash, dialog, close, render });
+  installTeamChat({ c, api, flash, render });
   bindMyDemands({ api, flash, rerender: () => { if (c.mode !== 'agency' && c.view === 'my-demands') render(); } });
   installSeo({ c, api, url, mutate, flash, dialog, close, render });
   installLedger('account', { api, render });
