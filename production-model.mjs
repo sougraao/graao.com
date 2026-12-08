@@ -286,12 +286,12 @@ export function demandMarks(s) {
  * O post muda, a demanda acompanha (spec 5.4). Compara cada post de `demandMarks` com o estado de agora, inclusive os
  * que sumiram, na mesma mudança de estado do comando `social-*` ou do `settle`. `actor` vai para o histórico.
  */
-export function reconcileDemands(s, marks, { now = () => new Date().toISOString(), actor = '', uid = randomUUID, workspace = 'demo' } = {}) {
+export function reconcileDemands(s, marks, { now = () => new Date().toISOString(), actor = '', uid = randomUUID, workspace = 'demo', run } = {}) {
   const by = str(actor, max.name) || 'Planejador';
   let changed = false;
   for (const [postId, mark] of marks) {
     const demand = (s.demands || []).find(row => row.id === mark.demandId && row.postId === postId);
-    if (demand && followPost(s, demand, mark, (s.socialPosts || []).find(post => post.id === postId), { at: now(), by, uid, workspace })) changed = true;
+    if (demand && followPost(s, demand, mark, (s.socialPosts || []).find(post => post.id === postId), { at: now(), by, uid, workspace, run })) changed = true;
   }
   // Uma cópia do post (Duplicar, fila evergreen) não leva a ligação: só o post para onde a demanda aponta fica com `demandId`.
   const linked = links(s);
@@ -300,7 +300,7 @@ export function reconcileDemands(s, marks, { now = () => new Date().toISOString(
 }
 
 /** Uma linha da tabela "O post muda, a demanda acompanha". Devolve se a demanda mudou. */
-function followPost(s, demand, mark, post, { at, by, uid, workspace }) {
+function followPost(s, demand, mark, post, { at, by, uid, workspace, run }) {
   const flow = flowOf(s, demand.flowId), from = demand.stepId, said = [];
   const before = JSON.stringify([demand.stepId, demand.due, demand.postId, demand.postFailed, demand.closedAt, demand.comments.length]);
   let to = from, failed = false, adjust = false;
@@ -339,6 +339,7 @@ function followPost(s, demand, mark, post, { at, by, uid, workspace }) {
   if (JSON.stringify([demand.stepId, demand.due, demand.postId, demand.postFailed, demand.closedAt, demand.comments.length]) === before) return false;
   record(demand, { id: by }, at, from, to, joinNotes(...said));
   touch(s, demand, at);
+  moved(s, demand, flow, from, run);
   // O cliente pediu ajuste: a pessoa da etapa para onde a demanda voltou e o dono. A publicação falhou: o dono.
   if (adjust) for (const personId of new Set([turnOf(demand, flow), demand.owner].filter(Boolean))) demandNotice(s, demand, flow, personId, `Ajuste pedido: ${demand.title}`, workspace);
   if (failed && demand.owner) demandNotice(s, demand, flow, demand.owner, `Falha ao publicar: ${demand.title}`, workspace,
@@ -471,6 +472,7 @@ function moveDemand(s, demand, d, ctx) {
   const flow = flowOf(s, demand.flowId);
   const to = stepOf(flow, str(d.to, max.id)) || fail('Escolha uma etapa deste fluxo.');
   if (to.id === demand.stepId) return demand.id;
+  textGate(s, demand, flow, to);
   const auto = movePost(s, demand, flow, to, ctx);
   const at = now(), before = turnOf(demand, flow);
   demand.stepId = to.id;
@@ -479,7 +481,57 @@ function moveDemand(s, demand, d, ctx) {
   record(demand, person, at, from, to.id, joinNotes(str(d.note, max.note), auto));
   touch(s, demand, at);
   turnNotice(s, demand, flow, before, ctx);
+  moved(s, demand, flow, from, ctx.run);
   return demand.id;
+}
+
+// ---- Portas para o conteúdo automático (spec 2026-12-08, 4.1 e 4.3) -----------------------------
+// content-demands.mjs abre, move e anota demandas por aqui, com as mesmas regras das telas.
+
+/** Algum slide com título ou texto no "Texto do post", ou a legenda no post ligado. */
+export function contentHasText(s, demand) {
+  if ((demand?.content?.slides || []).some(slide => slide?.title || slide?.text)) return true;
+  return Boolean(linkedPost(s, demand)?.summary?.trim());
+}
+
+/** Demanda de conteúdo sem texto não passa da etapa do texto (vale arrastando, pelo chat e pelas automações). */
+function textGate(s, demand, flow, to) {
+  const textStep = demand.content?.textStep;
+  if (!textStep) return;
+  const at = id => (flow?.steps || []).findIndex(step => step.id === id), text = at(textStep);
+  if (text < 0 || at(to.id) <= text || contentHasText(s, demand)) return;
+  fail('Esta demanda de conteúdo ainda não tem texto. Escreva o texto ou peça para a IA escrever antes de seguir.', 409);
+}
+
+/** "Demanda mudou de etapa": um gatilho geral, sem contato. */
+function moved(s, demand, flow, from, run) {
+  if (!run || from === demand.stepId) return;
+  run(s, 'demand_moved', { contactId: '', demandId: demand.id, code: demand.code, title: demand.title, flowId: demand.flowId,
+    from, to: demand.stepId, fromName: stepOf(flow, from)?.name || '', toName: stepOf(flow, demand.stepId)?.name || '' });
+}
+
+/** Cria a demanda como a tela cria (`data.quiet` não avisa a vez). Devolve o id. */
+export const openDemand = (s, data, ctx) => createDemand(s, data, ctx, '', data?.quiet === true);
+
+/** Move da etapa em que a demanda está para `toStepId`, com as regras de `demand-move`. */
+export const moveDemandTo = (s, demand, toStepId, note, ctx) => moveDemand(s, demand, { from: demand.stepId, to: toStepId, note }, ctx);
+
+/** Uma linha no histórico sem mudar de etapa. */
+export function noteDemand(s, demand, note, ctx) {
+  const at = ctx.now();
+  record(demand, ctx.person, at, demand.stepId, demand.stepId, str(note, max.note));
+  touch(s, demand, at);
+}
+
+export const postOf = (s, demand) => linkedPost(s, demand);
+
+/** Troca a legenda do post ligado. Falso sem post ou com o post já saindo ou publicado. */
+export function setPostCaption(s, demand, caption, ctx) {
+  const post = linkedPost(s, demand);
+  if (!post || ['published', 'in_progress'].includes(post.status)) return false;
+  const mode = post.status === 'draft' ? 'draft' : 'schedule';
+  postCommand(s, { type: 'social-post', id: post.id, data: { ...postData(post), summary: String(caption ?? ''), mode } }, ctx);
+  return true;
 }
 
 // Sem entrada no histórico, de propósito (decisão R10): o próprio comentário já guarda quem e quando.
@@ -589,9 +641,9 @@ const handlers = {
  * Comandos da produção. Devolve o id que a tela foca, ou `undefined` para tipos que não são daqui.
  * `workspace` chega junto para quem precisar do id da subconta.
  */
-export function productionCommand(s, command, { add, now, uid, workspace } = {}) {
+export function productionCommand(s, command, { add, now, uid, workspace, run } = {}) {
   if (!Object.hasOwn(handlers, command.type)) return undefined;
-  const result = handlers[command.type](s, { ...command, data: plain(command.data) }, { add, now, uid, workspace, person: actorOf(command) });
+  const result = handlers[command.type](s, { ...command, data: plain(command.data) }, { add, now, uid, workspace, run, person: actorOf(command) });
   retainDemands(s, Date.parse(now()));
   return result;
 }

@@ -642,11 +642,11 @@ function executeCommand(s, command, { workspace = 'demo', trackClick = true } = 
     // Produção (spec 5.4): o post mudou, a demanda ligada acompanha, na mesma mudança de estado.
     const marks = demandMarks(s);
     const out = socialCommand(s, { ...command, data:d }, { add, now });
-    reconcileDemands(s, marks, { now, uid, actor: command.actor, workspace });
+    reconcileDemands(s, marks, { now, uid, actor: command.actor, workspace, run });
     return out;
   }
   // Produção (production-model.mjs): demandas e equipe padrão. `command.person` vem do servidor (routes/action.mjs).
-  if (type.startsWith('demand-') || type === 'production-team-save') { const out = productionCommand(s, { ...command, data:d }, { add, now, uid, workspace }); if (out !== undefined) return out; }
+  if (type.startsWith('demand-') || type === 'production-team-save') { const out = productionCommand(s, { ...command, data:d }, { add, now, uid, workspace, run }); if (out !== undefined) return out; }
   // Conteúdo automático (content-model.mjs): perfil, quadro, rodadas pedidas e os três fluxos prontos. content-apply e
   // content-art-file são só do servidor (fora de authorization.mjs, então /api/action recusa).
   if (typeof type === 'string' && type.startsWith('content-')) {

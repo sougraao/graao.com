@@ -2,7 +2,7 @@
 // filters, actions with their fields, condition subjects and operators, and template variables.
 import { tr } from './i18n.js';
 import { connectorActionGroups, connectorTriggerGroups } from './connectors-data.js';
-import { artImageModes, artQualities, contentColumns, contentFormats } from './content-data.js';
+import { artImageModes, artQualities } from './content-data.js';
 
 // Field kinds: text, textarea, number, select (static options), ref (options from workspace records), tags, time, datetime, conditions.
 const f = (key, label, kind = 'text', extra = {}) => ({ key, label, kind, ...extra });
@@ -51,6 +51,8 @@ export const refSources = {
   affiliates: s => (s.affiliates || []).map(row => [row.id, `${row.name} (${row.code})`]),
   affiliateCampaigns: s => (s.affiliateCampaigns || []).map(row => [row.id, row.name]),
   socialCategories: s => (s.socialCategories || []).map(row => [row.id, row.name]),
+  productionFlows: s => (s.productionFlows || []).filter(flow => !flow.archived).map(flow => [flow.id, flow.name]),
+  productionSteps: s => (s.productionFlows || []).filter(flow => !flow.archived).flatMap(flow => (flow.steps || []).map(step => [step.id, `${flow.name} · ${step.name}`])),
   socialAccounts: s => (s.socialAccounts || []).map(row => [row.id, `${row.name}${row.handle ? ` (${row.handle})` : ''} · ${socialNetworks.find(([id]) => id === row.provider)?.[1] || row.provider}`]),
   dateFields: s => (s.customFields || []).filter(row => row.object === 'Contact' && row.type === 'Date').map(row => [row.id, row.name]),
   // The other sub-accounts this user can open (the app keeps them in c.workspaces).
@@ -271,7 +273,15 @@ export const triggerCatalog = [
       f('categoryId', 'Categoria', 'ref', { source: 'socialCategories', empty: 'Qualquer categoria' })
     ] }
   ] },
-  // Conteúdo automático (Marketing → Conteúdo automático): o horário que abre o dia, a pesquisa pronta e o card que mudou de coluna. Sem contato.
+  // Produção: a demanda que mudou de etapa, de qualquer fluxo. Sem contato.
+  { group: 'Produção', items: [
+    { type: 'demand_moved', label: 'Demanda mudou de etapa', icon: 'flow', description: 'Quando uma demanda da Produção muda de etapa: arrastada no quadro, pelo chat, por uma automação ou pela publicação do post ligado. Não tem contato. Use {{trigger.code}} (D-0042), {{trigger.title}}, {{trigger.fromName}} e {{trigger.toName}}; {{trigger.demandId}} vai para Montar arte na Prancheta.', fields: [
+      f('flowId', 'Fluxo', 'ref', { source: 'productionFlows', empty: 'Qualquer fluxo' }),
+      f('from', 'Saiu da etapa', 'ref', { source: 'productionSteps', empty: 'Qualquer etapa' }),
+      f('to', 'Entrou na etapa', 'ref', { source: 'productionSteps', empty: 'Qualquer etapa' })
+    ] }
+  ] },
+  // Conteúdo automático: o horário que abre o dia e a pesquisa pronta. Sem contato.
   { group: 'Conteúdo', items: [
     { type: 'daily_schedule', label: 'Horário do dia', icon: 'clock', scheduled: true, description: 'Uma vez por dia (ou só nos dias úteis, ou num dia da semana), no horário escolhido, no fuso da subconta. Não tem contato: use ações que não precisam de contato, como Pesquisar pautas do dia. {{trigger.date}} traz a data.', fields: [
       f('frequency', 'Frequência', 'select', { options: [['daily', 'Todo dia'], ['weekdays', 'Dias úteis (segunda a sexta)'], ['weekly', 'Toda semana']] }),
@@ -280,10 +290,6 @@ export const triggerCatalog = [
     ] },
     { type: 'content_radar_ready', label: 'Pesquisa do dia pronta', icon: 'spark', description: 'Quando a pesquisa do dia termina e grava as pautas em Marketing → Conteúdo automático (pela automação, pela tela ou pelo chat). Não tem contato. Use {{trigger.topics}} (quantas pautas), {{trigger.best}} (a mais quente) e {{trigger.heat}} (o calor dela, de 0 a 100).', fields: [
       f('minHeat', 'Só se a pauta mais quente tiver calor de pelo menos', 'number', { min: 0, max: 100, value: 0 })
-    ] },
-    { type: 'content_card_moved', label: 'Card de conteúdo mudou de coluna', icon: 'flow', description: 'Quando um card do quadro de Conteúdo automático muda de coluna, pela tela, pelo chat ou pela IA. Não tem contato. Use {{trigger.number}}, {{trigger.title}}, {{trigger.from}} e {{trigger.to}}; {{trigger.cardId}} vai para Montar arte na Prancheta.', fields: [
-      f('to', 'Foi para a coluna', 'select', { options: [any('Qualquer coluna'), ...contentColumns] }),
-      f('format', 'Formato', 'select', { options: [any('Qualquer formato'), ...contentFormats] })
     ] }
   ] },
   { group: 'Agendamentos', items: [

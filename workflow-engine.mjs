@@ -450,7 +450,7 @@ export function createEngine({ add, now, preferencePath = null, makeAffiliate = 
       case 'abandoned_checkout': return (!c.storeId || c.storeId === ctx.storeId) && (!c.status || c.status === ctx.status);
       case 'inbound_webhook': return ctx.triggerId === trigger.id;
       case 'content_radar_ready': return !(Number(c.minHeat) > 0) || Number(ctx.heat) >= Number(c.minHeat);
-      case 'content_card_moved': return (!c.to || c.to === ctx.to) && (!c.format || c.format === ctx.format);
+      case 'demand_moved': return (!c.flowId || c.flowId === ctx.flowId) && (!c.from || c.from === ctx.from) && (!c.to || c.to === ctx.to);
       case 'ai_usage_alert': return !c.level || c.level === ctx.level;
       case 'service_booked': return (!c.serviceId || c.serviceId === ctx.serviceId) && (!c.kind || c.kind === ctx.kind);
       case 'subscription_status': return !c.status || c.status === ctx.status;
