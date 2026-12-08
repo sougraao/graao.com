@@ -38,7 +38,7 @@ async function setup(t) {
 test('menção no Chat interno vira marca e avisa quem foi citado', async t => {
   const { user, say, demand, notices, last } = await setup(t);
   const bia = await user('Bia', 'Agency User');
-  const sent = await say(`@bia veja a ${demand.code} e #calendarios`);
+  const sent = await say(`@bia veja a #${demand.code} e #calendarios`);
   assert.equal(sent.status, 200, JSON.stringify(sent.body));
   assert.equal(last().body, `${mentionToken({ kind: 'pessoa', target: bia }, 'bia')} veja a ${mentionToken({ kind: 'demanda', target: `demo/${demand.id}` }, `${demand.code} Banner`)} e ${mentionToken({ kind: 'tela', target: 'calendars@demo' }, 'Calendários')}`);
   const [notice] = notices();
@@ -74,8 +74,8 @@ test('a lista do chat traz as demandas para quem tem a Produção', async t => {
 
 test('sem a Produção a demanda fica texto, e a menção à pessoa vale', async t => {
   const { say, demand, notices, last, diana } = await setup(t);
-  await say(`@ana olha a ${demand.code}`, diana);
-  assert.equal(last().body, `${mentionToken({ kind: 'pessoa', target: 'owner' }, 'ana')} olha a ${demand.code}`);
+  await say(`@ana olha a #${demand.code}`, diana);
+  assert.equal(last().body, `${mentionToken({ kind: 'pessoa', target: 'owner' }, 'ana')} olha a #${demand.code}`);
   assert.equal(last().author, 'Diana Equipe');
   assert.deepEqual(notices().map(n => [n.personId, n.title]), [['owner', 'Diana Equipe mencionou você no Chat interno']]);
 });
@@ -116,4 +116,16 @@ test('no máximo 10 avisos por mensagem', async t => {
   for (const name of names) await user(name, 'Agency User');
   await say(names.map(n => `@${n.toLowerCase()}`).join(' '));
   assert.equal(notices().length, 10);
+});
+
+test('a mensagem do chat mostra as menções como pílulas e o aviso de automação fica texto', async () => {
+  const { teamContent } = await import('../ui/inbox.js');
+  const body = `${mentionToken({ kind: 'pessoa', target: 'owner' }, 'ana')} <b>veja</b> ${mentionToken({ kind: 'tela', target: 'calendars@demo' }, 'Calendários')}`;
+  const html = teamContent({ author: 'Bia', body });
+  assert.match(html, /<button type="button" class="mention mention-pessoa" data-mention="pessoa:owner"/);
+  assert.match(html, /<a class="mention mention-tela" data-mention="tela:calendars@demo"[^>]*href="\/app\?workspace=demo#/);
+  assert.match(html, /&lt;b&gt;veja&lt;\/b&gt;/);
+  const notice = teamContent({ author: 'Automação', kind: 'automation', body });
+  assert.doesNotMatch(notice, /class="mention/);
+  assert.match(notice, /@\[ana\]\(pessoa:owner\)/);
 });

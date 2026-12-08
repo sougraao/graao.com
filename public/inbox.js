@@ -4,6 +4,10 @@ import { avatar, badge, date, empty, h, money, search, tabs } from './screens.js
 import { chatScope, slaRecords } from './conversations.js';
 import { conversationAiBar } from './conversation-ai.js';
 import { messageParts, textPieces } from './message-media.js';
+import { parseMentions } from './mention-format.js';
+import { attachMentionInput } from './mention-input.js';
+import { pillHtml } from './mentions.js';
+import { personPushOff, personPushOn, personPushState } from './person-push.js';
 import { composerAction, composerChannels, fixedRuleValues, inboxFilterFields, inboxRule, inboxSorts, replyChannel } from './inbox-data.js';
 
 // Inbox layout: box navigation | conversation list | open thread | contact panel with a section rail.
@@ -136,6 +140,16 @@ function messageContent(value) {
   return textPieces(value).map(({ text, href }) => href
     ? `<a class="text-link" href="${h(href)}" target="_blank" rel="noopener noreferrer nofollow">${h(href.startsWith('/') ? new URL(href, location.origin).href : text)}</a>`
     : h(text)).join('');
+}
+/** Mensagem do Chat interno: links clicáveis e as menções (@pessoa, #tela, #demanda) como pílulas com cartão. O servidor
+ *  conferiu as marcas ao gravar; o aviso de automação não foi escrito por ninguém da equipe e fica em texto. */
+export function teamContent(message) {
+  const source = String(message?.body ?? '');
+  // O mesmo critério de isAutomationNotice (authorization.mjs), que é do servidor.
+  if (message?.kind === 'automation' || message?.author === 'Automação') return messageContent(source);
+  let out = '', last = 0;
+  for (const m of parseMentions(source)) { out += messageContent(source.slice(last, m.start)) + pillHtml(m); last = m.end; }
+  return out + messageContent(source.slice(last));
 }
 
 const fileSize = bytes => bytes >= 1048576 ? `${(bytes / 1048576).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
@@ -338,15 +352,58 @@ export function teamEnterSends(event, touch = false) {
     && event.target?.matches?.('form[data-form="team-message"] textarea') === true;
 }
 
+let teamPushHost = null;
+/** Estado do sino: conferido uma vez por sessão da tela, na primeira vez que o chat aparece. */
+function teamPushButton(c) {
+  if (c.teamPush === undefined && teamPushHost) {
+    c.teamPush = '';
+    queueMicrotask(async () => { c.teamPush = await personPushState(teamPushHost.api); teamPushHost.render(); });
+  }
+  if (!c.teamPush || c.teamPush === 'unsupported') return '';
+  const on = c.teamPush === 'on', label = on ? 'Avisos de menção ligados neste aparelho. Clique para desligar' : 'Receber avisos de menção neste aparelho';
+  return `<span class="spacer"></span><button type="button" class="icon-btn ${on ? 'active' : ''}" data-team-push="${on ? 'off' : 'on'}" aria-pressed="${on}" aria-label="${label}" title="${label}">${i('bell',16)}</button>`;
+}
+
+/** Sugestões de @ e # no campo do Chat interno, ligadas no primeiro foco (o chat é redesenhado a cada render). A lista é
+ *  a de quem lê o chat da subconta (`for=chat`) e vale 1 minuto. Pílulas e cartões já valem na página toda (installMentions). */
+export function installTeamChat({ c, api, flash, render }) {
+  teamPushHost = { c, api, render };
+  // O sino do cabeçalho: os avisos de menção chegam no aparelho da pessoa (a mesma inscrição de Minhas demandas).
+  document.addEventListener('click', async event => {
+    const button = event.target instanceof Element ? event.target.closest('[data-team-push]') : null;
+    if (!button) return;
+    button.disabled = true;
+    try {
+      if (button.dataset.teamPush === 'off') { c.teamPush = await personPushOff(api); flash('Avisos desligados neste aparelho.'); }
+      else { c.teamPush = await personPushOn(api); flash('Avisos ligados neste aparelho: menções no Chat interno e na Produção.'); }
+    } catch (problem) { flash(problem.message || 'Não foi possível mudar os avisos.', true); }
+    render();
+  });
+  const directories = new Map();
+  const directoryOf = workspace => {
+    const hit = directories.get(workspace);
+    if (hit && Date.now() - hit.at < 60_000) return hit.data;
+    const data = api(`/api/mentions/directory?scope=${encodeURIComponent(workspace)}&for=chat`).catch(error => { directories.delete(workspace); throw error; });
+    directories.set(workspace, { at: Date.now(), data });
+    return data;
+  };
+  document.addEventListener('focusin', event => {
+    const field = event.target;
+    if (!(field instanceof HTMLTextAreaElement) || !field.matches('form[data-form="team-message"] textarea')) return;
+    const workspace = c.workspace;
+    attachMentionInput(field, { loadDirectory: () => directoryOf(workspace) });
+  });
+}
+
 /** `alone`: a página é só o chat (quem não tem as conversas com clientes), sem o painel de caixas para abrir. */
 function teamChat(c, alone = false) {
   const mine = me(c);
   return `<section class="team-chat" aria-label="Chat interno"><div class="thread-list-head">
       ${alone ? '' : `<button class="icon-btn" data-inbox-nav aria-label="${inboxState(c).nav ? 'Recolher' : 'Expandir'} painel de caixas">${i(inboxState(c).nav ? 'left' : 'right',16)}</button>`}
-      <h2>Chat interno</h2><small>Visível só para a equipe deste workspace.</small></div>
+      <h2>Chat interno</h2><small>Visível só para a equipe deste workspace.</small>${teamPushButton(c)}</div>
     <div class="thread-messages">${c.s.teamMessages.map(m => `<div class="message ${m.author === mine ? 'outbound' : ''}">
-      <small><b>${h(m.author)}</b> · ${date(m.created,c,true)}</small><p>${messageContent(m.body)}</p></div>`).join('') || empty('Nenhuma mensagem da equipe','Combine retornos e passe contexto sem que o contato veja.','chat')}</div>
-    <form class="message-compose" data-form="team-message"><textarea name="body" maxlength="2000" placeholder="Escreva para a equipe…" aria-label="Mensagem para a equipe" required></textarea>
+      <small><b>${h(m.author)}</b> · ${date(m.created,c,true)}</small><p>${teamContent(m)}</p></div>`).join('') || empty('Nenhuma mensagem da equipe','Combine retornos e passe contexto sem que o contato veja.','chat')}</div>
+    <form class="message-compose" data-form="team-message"><textarea name="body" maxlength="2000" placeholder="Escreva para a equipe. Use @ para mencionar." aria-label="Mensagem para a equipe" required></textarea>
       <button class="primary">${i('send',15)} Enviar</button></form></section>`;
 }
 

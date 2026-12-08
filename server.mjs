@@ -151,6 +151,7 @@ import { attachAccounts, claimDue, evergreenDue, feedPosts, parseFeed, settle } 
 import { applyFlows, demandMarks, dropFlowDemands, enqueueDemand, reconcileDemands } from './production-model.mjs';
 import { confirmFlowDelete } from './production-flows.mjs';
 import { canProduce } from './production-access.mjs';
+import { canChat } from './mentions.mjs';
 import { authUrl, createOAuthVerifier, publish as socialPublish, seal, unseal } from './social-providers.mjs';
 import { quickReplies, sendMetaCommentReply, sendMetaMessage, subscribeMetaPage } from './meta-messaging.mjs';
 import { generateImage, speak, startVideo, videoContent, videoStatus } from './openai-media.mjs';
@@ -217,7 +218,7 @@ export const staticFiles = new Map([
   ['/agency.js','text/javascript; charset=utf-8'], ['/agency-data.js','text/javascript; charset=utf-8'], ['/platform.js','text/javascript; charset=utf-8'], ['/ghl-import-view.js','text/javascript; charset=utf-8'], ['/agency-charts.js','text/javascript; charset=utf-8'], ['/fluid-chart.js','text/javascript; charset=utf-8'], ['/platform-format.js','text/javascript; charset=utf-8'], ['/setup-art.js','text/javascript; charset=utf-8'], ['/agency.css','text/css; charset=utf-8'],
   ['/deck-model.js','text/javascript; charset=utf-8'], ['/deck-render.js','text/javascript; charset=utf-8'], ['/deck-editor.js','text/javascript; charset=utf-8'], ['/deck.css','text/css; charset=utf-8'],
   ['/presentations.js','text/javascript; charset=utf-8'], ['/presentation-data.js','text/javascript; charset=utf-8'], ['/presentations.css','text/css; charset=utf-8'],
-  ['/graao-chat.js','text/javascript; charset=utf-8'], ['/graao-chat.css','text/css; charset=utf-8'], ['/mention-format.js','text/javascript; charset=utf-8'], ['/handle-field.js','text/javascript; charset=utf-8'], ['/mentions.js','text/javascript; charset=utf-8'], ['/mentions.css','text/css; charset=utf-8'], ['/mention-input.js','text/javascript; charset=utf-8'], ['/account-ask-data.js','text/javascript; charset=utf-8'], ['/proposal-card.js','text/javascript; charset=utf-8'],
+  ['/graao-chat.js','text/javascript; charset=utf-8'], ['/graao-chat.css','text/css; charset=utf-8'], ['/mention-format.js','text/javascript; charset=utf-8'], ['/handle-field.js','text/javascript; charset=utf-8'], ['/mentions.js','text/javascript; charset=utf-8'], ['/mentions.css','text/css; charset=utf-8'], ['/mention-input.js','text/javascript; charset=utf-8'], ['/person-push.js','text/javascript; charset=utf-8'], ['/account-ask-data.js','text/javascript; charset=utf-8'], ['/proposal-card.js','text/javascript; charset=utf-8'],
   ['/beautiful-ui.js','text/javascript; charset=utf-8'], ['/beautiful-ui.css','text/css; charset=utf-8'],
   ['/beautiful-ui-more.js','text/javascript; charset=utf-8'], ['/beautiful-ui.html','text/html; charset=utf-8'], ['/bui-mounts.js','text/javascript; charset=utf-8'],
   ['/highlight.js','text/javascript; charset=utf-8'], ['/toast.js','text/javascript; charset=utf-8'], ['/toast.css','text/css; charset=utf-8'], ['/rodape.js','text/javascript; charset=utf-8'], ['/rodape.css','text/css; charset=utf-8'], ['/ask.js','text/javascript; charset=utf-8'], ['/ask.css','text/css; charset=utf-8'], ['/accounts.js','text/javascript; charset=utf-8'], ['/accounts.css','text/css; charset=utf-8'], ['/account-guard.js','text/javascript; charset=utf-8'], ['/scope.css','text/css; charset=utf-8'],
@@ -2116,15 +2117,16 @@ export function makeServer({
       // Avisos de produção (spec 9): os aparelhos da pessoa ficam no documento da agência, não na subconta. Só sai para
       // quem ainda tem a Produção nesta subconta; as inscrições de mensagens da subconta nunca recebem.
       // Os itens já saíram da fila: uma falha aqui (agência fora do ar) perde só este aviso, nunca os itens seguintes do lote.
-      if (item.kind === 'production-push') try {
+      // Menção no Chat interno: os mesmos aparelhos da pessoa, só se ela ainda lê o Chat interno desta subconta.
+      if (item.kind === 'production-push' || item.kind === 'chat-push') try {
         const agencyId = state.agencyId || AGENCY_ID, agency = await loadAgency(agencyId);
-        if (canProduce(agency, item.personId, workspace)) {
+        if ((item.kind === 'chat-push' ? canChat : canProduce)(agency, item.personId, workspace)) {
           const devices = (agency.productionPush || []).filter(device => device.personId === item.personId);
           const sent = await Promise.all(devices.map(device => sendPush(device, { title: item.title, body: item.body, url: item.url, tag: item.tag }, { env: pushEnv, request: pushRequest }).catch(() => ({ ok: false }))));
           const gone = devices.filter((device, index) => sent[index].gone).map(device => device.endpoint);
           if (gone.length) await changeAgency(agencyId, current => productionPushGone(current, gone));
         }
-      } catch (problem) { console.error(`Aviso de produção (${workspace}): ${problem?.message || problem}`); }
+      } catch (problem) { console.error(`Aviso ${item.kind === 'chat-push' ? 'do chat' : 'de produção'} (${workspace}): ${problem?.message || problem}`); }
       // A telefonia saiu do graao: um pedido de ligação ou de consulta que ficou na fila termina com erro.
       if (item.kind === 'phone-call' || item.kind === 'voicemail-drop' || item.kind === 'voice-ai-call') results.push({ runId: item.runId, kind: 'phone', text: 'erro: as ligações saíram do graao' });
       if (item.kind === 'phone-lookup') aiResults.push({ runId: item.runId, stepId: item.stepId, error: 'as ligações saíram do graao' });

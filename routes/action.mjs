@@ -42,6 +42,19 @@ export function createCommandRunner(deps) {
     const checked = await checkMentions(typeof data.text === 'string' ? data.text : '', { directory, recordLabel });
     command.data = { ...data, text: checked.text, mentions: checked.people };
   }
+  // Mensagem do Chat interno: as mesmas menções, com a lista de quem lê o chat da subconta. Cada um só cita o que abre
+  // (sem a Produção, a demanda fica texto); as pessoas avisadas saem daqui, nunca do navegador.
+  async function checkTeamMessage(who, id, command) {
+    const data = command.data && typeof command.data === 'object' && !Array.isArray(command.data) ? command.data : {};
+    const state = await store.load(id);
+    const agency = await loadAgency(who.agencyId || 'agency');
+    const directory = mentionDirectory({ agency, who, scope: id, state, chat: true });
+    const me = personOf(who);
+    command.person = { id: me, name: directory.people.find(person => person.id === me)?.name || who.name };
+    const recordLabel = async (kind, workspace, recordId) => (workspace === id ? recordLabelOf(state, kind, recordId) : null);
+    const checked = await checkMentions(typeof data.body === 'string' ? data.body : '', { directory, recordLabel });
+    command.data = { ...data, body: checked.text, mentions: checked.people };
+  }
   return async function runCommand({ req, res, who, id, command }) {
     requireWorkspaceCommand(who, command);
     command.actor = who.name;
@@ -52,6 +65,7 @@ export function createCommandRunner(deps) {
       await ensureFlows?.(who.agencyId || 'agency', id);
       if (command.type === 'demand-comment') await checkComment(who, id, command);
     }
+    if (command.type === 'team-message') await checkTeamMessage(who, id, command);
     // Whose OpenAI key the workflow's AI steps use: always the saving user, never a value from the client.
     if (command.type === 'save' && command.key === 'workflows' && command.data && typeof command.data === 'object') {
       // "Copiar contato": whoever saves the workflow must be able to open the target sub-account's contacts.

@@ -5,6 +5,7 @@ import { icon } from './icons.js';
 import { ask } from './ask.js';
 import { statusLabel, statusTone, zonedParts } from './social-data.js';
 import { flowProblems, markerPhase, presetFlows, productionLimits, productionMarkers, productionPhases } from './production-data.js';
+import { personPushOff, personPushOn, personPushState } from './person-push.js';
 
 const h = x => String(x ?? '').replace(/[&<>"']/g, v => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[v]);
 const pad = n => String(n).padStart(2, '0');
@@ -87,36 +88,10 @@ async function loadMine(more = false) {
   }
 }
 
-const pushReady = () => typeof navigator !== 'undefined' && 'serviceWorker' in navigator && typeof window !== 'undefined' && 'PushManager' in window && 'Notification' in window;
-
-async function pushStatus() {
-  if (!pushReady()) { md.push = 'unsupported'; return; }
-  try {
-    const reg = await navigator.serviceWorker.getRegistration('/push/');
-    const sub = await reg?.pushManager.getSubscription();
-    md.push = sub ? ((await md.host.api('/api/production/push', { action: 'status', endpoint: sub.endpoint })).on ? 'on' : 'off') : 'off';
-  } catch { md.push = 'off'; }
-}
-
-async function pushOn() {
-  const { api } = md.host;
-  const { key } = await api('/api/push/key');
-  if (!key) throw Error('Os avisos ainda não foram configurados no servidor (WEB_PUSH_PUBLIC_KEY).');
-  if (await Notification.requestPermission() !== 'granted') throw Error('Permita as notificações nas configurações do navegador.');
-  const reg = await navigator.serviceWorker.register('/push/sw.js', { scope: '/push/' });
-  const raw = atob((key + '='.repeat((4 - key.length % 4) % 4)).replace(/-/g, '+').replace(/_/g, '/'));
-  const sub = await reg.pushManager.getSubscription() || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: Uint8Array.from(raw, ch => ch.charCodeAt(0)) });
-  await api('/api/production/push', { action: 'subscribe', subscription: sub.toJSON(), app: 'graao' });
-  md.push = 'on';
-}
-
-async function pushOff() {
-  const reg = await navigator.serviceWorker.getRegistration('/push/');
-  const sub = await reg?.pushManager.getSubscription();
-  // A inscrição do navegador fica: o mesmo aparelho pode receber outros avisos do graao.
-  if (sub) await md.host.api('/api/production/push', { action: 'unsubscribe', endpoint: sub.endpoint });
-  md.push = 'off';
-}
+// A inscrição do aparelho é a mesma do Chat interno (ui/person-push.js).
+async function pushStatus() { md.push = await personPushState(md.host.api); }
+async function pushOn() { md.push = await personPushOn(md.host.api); }
+async function pushOff() { md.push = await personPushOff(md.host.api); }
 
 /**
  * A tela Minhas demandas com o estado guardado aqui. `host` = { api, flash, rerender, clients? }: a agência passa a
