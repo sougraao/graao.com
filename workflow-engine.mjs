@@ -7,6 +7,7 @@ import { scoreTriggerMatches } from './scoring-model.mjs';
 import { canMessage } from './preference-model.mjs';
 import { liveWorkflowAlert } from './live-model.mjs';
 import { slaRecords } from './ui/conversation-sla.js';
+import { keywordMatch } from './keyword-match.mjs';
 import { connectorStep } from './ui/connectors-data.js';
 import { artRequest, markContentRun, researchRequest, writeRequest } from './content-model.mjs';
 import { actionSpec, aiExtractFields, aiOptions, aiVariableName, allActions, allTriggers, eachStep, removedSteps, splitPercent, stepLabel, triggerSpec, upgradeWorkflow } from './ui/workflow-data.js';
@@ -37,6 +38,8 @@ const TELEPHONY_GONE = 'erro: as ligações saíram do graao';
 // Bot de IA nas conversas: the channels it can answer on, and the step that sends on each.
 export const BOT_CHANNELS = { WhatsApp: 'send_whatsapp', Email: 'send_email', 'Live chat': 'send_live_chat', Instagram: 'send_instagram_dm', Facebook: 'send_messenger', SMS: 'send_sms' };
 const BOT_DAILY_REPLIES = 30;
+// Events whose triggers compare keywords: only the most specific automation answers each message.
+const KEYWORD_EVENTS = ['social_dm_received', 'social_comment_received'];
 const AGENT_PAUSE_MS = 24 * 60 * 60 * 1000;
 const BOT_INPUT_CHARS = 12000;
 
@@ -355,13 +358,10 @@ export function createEngine({ add, now, preferencePath = null, makeAffiliate = 
     return true;
   };
 
-  // "Comentário em post social": any listed word, none of the ignored ones, the chosen post, and top-level comments only when asked.
-  // On Facebook a top-level comment comes with parent_id equal to the post; on Instagram, without parent_id.
-  const wordList = value => String(value || '').split(',').map(word => lower(word.trim())).filter(Boolean);
+  // "Comentário em post social": the keywords as the trigger compares them (keyword-match.mjs), the chosen post, and top-level
+  // comments only when asked. On Facebook a top-level comment comes with parent_id equal to the post; on Instagram, without parent_id.
   function commentMatches(c, ctx) {
-    const body = lower(ctx.body || ctx.comment), want = wordList(c.keyword), skip = wordList(c.exclude);
-    if (want.length && !want.some(word => body.includes(word))) return false;
-    if (skip.some(word => body.includes(word))) return false;
+    if (!keywordMatch(c, ctx.body || ctx.comment).matched) return false;
     if (c.replies === 'root' && ctx.parentId && ctx.parentId !== ctx.mediaId) return false;
     if (c.post && !String(c.post).split(',').includes(String(ctx.mediaId || ''))) return false;
     return true;
@@ -385,7 +385,8 @@ export function createEngine({ add, now, preferencePath = null, makeAffiliate = 
       case 'contact_dnd': return (c.state || 'on') === ctx.state;
       case 'customer_replied': return (!c.channel || c.channel === ctx.channel) && (!c.keyword || lower(ctx.body).includes(lower(c.keyword)));
       case 'social_comment_received': return (!c.network || c.network === ctx.network) && commentMatches(c, ctx);
-      case 'social_dm_received': return (!c.network || c.network === ctx.network) && (!c.keyword || lower(ctx.body).includes(lower(c.keyword)));
+      case 'social_dm_received': return (!c.network || c.network === ctx.network) && keywordMatch(c, ctx.body).matched;
+      case 'social_default_reply': return !c.network || c.network === ctx.network;
       case 'site_page_viewed': return (!c.projectId || c.projectId === ctx.projectId) && (!c.page || lower(String(c.page).trim().replace(/^\/+|\/+$/g, '') || 'index') === lower(ctx.page));
       case 'external_tracking_event': return (!c.event || c.event === ctx.event) && (!c.url || lower(ctx.url).includes(lower(c.url)));
       case 'score_changed': return scoreTriggerMatches(c, ctx);
@@ -1616,7 +1617,11 @@ export function createEngine({ add, now, preferencePath = null, makeAffiliate = 
   }
   // A new message of a client whose conversation has the bot on: the agent answers (at most BOT_DAILY_REPLIES a day).
   function botInbound(s, ctx) {
+    // A comment is public: the agent answers in a conversation, so a comment never reaches it.
+    if (ctx.kind === 'comment') return;
     const found = contactOf(s, ctx.contactId);
+    // A keyword automation (or "Resposta padrão") took this DM: the bot stays quiet, unless that automation owns the bot.
+    if (ctx.handledBy && !String(ctx.handledBy).split(',').includes(found?.aiBot?.workflowId || '-')) return;
     if (found) agentBot(s, found, ctx);
     const contact = found, bot = contact?.aiBot;
     if (!bot || bot.status !== 'on' || !BOT_CHANNELS[ctx.channel]) return;
@@ -1705,10 +1710,35 @@ export function createEngine({ add, now, preferencePath = null, makeAffiliate = 
   // Workflows still allowed to start in the current cascade of custom events (null outside one).
   let eventCascade = null;
 
-  // An event: resume waits, reach goals, and enroll the workflows whose triggers match.
+  // A DM or a comment with keyword triggers: every automation without keywords starts, but of those whose keywords matched
+  // only one does: the strongest comparison (keyword-match.mjs), then the oldest automation, then the smallest id. A DM that
+  // no keyword took goes to "Resposta padrão". `handled` says an automation took the message, even if the contact was already
+  // in it; `workflowIds` are those automations.
+  function emitKeyword(s, type, ctx, depth) {
+    const text = ctx.body || ctx.comment, label = triggerSpec(type)?.label || type, found = [];
+    for (const workflow of s.workflows.filter(row => row.active)) {
+      let best = null;
+      for (const trigger of upgradeWorkflow(workflow).triggers || []) {
+        if (!matchTrigger(trigger, type, ctx)) continue;
+        const { strength } = keywordMatch(trigger.config || {}, text);
+        if (!best || strength > best.strength) best = { trigger, strength };
+      }
+      if (best) found.push({ workflow, ...best });
+    }
+    const winner = found.filter(row => row.strength > 0).sort((a, b) => b.strength - a.strength
+      || String(a.workflow.created || '').localeCompare(String(b.workflow.created || '')) || String(a.workflow.id).localeCompare(String(b.workflow.id)))[0];
+    for (const row of found) if (row.strength === 0 || row === winner) enroll(s, row.workflow, { ...ctx, depth, triggerId: ctx.triggerId || row.trigger.id }, label);
+    if (winner) return { handled: true, workflowIds: [winner.workflow.id] };
+    if (type !== 'social_dm_received') return { handled: false, workflowIds: [] };
+    const fallback = emit(s, 'social_default_reply', ctx);
+    return { handled: fallback.workflowIds.length > 0, workflowIds: fallback.workflowIds };
+  }
+
+  // An event: resume waits, reach goals, and enroll the workflows whose triggers match. Returns { handled, workflowIds }:
+  // the automations the event started (handled only for keyword events, see emitKeyword).
   function emit(s, type, ctx = {}) {
     const depth = ctx.depth || 0;
-    if (depth > MAX_DEPTH) return;
+    if (depth > MAX_DEPTH) return { handled: false, workflowIds: [] };
     // Lead scoring (and other listeners) see each event first, with this engine's trigger filter.
     onEvent?.(s, type, ctx, { matches: trigger => matchTrigger(trigger, type, ctx) });
     if (type === 'customer_replied') botInbound(s, ctx);
@@ -1721,6 +1751,8 @@ export function createEngine({ add, now, preferencePath = null, makeAffiliate = 
         if (goal && run.status !== 'Running') { run.at = goal[1].next; s.manualActions.filter(item => item.runId === run.id && item.status === 'Pending').forEach(item => { item.status = 'Skipped'; item.finished = now(); }); resume(s, run, 'Meta alcançada: pulando para a meta'); }
       }
     }
+    if (KEYWORD_EVENTS.includes(type)) return emitKeyword(s, type, ctx, depth);
+    const workflowIds = [];
     for (const workflow of s.workflows.filter(row => row.active)) {
       if (type === 'custom_event' && (ctx.fromWorkflow === workflow.id || eventCascade?.left <= 0)) continue;
       const flow = upgradeWorkflow(workflow);
@@ -1729,7 +1761,9 @@ export function createEngine({ add, now, preferencePath = null, makeAffiliate = 
       if (type === 'custom_event' && eventCascade) eventCascade.left--;
       // triggerId: which trigger started the run, for conditions like "came in through this trigger".
       enroll(s, workflow, { ...ctx, depth, triggerId: ctx.triggerId || matched.id }, triggerSpec(type)?.label || type);
+      workflowIds.push(workflow.id);
     }
+    return { handled: false, workflowIds };
   }
 
   // An outbound message that could not be delivered: marked on the message, then the "message_failed" event.

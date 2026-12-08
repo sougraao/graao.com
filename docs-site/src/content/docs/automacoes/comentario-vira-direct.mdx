@@ -24,7 +24,12 @@ Alguém comenta "QUERO" num post e recebe o link na mensagem privada, sem a equi
 2. Clique em **Adicionar gatilho** e escolha **Comentário em post social (ManyChat)**. Configure:
    - **Rede**: **Instagram** ou **Facebook**.
    - **Post**: um post que o Planejador social publicou, ou **Qualquer post**. O mesmo post publicado no Instagram e no Facebook vale nas duas redes.
-   - **Palavras-chave**: as palavras que a pessoa deve comentar, separadas por vírgula, por exemplo QUERO, PREÇO. Vale qualquer uma delas. Maiúsculas e minúsculas não fazem diferença, e cada palavra vale em qualquer parte do comentário. Em branco, vale qualquer comentário.
+   - **Palavras-chave**: as palavras que a pessoa deve comentar, separadas por vírgula, por exemplo QUERO, PREÇO. Vale qualquer uma delas. Maiúsculas, acentos e a pontuação em volta não fazem diferença: "Preço!!" vale como PRECO. Em branco, vale qualquer comentário.
+   - **Como comparar**:
+     - **Palavra inteira** (o padrão): a palavra aparece sozinha em qualquer parte do comentário. "Eu quero!" vale para QUERO; "boi" não vale para OI.
+     - **É igual a**: o comentário é só a palavra, como "Quero!".
+     - **Começa com**: o comentário começa pela palavra, como "quero o link".
+     - **Contém em qualquer parte**: vale até dentro de outra palavra. É como os gatilhos criados antes desta opção continuam funcionando.
    - **Ignorar comentários com**: palavras que tiram o comentário do fluxo, mesmo com a palavra-chave, por exemplo golpe, spam.
    - **Quais comentários**: **Só comentários principais** deixa de fora as respostas a outros comentários.
 
@@ -43,12 +48,20 @@ A Meta aceita **uma** resposta privada por comentário, até **7 dias** depois d
 </Aside>
 
 <Aside type="tip">
-Para continuar a conversa, termine a resposta privada com um pedido, como "Responda SIM para receber o cupom", e monte outro fluxo com o gatilho **Mensagem direta / DM recebida** e a palavra SIM.
+Para continuar a conversa, termine a resposta privada com um pedido, como "Responda SIM para receber o cupom", e monte outro fluxo com o gatilho **Mensagem direta / DM recebida**, a palavra SIM e **Como comparar** em **É igual a**.
 </Aside>
+
+## Quando várias automações casam com a mesma mensagem
+
+Cada comentário e cada DM é respondido por **uma** automação de palavra-chave só: a de regra mais específica. A ordem é **É igual a**, depois **Palavra inteira**, **Começa com** e **Contém em qualquer parte**. Se duas têm a mesma regra, responde a criada primeiro. Assim, uma automação de "quero" com **É igual a** e outra com **Contém em qualquer parte** não mandam duas mensagens para quem comentou "Quero!".
+
+As automações sem palavra-chave (que valem para qualquer comentário ou qualquer DM) continuam rodando todas, junto com a que respondeu.
+
+Para as DMs que nenhuma palavra-chave pegou, use o gatilho **Resposta padrão no Direct e no Messenger**: ele dispara só quando nenhuma automação de palavra-chave casou com a mensagem, por exemplo para avisar a equipe ou deixar um agente de IA responder.
 
 ## Automações ligadas
 
-<Automacao gatilhos={['Comentário em post social (ManyChat)', 'Mensagem direta / DM recebida']} acoes={['Enviar Direct no Instagram', 'Enviar mensagem no Messenger', 'Responder comentário público']} />
+<Automacao gatilhos={['Comentário em post social (ManyChat)', 'Mensagem direta / DM recebida', 'Resposta padrão no Direct e no Messenger']} acoes={['Enviar Direct no Instagram', 'Enviar mensagem no Messenger', 'Responder comentário público']} />
 
 ## Perguntas frequentes
 
@@ -56,7 +69,10 @@ Para continuar a conversa, termine a resposta privada com um pedido, como "Respo
 A primeira mensagem vai do mesmo jeito como resposta privada ao comentário. A conversa continua a mesma no Instagram.
 
 **O que acontece se dois fluxos responderem ao mesmo comentário?**
-Só a primeira resposta privada é aceita. Na segunda, o graao tenta mandar na conversa normal; se a pessoa nunca escreveu para a conta, o registro mostra **não enviada (fora da janela de 24 horas)**. Use um fluxo só para cada palavra.
+Entre os fluxos com palavra-chave, só o de regra mais específica roda (veja acima). Se um fluxo sem palavra-chave também mandar Direct, só a primeira resposta privada é aceita: na segunda, o graao tenta mandar na conversa normal e, se a pessoa nunca escreveu para a conta, o registro mostra **não enviada (fora da janela de 24 horas)**.
+
+**O agente de IA respondeu um comentário?**
+Não. O agente de IA responde só mensagens de conversa (Direct, Messenger, WhatsApp, chat do site). Um comentário nunca aciona o agente, e uma DM que uma automação de palavra-chave pegou também não, a não ser que o agente tenha sido ligado por essa mesma automação.
 
 **Os botões funcionam?**
 Não na resposta privada, que a Meta documenta só com texto. Nas mensagens depois que a pessoa responder, os botões viram respostas rápidas normalmente.
