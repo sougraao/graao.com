@@ -115,5 +115,44 @@ export function makeMemberAccounts({ store, clientPortal, community, r2 = null }
     return { deleted: true };
   }
 
-  return { link, sync, enabled, view, own, save, photo, remove };
+  // "Minhas comunidades": as desta subconta primeiro, depois as das outras, agrupadas por subconta.
+  async function mine(workspace, member) {
+    const account = await accountOf(member) || fail('Entre no portal para ver suas comunidades.', 403);
+    await sync(workspace, member.id);
+    const rows = await quietly(() => profiles().memberships(account.id), []);
+    const others = new Map();
+    for (const row of rows.filter(item => item.workspaceId !== workspace)) {
+      if (!others.has(row.workspaceId)) others.set(row.workspaceId, { workspaceName: row.workspaceName, items: [] });
+      others.get(row.workspaceId).items.push({ workspaceId: row.workspaceId, communityId: row.communityId, name: row.communityName, status: row.status });
+    }
+    return { current: rows.filter(row => row.workspaceId === workspace).map(row => ({ communityId: row.communityId, name: row.communityName, status: row.status })),
+      others: [...others.values()] };
+  }
+
+  // O passe para a comunidade de outra subconta: um link de entrada de uso único lá. Destino fechado (subconta parada,
+  // portal desligado, membro revogado, comunidade inativa) tira a linha do índice e responde 410.
+  async function pass(workspace, member, { workspaceId, communityId }, { now = Date.now(), originFor, available = async () => {} } = {}) {
+    const account = await accountOf(member) || fail('Entre no portal para ver suas comunidades.', 403);
+    if (workspaceId === workspace) fail('Abra esta comunidade pelo portal atual.');
+    const rows = await quietly(() => profiles().memberships(account.id), []);
+    const row = rows.find(item => item.workspaceId === workspaceId && item.communityId === communityId && ['active', 'requested'].includes(item.status))
+      || fail('Comunidade não encontrada.', 404);
+    await clientPortal.notePass(workspace, member.id, now);
+    const closed = async () => {
+      await quietly(() => profiles().removeMembership(account.id, workspaceId, communityId));
+      fail('Esta comunidade não está mais disponível.', 410);
+    };
+    try { await available(workspaceId); }
+    catch (error) { if (error.publicAccount || error.status === 404) await closed(); throw error; }
+    let state = null;
+    try { state = await store.load(workspaceId); }
+    catch (error) { if (error.status !== 404) throw error; }
+    if (!state?.communities?.some(group => group.id === communityId && group.active !== false)) await closed();
+    let token;
+    try { token = await clientPortal.passLink(workspaceId, row.memberId, now); }
+    catch (error) { if (error.status === 410) await closed(); throw error; }
+    return { url: `${await originFor(workspaceId, state)}/portal/${workspaceId}#access=${token}&comunidade=${communityId}` };
+  }
+
+  return { link, sync, enabled, view, own, save, photo, remove, mine, pass };
 }

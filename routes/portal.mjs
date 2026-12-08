@@ -59,6 +59,18 @@ export function createPortalRoutes(deps) {
         if (input.action === 'delete') return json(await accounts.remove(workspace, member));
         throw error('Ação do perfil não encontrada.',404);
       }
+      // "Minhas comunidades" and the single-use pass into a community of another workspace.
+      if (operation === 'my-communities' || operation === 'switch') {
+        if (!accounts) throw error('Página do portal não encontrada.',404);
+        if (method !== (operation === 'switch' ? 'POST' : 'GET')) throw error('Método indisponível.',405);
+        const input = method === 'POST' ? await payload(req) : null;
+        await publicAccountPolicy(workspace, method === 'POST', 'memberships');
+        const { member, staff } = await signedWithAccount(workspace, portalCookie(req,res,workspace,undefined,proto === 'https'));
+        if (staff || !member.profileId) throw error('Entre no portal para ver suas comunidades.',403);
+        if (operation === 'my-communities') return json(await accounts.mine(workspace, member));
+        return json(await accounts.pass(workspace, member, { workspaceId: String(input.workspaceId || '').slice(0, 60), communityId: String(input.communityId || '').slice(0, 60) },
+          { originFor: (target, state) => clientBase(req, target, state), available: target => publicAccountPolicy(target, true, 'memberships') }));
+      }
       // A community link opened without a portal session: who the group is (GET) and the access link by e-mail (POST).
       if (operation === 'community-visit') {
         await publicAccountPolicy(workspace, method === 'POST', 'memberships');

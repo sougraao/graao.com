@@ -563,5 +563,34 @@ export function makeClientPortal({
   // The portal document for staff screens (empty when the portal was never used).
   const directory = async workspace => await load(workspace) || blankPortal();
 
-  return { admin, visit, emailConfigured, exchange, signOut, content, progress, session, directory, enroll, memberOf, revokeCourses, updateMember };
+  // "Minhas comunidades": at most 20 trips to another workspace per hour, counted on the member who leaves.
+  async function notePass(workspace, memberId, now = Date.now()) {
+    await change(workspace, doc => {
+      const member = doc.members.find(row => row.id === memberId) || fail('Cliente não encontrado.', 404);
+      const recent = (member.passes || []).filter(at => at > now - 60 * 60 * 1000);
+      if (recent.length >= 20) fail('Muitas trocas de comunidade em pouco tempo. Aguarde alguns minutos.', 429);
+      member.passes = [...recent, now];
+    });
+  }
+
+  // The pass into this workspace: a sign-in link for the member that works once, for 2 minutes.
+  async function passLink(workspace, memberId, now = Date.now()) {
+    const gone = () => fail('Esta comunidade não está mais disponível.', 410);
+    const token = secret(), fingerprint = digest(token);
+    try {
+      await store.change(portalId(workspace), doc => {
+        if (!doc.settings.enabled) gone();
+        const member = doc.members.find(row => row.id === memberId && !row.revokedAt) || gone();
+        doc.links = doc.links.filter(link => link.expires > now);
+        if (doc.links.filter(link => link.memberId === member.id).length >= 20) fail('Já há vários links ativos para este cliente. Aguarde a expiração de um deles.', 429);
+        doc.links.push({ memberId: member.id, fingerprint, expires: now + 2 * 60 * 1000 });
+      });
+    } catch (error) {
+      if (error.status === 404) gone();
+      throw error;
+    }
+    return token;
+  }
+
+  return { admin, visit, emailConfigured, exchange, signOut, content, progress, session, directory, enroll, memberOf, revokeCourses, updateMember, notePass, passLink };
 }

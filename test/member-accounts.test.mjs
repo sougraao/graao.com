@@ -5,6 +5,7 @@ import { createSqliteStore } from '../storage.mjs';
 import { makeCommunity } from '../community.mjs';
 import { createAccountPurge } from '../account-purge.mjs';
 import { blank, execute } from '../model.mjs';
+import { makeClientPortal } from '../client-portal.mjs';
 
 // A server with communities in the demo sub-account (and others created by the agency); members sign in by the invite link.
 async function setup(t, { store = createSqliteStore(':memory:'), r2 = null } = {}) {
@@ -40,7 +41,9 @@ async function setup(t, { store = createSqliteStore(':memory:'), r2 = null } = {
     return created.body.id;
   };
   const profile = (cookie, body, id = '', ws = 'demo') => call(`${portal(ws)}/profile${id ? `/${id}` : ''}`, body, as(cookie));
-  return { base, store, call, portal, signIn, save, act, view, admin, member, workspace, profile };
+  const mine = cookie => call(`${portal()}/my-communities`, undefined, as(cookie));
+  const pass = (cookie, body) => call(`${portal()}/switch`, body, as(cookie));
+  return { base, store, call, portal, signIn, save, act, view, admin, member, workspace, profile, mine, pass };
 }
 
 const index = async (store, profileId) => (await store.profiles.memberships(profileId)).map(row => [row.workspaceName, row.communityName, row.status]);
@@ -306,4 +309,96 @@ test('Community payloads carry member ids for profile links, never for the team'
   assert.ok(view.leaderboard.top.length && view.leaderboard.top.every(row => ['ana', 'bia'].includes(row.memberId)));
   assert.deepEqual(view.testimonials.approved.map(row => row.memberId), ['bia']);
   assert.deepEqual(await community.profileGroups('w', s, 'bia', 'ana'), { common: true, groups: [{ id, name: 'Clube', common: true }] });
+});
+
+const gone = 'Esta comunidade não está mais disponível.';
+
+test('My communities: current workspace first, others grouped, nothing for the team', async t => {
+  const h = await setup(t);
+  const w2 = await h.workspace('W2 Academia');
+  const a = await h.save({ name: 'A', visibility: 'public' });
+  await h.save({ name: 'B', visibility: 'public' });
+  const p = await h.save({ name: 'P', visibility: 'private' }, w2);
+  const ana = await h.signIn('ana@exemplo.test', 'Ana'), ana2 = await h.signIn('ana@exemplo.test', 'Ana', w2);
+  await h.act(a, { action: 'join' }, ana);
+  await h.act(p, { action: 'join' }, ana2, w2);
+  await h.call('/api/action', { type: 'save', key: 'communities', id: a, data: { name: 'A Nova' } });
+  const listed = await h.mine(ana);
+  assert.equal(listed.status, 200, JSON.stringify(listed.body));
+  assert.deepEqual(listed.body, {
+    current: [{ communityId: a, name: 'A Nova', status: 'active' }],
+    others: [{ workspaceName: 'W2 Academia', items: [{ workspaceId: w2, communityId: p, name: 'P', status: 'requested' }] }]
+  });
+  const staff = (await h.call(`${h.portal()}/admin-enter`, {})).cookie.split(';')[0];
+  const refused = await h.mine(staff);
+  assert.deepEqual([refused.status, refused.body.error], [403, 'Entre no portal para ver suas comunidades.']);
+  assert.equal((await h.pass(staff, { workspaceId: w2, communityId: p })).status, 403);
+});
+
+test('Pass: opens the destination signed in, once, for 2 minutes', async t => {
+  const h = await setup(t);
+  const w2 = await h.workspace('W2 Academia');
+  const a = await h.save({ name: 'A', visibility: 'public' }), p = await h.save({ name: 'P', visibility: 'private' }, w2);
+  const ana = await h.signIn('ana@exemplo.test', 'Ana'), ana2 = await h.signIn('ana@exemplo.test', 'Ana', w2);
+  await h.act(a, { action: 'join' }, ana);
+  await h.act(p, { action: 'join' }, ana2, w2);
+  const passed = await h.pass(ana, { workspaceId: w2, communityId: p });
+  assert.equal(passed.status, 200, JSON.stringify(passed.body));
+  const { url } = passed.body;
+  assert.match(url, new RegExp(`^https?://[^/]+/portal/${w2}#access=[A-Za-z0-9_-]{43}&comunidade=${p}$`));
+  const { profileId } = await h.member('demo', 'ana@exemplo.test');
+  assert.ok(!url.includes('@') && !url.includes(profileId));
+  const token = url.split('#access=')[1].split('&')[0];
+  const entered = await h.call(`${h.portal(w2)}/exchange`, { token });
+  assert.equal(entered.status, 200);
+  assert.equal((await h.view(p, entered.cookie.split(';')[0], w2)).membership.status, 'requested', 'signed in as Ana there');
+  assert.equal((await h.call(`${h.portal(w2)}/exchange`, { token })).status, 401, 'single use');
+  const stale = await makeClientPortal({ store: h.store }).passLink(w2, (await h.member(w2, 'ana@exemplo.test')).id, Date.now() - 121000);
+  assert.equal((await h.call(`${h.portal(w2)}/exchange`, { token: stale })).status, 401, 'two minutes');
+});
+
+test('Pass refusals remove the stale row', async t => {
+  const h = await setup(t);
+  const w2 = await h.workspace('W2 Academia');
+  const a = await h.save({ name: 'A', visibility: 'public' });
+  const ids = {};
+  for (const name of ['P', 'Q', 'R', 'S', 'T']) ids[name] = await h.save({ name, visibility: 'public' }, w2);
+  const ana = await h.signIn('ana@exemplo.test', 'Ana'), ana2 = await h.signIn('ana@exemplo.test', 'Ana', w2);
+  await h.act(a, { action: 'join' }, ana);
+  for (const name of ['P', 'Q', 'R', 'S']) await h.act(ids[name], { action: 'join' }, ana2, w2);
+  const { profileId } = await h.member('demo', 'ana@exemplo.test');
+  const rows = async () => (await h.store.profiles.memberships(profileId)).filter(row => row.workspaceId === w2).map(row => row.communityName);
+  const refused = async (body, status, message) => {
+    const answer = await h.pass(ana, body);
+    assert.deepEqual([answer.status, answer.body.error], [status, message]);
+  };
+  assert.deepEqual(await rows(), ['P', 'Q', 'R', 'S']);
+  await refused({ workspaceId: 'demo', communityId: a }, 400, 'Abra esta comunidade pelo portal atual.');
+  await refused({ workspaceId: w2, communityId: ids.T }, 404, 'Comunidade não encontrada.');
+  await h.call(`/api/action?workspace=${w2}`, { type: 'save', key: 'communities', id: ids.P, data: { active: false } });
+  await refused({ workspaceId: w2, communityId: ids.P }, 410, gone);
+  assert.deepEqual(await rows(), ['Q', 'R', 'S'], 'inactive community');
+  assert.equal((await h.call('/api/agency/action', { type: 'account-meta', id: w2, data: { status: 'Paused' } })).status, 200);
+  await refused({ workspaceId: w2, communityId: ids.Q }, 410, gone);
+  assert.deepEqual(await rows(), ['R', 'S'], 'sub-account paused');
+  await h.call('/api/agency/action', { type: 'account-meta', id: w2, data: { status: 'Active' } });
+  const ana2Id = (await h.member(w2, 'ana@exemplo.test')).id;
+  assert.equal((await h.call(`${h.portal(w2)}/admin?workspace=${w2}`, { action: 'revoke', id: ana2Id })).status, 200);
+  await refused({ workspaceId: w2, communityId: ids.R }, 410, gone);
+  assert.deepEqual(await rows(), ['S'], 'member revoked there');
+  await h.call(`${h.portal(w2)}/admin?workspace=${w2}`, { action: 'reactivate', id: ana2Id });
+  assert.equal((await h.call(`${h.portal(w2)}/admin?workspace=${w2}`, { action: 'settings', title: '', introduction: '', color: '#123456', enabled: false })).status, 200);
+  await refused({ workspaceId: w2, communityId: ids.S }, 410, gone);
+  assert.deepEqual(await rows(), [], 'portal turned off');
+});
+
+test('Pass limit: 20 per hour per account', async t => {
+  const h = await setup(t);
+  const w2 = await h.workspace('W2 Academia');
+  const p = await h.save({ name: 'P', visibility: 'public' }, w2);
+  const ana = await h.signIn('ana@exemplo.test', 'Ana'), ana2 = await h.signIn('ana@exemplo.test', 'Ana', w2);
+  await h.act(p, { action: 'join' }, ana2, w2);
+  for (let n = 0; n < 20; n++) assert.equal((await h.pass(ana, { workspaceId: w2, communityId: p })).status, 200, `pass ${n + 1}`);
+  const blocked = await h.pass(ana, { workspaceId: w2, communityId: p });
+  assert.deepEqual([blocked.status, blocked.body.error], [429, 'Muitas trocas de comunidade em pouco tempo. Aguarde alguns minutos.']);
 });
