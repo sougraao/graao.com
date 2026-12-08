@@ -10166,5 +10166,9 @@ export default {
   "Trocar o domínio": "Cambiar el dominio",
   "Configurar o domínio": "Configurar el dominio",
   "O domínio White Label da agência.": "El dominio White Label de la agencia.",
-  "Sem domínio White Label, o app usa o endereço do graao.": "Sin dominio White Label, la app usa la dirección de graao."
+  "Sem domínio White Label, o app usa o endereço do graao.": "Sin dominio White Label, la app usa la dirección de graao.",
+  "Responde no post, embaixo do comentário que começou o fluxo, e pode curtir o comentário. Com outras versões, o graao sorteia uma a cada comentário, para a mesma frase não se repetir em todos.": "Responde en la publicación, debajo del comentario que inició el flujo, y puede darle me gusta al comentario. Con otras versiones, graao sortea una en cada comentario, para que la misma frase no se repita en todos.",
+  "Outras versões (uma por linha; opcional)": "Otras versiones (una por línea; opcional)",
+  "Curtir o comentário": "Dar me gusta al comentario",
+  "Não curtir": "No dar me gusta"
 };

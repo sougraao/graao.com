@@ -514,9 +514,10 @@ export const actionCatalog = [
       f('image', 'URL da imagem (opcional)', 'text'),
       f('approval', 'Aprovação', 'select', { options: [['', 'Sem aprovação'], ['yes', 'Pedir aprovação antes de publicar']] })
     ] },
-    { type: 'reply_social_comment', label: 'Responder comentário público', icon: 'chat', description: 'Responde no post, embaixo do comentário que começou o fluxo. Com outras versões, o graao sorteia uma a cada comentário, para a mesma frase não se repetir em todos.', fields: [
+    { type: 'reply_social_comment', label: 'Responder comentário público', icon: 'chat', description: 'Responde no post, embaixo do comentário que começou o fluxo, e pode curtir o comentário. Com outras versões, o graao sorteia uma a cada comentário, para a mesma frase não se repetir em todos.', fields: [
       f('body', 'Resposta pública no post', 'textarea', { required: true }),
-      f('variants', 'Outras versões (uma por linha; opcional)', 'textarea', { placeholder: 'Te mandei no Direct 📩\nConfere sua caixa de mensagens!' })
+      f('variants', 'Outras versões (uma por linha; opcional)', 'textarea', { placeholder: 'Te mandei no Direct 📩\nConfere sua caixa de mensagens!' }),
+      f('like', 'Curtir o comentário', 'select', { options: [['', 'Não curtir'], ['yes', 'Curtir o comentário']] })
     ] },
     { type: 'send_live_chat', label: 'Enviar mensagem no chat do site', icon: 'chat', description: 'Responde no chat do site em que o contato está conversando. Os botões aparecem embaixo da mensagem e, quando o visitante toca num, ele vai como resposta dele.', fields: [
       f('body', 'Mensagem', 'textarea', { required: true }),

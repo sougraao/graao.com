@@ -678,8 +678,8 @@ export function createEngine({ add, now, preferencePath = null, makeAffiliate = 
         const row = message(channel, versions[Math.floor(Math.random() * versions.length)]);
         row.commentId = commentId;
         row.publicComment = true;
-        outbox(s, { kind: 'meta-comment-reply', runId: run.id, network, accountId, commentId, body: row.body, contactId: contact.id, messageId: row.id });
-        return 'registrada e na fila de resposta pública';
+        outbox(s, { kind: 'meta-comment-reply', runId: run.id, network, accountId, commentId, body: row.body, contactId: contact.id, messageId: row.id, ...(c.like === 'yes' ? { like: true } : {}) });
+        return c.like === 'yes' ? 'registrada e na fila de resposta pública, com curtida' : 'registrada e na fila de resposta pública';
       }
       case 'adjust_score': {
         const points = Math.round(Number(text(c.points)));
