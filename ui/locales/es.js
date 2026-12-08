@@ -5379,7 +5379,7 @@ export default {
   "Código (uma linha por variável: nome = expressão; // para comentar)": "Código (una línea por variable: nombre = expresión; // para comentar)",
   "// Desconto de 10% e primeiro nome em maiúsculas\ntotal = number(trigger.total) * 0.9\nnome = upper(contact.first_name)\nvip = total > 1000 ? \"sim\" : \"não\"": "// Descuento del 10% y nombre en mayúsculas\ntotal = number(trigger.total) * 0.9\nnombre = upper(contact.first_name)\nvip = total > 1000 ? \"sí\" : \"no\"",
   "Evento do bot de IA": "Evento del bot de IA",
-  "Quando o bot de IA das conversas responde, sugere uma resposta, marca um horário, passa a conversa para a equipe ou encerra o atendimento. Use {{trigger.event}}, {{trigger.body}} e {{trigger.channel}}.": "Cuando el bot de IA de las conversaciones responde, sugiere una respuesta, agenda un horario, pasa la conversación al equipo o cierra la atención. Usa {{trigger.event}}, {{trigger.body}} y {{trigger.channel}}.",
+  "Quando o bot de IA das conversas responde, sugere uma resposta, marca um horário, cumpre o objetivo da etapa Agente de IA, passa a conversa para a equipe ou encerra o atendimento. Use {{trigger.event}}, {{trigger.body}} e {{trigger.channel}}.": "Cuando el bot de IA de las conversaciones responde, sugiere una respuesta, agenda un horario, cumple el objetivo de la etapa Agente de IA, pasa la conversación al equipo o cierra la atención. Usa {{trigger.event}}, {{trigger.body}} y {{trigger.channel}}.",
   "Sugeriu uma resposta": "Sugirió una respuesta",
   "Marcou um horário": "Agendó un horario",
   "Passou para a equipe": "Pasó al equipo",
@@ -10252,5 +10252,6 @@ export default {
   "O agente responde à última mensagem do contato e o fluxo segue para a próxima etapa. A resposta fica na variável escolhida.": "El agente responde al último mensaje del contacto y el flujo sigue a la siguiente etapa. La respuesta queda en la variable elegida.",
   "A IA usa a chave da OpenAI de quem salvar o fluxo, não é chamada no teste e conta no limite mensal de IA da subconta.": "La IA usa la clave de OpenAI de quien guarde el flujo, no se llama en la prueba y cuenta en el límite mensual de IA de la subcuenta.",
   "Sem uma chave da OpenAI conectada, o agente registra erro e o fluxo segue. Conecte em Visão da agência → Configurações → OpenAI.": "Sin una clave de OpenAI conectada, el agente registra un error y el flujo sigue. Conéctela en Vista de la agencia → Configuración → OpenAI.",
-  "Este nó foi substituído por Agente de IA. Ele continua funcionando neste fluxo.": "Este nodo fue reemplazado por Agente de IA. Sigue funcionando en este flujo."
+  "Este nó foi substituído por Agente de IA. Ele continua funcionando neste fluxo.": "Este nodo fue reemplazado por Agente de IA. Sigue funcionando en este flujo.",
+  "Cumpriu o objetivo": "Cumplió el objetivo"
 };

@@ -24,6 +24,8 @@ test('An agent that answered by itself gets an active automation with the same e
   const [node] = gate.yes;
   assert.deepEqual([node.type, node.config.agentId, node.config.takeover, node.config.mode, node.config.channel], ['ai_agent_step', 'ag3', 'conversation', 'auto', 'last']);
   assert.deepEqual(node.routes.map(route => [route.id, route.label]), AGENT_OUTCOMES);
+  assert.deepEqual(node.routes.map(route => route.steps.map(step => `${step.type} ${step.config.amount || ''} ${step.config.unit || ''}`.trim())), [[], ['wait 24 hours'], [], [], []],
+    'after a handoff the run waits 24 hours, as the agent kept quiet for 24 hours');
   assert.ok(s.migrations.agentNode);
   // Saved as it is, the automation keeps its shape.
   execute(s, { type: 'save', key: 'workflows', id: flow.id, data: structuredClone(flow) });
@@ -54,7 +56,7 @@ test('A workspace with no such agent is left as it was', () => {
   assert.equal(s.migrations, undefined);
 });
 
-test('A WhatsApp message reaches the agent, an e-mail or a comment does not', { todo: 'Tarefa 3.5' }, () => {
+test('A WhatsApp message reaches the agent, an e-mail or a comment does not', () => {
   const s = hydrateWorkspace(workspace());
   s.workflowOutbox ??= [];
   const contactId = execute(s, { type: 'save', key: 'contacts', data: { name: 'Bia Lima', phone: '+5511999990000', email: 'bia@x.test', tags: [], custom: {} } });
@@ -65,4 +67,11 @@ test('A WhatsApp message reaches the agent, an e-mail or a comment does not', { 
   assert.equal(ai().length, 0, 'a comment never reaches the agent');
   execute(s, { type: 'message', data: { contactId, channel: 'WhatsApp', direction: 'Inbound', body: 'Vocês abrem sábado?' } });
   assert.deepEqual(ai().map(item => item.agentId), ['ag3']);
+
+  // A handoff keeps the agent away from the contact for 24 hours, as before.
+  execute(s, { type: 'workflow-ai-result', data: { results: [{ runId: ai()[0].runId, stepId: ai()[0].stepId, vars: { resposta_agente: '[[TRANSFERIR]] Já chamo alguém da equipe.' } }] } });
+  const run = s.runs.filter(row => row.contactId === contactId).at(-1);
+  assert.deepEqual([run.status, run.vars.agente_resultado], ['Waiting', 'handoff']);
+  execute(s, { type: 'message', data: { contactId, channel: 'WhatsApp', direction: 'Inbound', body: 'Alô?' } });
+  assert.equal(ai().length, 1, 'no new answer while the team has the conversation');
 });

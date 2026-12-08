@@ -87,8 +87,8 @@ export const triggerCatalog = [
     { type: 'task_reminder', label: 'Lembrete de tarefa', icon: 'clock', scheduled: true, description: 'Uma vez por dia, para as tarefas em aberto que vencem no dia escolhido.', fields: [f('days', 'Quantos dias antes do prazo', 'number', { value: 0, min: 0, max: 30 }), f('time', 'Horário', 'time', { value: '09:00' })] }
   ] },
   { group: 'Eventos', items: [
-    { type: 'conversation_ai_event', label: 'Evento do bot de IA', icon: 'spark', description: 'Quando o bot de IA das conversas responde, sugere uma resposta, marca um horário, passa a conversa para a equipe ou encerra o atendimento. Use {{trigger.event}}, {{trigger.body}} e {{trigger.channel}}.', fields: [
-      f('event', 'Evento', 'select', { options: [any('Qualquer evento'), ['replied', 'Respondeu'], ['suggested', 'Sugeriu uma resposta'], ['booked', 'Marcou um horário'], ['handoff', 'Passou para a equipe'], ['ended', 'Encerrou o atendimento']] }),
+    { type: 'conversation_ai_event', label: 'Evento do bot de IA', icon: 'spark', description: 'Quando o bot de IA das conversas responde, sugere uma resposta, marca um horário, cumpre o objetivo da etapa Agente de IA, passa a conversa para a equipe ou encerra o atendimento. Use {{trigger.event}}, {{trigger.body}} e {{trigger.channel}}.', fields: [
+      f('event', 'Evento', 'select', { options: [any('Qualquer evento'), ['replied', 'Respondeu'], ['suggested', 'Sugeriu uma resposta'], ['booked', 'Marcou um horário'], ['goal', 'Cumpriu o objetivo'], ['handoff', 'Passou para a equipe'], ['ended', 'Encerrou o atendimento']] }),
       f('agentId', 'Agente', 'ref', { source: 'agents', empty: 'Qualquer agente' })
     ] },
     { type: 'inbound_webhook', label: 'Webhook de entrada', icon: 'link', fields: [] },

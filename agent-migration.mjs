@@ -32,7 +32,10 @@ export function migrateAgentTriggers(state, { now = () => new Date().toISOString
         { subject: 'trigger', key: 'channel', op: 'not_equals', value: 'Email' },
         { subject: 'trigger', key: 'kind', op: 'not_equals', value: 'comment' }] },
       yes: [{ id: stepId(agent.id, 'agent'), type: 'ai_agent_step', config: { agentId: agent.id, takeover: 'conversation', mode: 'auto', channel: 'last', serviceId: '', goal: '', variable: 'resposta_agente', timeoutHours: '' },
-        routes: AGENT_OUTCOMES.map(([route, label]) => ({ id: route, label, steps: [] })) }], no: [] }] });
+        // Handing off kept the agent quiet with the contact for 24 hours: the run waits there, so the next message does
+        // not start the automation again.
+        routes: AGENT_OUTCOMES.map(([route, label]) => ({ id: route, label, steps: route === 'handoff'
+          ? [{ id: stepId(agent.id, 'handoff-wait'), type: 'wait', config: { mode: 'delay', amount: 24, unit: 'hours' } }] : [] })) }], no: [] }] });
     created++;
   }
   return created;

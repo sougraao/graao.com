@@ -250,6 +250,178 @@ test('With a service, the bot offers free times and books the one the client cho
   assert.match(runsOf(s, bot).at(-1).results.join(' '), /não marcou: o horário escolhido não está mais livre/);
 });
 
+// "Agente de IA": a node of the workflow. Each outcome path adds a tag, so the test sees which one the run followed.
+const OUTCOME_TAGS = { goal: 'objetivo', handoff: 'equipe', end: 'encerrou', book: 'agendou', timeout: 'sem-resposta' };
+const agentFlow = (s, config = {}) => flow(s, 'assume', { type: 'customer_replied', config: {} }, [
+  { type: 'ai_agent_step', config: { agentId: 'ag1', takeover: 'conversation', variable: 'resposta_agente', ...config },
+    routes: Object.entries(OUTCOME_TAGS).map(([id, tag]) => ({ id, steps: [{ type: 'add_tag', config: { tag } }] })) },
+  { type: 'add_tag', config: { tag: 'depois' } }]);
+const botItem = s => s.workflowOutbox.filter(item => item.bot).at(-1);
+const lastSent = (s, contactId, channel = 'WhatsApp') => s.messages.filter(row => row.contactId === contactId && row.direction === 'Outbound' && row.channel === channel).at(-1)?.body;
+const tagsOf = (s, contactId) => s.contacts.find(row => row.id === contactId).tags;
+
+test('Once: the agent answers the last message and the flow goes on', () => {
+  const { s, contactId } = setup();
+  const id = flow(s, 'uma vez', { type: 'customer_replied', config: {} }, [
+    { type: 'ai_agent_step', config: { agentId: 'ag1', takeover: 'once', goal: 'Saber o bairro de {{contact.first_name}}.', variable: 'resposta_agente' } },
+    { type: 'add_tag', config: { tag: 'depois' } }]);
+  inbound(s, contactId, 'Vocês entregam?');
+  const item = aiItem(s);
+  assert.deepEqual([item.action, item.agentId, item.variable], ['ai_agent_step', 'ag1', 'resposta_agente']);
+  assert.match(item.input, /- Objetivo desta etapa: Saber o bairro de Bia\. Quando ele estiver cumprido, escreva \[\[OBJETIVO\]\] junto da sua mensagem\./);
+  assert.match(item.input, /Cliente: Vocês entregam\?/);
+  answer(s, item, 'Entregamos sim! Qual o seu bairro?');
+  const run = runsOf(s, id)[0];
+  assert.equal(run.status, 'Completed');
+  assert.deepEqual([run.vars.resposta_agente, run.vars.bot_acao], ['Entregamos sim! Qual o seu bairro?', 'responder']);
+  assert.equal(lastSent(s, contactId), 'Entregamos sim! Qual o seu bairro?');
+  assert.ok(tagsOf(s, contactId).includes('depois'));
+  assert.equal(s.contacts.find(row => row.id === contactId).aiBot, undefined, 'answering once leaves no bot behind');
+});
+
+test('Conversation: the flow waits and follows the goal path when the agent writes [[OBJETIVO]]', () => {
+  const { s, contactId } = setup();
+  const id = agentFlow(s, { goal: 'Descobrir o orçamento.' });
+  const step = s.workflows.find(row => row.id === id).steps[0].id;
+  const run = () => runsOf(s, id)[0], contact = () => s.contacts.find(row => row.id === contactId);
+  inbound(s, contactId, 'Quero um orçamento');
+  answer(s, aiItem(s), 'Claro! Para quantas pessoas?');
+  assert.equal(lastSent(s, contactId), 'Claro! Para quantas pessoas?');
+  assert.equal(run().status, 'Waiting');
+  assert.deepEqual(run().waitFor, { type: 'agent', step });
+  assert.ok(Math.abs(Date.parse(run().wakeAt) - (Date.now() + 24 * 3600e3)) < 60e3, '24 hours by default');
+  assert.deepEqual([contact().aiBot.runId, contact().aiBot.stepId, contact().aiBot.workflowId], [run().id, step, id]);
+
+  inbound(s, contactId, 'Para 30 pessoas, até R$ 5 mil');
+  const item = botItem(s);
+  assert.equal(item.agentId, 'ag1');
+  assert.match(item.input, /Objetivo desta etapa: Descobrir o orçamento\./);
+  answer(s, item, 'Perfeito, já anotei! [[OBJETIVO]]');
+  assert.equal(lastSent(s, contactId), 'Perfeito, já anotei!');
+  assert.equal(run().status, 'Completed');
+  assert.deepEqual([run().vars.agente_resultado, run().vars.bot_acao, run().vars.resposta_agente], ['goal', 'objetivo', 'Perfeito, já anotei!']);
+  assert.deepEqual(tagsOf(s, contactId), ['objetivo', 'depois']);
+  assert.equal(contact().aiBot, undefined);
+});
+
+test('Conversation: [[TRANSFERIR]] follows the handoff path, and so does a reply from the team', () => {
+  const { s, contactId } = setup();
+  const id = agentFlow(s);
+  inbound(s, contactId, 'Quero falar com uma pessoa');
+  answer(s, aiItem(s), '[[TRANSFERIR]] Claro, alguém da equipe já continua.');
+  assert.equal(runsOf(s, id)[0].status, 'Completed');
+  assert.equal(runsOf(s, id)[0].vars.agente_resultado, 'handoff');
+  assert.deepEqual(tagsOf(s, contactId), ['equipe', 'depois']);
+  assert.ok(s.messages.some(row => row.contactId === contactId && row.body === 'O bot de IA passou esta conversa para a equipe.'));
+
+  const other = save(s, 'contacts', { name: 'Caio', phone: '+5511988880000', tags: [], custom: {} });
+  inbound(s, other, 'Oi');
+  answer(s, aiItem(s), 'Olá, Caio! Em que posso ajudar?');
+  const waiting = runsOf(s, id).find(row => row.contactId === other);
+  assert.equal(waiting.status, 'Waiting', 'the agent\'s own reply does not end the wait');
+  execute(s, { type: 'message', data: { contactId: other, channel: 'WhatsApp', direction: 'Outbound', body: 'Oi, aqui é a Ana.' } });
+  assert.deepEqual([waiting.status, waiting.vars.agente_resultado], ['Completed', 'handoff']);
+  assert.deepEqual(tagsOf(s, other), ['equipe', 'depois']);
+  assert.equal(s.contacts.find(row => row.id === other).aiBot, undefined);
+});
+
+test('Conversation: [[ENCERRAR]] follows the end path; a booked time follows the book path', () => {
+  const { s, contactId } = setup();
+  const id = agentFlow(s);
+  inbound(s, contactId, 'Era só isso, obrigada!');
+  answer(s, aiItem(s), 'Imagina, até mais! [[ENCERRAR]]');
+  assert.equal(runsOf(s, id)[0].vars.agente_resultado, 'end');
+  assert.deepEqual(tagsOf(s, contactId), ['encerrou', 'depois']);
+
+  execute(s, { type: 'scheduling-settings', data: { enabled: true, step: 60, leadMinutes: 0, horizonDays: 30, staff: [{ name: 'Ana' }], hours: everyDay, origin: 'https://app.graao.test' } });
+  const service = save(s, 'services', { name: 'Avaliação', duration: 60, price: 0, staffIds: [s.scheduling.staff[0].id] });
+  const slot = upcomingSlots(s, service, { count: 3 })[1];
+  const booking = agentFlow(s, { serviceId: service });
+  s.workflows.find(row => row.id === id).active = false;
+  const other = save(s, 'contacts', { name: 'Caio', phone: '+5511988880000', tags: [], custom: {} });
+  inbound(s, other, 'Quero marcar uma avaliação');
+  answer(s, aiItem(s), 'Tenho estes horários. Qual prefere?');
+  const run = runsOf(s, booking)[0];
+  assert.equal(run.status, 'Waiting');
+  inbound(s, other, `Pode ser ${slot.day} ${slot.time}`);
+  answer(s, botItem(s), `Fechado, está marcado! [[AGENDAR ${slot.day} ${slot.time}]]`);
+  assert.equal(s.appointments.find(row => row.contactId === other)?.start, slot.start);
+  assert.deepEqual([run.status, run.vars.agente_resultado], ['Completed', 'book']);
+  assert.deepEqual(tagsOf(s, other), ['agendou', 'depois']);
+});
+
+test('Conversation: silence past the limit follows the timeout path, and every client message renews the limit', () => {
+  const { s, contactId } = setup();
+  const id = agentFlow(s, { timeoutHours: 2 });
+  const run = () => runsOf(s, id)[0], hours = n => new Date(Date.now() + n * 3600e3).toISOString();
+  inbound(s, contactId, 'Oi');
+  answer(s, aiItem(s), 'Olá! Como posso ajudar?');
+  assert.ok(Math.abs(Date.parse(run().wakeAt) - Date.parse(hours(2))) < 60e3);
+  execute(s, { type: 'workflow-tick', data: { at: hours(1) } });
+  assert.equal(run().status, 'Waiting');
+  run().wakeAt = hours(0.1);
+  inbound(s, contactId, 'Ainda está aí?');
+  assert.ok(Date.parse(run().wakeAt) > Date.parse(hours(1.9)), 'a message from the client renews the limit');
+  execute(s, { type: 'workflow-tick', data: { at: hours(1) } });
+  assert.equal(run().status, 'Waiting');
+  execute(s, { type: 'workflow-tick', data: { at: hours(3) } });
+  assert.deepEqual([run().status, run().vars.agente_resultado], ['Completed', 'timeout']);
+  assert.deepEqual(tagsOf(s, contactId), ['sem-resposta', 'depois']);
+  assert.equal(s.contacts.find(row => row.id === contactId).aiBot, undefined);
+  answer(s, botItem(s), 'Estou sim!');
+  assert.notEqual(lastSent(s, contactId), 'Estou sim!', 'a late answer after the limit is not sent');
+
+  // Without a limit the flow waits for as long as the conversation lasts.
+  const other = save(s, 'contacts', { name: 'Caio', phone: '+5511988880000', tags: [], custom: {} });
+  s.workflows.find(row => row.id === id).active = false;
+  const open = agentFlow(s, { timeoutHours: '' });
+  s.workflows.find(row => row.id === open).steps[0].config.timeoutHours = '';
+  inbound(s, other, 'Oi');
+  answer(s, aiItem(s), 'Olá!');
+  assert.deepEqual([runsOf(s, open)[0].status, runsOf(s, open)[0].wakeAt], ['Waiting', '']);
+});
+
+test('Switching the bot off ends the wait without following any path', () => {
+  const { s, contactId } = setup();
+  const id = agentFlow(s);
+  const off = flow(s, 'desliga', { type: 'contact_tag', config: { change: 'added', tag: 'humano' } }, [{ type: 'conversation_ai_status', config: { state: 'off' } }]);
+  inbound(s, contactId, 'Oi');
+  answer(s, aiItem(s), 'Olá! Como posso ajudar?');
+  save(s, 'contacts', { ...s.contacts.find(row => row.id === contactId), tags: ['humano'] }, contactId);
+  assert.match(runsOf(s, off)[0].results.join(' '), /bot desligado/);
+  const run = runsOf(s, id)[0];
+  assert.equal(run.status, 'Canceled');
+  assert.match(run.results.at(-1), /Agente desligado/);
+  assert.deepEqual(tagsOf(s, contactId), ['humano'], 'no outcome path and nothing after the node');
+  assert.equal(s.contacts.find(row => row.id === contactId).aiBot, undefined);
+
+  // "Remover de um fluxo" also takes the agent out of the conversation.
+  const other = save(s, 'contacts', { name: 'Caio', phone: '+5511988880000', tags: [], custom: {} });
+  const remove = flow(s, 'tira', { type: 'contact_tag', config: { change: 'added', tag: 'sair' } }, [{ type: 'remove_from_workflow', config: { workflowId: id } }]);
+  inbound(s, other, 'Oi');
+  answer(s, aiItem(s), 'Olá, Caio!');
+  save(s, 'contacts', { ...s.contacts.find(row => row.id === other), tags: ['sair'] }, other);
+  assert.equal(runsOf(s, remove).length, 1);
+  assert.equal(runsOf(s, id).find(row => row.contactId === other).status, 'Removed');
+  assert.equal(s.contacts.find(row => row.id === other).aiBot, undefined);
+});
+
+test('A keyword automation that takes the DM keeps the agent quiet and waiting', () => {
+  const { s } = setup();
+  const meta = (mid, body) => execute(s, { type: 'social-interaction-trigger', data: { kind: 'dm', network: 'instagram', accountId: '17841400000000002', senderId: '9001', authorName: 'Ana', mid, body } });
+  const agent = flow(s, 'X', { type: 'customer_replied', config: {} }, [{ type: 'ai_agent_step', config: { agentId: 'ag1', takeover: 'conversation', variable: 'resposta_agente' } }]);
+  meta('m_0', 'Olá');
+  answer(s, aiItem(s), 'Oi! Em que posso ajudar?');
+  assert.equal(runsOf(s, agent)[0].status, 'Waiting');
+  const keyword = flow(s, 'Y', { type: 'social_dm_received', config: { keyword: 'quero', match: 'word' } }, [{ type: 'add_tag', config: { tag: 'link' } }]);
+  meta('m_1', 'quero o link');
+  assert.equal(runsOf(s, keyword).length, 1);
+  assert.equal(s.workflowOutbox.filter(item => item.bot).length, 0, 'the keyword automation answers this one');
+  assert.equal(runsOf(s, agent)[0].status, 'Waiting', 'the agent keeps the conversation');
+  meta('m_2', 'e o horário?');
+  assert.equal(s.workflowOutbox.filter(item => item.bot).length, 1);
+});
+
 test('Server: the bot switched on answers through the published agent with the OpenAI of who saved the flow', async t => {
   const asked = [];
   const { server, host } = makeServer({ dbPath: ':memory:', port: 0, auth: null, allowLocalAccess: true, socialScheduler: false, agentModel: 'gpt-4.1-mini',
@@ -338,4 +510,36 @@ test('Server: a published agent called by a workflow answers WhatsApp', async t 
     await new Promise(resolve => setTimeout(resolve, 20));
   }
   assert.ok(s.messages.some(row => row.contactId === luiz && row.direction === 'Outbound' && row.channel === 'WhatsApp' && row.body === 'Olá! Como posso ajudar?'));
+});
+
+test('Server: the "Agente de IA" node answers through the published agent and keeps the conversation', async t => {
+  const inputs = [];
+  const { server, host } = makeServer({ dbPath: ':memory:', port: 0, auth: null, allowLocalAccess: true, socialScheduler: false, agentModel: 'gpt-4.1-mini',
+    workflowAI: async () => { throw Error('the agent node does not use the generic AI step'); },
+    generateAgentReply: async request => { inputs.push(JSON.stringify(request)); return inputs.length === 1 ? 'Olá! Para quantas pessoas?' : 'Anotado, obrigado! [[OBJETIVO]]'; } });
+  await new Promise(resolve => server.listen(0, host, resolve));
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const base = `http://${host}:${server.address().port}`;
+  const call = async (path, body) => {
+    const r = await fetch(base + path, body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: base }, body: JSON.stringify(body) });
+    return { status: r.status, body: await r.json() };
+  };
+  const created = (await call('/api/agents/create?workspace=demo', { template: 'support' })).body.agent;
+  assert.equal((await call('/api/agents/publish?workspace=demo', { id: created.id, revision: created.revision })).status, 200);
+  const flowId = (await call('/api/action?workspace=demo', { type: 'save', key: 'workflows', data: { name: 'Orçamento', active: true, triggers: [{ type: 'customer_replied', config: { channel: 'WhatsApp' } }],
+    steps: [{ type: 'ai_agent_step', config: { agentId: created.id, takeover: 'conversation', goal: 'Descobrir o número de pessoas.', variable: 'resposta_agente' }, routes: [{ id: 'goal', steps: [{ type: 'add_tag', config: { tag: 'orcamento-pronto' } }] }] }] } })).body.id;
+  const luiz = (await call('/api/action?workspace=demo', { type: 'save', key: 'contacts', data: { name: 'Luiz', phone: '+553185869015', tags: [], custom: {} } })).body.id;
+  const until = async done => { let s; for (let i = 0; i < 150; i++) { s = (await call('/api/state?workspace=demo')).body.state; if (done(s)) return s; await new Promise(resolve => setTimeout(resolve, 20)); } return s; };
+  const sent = s => s.messages.filter(row => row.contactId === luiz && row.direction === 'Outbound' && row.channel === 'WhatsApp').map(row => row.body);
+
+  await call('/api/action?workspace=demo', { type: 'message', data: { contactId: luiz, channel: 'WhatsApp', direction: 'Inbound', body: 'Quero um orçamento' } });
+  let s = await until(state => sent(state).length === 1);
+  assert.deepEqual(sent(s), ['Olá! Para quantas pessoas?']);
+  assert.equal(s.runs.find(row => row.workflowId === flowId).status, 'Waiting');
+  assert.match(inputs[0], /Objetivo desta etapa: Descobrir o número de pessoas\./);
+
+  await call('/api/action?workspace=demo', { type: 'message', data: { contactId: luiz, channel: 'WhatsApp', direction: 'Inbound', body: 'Para 30 pessoas' } });
+  s = await until(state => state.runs.find(row => row.workflowId === flowId)?.status === 'Completed');
+  assert.deepEqual(sent(s), ['Olá! Para quantas pessoas?', 'Anotado, obrigado!']);
+  assert.ok(s.contacts.find(row => row.id === luiz).tags.includes('orcamento-pronto'));
 });
