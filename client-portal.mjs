@@ -65,6 +65,13 @@ function person(doc, address) {
     doc.members.find(member => member.email === address.email);
 }
 
+// The member as the portal shows them: the account's name and photo when they have one (the same in every
+// community), else the registration's.
+const whoIs = member => {
+  const name = member.display?.name || member.name, photo = member.display?.photo || member.photo;
+  return { name, ...(photo ? { photo } : {}) };
+};
+
 export function makeClientPortal({
   store, mailKey = process.env.RESEND_API_KEY, from = process.env.PORTAL_EMAIL_FROM,
   publicOrigin = process.env.PORTAL_PUBLIC_ORIGIN, request = fetch, onCourseActivity = null, loadState = null, onLogin = null, extraCourses = null,
@@ -414,10 +421,10 @@ export function makeClientPortal({
       const page = memberCourse(state, course, withCommunityGrants(member, extra), { lessonId });
       // A lesson is opened when asked for by id; without one, only a course with no product page shows its lesson.
       if (page.lesson && track && (lessonId || course.page?.productPage === false)) await lessonStarted(workspace, token, member, course, page.lesson);
-      return { ...base, signedIn: true, member: { name: member.name, ...(member.photo ? { photo: member.photo } : {}) }, course: page };
+      return { ...base, signedIn: true, member: whoIs(member), course: page };
     }
     const courses = state.courses.filter(course => course.active && opens(member, extra, course.id));
-    return { ...base, signedIn: true, member: { name: member.name, ...(member.photo ? { photo: member.photo } : {}) }, courses: courses.map(course => memberCourseCard(state, course, withCommunityGrants(member, extra))) };
+    return { ...base, signedIn: true, member: whoIs(member), courses: courses.map(course => memberCourseCard(state, course, withCommunityGrants(member, extra))) };
   }
 
   // Marks one lesson as done (or not) for the signed-in member and returns the refreshed course.
@@ -464,7 +471,7 @@ export function makeClientPortal({
           activity = { ...who, event: 'assignment' };
         }
         if (!finished.member.progress?.[courseId]?.[lesson.id] && done[lesson.id]) lessonDone = { ...who, event: 'lesson', done: Object.keys(done) };
-        return { ...view(workspace, doc, state), signedIn: true, member: { name: member.name, ...(member.photo ? { photo: member.photo } : {}) },
+        return { ...view(workspace, doc, state), signedIn: true, member: whoIs(member),
           course: memberCourse(state, course, withCommunityGrants(member, extra), { lessonId: input.lessonId }) };
       });
       if (activity) await onCourseActivity?.(workspace, activity);

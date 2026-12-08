@@ -410,3 +410,14 @@ test('The profile screens are served to the portal', async t => {
   assert.match(served.headers.get('content-type'), /javascript/);
   assert.match(await served.text(), /export function profilePage/);
 });
+
+test('The portal greets and posts as the account name and photo, and back to the registration after deleting', async t => {
+  const h = await setup(t);
+  const ana = await h.signIn('ana@exemplo.test', 'Ana Cadastro');
+  await h.profile(ana, { action: 'save', name: 'Ana Conta' });
+  const home = (await h.call(`${h.portal()}/home`, undefined, { Cookie: ana })).body;
+  assert.equal(home.member.name, 'Ana Conta');
+  await h.profile(ana, { action: 'delete' });
+  const after = (await h.call(`${h.portal()}/home`, undefined, { Cookie: ana })).body;
+  assert.equal(after.member.name, 'Ana Cadastro');
+});

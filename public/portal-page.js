@@ -129,6 +129,8 @@ async function showProfile(id) {
     draw(error.message);
   }
 }
+// After saving the profile or its photo, the portal (the composer's avatar, the greeting) shows the account as it is now.
+const showAccount = profile => { if (portal?.member) portal.member = { name: profile.name, ...(profile.photo ? { photo: profile.photo } : {}) }; };
 // The page's own message after an action that worked (the profile saved, the photo changed, the profile deleted).
 const okNotice = text => root.querySelector('.cp-public-header')?.insertAdjacentHTML('afterend', `<p class="cp-public-ok" role="status">${h(text)}</p>`);
 const uploadCard = files => `<section class="cp-public-card cp-upload"><h2>${icon('upload', 18)} Enviar um arquivo para a equipe</h2>
@@ -439,6 +441,7 @@ root.addEventListener('change', async event => {
   try {
     const data = await cropPhoto(input.files?.[0]);
     profileView = { profile: await api('profile', { action: 'photo', data }), mine: true };
+    showAccount(profileView.profile);
     if (community) await loadCommunity(community.group.id);
     draw();
     okNotice('Foto atualizada.');
@@ -506,6 +509,7 @@ root.addEventListener('submit', async event => {
       const profile = await api('profile', { action: 'save', name: fields.get('name'), headline: fields.get('headline'), city: fields.get('city'), occupation: fields.get('occupation'),
         link: fields.get('link'), interests: String(fields.get('interests') || '').split(',').map(item => item.trim()).filter(Boolean), wallOpen: fields.get('wallOpen') === 'on' });
       profileView = { profile, mine: true };
+      showAccount(profile);
       if (community) await loadCommunity(community.group.id);
       draw();
       okNotice('Perfil salvo.');
