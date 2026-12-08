@@ -658,7 +658,7 @@ function executeCommand(s, command, { workspace = 'demo', trackClick = true } = 
   // Conteúdo automático (content-model.mjs): perfil, quadro, rodadas pedidas e os três fluxos prontos. content-apply e
   // content-art-file são só do servidor (fora de authorization.mjs, então /api/action recusa).
   if (typeof type === 'string' && type.startsWith('content-')) {
-    const out = contentCommand(s, { ...command, data: d }, { add, now, uid, run, save: (key, data, itemId = '') => executeCommand(s, { type: 'save', key, id: itemId, data }, { workspace }) });
+    const out = contentCommand(s, { ...command, data: d }, { add, now, uid, run, workspace, save: (key, data, itemId = '') => executeCommand(s, { type: 'save', key, id: itemId, data }, { workspace }) });
     if (out !== undefined) return out;
   }
   if (type === 'chat-start' || type === 'chat-send') return chatCommand(s, { ...command, data:d }, { add, now, run });

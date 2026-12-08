@@ -440,9 +440,8 @@ export function createSupabaseStore({ projectUrl, publishableKey, storageKey, re
     kept.delete(id);
     keptSize -= old.text.length;
   }
-  function keep(id, { revision, state }) {
+  function keep(id, { revision, state }, text = JSON.stringify(state)) {
     forget(id);
-    const text = JSON.stringify(state);
     if (!revision || text.length > KEEP_ONE) return text;
     kept.set(id, { revision, text, at: clock() });
     keptSize += text.length;
@@ -555,15 +554,19 @@ export function createSupabaseStore({ projectUrl, publishableKey, storageKey, re
         const { state, revision, text } = await read(id);
         const result = mutate(state);
         // Nothing to save (the cron asks every minute): writing it again would only make everyone read it again.
-        if (sameJson(JSON.stringify(state), text)) return result;
+        const written = JSON.stringify(state);
+        if (sameJson(written, text)) return result;
+        const next = uid();
         const saved = await table({ select: 'id', id: `eq.${id}`, revision: `eq.${revision}` }, {
           method: 'PATCH',
           headers: { Prefer: 'return=representation' },
-          body: { state, revision: uid() }
+          body: { state, revision: next }
         });
-        // Saved (the next read brings it as the database keeps it) or changed by someone else: the copy is not good.
+        // Saved: what was sent is the document under the new revision, so the next read (the index of the Produção,
+        // the next click) asks only whether the revision is still this one instead of downloading the whole state again.
+        // Changed by someone else: the copy is not good.
+        if (saved.length === 1) { keep(id, { revision: next, state }, written); return result; }
         forget(id);
-        if (saved.length === 1) return result;
       }
       throw Object.assign(new Error('The workspace changed concurrently. Please retry.'), { status: 409 });
     },

@@ -154,14 +154,14 @@ function postSection(demand, post, opts) {
 }
 
 /** Checklist livre da demanda: não trava o avanço; cada marcação vai sozinha para o servidor (demand-checklist). */
-function checklistSection(demand) {
+function checklistSection(demand, panel = {}) {
   const { list, done, total } = checkProgress(demand);
   return `<section class="pd-section pd-checklist"><h3>Checklist${total ? ` <span class="pd-check-count">${done}/${total}</span>` : ''}</h3>
     ${total ? `<div class="pd-check-bar" role="progressbar" aria-label="Progresso do checklist" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${done}"><span style="width:${Math.round(done / total * 100)}%"></span></div>` : ''}
-    <ul>${list.map(item => `<li class="pd-check-item${item.done ? ' is-done' : ''}"><label><input type="checkbox" data-pd-check="${h(item.id)}"${item.done ? ' checked' : ''}><span>${h(item.text)}</span></label>
-      <button type="button" class="icon-btn" data-pd-act="check-remove" data-item="${h(item.id)}" aria-label="Tirar o item ${h(item.text)}">${icon('close', 14)}</button></li>`).join('') || '<li class="dim">Nenhum item.</li>'}</ul>
+    <ul>${list.map(item => `<li class="pd-check-item${item.done ? ' is-done' : ''}${item.pending ? ' is-pending' : ''}"><label><input type="checkbox" data-pd-check="${h(item.id)}"${item.done ? ' checked' : ''}${item.pending ? ' disabled' : ''}><span>${h(item.text)}</span></label>
+      <button type="button" class="icon-btn" data-pd-act="check-remove" data-item="${h(item.id)}" aria-label="Tirar o item ${h(item.text)}"${item.pending ? ' disabled' : ''}>${icon('close', 14)}</button></li>`).join('') || '<li class="dim">Nenhum item.</li>'}</ul>
     <form class="pd-check-form" data-pd-checklist="${h(demand.id)}"><label class="sr-only" for="pd-check-text">Novo item do checklist</label>
-      <input id="pd-check-text" name="text" required maxlength="200" placeholder="Novo item do checklist" autocomplete="off"><button class="secondary">Adicionar</button>
+      <input id="pd-check-text" name="text" required maxlength="200" placeholder="Novo item do checklist" autocomplete="off" value="${h(panel.checkDraft || '')}"><button class="secondary">Adicionar</button>
       <p class="form-status" role="alert"></p></form>
   </section>`;
 }
@@ -275,7 +275,7 @@ export function demandPanelHtml(demand, flow, post, people, nowMs = Date.now(), 
     <div class="pd-panel-body"><div class="pd-panel-grid"><div class="pd-work">
       ${briefingHtml(demand, o.panel)}
       ${flow?.kind === 'post' ? postSection(demand, post, o) : ''}
-      ${checklistSection(demand)}
+      ${checklistSection(demand, o.panel)}
       <section class="pd-section pd-files"><h3>Arquivos</h3>
         <ul>${files.map((file, index) => `<li>${file.url ? `<a href="${h(file.url)}" target="_blank" rel="noopener">${h(file.name)}</a>` : `<span>${h(file.name)}</span> <small class="dim">na Mídia</small>`}
           <button type="button" class="icon-btn" data-pd-act="file-remove" data-index="${index}" aria-label="Tirar ${h(file.name)}">${icon('close', 14)}</button></li>`).join('') || '<li class="dim">Nenhum arquivo.</li>'}</ul>
@@ -352,7 +352,7 @@ export const myDemandsHref = access => (access?.agency ? '#agency/my-demands' : 
 
 // Estado do painel aberto: o que a pessoa está digitando sobrevive aos redesenhos (checklist marcado, mudança de
 // outra pessoa). Volta ao zero ao abrir outra demanda ou fechar o painel.
-const freshPanel = id => ({ id, saved: '', briefingEdit: false, briefingDraft: '', commentDraft: '', activityAll: false });
+const freshPanel = id => ({ id, saved: '', briefingEdit: false, briefingDraft: '', commentDraft: '', checkDraft: '', activityAll: false });
 const view = { flow: '', filters: { person: '', flow: '', late: false }, last: 'board', plan: null, workspace: '', scroll: { key: '', left: 0 }, panel: freshPanel('') };
 
 /**
@@ -483,12 +483,26 @@ export function installProduction({ c, api, url, mutate, flash, dialog, close, r
     // Outra pessoa mexeu antes (409): mostra a mensagem e traz o estado novo.
     if (error.status === 409) { await reload().catch(() => {}); render(); }
   };
+  // Mostrar já, confirmar depois: mover a demanda e mexer no checklist aparecem na hora, sem esperar o servidor.
+  // A resposta de um pedido traz o estado sem as mudanças que ainda estão a caminho: elas são aplicadas de novo por
+  // cima dele até a resposta delas chegar. Recusada, a mudança é desfeita e a mensagem do servidor aparece.
+  const pending = new Set();
+  const optimistic = async (change, command) => {
+    pending.add(change);
+    change.apply(c.s);
+    render();
+    try { return await mutate(command); }
+    catch (error) { pending.delete(change); change.undo(c.s); throw error; }
+    finally { pending.delete(change); for (const other of pending) other.apply(c.s); }
+  };
+  const demandIn = (s, id) => (s?.demands || []).find(d => d.id === id);
   const move = async (id, from, to) => {
-    try { await mutate({ type: 'demand-move', id, data: { from, to } }); render(); }
-    // Recusado (ex.: post sem rede): a mensagem fica e a tela volta a aceitar outro movimento.
+    const step = (want, next) => s => { const demand = demandIn(s, id); if (demand?.stepId === want) demand.stepId = next; };
+    try { await optimistic({ apply: step(from, to), undo: step(to, from) }, { type: 'demand-move', id, data: { from, to } }); render(); }
+    // Recusado (ex.: post sem rede): o cartão volta, a mensagem fica e a tela volta a aceitar outro movimento.
     catch (error) { await fail(error); if (error.status !== 409) render(); }
   };
-  const demandOf = id => (c.s.demands || []).find(d => d.id === id);
+  const demandOf = id => demandIn(c.s, id);
   // Menções (spec 5.2 e 5.3): pílulas conferidas e com cartão em toda a página; sugestões no campo de comentário,
   // ligadas no primeiro foco (o painel é redesenhado a cada render). O diretório da subconta vale 1 minuto.
   installMentions(document.body, { request: path => api(path) });
@@ -509,11 +523,39 @@ export function installProduction({ c, api, url, mutate, flash, dialog, close, r
   const fileRefs = files => files.map(f => (f.fileId ? { fileId: f.fileId } : { url: f.url, name: f.name, type: f.type }));
   // Uma operação por item do checklist. Item que outra pessoa tirou (404) traz o estado novo. Marcar recusado volta a
   // caixa ao que vale; adicionar recusado (com `status`) deixa o texto no campo e a mensagem ao lado.
+  // O item novo aparece na hora com um id provisório (`pending`: sem marcar nem tirar até o servidor dar o id dele).
   const checklist = async (data, status) => {
-    try { await mutate({ type: 'demand-checklist', id: c.demandId, data }); render(); return true; }
+    const demandId = c.demandId;
+    const items = s => { const demand = demandIn(s, demandId); if (demand && !Array.isArray(demand.checklist)) demand.checklist = []; return demand?.checklist; };
+    let change;
+    if (data.op === 'add') {
+      const draft = { id: `novo-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, text: String(data.text || '').trim(), done: false, by: '', at: '', pending: true };
+      change = {
+        apply: s => { const list = items(s); if (list && !list.some(item => item.id === draft.id)) list.push({ ...draft }); },
+        undo: s => { const demand = demandIn(s, demandId); if (demand?.checklist) demand.checklist = demand.checklist.filter(item => item.id !== draft.id); }
+      };
+    } else if (data.op === 'toggle') {
+      const mark = done => s => { const item = items(s)?.find(row => row.id === data.itemId); if (item) item.done = done; };
+      change = { apply: mark(data.done === true), undo: mark(data.done !== true) };
+    } else {
+      let removed = null, index = 0;
+      change = {
+        apply: s => { const list = items(s), at = list ? list.findIndex(row => row.id === data.itemId) : -1; if (at >= 0) { [removed] = list.splice(at, 1); index = at; } },
+        undo: s => { const list = items(s); if (list && removed && !list.some(row => row.id === removed.id)) list.splice(Math.min(index, list.length), 0, removed); }
+      };
+    }
+    try { await optimistic(change, { type: 'demand-checklist', id: demandId, data }); render(); return true; }
     catch (error) {
+      // A mudança já saiu do estado: redesenha (o 404 traz antes o estado novo; no 409 quem traz e redesenha é o fail).
+      if (error.status === 404) await reload().catch(() => {});
+      if (error.status !== 409) render();
+      // Adicionar recusado: o redesenho trocou o formulário, então o texto volta ao campo novo e a mensagem fica nele.
+      if (status) {
+        const field = document.getElementById('pd-check-text');
+        if (field && !field.value) field.value = view.panel.checkDraft = data.text;
+        status = document.querySelector('[data-pd-checklist] .form-status');
+      }
       await fail(error, status);
-      if (error.status === 404) { await reload().catch(() => {}); render(); } else if (!status) render();
       return false;
     }
   };
@@ -646,6 +688,7 @@ export function installProduction({ c, api, url, mutate, flash, dialog, close, r
     // O que está sendo digitado fica em view.panel: um redesenho no meio (checklist, outra pessoa) não apaga.
     if (el.id === 'pd-briefing-text') { view.panel.briefingDraft = el.value; return; }
     if (el.id === 'pd-comment-text') { view.panel.commentDraft = el.value; return; }
+    if (el.id === 'pd-check-text') { view.panel.checkDraft = el.value; return; }
     if (!/^title-\d+$/.test(el.name || '') || !el.closest('[data-pd-plan]')) return;
     planValues(c).titles[Number(el.name.slice(6))] = el.value;
   });
@@ -713,11 +756,13 @@ export function installProduction({ c, api, url, mutate, flash, dialog, close, r
     event.preventDefault();
     if (form.matches('[data-pd-plan]')) return;
     if (form.matches('[data-pd-checklist]')) {
-      // Depois de adicionar, o campo volta vazio e focado: dá para digitar o próximo item em seguida.
-      const button = form.querySelector('button'), status = form.querySelector('.form-status');
-      if (button) button.disabled = true;
-      if (await checklist({ op: 'add', text: form.elements.text.value }, status)) document.getElementById('pd-check-text')?.focus();
-      else if (button) button.disabled = false;
+      // O item aparece na hora e o campo volta vazio e focado: dá para digitar o próximo item em seguida, mesmo antes
+      // de o servidor confirmar (o que for digitado fica em view.panel.checkDraft e o redesenho da resposta devolve o foco).
+      const text = form.elements.text.value, status = form.querySelector('.form-status');
+      view.panel.checkDraft = '';
+      const added = checklist({ op: 'add', text }, status);
+      document.getElementById('pd-check-text')?.focus();
+      await added;
       return;
     }
     const status = form.querySelector('.form-status'), button = form.querySelector('button.primary, button.secondary');

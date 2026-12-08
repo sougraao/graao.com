@@ -113,6 +113,37 @@ function hero(view, joinButton) {
         ${joinButton}</div></div></section>`;
 }
 
+// The community link opened without a portal session: who the group is, then the e-mail that gets the access link
+// (no password); after sending, where the link went. The team still enters with their graao account.
+export function visitorPage({ community: group, emailReady }, ui, sent = '') {
+  const theme = themeMode(group.theme, ui.mode);
+  const action = group.visibility === 'private' ? 'Pedir para entrar' : 'Entrar na comunidade';
+  const note = group.access === 'paid' ? `Comunidade paga${group.trialDays ? `, com ${plural(group.trialDays, 'dia', 'dias')} de teste grátis` : ''}: você escolhe o plano depois de confirmar o e-mail.`
+    : group.visibility === 'private' ? 'A equipe aprova cada pedido. Confirme seu e-mail para enviar o seu.' : 'A entrada é livre: confirme seu e-mail e você já entra.';
+  const body = sent ? `<div class="cp-cm-visit-sent" role="status"><span class="cp-course-icon">${icon('mail', 22)}</span>
+      <div><h2 tabindex="-1">Confira seu e-mail</h2><p>Enviamos o link de entrada para <strong>${h(sent)}</strong>. Ele vale por 24 horas e abre direto nesta comunidade.</p>
+      <button type="button" class="cp-public-link" data-cm-visit="again">Usar outro e-mail</button></div></div>`
+    : emailReady ? `<h2>${action}</h2><p>${note}</p>
+      <form class="cp-cm-visit-form" data-cm-visit-form novalidate>
+        <label>Seu nome<input name="name" autocomplete="name" maxlength="120"></label>
+        <label>Seu e-mail<input name="email" type="email" autocomplete="email" inputmode="email" maxlength="254" required></label>
+        <button type="submit" class="cp-public-primary">${action} ${icon('right', 16)}</button>
+        <small>Enviamos um link de acesso para o seu e-mail. Sem senha. Já participa? Use o mesmo e-mail para receber um link novo.</small>
+      </form>`
+    : `<h2>Como entrar</h2><p>Peça o acesso à equipe responsável por esta comunidade. Você recebe um link para entrar.</p>`;
+  return `<div class="cp-cm cp-cm-visit" style="${h(themeStyle(theme))}">
+    <main class="cp-cm-main">
+      <section class="cp-cm-hero">
+        <div class="cp-cm-hero-band">${group.cover ? `<img src="${h(group.cover)}" alt="">` : ''}</div>
+        <div class="cp-cm-hero-body"><h1>${h(group.name)}</h1>${group.description ? `<p>${h(group.description)}</p>` : ''}
+          <div class="cp-cm-hero-foot"><small>${group.visibility === 'private' ? `${icon('lock', 13)} Privada` : 'Pública'} · ${plural(group.memberCount, 'membro', 'membros')} · ${plural(group.postCount, 'publicação', 'publicações')}</small></div></div>
+      </section>
+      <section class="cp-public-card cp-cm-visit-card">${body}</section>
+      <p class="cp-cm-visit-staff">É da equipe? <button type="button" class="cp-public-link" data-portal-public="admin-enter">Entrar com a conta graao</button></p>
+    </main>
+  </div>`;
+}
+
 /** The owner's blocks on the right: only visible ones whose section is visible and has something to show. */
 export function sideWidgets(view, tabs) {
   const { group } = view, shown = key => tabs.some(tab => tab.key === key);

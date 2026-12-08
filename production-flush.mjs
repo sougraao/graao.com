@@ -28,6 +28,17 @@ export function indexRow(workspaceId, agencyId, demand, flow, agency, { post = n
 
 export function createProductionFlush({ store, log = console.warn }) {
   const running = new Map();
+  // Itens da fila que esta instância já mandou para a tabela, ainda na fila do estado: workspace → demandId → at. Depois
+  // de cada comando só se envia (send), sem regravar a subconta; quem tira da fila é o drain da rodada do cron, que pula o
+  // envio do que já está aqui. Um item com outro `at` (a demanda mudou de novo) não está, e vai de novo.
+  const inTable = new Map();
+  const wasSent = (id, item) => inTable.get(id)?.get(item.demandId) === item.at;
+  const remember = (id, items) => {
+    if (inTable.size > 2000) inTable.clear();
+    const sent = inTable.get(id) || new Map();
+    for (const item of items) sent.set(item.demandId, item.at);
+    inTable.set(id, sent);
+  };
   const loadOr = async (id, fallback) => { try { return await store.load(id); } catch (error) { if (error?.status === 404) return fallback; throw error; } };
 
   async function rowsOf(id, state, demands) {
@@ -37,10 +48,25 @@ export function createProductionFlush({ store, log = console.warn }) {
   }
 
   /** Tira da fila só os itens que não mudaram desde a leitura. */
-  const settle = (id, items) => {
+  const settle = async (id, items) => {
     const seen = new Map(items.map(item => [item.demandId, item.at]));
-    return store.change(id, current => { current.productionOutbox = (current.productionOutbox || []).filter(item => seen.get(item.demandId) !== item.at); });
+    await store.change(id, current => { current.productionOutbox = (current.productionOutbox || []).filter(item => seen.get(item.demandId) !== item.at); });
+    const sent = inTable.get(id);
+    for (const item of items) if (sent?.get(item.demandId) === item.at) sent.delete(item.demandId);
+    if (sent && !sent.size) inTable.delete(id);
   };
+  /** Manda os itens para a tabela (upsert do que existe, remoção do que saiu). Devolve false com a tabela fora do ar. */
+  async function upload(id, state, items) {
+    const byId = new Map((state.demands || []).map(demand => [demand.id, demand]));
+    const present = items.map(item => byId.get(item.demandId)).filter(Boolean);
+    const gone = items.filter(item => !byId.has(item.demandId)).map(item => `${id}:${item.demandId}`);
+    try {
+      if (present.length) await store.productionUpsert(await rowsOf(id, state, present));
+      if (gone.length) await store.productionRemove(gone);
+    } catch (error) { unavailable(id, state, error); return false; }
+    remember(id, items);
+    return true;
+  }
   const unavailable = (id, state, error) => {
     if (error?.code !== 'production_unavailable') throw error;
     log(`Índice de produção (${id}): tabela indisponível, ${state.productionOutbox?.length || 0} demanda(s) aguardando.`);
@@ -52,16 +78,27 @@ export function createProductionFlush({ store, log = console.warn }) {
     for (;;) {
       const state = await loadOr(id, null), items = (state?.productionOutbox || []).slice(0, BATCH);
       if (!items.length) return sent;
-      const byId = new Map((state.demands || []).map(demand => [demand.id, demand]));
-      const present = items.map(item => byId.get(item.demandId)).filter(Boolean);
-      const gone = items.filter(item => !byId.has(item.demandId)).map(item => `${id}:${item.demandId}`);
-      try {
-        await store.productionUpsert(await rowsOf(id, state, present));
-        await store.productionRemove(gone);
-      } catch (error) { unavailable(id, state, error); return sent; }
+      const fresh = items.filter(item => !wasSent(id, item));
+      if (fresh.length && !await upload(id, state, fresh)) return sent;
       await settle(id, items);
       sent += items.length;
     }
+  }
+  /**
+   * Depois de um comando: manda para a tabela o que ainda não foi, sem gravar a subconta. Regravar o estado inteiro só
+   * para esvaziar a fila custava uma gravação a mais a cada clique e disputava a revisão com o clique seguinte.
+   */
+  async function send(id) {
+    if (typeof store.productionUpsert !== 'function') return 0;
+    const state = await loadOr(id, null);
+    const items = (state?.productionOutbox || []).filter(item => !wasSent(id, item));
+    let sent = 0;
+    for (let start = 0; start < items.length; start += BATCH) {
+      const batch = items.slice(start, start + BATCH);
+      if (!await upload(id, state, batch)) return sent;
+      sent += batch.length;
+    }
+    return sent;
   }
   /** Refazer o índice (spec 7.3): a subconta inteira, a partir do estado. O que estava na fila já entra aqui. */
   async function rebuild(id) {
@@ -83,10 +120,10 @@ export function createProductionFlush({ store, log = console.warn }) {
     run.then(clean, clean);
     return run;
   }
-  return { workspace: id => once(id, drain), rebuild: id => once(id, rebuild) };
+  return { workspace: id => once(id, drain), send: id => once(id, send), rebuild: id => once(id, rebuild) };
 }
 
-/** A mesma store, chamando `later(id)` sempre que uma gravação deixa demandas na fila do índice. */
+/** A mesma store, chamando `later(id)` sempre que uma gravação deixa demandas na fila do índice (o servidor liga em `send`). */
 export function watchProduction(store, later) {
   return Object.setPrototypeOf({ change: async (id, mutate) => {
     let waiting = false;
