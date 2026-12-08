@@ -1,0 +1,70 @@
+---
+title: Perfil do membro e Minhas comunidades
+description: Cada membro tem uma conta só, com nome, foto e perfil iguais em todas as comunidades, e passa de uma comunidade para outra, até de outra subconta, sem pedir o link de novo.
+modulo: memberships
+sidebar:
+  order: 4
+  badge: { text: Novo, variant: tip }
+---
+
+import { Steps, Aside, CardGrid, LinkCard } from '@astrojs/starlight/components';
+import Print from '../../../components/Print.astro';
+import Requisitos from '../../../components/Requisitos.astro';
+
+Quem participa das suas comunidades agora tem uma **conta só**. O nome, a foto e o perfil são os mesmos em todas as comunidades, inclusive nas de outras subcontas. Quem participa clica no nome de outro membro para ver o perfil dele. Pelo menu **Minhas comunidades**, troca de comunidade sem pedir o link de acesso de novo.
+
+Você não precisa configurar nada. A conta é criada quando o membro entra no portal pelo link de acesso. Se ele usa o mesmo e-mail no portal de outra subconta, é a mesma conta.
+
+<Requisitos permissao="Acesso ao módulo Assinaturas" />
+
+## Passo a passo
+
+<Steps>
+
+1. Dentro de uma comunidade no portal, o membro encontra no topo da lateral o menu **Minhas comunidades** e o link **Meu perfil**. No estilo Nostálgico, os dois também ficam na faixa do topo.
+
+   <Print src="docs/cursos/perfil-do-membro/01-entrar-no-perfil.a78c520b.webp" alt="Comunidade Clube Pulso Forte no portal, com o menu Minhas comunidades e o link Meu perfil destacados no topo da lateral." />
+
+2. Em **Meu perfil**, o membro escreve o nome, uma frase curta, a cidade, o que faz, até 5 interesses separados por vírgula e um link que comece com https://. Em **Trocar foto**, escolhe uma imagem JPEG, PNG ou WebP de até 2 MB: o portal recorta o quadrado do meio. Depois, clica em **Salvar perfil**.
+
+   <Print src="docs/cursos/perfil-do-membro/02-meu-perfil.6a521b62.webp" alt="Tela Meu perfil com o aviso Perfil salvo, o botão Trocar foto destacado e os campos Nome, Frase curta, Cidade, O que você faz, Interesses e Link preenchidos." />
+
+3. Para ver o perfil de outra pessoa, o membro clica no nome ou na foto dela: numa publicação, num comentário, na lista de membros ou no ranking. O perfil mostra a frase, a cidade, o que a pessoa faz, os interesses, o link e as comunidades deste portal em que ela participa. As que os dois têm em comum ganham o selo **em comum**. O e-mail nunca aparece.
+
+   <Print src="docs/cursos/perfil-do-membro/03-perfil-de-outro-membro.33a201cb.webp" alt="Perfil de Bia Rocha no portal, com a frase, Recife, Nutricionista, o link, os interesses e a lista de comunidades com o selo em comum destacada." />
+
+4. Em **Minhas comunidades**, o membro vê as comunidades das quais participa neste portal e, abaixo do nome de cada subconta, as das outras subcontas. Um pedido de entrada que ainda espera aprovação aparece como **aguardando aprovação**.
+
+   <Print src="docs/cursos/perfil-do-membro/04-minhas-comunidades.9873a2d7.webp" alt="Menu Minhas comunidades aberto na lateral, com Clube Pulso Forte e Corrida de Domingo e, abaixo de Clínica Sorriso Leve, a comunidade Sorriso em Dia." />
+
+5. Ao clicar numa comunidade de outra subconta, o membro entra direto nela, já logado, sem pedir o link por e-mail. Se a comunidade não estiver mais disponível, o item aparece como **indisponível**.
+
+   <Print src="docs/cursos/perfil-do-membro/05-trocar-de-comunidade.7047452e.webp" alt="Comunidade Sorriso em Dia aberta no portal da Clínica Sorriso Leve, com o membro já logado e o menu Minhas comunidades no topo da lateral." />
+
+</Steps>
+
+<Aside type="tip">A página inicial do portal também mostra **Minhas comunidades** e **Meu perfil** logo abaixo da saudação.</Aside>
+
+## Perguntas frequentes
+
+**Outro cliente do graao vê os meus membros?**
+Não. A lista **Minhas comunidades** só aparece para o próprio membro. O perfil mostra apenas as comunidades do portal em que ele está sendo visto, e só para quem participa de uma comunidade em comum com a pessoa. Nenhuma subconta vê de quais comunidades de outras subcontas o seu membro participa.
+
+**O nome do cadastro muda?**
+Não. O cadastro do cliente na subconta continua como está. No portal e nas comunidades, a pessoa aparece com o nome e a foto da conta. Se ela apagar o perfil, volta a aparecer com o nome do cadastro.
+
+**Como o membro apaga o perfil?**
+Em **Meu perfil**, ele clica em **Apagar meu perfil** e confirma. A conta e o perfil somem de todas as comunidades. O que ele escreveu nas comunidades continua lá, com o nome do cadastro. Se ele entrar de novo pelo link de acesso, uma conta nova é criada.
+
+**Por que o menu Minhas comunidades não aparece?**
+Quem entra como equipe, em **Entrar como equipe / administrador**, não tem perfil: o menu, o link **Meu perfil** e os links nos nomes não aparecem nessa sessão. Para um membro que apagou o perfil, o menu volta quando ele entrar de novo pelo link de acesso.
+
+**O membro pode trocar de comunidade quantas vezes quiser?**
+Pode, com um limite de 20 trocas por hora para proteger a conta. Cada troca usa um link que vale uma vez só, por 2 minutos.
+
+## Veja também
+
+<CardGrid>
+  <LinkCard title="Dar personalidade à comunidade com o estilo Nostálgico" href="/cursos/personalidade-da-comunidade/" />
+  <LinkCard title="Divulgar o link da comunidade para quem ainda não é membro" href="/cursos/entrada-pelo-link-da-comunidade/" />
+</CardGrid>
