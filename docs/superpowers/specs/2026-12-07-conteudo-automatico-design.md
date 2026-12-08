@@ -122,12 +122,27 @@ a revisão da semana, o perfil e as fontes, e o estado das três automações co
   rendeu e as lições, e grava até 3 decisões. Os ganchos que mais engajaram vão para a copy como padrão a repetir
   (a fórmula, nunca o texto). Um lembrete opcional (domingo às 18h, no chat interno, sem IA) entra como quarta
   automação.
+- **Avisos da pesquisa** (skill radar): a IA devolve `sources_report` (lidas, total e as que falharam com o motivo).
+  Rodar mais de 3 h depois do horário do gatilho da automação grava `late` com a hora; a copy de uma automação
+  atrasada (ou depois de uma pesquisa atrasada) marca o card "escrito atrasado". A tela e o chat mostram os avisos.
+- **Conferência da arte** (verificacao.md, só o que dá para medir no documento): texto saindo do slide ou a menos de
+  metade da margem da borda, texto abaixo de 26 px, texto em cima de texto, contraste abaixo de 4,5:1 (3:1 no texto
+  grande) e imagem que sumiu de Arquivos são erro; fora da margem e texto direto sobre foto são aviso. Com erro, a arte
+  não vai para Pronto para postar; "Conferir de novo" relê o documento salvo da Prancheta. O gerador foi ajustado para
+  passar na própria conferência em qualquer cor de marca (destaque com 3:1, texto pequeno de destaque e o @ com 4,5:1,
+  preto puro quando o #111111 não chega a 4,5:1).
+- **Teste de estilo** (verificação 0): até 3 artes de referência da marca em Arquivos; "Montar o teste" cria na
+  Prancheta a capa e dois slides no estilo salvo (o último card escrito ou um texto de exemplo) com as referências num
+  quadro ao lado, sem IA. A pessoa confirma; mudar estilo, capa, "nunca" ou enfeites desfaz a confirmação.
+- **Horários do kit**: a copy pode rodar logo depois da pesquisa (padrão) ou num horário fixo depois dela; "Usar os
+  horários do kit" põe pesquisa 09:00 e copy 09:30. A arte segue saindo na aprovação.
 
 ## Fora do escopo
 
 - Publicar sem a pessoa (a arte não vai sozinha ao Planejador).
 - Ler Instagram logado, Google Trends ou puxar as métricas dos posts sozinho (a pessoa anota os números).
-- Reproduzir o modelo HTML, a leitura de profundidade e a conferência por medida do kit.
+- Reproduzir o modelo HTML, os mapas e a leitura de profundidade do kit. A conferência fica no que o documento mede;
+  fonte que não carregou e palavra sozinha na última linha dependem de render e ficam de fora.
 
 ## Decisões minhas (o usuário pediu que eu seguisse com as minhas escolhas)
 
