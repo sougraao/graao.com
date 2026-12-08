@@ -64,6 +64,20 @@ test('A write by this server or by another one is seen by the very next read', a
   assert.equal((await other.load('demo')).profile.name, 'Este servidor');
 });
 
+test('After its own write, the next read and the next change do not download the document again', async () => {
+  const api = dataApi(), other = api.open();
+  api.set('demo', blank('Loja'));
+  await api.store.change('demo', s => { s.profile.name = 'Gravada'; });
+  api.take();
+  assert.equal((await api.store.load('demo')).profile.name, 'Gravada');
+  await api.store.change('demo', s => { s.profile.phone = '1'; });
+  const reads = api.take().filter(r => r.method === 'GET');
+  assert.deepEqual(reads.map(r => r.whole), [false, false], 'only the revision is asked');
+  await other.change('demo', s => { s.profile.name = 'Outro servidor'; });
+  assert.equal((await api.store.load('demo')).profile.name, 'Outro servidor', 'a write elsewhere is still seen');
+  assert.equal(api.rows.get('demo').state.profile.phone, '1');
+});
+
 test('change starts from the database, not from the copy, and a conflict is done again over the new state', async () => {
   const api = dataApi(), other = api.open();
   api.set('demo', blank('Loja'));

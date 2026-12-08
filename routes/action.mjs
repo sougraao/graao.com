@@ -1,5 +1,6 @@
 // Rota /api/action: os comandos das telas da subconta (salvar, apagar, mover, enviar...). Confere acesso e plano,
-// executa o comando no estado do workspace e devolve o estado e as métricas atualizados.
+// executa o comando no estado do workspace e devolve o estado e as métricas atualizados (só as partes que mudaram,
+// quando a tela manda as impressões do que tem).
 // Extraído do server.mjs sem mudar comportamento (plano de melhoria P2.1). Recebe do servidor o que vive no
 // fechamento de makeServer (deps) e, a cada requisição, o contexto da rota (ctx).
 import { requireWorkspaceCommand, workspaceView } from '../authorization.mjs';
@@ -9,16 +10,23 @@ import { mediaMessageIds } from '../message-media.mjs';
 import { isProductionAdmin, personOf, productionPeople } from '../production-access.mjs';
 import { checkMentions, mentionDirectory, recordLabelOf } from '../mentions.mjs';
 import { eachStep } from '../ui/workflow-data.js';
+import { readMarks, stateChanges } from '../ui/state-diff.js';
 import { NEXT_ROUTE } from './next-route.mjs';
 
 export function createActionRoutes({ error, spaceId, privateSpace, payload, workspaceAccess, runCommand }) {
   return async function actionRoute({ req, res, p, method, id, json }) {
     if (p !== '/api/action' || method !== 'POST') return NEXT_ROUTE;
     if (!spaceId.test(id) && !privateSpace.test(id)) throw error('Workspace not found.',404);
-    const command = await payload(req);
+    const body = await payload(req);
+    // Com as impressões do estado que a tela tem (ui/state-diff.js), a resposta leva só as partes que mudaram.
+    const marks = readMarks(body?.stateMarks);
+    let command = body;
+    if (body && typeof body === 'object' && Object.hasOwn(body, 'stateMarks')) { const { stateMarks: _marks, ...rest } = body; command = rest; }
     const who = await workspaceAccess(req, res, id);
     const { id: result, state, delivery } = await runCommand({ req, res, who, id, command });
-    return json({ id: result, ...workspaceView(who, state), ...(delivery ? { delivery } : {}) });
+    const view = workspaceView(who, state);
+    const answer = marks ? { metrics: view.metrics, ...stateChanges(view.state, marks) } : view;
+    return json({ id: result, ...answer, ...(delivery ? { delivery } : {}) });
   };
 }
 

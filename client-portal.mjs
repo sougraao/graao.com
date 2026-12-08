@@ -125,16 +125,18 @@ export function makeClientPortal({
     if (!doc.settings.enabled) fail('O portal desta subconta está indisponível.', 404);
   }
 
-  async function deliver(to, url, action, title, fingerprint) {
+  async function deliver(to, url, action, title, fingerprint, community = '') {
     const invite = action === 'invite';
-    const subject = invite ? 'Convite para o portal do cliente' : 'Seu link de acesso ao portal do cliente';
+    const subject = community ? `Seu link para entrar em ${community}` : invite ? 'Convite para o portal do cliente' : 'Seu link de acesso ao portal do cliente';
+    const opening = community ? `Use o link abaixo para entrar na comunidade ${community}, de ${title}.` : `${subject} de ${title}.`;
+    const closing = community ? '\n\nSe você não pediu este link, ignore este e-mail.' : '';
     let response;
     try {
       response = await request('https://api.resend.com/emails', {
         method: 'POST', redirect: 'error', signal: AbortSignal.timeout(8000),
         headers: { Authorization: `Bearer ${mailKey}`, 'Content-Type': 'application/json', 'Idempotency-Key': `portal-${fingerprint}` },
         body: JSON.stringify({ from, to: [to], subject,
-          text: `${subject} de ${title}.\n\nAcesse: ${url}\n\nO link pode ser usado uma vez. Ele expira em ${linkLifetime[action]}.` })
+          text: `${opening}\n\nAcesse: ${url}\n\nO link pode ser usado uma vez. Ele expira em ${linkLifetime[action]}.${closing}` })
       });
     } catch { fail('O serviço de e-mail não confirmou o envio. Você pode gerar um link para compartilhar.', 502); }
     if (!response.ok) fail('O serviço de e-mail recusou o envio. Verifique a configuração do remetente.', 502);
@@ -262,6 +264,35 @@ export function makeClientPortal({
       } else fail('Ação do portal não encontrada.', 404);
       return dashboard(workspace, doc, state, origin);
     });
+  }
+
+  // Someone opened a community link without a portal session and asked to enter: a 24-hour access link by e-mail that
+  // opens on that community. The answer is the same whether the address was already a client, and an address that
+  // already has a few links waiting (or lost its access) gets no new e-mail, so the form cannot be used to flood a mailbox.
+  async function visit(workspace, state, input, community) {
+    if (!emailConfigured) fail('A entrada por e-mail ainda não está disponível. Peça o acesso à equipe.', 503);
+    const email = emailOf(input?.email);
+    if (!/^[^\s@,<>]+@[^\s@,<>]+\.[^\s@,<>]+$/.test(email)) fail('Informe um e-mail válido.');
+    const contact = state.contacts.find(row => emailOf(row.email) === email);
+    const address = { email, name: contact?.name || text(input?.name, 120), contactId: contact?.id || '' };
+    const token = secret(), fingerprint = digest(token), origin = await originFor(state);
+    const issued = await change(workspace, doc => {
+      requireEnabled(doc);
+      const now = Date.now();
+      doc.links = doc.links.filter(link => link.expires > now);
+      let member = person(doc, address);
+      if (member?.revokedAt || (member && doc.links.filter(link => link.memberId === member.id).length >= 3)) return null;
+      if (!member) {
+        if (doc.members.length >= 20000) fail('O portal desta subconta não aceita novos cadastros agora. Fale com a equipe.', 409);
+        member = { id: randomUUID(), ...address, courseIds: [], created: new Date(now).toISOString(), source: 'community' };
+        doc.members.push(member);
+      } else if (address.contactId && !member.contactId) member.contactId = address.contactId;
+      member.name ||= address.name;
+      doc.links.push({ memberId: member.id, fingerprint, expires: now + linkSeconds.login * 1000 });
+      return { email: member.email, title: view(workspace, doc, state).title };
+    });
+    if (issued) await deliver(issued.email, `${origin}${portalPath(workspace)}#access=${token}&comunidade=${encodeURIComponent(community.id)}`, 'login', issued.title, fingerprint, community.name);
+    return { sent: true };
   }
 
   // Staff previewing the portal (`staff: true`) signs in without firing "Login no portal do cliente".
@@ -504,5 +535,5 @@ export function makeClientPortal({
   // The portal document for staff screens (empty when the portal was never used).
   const directory = async workspace => await load(workspace) || blankPortal();
 
-  return { admin, exchange, signOut, content, progress, session, directory, enroll, memberOf, revokeCourses };
+  return { admin, visit, emailConfigured, exchange, signOut, content, progress, session, directory, enroll, memberOf, revokeCourses };
 }

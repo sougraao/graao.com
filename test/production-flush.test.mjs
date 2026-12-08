@@ -61,6 +61,27 @@ test('O que chega durante o envio fica para o próximo', async t => {
   assert.deepEqual(box(), []);
 });
 
+// Depois de cada clique a fila era esvaziada regravando a subconta inteira, e essa gravação disputava a revisão com o
+// clique seguinte (8/12/2026). Agora o clique só manda as linhas; quem esvazia a fila é a rodada do cron.
+test('send manda para a tabela sem gravar a subconta; o drain depois só esvazia a fila', async t => {
+  const { store, run, create, rows, box } = base(t);
+  let writes = 0, upserts = 0;
+  const counted = { ...store, change: (id, mutate) => { writes++; return store.change(id, mutate); }, productionUpsert: async list => { upserts++; return store.productionUpsert(list); } };
+  const flush = createProductionFlush({ store: counted, log() {} });
+  const a = create();
+  assert.equal(await flush.send('demo'), 1);
+  assert.equal((await rows())[0].demand_id, a, 'a linha já está na tabela');
+  assert.deepEqual([writes, upserts, box().length], [0, 1, 1], 'sem gravar a subconta; a fila continua');
+  assert.equal(await flush.send('demo'), 0, 'o que já foi não vai de novo');
+  // A demanda mudou depois do envio: vai de novo, com o que vale agora.
+  run('demand-save', { title: 'Logo novo' }, a);
+  assert.equal(await flush.send('demo'), 1);
+  assert.equal((await rows())[0].title, 'Logo novo');
+  upserts = 0;
+  assert.equal(await flush.workspace('demo'), 1);
+  assert.deepEqual([upserts, writes, box()], [0, 1, []], 'o drain só tira da fila o que já está na tabela');
+});
+
 test('Dois enfileiramentos no mesmo milissegundo ainda trocam o at', () => {
   const s = { productionOutbox: [] };
   enqueueDemand(s, 'd1', '2026-12-01T12:00:00.000Z');
@@ -138,7 +159,8 @@ test('Tirar a Produção de uma pessoa reenfileira as demandas dela e a vez cai 
   const turn = async () => {
     for (let i = 0; i < 80; i++) {
       const [row] = (await b.store.productionList({ agencyId: 'agency' })).rows;
-      if (row && !b.store.load('demo').productionOutbox?.length) return row.person_id;
+      // A linha chega à tabela logo depois do comando; a fila do estado só esvazia na rodada do cron.
+      if (row) return row.person_id;
       await new Promise(resolve => setTimeout(resolve, 25));
     }
     return 'tempo esgotado';

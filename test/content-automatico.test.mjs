@@ -127,6 +127,8 @@ test('Write and art results: cards wait for approval, approving starts the art f
   assert.equal(queued.request.images, 'none', 'automation without the paid-image permission makes no AI image');
   assert.equal(queued.request.blocked, 'all');
 
+  // A imagem existe em Arquivos: imagem que sumiu reprova na conferência da arte.
+  s.files.push({ id: 'file-1', name: 'conteudo-1-slide-1.webp', public: true });
   const made = run(s, 'content-apply', { action: 'art', cardId: idea.id, blocked: 'all', images: [{ slide: 0, src: '/m/demo/file-1' }, { slide: 1, src: 'https://evil.example/x.png' }] });
   assert.ok(idea.history.some(row => /permissão para gerar imagem paga/.test(row.text)), 'the card says why there is no image');
   const file = s.pranchetaFiles.find(row => row.id === made.pranchetaId);

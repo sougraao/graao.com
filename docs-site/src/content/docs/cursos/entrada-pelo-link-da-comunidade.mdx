@@ -1,0 +1,69 @@
+---
+title: Divulgar o link da comunidade para quem ainda não é membro
+description: Compartilhe o link de uma comunidade e deixe quem chega entrar só com o e-mail, sem precisar pedir convite à equipe.
+modulo: memberships
+sidebar:
+  order: 2
+  badge: { text: Novo, variant: tip }
+---
+
+import { Steps, Aside, CardGrid, LinkCard } from '@astrojs/starlight/components';
+import Print from '../../../components/Print.astro';
+import Requisitos from '../../../components/Requisitos.astro';
+
+O link de uma comunidade pode ir para qualquer lugar: bio do Instagram, grupo de WhatsApp, e-mail ou página de vendas. Quem abre o link sem estar no portal vê a capa, a descrição e o número de membros, informa o e-mail e recebe um link de acesso. Esse link abre direto na comunidade, com a pessoa já dentro. Ninguém precisa criar senha, e você não precisa mandar convite um por um.
+
+<Requisitos permissao="Acesso ao módulo Assinaturas" integracoes={['Envio de e-mail do portal configurado']} />
+
+## Passo a passo
+
+<Steps>
+
+1. Em **Assinaturas** → **Comunidades**, abra a comunidade e clique em **Ver no portal**. A comunidade abre em outra aba. Copie o endereço dessa aba: esse é o link para divulgar.
+
+   <Print src="docs/cursos/entrada-pelo-link-da-comunidade/01-ver-no-portal.56c02a0e.webp" alt="Página da comunidade Clube Pulso Forte em Assinaturas, com o botão Ver no portal em destaque no canto superior direito." />
+
+2. Compartilhe o link. Quem abrir sem estar no portal vê a comunidade e o formulário **Entrar na comunidade**, com nome e e-mail.
+
+   <Print src="docs/cursos/entrada-pelo-link-da-comunidade/02-visitante.be4b1ca8.webp" alt="Portal com a capa e a descrição do Clube Pulso Forte e, abaixo, o formulário Entrar na comunidade preenchido com Marina Alves e marina@exemplo.com." />
+
+3. Depois de enviar, a pessoa vê **Confira seu e-mail**. O link chega em instantes, vale por 24 horas e só pode ser usado uma vez.
+
+   <Print src="docs/cursos/entrada-pelo-link-da-comunidade/03-confira-o-email.7a2610ef.webp" alt="Cartão Confira seu e-mail avisando que o link de entrada foi enviado para marina@exemplo.com e vale por 24 horas." />
+
+4. Ao abrir o link do e-mail, a pessoa entra no portal e cai na comunidade. Numa comunidade pública e gratuita, ela já entra como membro.
+
+   <Print src="docs/cursos/entrada-pelo-link-da-comunidade/04-dentro-da-comunidade.35d5f2ec.webp" alt="Aba Discussão do Clube Pulso Forte com Marina já como membro: 1 membro na lateral e o campo para publicar." />
+
+</Steps>
+
+<Aside type="tip">Quem já participa e perdeu o acesso usa o mesmo formulário: com o mesmo e-mail, recebe um link novo e volta para a mesma conta, com o progresso e as publicações de antes.</Aside>
+
+## Como cada tipo de comunidade se comporta
+
+- **Pública e gratuita:** a pessoa entra assim que abre o link do e-mail.
+- **Privada:** o botão vira **Pedir para entrar**. Ao abrir o link, o pedido aparece na aba **Membros** da comunidade, e você clica em **Aprovar**.
+- **Com perguntas de entrada:** a pessoa responde às perguntas na página da comunidade, depois de abrir o link.
+- **Paga:** a pessoa escolhe o plano na página da comunidade, depois de abrir o link. O teste grátis, se houver, aparece no formulário.
+- **Desativada:** o link mostra que a comunidade não foi encontrada.
+
+## Perguntas frequentes
+
+**Quem entra pelo link vira cliente do portal?**
+Sim. A pessoa aparece em **Assinaturas** → **Clientes**, como quem recebeu convite. Se o e-mail já for de um contato da subconta, o acesso fica ligado a esse contato.
+
+**O formulário não aparece, só um aviso para pedir acesso à equipe. Por quê?**
+O envio de e-mail do portal ainda não foi configurado na plataforma. Até lá, use **Gerar link mágico** em **Assinaturas** → **Portal do cliente** e mande o link para a pessoa.
+
+**Alguém pode usar o formulário para lotar a caixa de e-mail de outra pessoa?**
+Não. Cada conexão pode pedir poucos links a cada 10 minutos. Um e-mail que já tem três links esperando, ou cujo acesso foi bloqueado, não recebe outro, e o formulário mostra a mesma resposta nos dois casos.
+
+**Eu sou da equipe e caí nessa tela. Como entro?**
+Clique em **Entrar com a conta graao**, embaixo do formulário, no navegador em que você está logado no graao.
+
+## Veja também
+
+<CardGrid>
+  <LinkCard title="Cursos e comunidades" href="/cursos/" />
+  <LinkCard title="Usar o domínio da agência no endereço das subcontas" href="/agencia/dominio-proprio/" />
+</CardGrid>
