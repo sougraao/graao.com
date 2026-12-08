@@ -338,23 +338,23 @@ html.cp-cm-on::-webkit-scrollbar-corner{background:var(--cm-scroll-track)}
 .cp-cm .cp-cm-band button[aria-current]{background:color-mix(in srgb,currentColor 20%,transparent);text-decoration:underline;text-underline-offset:4px}
 .cp-cm .cp-cm-band button:focus-visible{outline-color:currentColor}
 
-/* Estampa de fundo (nos dois estilos): só gradientes nas cores de borda e terciária do tema, atrás das caixas. */
-.cp-cm[data-pattern]:not([data-pattern="none"]){isolation:isolate}
-.cp-cm[data-pattern]:not([data-pattern="none"])::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none}
-.cp-cm[data-pattern="dots"]::before{background:radial-gradient(circle,var(--cm-border) 1.6px,transparent 2px) 0 0/20px 20px}
-.cp-cm[data-pattern="checks"]::before{background:conic-gradient(var(--cm-tertiary) 25%,transparent 0 50%,var(--cm-tertiary) 0 75%,transparent 0) 0 0/36px 36px}
-.cp-cm[data-pattern="stripes"]::before{background:repeating-linear-gradient(135deg,var(--cm-tertiary) 0 12px,transparent 12px 26px)}
-.cp-cm[data-pattern="diamonds"]::before{background:linear-gradient(135deg,var(--cm-tertiary) 25%,transparent 25%) -16px 0/32px 32px,linear-gradient(225deg,var(--cm-tertiary) 25%,transparent 25%) -16px 0/32px 32px,
-  linear-gradient(315deg,var(--cm-tertiary) 25%,transparent 25%) 0 0/32px 32px,linear-gradient(45deg,var(--cm-tertiary) 25%,transparent 25%) 0 0/32px 32px}
-.cp-cm[data-pattern="stars"]::before{background:radial-gradient(circle,var(--cm-border) 1.2px,transparent 1.7px) 0 0/46px 46px,radial-gradient(circle,var(--cm-border) 2.4px,transparent 2.9px) 23px 23px/46px 46px,
-  radial-gradient(circle,var(--cm-tertiary) 3.4px,transparent 3.9px) 11px 33px/92px 92px}
+/* Estampa de fundo (nos dois estilos): só gradientes nas cores de borda e terciária do tema, no fundo da página (atrás do cabeçalho e das caixas). */
+body.cp-cm-on:has(.cp-cm[data-pattern]:not([data-pattern="none"])){background-attachment:fixed}
+body.cp-cm-on:has(.cp-cm[data-pattern="dots"]){background-image:radial-gradient(circle,var(--cm-border) 1.6px,transparent 2px);background-size:20px 20px}
+body.cp-cm-on:has(.cp-cm[data-pattern="checks"]){background-image:conic-gradient(var(--cm-tertiary) 25%,transparent 0 50%,var(--cm-tertiary) 0 75%,transparent 0);background-size:36px 36px}
+body.cp-cm-on:has(.cp-cm[data-pattern="stripes"]){background-image:repeating-linear-gradient(135deg,var(--cm-tertiary) 0 12px,transparent 12px 26px)}
+body.cp-cm-on:has(.cp-cm[data-pattern="diamonds"]){background-image:linear-gradient(135deg,var(--cm-tertiary) 25%,transparent 25%),linear-gradient(225deg,var(--cm-tertiary) 25%,transparent 25%),
+  linear-gradient(315deg,var(--cm-tertiary) 25%,transparent 25%),linear-gradient(45deg,var(--cm-tertiary) 25%,transparent 25%);background-size:32px 32px;background-position:-16px 0,-16px 0,0 0,0 0}
+body.cp-cm-on:has(.cp-cm[data-pattern="stars"]){background-image:radial-gradient(circle,var(--cm-border) 1.2px,transparent 1.7px),radial-gradient(circle,var(--cm-border) 2.4px,transparent 2.9px),
+  radial-gradient(circle,var(--cm-tertiary) 3.4px,transparent 3.9px);background-size:46px 46px,46px 46px,92px 92px;background-position:0 0,23px 23px,11px 33px}
 @media (max-width:759px){
   .cp-cm-band{padding:8px 14px}
   .cp-cm-band nav{display:none}
-  .cp-cm-profile{grid-template-columns:72px minmax(0,1fr);gap:14px}
-  .cp-cm-photo img,.cp-cm-photo .cp-cm-tile{width:72px;height:72px;font-size:28px}
+  .cp-cm-profile{grid-template-columns:64px minmax(0,1fr);gap:12px 14px;align-items:center}
+  .cp-cm-photo img,.cp-cm-photo .cp-cm-tile{width:64px;height:64px;font-size:26px}
+  .cp-cm-profile-body{display:contents}
+  .cp-cm-profile-body>p,.cp-cm-actions,.cp-cm-profile .cp-cm-ficha{grid-column:1/-1}
   .cp-cm-ficha{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .cp-cm-profile .cp-cm-ficha{grid-column:1/-1}
   .cp-cm-review{margin-left:0}
 }
 
