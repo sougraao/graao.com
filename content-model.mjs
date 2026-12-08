@@ -2,11 +2,11 @@
 // cards da subconta, com as regras do kit Posts Automáticos: nada é postado sozinho, aprovar é da pessoa, nada é
 // apagado (descartar vai para o arquivo) e toda correção pode virar lição. A IA nunca muda o estado direto: o
 // servidor chama content-studio-ai.mjs e grava o resultado pelo comando interno `content-apply`.
-import { brandVoicePrompt, defaultBoard } from './ui/brand-data.js';
+import { brandLimits, brandVoicePrompt, defaultBoard } from './ui/brand-data.js';
 import { artDocument, checkArt } from './content-art.mjs';
 import { pranchetaFileRecord } from './prancheta-model.mjs';
 import { mediaFile } from './media-model.mjs';
-import { CONTENT_ACTOR, CONTENT_MIGRATION, contentColumn, contentDemandOf, contentPlan, contentRows, freshContent, openContentDemand, postView as demandView, writeContentText } from './content-demands.mjs';
+import { CONTENT_ACTOR, CONTENT_MIGRATION, contentColumn, contentDemandOf, contentPlan, contentRows, defaultBrand, freshContent, openContentDemand, postView as demandView, writeContentText } from './content-demands.mjs';
 import { contentHasText, moveDemandTo, noteDemand, postOf } from './production-model.mjs';
 import { stepOf } from './ui/production-data.js';
 import { eachStep } from './ui/workflow-data.js';
@@ -93,7 +93,7 @@ export const contentDefaults = () => ({ contentStudio: studioDefaults(), content
 function cleanProfile(prior, d) {
   const p = { ...prior };
   const take = (key, size) => { if (d[key] !== undefined) p[key] = str(d[key], size); };
-  take('about', max.text); take('audience', 600); take('offer', 1000); take('cta', 300); take('vocative', 60); take('tone', 300);
+  take('offer', 1000); take('cta', 300); take('vocative', 60); take('tone', 300);
   take('forbidden', 600); take('hooks', 2000); take('notes', 2000); take('aim', 600); take('bestPost', max.answer);
   if (d.person !== undefined) p.person = ['eu', 'nos'].includes(d.person) ? d.person : '';
   if (d.admired !== undefined) p.admired = lines(d.admired, 10, 200);
@@ -103,18 +103,6 @@ function cleanProfile(prior, d) {
     p.interview = { skipped: list(raw.skipped, fields.size, 20).filter(field => fields.has(field)), done: raw.done === true };
   }
   if (d.handle !== undefined) p.handle = line(d.handle, 60);
-  if (d.use !== undefined) p.use = list(d.use, 30, 60);
-  if (d.avoid !== undefined) p.avoid = list(d.avoid, 30, 60);
-  if (d.postsPerDay !== undefined) {
-    const n = Math.round(Number(d.postsPerDay));
-    if (!Number.isFinite(n) || n < 1 || n > max.postsPerDay) fail(`Posts por dia: de 1 a ${max.postsPerDay}.`);
-    p.postsPerDay = n;
-  }
-  if (d.formats !== undefined) {
-    const formats = list(d.formats, 3, 20).filter(id => contentFormats.some(([key]) => key === id));
-    if (!formats.length) fail('Escolha pelo menos um formato.');
-    p.formats = formats;
-  }
   if (d.freebies !== undefined) {
     const seen = new Set();
     p.freebies = (Array.isArray(d.freebies) ? d.freebies : []).map(item => ({ word: line(item?.word, 30).toUpperCase(), material: line(item?.material, 200) }))
@@ -130,7 +118,6 @@ function cleanSources(prior, d) {
 }
 function cleanArt(prior, d) {
   const out = { ...prior, images: one(d.images ?? prior.images, artImageModes, 'none'), quality: one(d.quality ?? prior.quality, artQualities, 'medium') };
-  if (d.paidAuto !== undefined) out.paidAuto = d.paidAuto === true;
   if (d.style !== undefined) out.style = str(d.style, max.style);
   if (d.cover !== undefined) out.cover = str(d.cover, max.style);
   if (d.never !== undefined) out.never = lines(d.never, max.never, 200);
@@ -187,6 +174,20 @@ function styleTest(s, studio, { add, now, workspace }) {
   const file = add(s, 'pranchetaFiles', { ...record, updated: stamp(now), source: 'content-style' });
   studio.art.styleTest = { fileId: file.id, at: stamp(now), confirmed: '' };
   return file.id;
+}
+
+/**
+ * Quem é a marca, o público e as palavras que a marca usa e evita moram na voz da marca padrão (Marketing → Marca). A
+ * entrevista e o chat gravam lá; sem marca nenhuma, nasce a padrão com o nome da subconta.
+ */
+function writeVoice(s, d, ctx) {
+  if (!['about', 'audience', 'use', 'avoid'].some(key => d[key] !== undefined)) return;
+  const board = defaultBrand(s, ctx), { voice } = board;
+  if (d.about !== undefined) voice.summary = str(d.about, 600);
+  if (d.audience !== undefined) voice.audience = line(d.audience, 300);
+  if (d.use !== undefined) voice.use = list(d.use, brandLimits.words, brandLimits.word);
+  if (d.avoid !== undefined) voice.avoid = list(d.avoid, brandLimits.words, brandLimits.word);
+  board.updated = stamp(ctx.now);
 }
 
 /** O que falta para a IA escrever: sem quem é a marca e o público, ela inventaria. */
@@ -316,9 +317,16 @@ export function contentCommand(s, command, { add, now, uid, run, save, workspace
 
   switch (type) {
     case 'content-settings': {
-      if (d.profile !== undefined) studio.profile = cleanProfile(studio.profile, plain(d.profile));
-      if (d.sources !== undefined) studio.sources = cleanSources(studio.sources, plain(d.sources));
-      if (d.art !== undefined) studio.art = cleanArt(studio.art, plain(d.art));
+      // Marca → Conteúdo. O que é de cada automação fica nela, em Automações (content-automation-options).
+      const profile = plain(d.profile), art = plain(d.art);
+      if (d.sources !== undefined) fail('As fontes da pesquisa ficam na automação "Conteúdo · Pesquisa do dia", em Automações.');
+      if (profile.postsPerDay !== undefined || profile.formats !== undefined) fail('Posts por dia e formatos ficam na automação "Conteúdo · Copy do dia", em Automações.');
+      if (art.paidAuto !== undefined) fail('A imagem paga fica na automação "Conteúdo · Arte", em Automações.');
+      if (d.profile !== undefined) {
+        studio.profile = cleanProfile(studio.profile, profile);
+        writeVoice(s, profile, ctx);
+      }
+      if (d.art !== undefined) studio.art = cleanArt(studio.art, art);
       if (key) studio.aiKey = key;
       return 'ok';
     }
@@ -591,7 +599,7 @@ const profileFor = (s, studio) => {
   return {
     name: s.profile?.name || '', handle: profile.handle, about: voice.summary || '', audience: voice.audience || '',
     offer: profile.offer, cta: profile.cta, vocative: profile.vocative, tone: profile.tone, use: voice.use || [], avoid: voice.avoid || [],
-    forbidden: profile.forbidden, hooks: profile.hooks, notes: profile.notes, freebies: profile.freebies, formats: profile.formats,
+    forbidden: profile.forbidden, hooks: profile.hooks, notes: profile.notes, freebies: profile.freebies, formats: formatsOf(contentConfig(s, 'write').formats),
     aim: profile.aim, person: profile.person, admired: profile.admired, bestPost: profile.bestPost, provenHooks: provenHooks(contentRows(s)),
     lessons: profile.lessons.map(item => item.rule)
   };
@@ -875,5 +883,5 @@ export function contentSummary(s) {
   return { steps, automations, problem: plan.problem || '',
     lastResearch: radar ? { date: radar.date, topics: radar.topics.length, best: radar.topics[0]?.title || '', heat: radar.topics[0]?.heat ?? 0, late: radar.late || '', failed: radar.failed?.length || 0 } : null,
     waiting: plan.problem ? [] : open.filter(row => row.stepId === plan.text.id).map(row => ({ code: row.code, title: row.title })).slice(0, 10),
-    profileReady: !profileProblem(s), runs: studio.runs, interviewLeft: interviewLeft(studio.profile).length };
+    profileReady: !profileProblem(s), runs: studio.runs, interviewLeft: interviewLeft(studio.profile, defaultBoard(s.brandBoards)?.voice).length };
 }

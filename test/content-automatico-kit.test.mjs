@@ -51,8 +51,43 @@ test('Interview: 13 questions with examples, answers and skips are kept', () => 
   assert.equal(saved.person, 'nos');
   assert.deepEqual(saved.admired, ['@fulana: explica fácil', '@ciclano: capas lindas']);
   assert.deepEqual(saved.interview.skipped, ['offer'], 'only real questions can be skipped');
-  const left = interviewLeft(saved).map(item => item.field);
+  const voice = s.brandBoards.find(row => row.isDefault).voice;
+  const left = interviewLeft(saved, voice).map(item => item.field);
   assert.ok(!left.includes('offer') && !left.includes('person') && !left.includes('aim') && left.includes('tone'));
+  assert.ok(!left.includes('about') && !left.includes('audience'), 'about and audience are answered in the brand voice');
+});
+
+test('Quem é a marca, o público e as palavras vão para a voz da marca padrão', () => {
+  const s = studio();
+  run(s, 'content-settings', { profile: { about: 'X', audience: 'Y', use: 'bora\nsem neura', avoid: ['gratidão'] } });
+  const board = s.brandBoards.find(row => row.isDefault);
+  assert.equal(board.voice.summary, 'X');
+  assert.equal(board.voice.audience, 'Y');
+  assert.deepEqual(board.voice.use, ['bora', 'sem neura']);
+  assert.deepEqual(board.voice.avoid, ['gratidão']);
+  assert.equal(s.brandBoards.length, 1);
+
+  // Sem marca nenhuma, nasce a marca padrão com o nome da subconta.
+  const fresh = blank('Clínica Sorriso');
+  run(fresh, 'content-settings', { profile: { about: 'X', audience: 'Y' } });
+  assert.equal(fresh.brandBoards.length, 1);
+  assert.equal(fresh.brandBoards[0].name, 'Clínica Sorriso');
+  assert.equal(fresh.brandBoards[0].isDefault, true);
+  assert.equal(fresh.brandBoards[0].voice.summary, 'X');
+  assert.equal(contentSummary(fresh).profileReady, true);
+
+  // Sem esses campos, a marca não é criada à toa.
+  const other = blank('Outra');
+  run(other, 'content-settings', { profile: { handle: 'outra' } });
+  assert.equal(other.brandBoards.length, 0);
+});
+
+test('Fontes, posts por dia, formatos e a imagem paga moram nas automações', () => {
+  const s = studio();
+  assert.throws(() => run(s, 'content-settings', { sources: { terms: ['café'] } }), /Conteúdo · Pesquisa do dia/);
+  assert.throws(() => run(s, 'content-settings', { profile: { postsPerDay: 3 } }), /Conteúdo · Copy do dia/);
+  assert.throws(() => run(s, 'content-settings', { profile: { formats: ['reels'] } }), /Conteúdo · Copy do dia/);
+  assert.throws(() => run(s, 'content-settings', { art: { paidAuto: true } }), /Conteúdo · Arte/);
 });
 
 test('Ajuste traz a demanda de volta para Redação e reescreve', () => {

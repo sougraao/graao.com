@@ -14,7 +14,7 @@ export const formatName = id => contentFormats.find(([key]) => key === id)?.[1] 
 export const contentGoals = [['alcance', 'Alcance'], ['comentario', 'Comentário'], ['venda', 'Venda']];
 export const artImageModes = [['none', 'Nenhuma (fundo da marca)'], ['cover', 'Só a capa'], ['all', 'Uma por slide']];
 // A pessoa aparece nas capas? (o kit pergunta antes de montar a arte). Com "sim", a capa usa uma foto real dela.
-export const personModes = [['no', 'Não'], ['sometimes', 'Às vezes (eu escolho no card)'], ['yes', 'Sim, nas capas']];
+export const personModes = [['no', 'Não'], ['sometimes', 'Às vezes (eu escolho na demanda)'], ['yes', 'Sim, nas capas']];
 // Elementos de enfeite que a arte só põe quando a pessoa marca (o kit proíbe o que não está nas referências da marca).
 export const artExtras = [['bar', 'Barra de destaque acima do título da capa'], ['counter', 'Número do slide (01/08)'], ['swipe', '"deslize →" no rodapé'],
   ['pill', 'Botão "Comenta PALAVRA" no último slide']];
@@ -108,11 +108,21 @@ export const interviewQuestions = [
   { field: 'forbidden', kind: 'text', question: 'Tem algum assunto que você não quer tocar de jeito nenhum?', example: 'Política, religião e falar mal de outra profissional.' }
 ];
 
-/** As perguntas da entrevista que ainda não têm resposta nem foram puladas. */
-export function interviewLeft(profile = {}) {
+// Quatro respostas da entrevista são da voz da marca padrão (Marketing → Marca): quem é a marca, o público e as
+// palavras que a marca usa e evita. O campo da entrevista → o campo da voz.
+export const voiceFields = { about: 'summary', audience: 'audience', use: 'use', avoid: 'avoid' };
+
+/** A resposta guardada de uma pergunta da entrevista: na voz da marca padrão ou no perfil de conteúdo. */
+export function interviewValue(profile = {}, voice = {}, field) {
+  if (field === 'person') return profile.person || profile.vocative;
+  return voiceFields[field] ? voice?.[voiceFields[field]] : profile[field];
+}
+
+/** As perguntas da entrevista que ainda não têm resposta nem foram puladas. `voice` é a voz da marca padrão. */
+export function interviewLeft(profile = {}, voice = {}) {
   const skipped = new Set(profile.interview?.skipped || []);
   const answered = field => {
-    const value = field === 'person' ? profile.person || profile.vocative : profile[field];
+    const value = interviewValue(profile, voice, field);
     return Array.isArray(value) ? value.length > 0 : Boolean(String(value ?? '').trim());
   };
   return interviewQuestions.filter(item => !answered(item.field) && !skipped.has(item.field));

@@ -143,3 +143,10 @@ form:has(.ct-scope input[value="forever"]:checked) label.ct-rule { display: grid
 .ct-review-list, .ct-review-past { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
 .ct-review-lessons { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .ct-review-lessons li { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
+
+/* Marketing → Marca, na marca padrão: a seção Conteúdo automático, abaixo da voz da marca. */
+.br-main { display: grid; gap: 12px; min-width: 0; }
+.cb-content { display: grid; gap: 12px; }
+.cb-content .br-section-head .secondary { width: auto; }
+.cb-content .ct-photos-label small, .cb-form label small { display: block; font-weight: 400; }
+.cb-form textarea { min-height: 0; }

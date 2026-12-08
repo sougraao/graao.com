@@ -74,6 +74,7 @@ import { installCountdowns } from './countdowns.js';
 import { installAffiliates } from './affiliates.js';
 import { installAds } from './ads.js';
 import { installBrand } from './brand.js';
+import { installContentBrand } from './content-brand.js';
 import { contactScore, installTracking } from './tracking.js';
 import { installOrders } from './orders.js';
 import { installCatalog } from './catalog.js';
@@ -1482,6 +1483,7 @@ if(viewPath){
   installAffiliates({ c, api, url, mutate, flash, dialog, close, render });
   installAds({ c, api, url, mutate, flash, dialog, close, render });
   installBrand({ c, api, url, mutate, flash, dialog, close, render });
+  installContentBrand({ c, mutate, flash, dialog, close, render });
   installTracking({ c, mutate, flash, dialog, close, render, api });
   installOrders({ c, mutate, flash, dialog, close, render });
   installCatalog({ c, mutate, flash, dialog, close, render });

@@ -5,6 +5,7 @@ import { contentHasText, noteDemand, openDemand, postOf, setPostCaption } from '
 import { contentFormats, contentGoals, contentLimits as max, contentStepsOf, cardText, voiceIssues } from './ui/content-data.js';
 import { stepOf } from './ui/production-data.js';
 import { zonedIso, zonedParts } from './ui/social-data.js';
+import { defaultBoard } from './ui/brand-data.js';
 
 /** A versão da migração única da aba antiga para a Produção (content-migrate.mjs). */
 export const CONTENT_MIGRATION = 'producao-1';
@@ -93,6 +94,22 @@ export function openContentDemand(s, { title, briefing = '', content = {}, confi
   return demand;
 }
 
+/**
+ * A marca padrão (Marketing → Marca), com a voz completa. Sem marca nenhuma, cria a padrão com o nome da subconta: é a
+ * voz dela que diz à IA quem é a marca, o público e as palavras que a marca usa e evita.
+ */
+export function defaultBrand(s, { now, uid }) {
+  let board = defaultBoard(s.brandBoards);
+  if (!board) {
+    const at = now();
+    board = { id: uid(), created: at, updated: at, name: s.profile?.name || 'Marca', isDefault: true, logo: '', logoDark: '', colors: [], fonts: { heading: 'Inter', body: 'Inter' }, source: '' };
+    (s.brandBoards ||= []).push(board);
+  }
+  const voice = board.voice && typeof board.voice === 'object' && !Array.isArray(board.voice) ? board.voice : {};
+  board.voice = { summary: '', audience: '', traits: [], use: [], avoid: [], example: '', ...voice };
+  return board;
+}
+
 /** Grava o "Texto do post" na demanda e a legenda no post ligado. Sem post, anota no histórico. */
 export function writeContentText(s, demand, fields = {}, ctx) {
   const studio = s.contentStudio || {};
@@ -103,7 +120,7 @@ export function writeContentText(s, demand, fields = {}, ctx) {
     if (!captionSaved && !postOf(s, demand)) noteDemand(s, demand, 'crie o post de novo para receber a legenda', { ...ctx, person: ctx.person || CONTENT_ACTOR });
   }
   const caption = postOf(s, demand)?.summary || '';
-  demand.content.checks = voiceIssues(cardText({ ...demand.content, title: demand.content.title || demand.title, caption }), studio.profile?.avoid || []);
+  demand.content.checks = voiceIssues(cardText({ ...demand.content, title: demand.content.title || demand.title, caption }), defaultBoard(s.brandBoards)?.voice?.avoid || []);
   return { captionSaved };
 }
 

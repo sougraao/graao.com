@@ -1,9 +1,8 @@
 // Conteúdo automático dentro da Produção (spec 2026-12-08, 8): a migração única de quem já usava a aba antiga. A voz vai
 // para a marca padrão, os cards abertos viram demandas do Post para redes e as automações passam a olhar demandas. Nada é
 // apagado: os cards ficam, com `migratedTo`. Roda em execute() (model.mjs), antes do comando, até terminar.
-import { CONTENT_ACTOR, CONTENT_MIGRATION, contentPlan, openContentDemand, writeContentText } from './content-demands.mjs';
+import { CONTENT_ACTOR, CONTENT_MIGRATION, contentPlan, defaultBrand, openContentDemand, writeContentText } from './content-demands.mjs';
 import { noteDemand } from './production-model.mjs';
-import { defaultBoard } from './ui/brand-data.js';
 import { artImageModes, artQualities, contentFormats, flowDrafts } from './ui/content-data.js';
 import { eachStep } from './ui/workflow-data.js';
 
@@ -44,13 +43,7 @@ export function migrateContent(s, { add, now, uid, workspace = 'demo' }) {
 function moveVoice(s, profile, ctx) {
   const about = text(profile.about), audience = text(profile.audience), use = words(profile.use), avoid = words(profile.avoid);
   if (!about && !audience && !use.length && !avoid.length) return;
-  let board = defaultBoard(s.brandBoards);
-  if (!board) {
-    const at = ctx.now();
-    board = { id: ctx.uid(), created: at, updated: at, name: s.profile?.name || 'Marca', isDefault: true, colors: [], fonts: { heading: 'Inter', body: 'Inter' } };
-    (s.brandBoards ||= []).push(board);
-  }
-  const voice = board.voice = { summary: '', audience: '', traits: [], use: [], avoid: [], example: '', ...plain(board.voice) };
+  const { voice } = defaultBrand(s, ctx);
   if (!voice.summary && about) voice.summary = about;
   if (!voice.audience && audience) voice.audience = audience;
   voice.use = [...new Set([...words(voice.use), ...use])];
