@@ -459,3 +459,44 @@ test('demanda fora do estado carregado: lê a subconta de novo uma vez antes de 
   assert.match(missing, /Ela pode ter sido excluída\./);
   for (const html of [loading, missing]) assert.match(html, /data-pd-close/, 'dá para fechar o painel');
 });
+
+// Mover um cartão e adicionar um item ao checklist esperavam a volta do servidor (segundos) para aparecer (8/12/2026).
+test('Mover e checklist aparecem na hora, sobrevivem à resposta de outro pedido e voltam se o servidor recusar', async t => {
+  const c = { view: 'production', workspace: 'demo', demandId: 'd1', s: { productionFlows: flows, demands: [demand({ checklist: [] })], profile: {} } };
+  const calls = [];
+  const { handlers, messages } = installFake(t, { c, mutate: command => new Promise((resolve, reject) => calls.push({ command, resolve, reject })) });
+  document.querySelectorAll = () => [];
+  const flush = () => new Promise(resolve => setImmediate(resolve));
+  const select = to => ({ value: to, dataset: { from: c.s.demands[0].stepId }, disabled: false, matches: selector => selector === '[data-pd-move-to]' });
+  const form = { matches: selector => selector !== '[data-pd-plan]' && selector.includes('[data-pd-checklist]'), elements: { text: { value: ' Revisar legenda ' } }, querySelector: () => ({ textContent: '' }) };
+
+  handlers.change({ target: select('post-design') });
+  assert.equal(c.s.demands[0].stepId, 'post-design', 'o cartão muda de coluna antes da resposta');
+  void handlers.submit({ target: form, preventDefault() {} });
+  await flush();
+  assert.deepEqual(c.s.demands[0].checklist.map(item => [item.text, item.pending]), [['Revisar legenda', true]], 'o item aparece na hora, ainda sem marcar');
+  assert.deepEqual(calls.map(call => call.command.type), ['demand-move', 'demand-checklist']);
+
+  // A resposta do movimento não conhece o item (ainda a caminho): ele continua na tela.
+  const server = structuredClone(c.s);
+  server.demands[0].checklist = [];
+  c.s = server;
+  calls[0].resolve('d1');
+  await flush();
+  assert.equal(c.s.demands[0].stepId, 'post-design');
+  assert.equal(c.s.demands[0].checklist.length, 1);
+
+  // Recusado: o item sai e a mensagem aparece.
+  calls[1].reject(new Error('O checklist já tem 30 itens, o máximo.'));
+  await flush();
+  assert.deepEqual(c.s.demands[0].checklist, []);
+  assert.ok(messages.includes('ERRO O checklist já tem 30 itens, o máximo.'));
+
+  // Movimento recusado: o cartão volta para a etapa de antes.
+  handlers.change({ target: select('post-revisao') });
+  assert.equal(c.s.demands[0].stepId, 'post-revisao');
+  calls[2].reject(new Error('Escolha a rede do post antes.'));
+  await flush();
+  assert.equal(c.s.demands[0].stepId, 'post-design');
+  assert.ok(messages.includes('ERRO Escolha a rede do post antes.'));
+});
