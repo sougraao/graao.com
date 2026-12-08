@@ -11,7 +11,7 @@ import { Steps, Aside, CardGrid, LinkCard } from '@astrojs/starlight/components'
 import Print from '../../../components/Print.astro';
 import Requisitos from '../../../components/Requisitos.astro';
 
-Um agente de IA trabalha sozinho quando algo acontece na subconta: responde quem mandou mensagem, qualifica um lead novo, confirma um agendamento ou escreve um resumo para a equipe. Cada agente tem instruções, gatilhos (quando ele age) e recursos (o que ele pode usar, como a base de conhecimento ou a pesquisa na web).
+Um agente de IA responde quem mandou mensagem, qualifica um lead novo, confirma um agendamento ou escreve um resumo para a equipe. Cada agente tem instruções e recursos (o que ele pode usar, como a base de conhecimento ou a pesquisa na web). Ele não tem gatilhos: age dentro de uma automação, no nó **Agente de IA**, e a automação decide quando ele entra.
 
 <Requisitos permissao="Acesso ao módulo Agentes de IA na subconta" integracoes={['Chave da OpenAI conectada nas configurações da agência, para o agente conversar no Modo de teste e nas automações']} />
 
@@ -21,15 +21,17 @@ Um agente de IA trabalha sozinho quando algo acontece na subconta: responde quem
 
 1. No menu da subconta, abra **Agentes de IA**. Em **Crie seu próprio agente**, descreva o que o agente deve fazer, ou use **Prefere responder a algumas perguntas?** para montar a descrição em etapas.
 
-   <Print src="docs/ia/agent-studio/01-criar-agente.4445b5d0.webp" alt="Tela Agentes de IA vazia com o bloco Crie seu próprio agente em destaque." />
+   <Print src="docs/ia/agent-studio/01-criar-agente.dc385b4f.webp" alt="Tela Agentes de IA vazia com o bloco Crie seu próprio agente em destaque." />
 
-2. Se preferir, comece por um caso de uso. Os modelos já vêm com gatilhos e recursos configurados: atendimento ao cliente, qualificação de leads, pedido de avaliação, resumo de nova oportunidade, confirmação de agendamento, posts para redes sociais, monitor de concorrentes e relatório semanal de marketing.
+2. Se preferir, comece por um caso de uso. Os modelos já vêm com instruções e recursos configurados: atendimento ao cliente, qualificação de leads, pedido de avaliação, resumo de nova oportunidade, confirmação de agendamento, posts para redes sociais, monitor de concorrentes e relatório semanal de marketing.
 
-   <Print src="docs/ia/agent-studio/02-modelos.292e8a37.webp" alt="Lista de modelos de agente com Atendimento ao cliente em destaque." />
+   <Print src="docs/ia/agent-studio/02-modelos.a576b8e7.webp" alt="Lista de modelos de agente com Atendimento ao cliente em destaque." />
 
-3. O agente abre no editor. No centro fica o **Modo de teste**, para conversar com ele antes de publicar. À direita, **Executa quando** mostra os gatilhos e os recursos; use **Editar agente** para mudar as instruções e **Adicionar gatilho** para incluir outros eventos. Quando estiver bom, clique em **Publicar**.
+3. O agente abre no editor. No centro fica o **Modo de teste**, para conversar com ele antes de publicar. À direita, **Usado nas automações** lista as automações que chamam o agente; use **Editar agente**, no menu de três pontos, para mudar as instruções. Quando estiver bom, clique em **Publicar**.
 
-   <Print src="docs/ia/agent-studio/03-editor-do-agente.15923b2f.webp" alt="Editor do agente Atendimento ao cliente com os gatilhos Cliente respondeu e Mensagem no chat, o modo de teste e o botão Publicar." />
+   <Print src="docs/ia/agent-studio/03-editor-do-agente.6bbf7639.webp" alt="Editor do agente Atendimento ao cliente com o Modo de teste no centro, Usado nas automações à direita e o botão Publicar em destaque." />
+
+4. Coloque o agente numa automação com o nó **Agente de IA**. Veja [Colocar um agente de IA numa automação](/ia/agente-na-automacao/).
 
 </Steps>
 
@@ -43,36 +45,34 @@ Alimente o agente com o que a empresa sabe (preços, horários, perguntas freque
 
 ## Colocar o agente para responder no WhatsApp
 
-Basta o gatilho **Cliente respondeu** no agente. O modelo **Atendimento ao cliente** já vem com ele.
-
 <Steps>
 
-1. No editor do agente, confira se **Executa quando** mostra **Cliente respondeu**. Se não mostrar, use **Adicionar gatilho** e escolha **Cliente respondeu**.
+1. Publique o agente.
 
-2. Clique em **Publicar**. Se o agente foi publicado antes de 29/11/2026, o botão mostra **Publicar de novo**: clique nele uma vez, para o agente passar a responder com a sua chave da OpenAI.
+2. Em **Automações**, crie um fluxo com o gatilho **Cliente respondeu** e a ação **Agente de IA**, com o agente escolhido e **O que o agente faz** em **Assumir a conversa**.
 
-3. Pronto. Cada mensagem nova de um cliente no WhatsApp, no chat do site, no Instagram, no Messenger ou por SMS recebe a resposta do agente em **Conversas**, no mesmo canal em que chegou.
+3. Clique em **Publicar**. Cada mensagem nova de um cliente no WhatsApp, no chat do site, no Instagram, no Messenger ou por SMS recebe a resposta do agente em **Conversas**, no mesmo canal em que chegou.
 
 </Steps>
 
-O agente sai da conversa quando passa o atendimento para a equipe ou quando alguém da equipe responde o cliente em **Conversas**, e volta a responder aquele contato 24 horas depois. E-mails ficam sempre com a equipe. Cada contato recebe até 30 respostas do agente por dia. Com mais de um agente com **Cliente respondeu**, responde o publicado por último.
+O agente sai da conversa quando passa o atendimento para a equipe ou quando alguém da equipe responde o cliente em **Conversas**, e o fluxo segue pela saída **Passou para a equipe**. Depois disso, o agente fica fora daquela conversa por 24 horas, e cada resposta da equipe recomeça a contagem. Cada contato recebe até 30 respostas do agente por dia. As outras saídas e o que acontece com e-mails e comentários estão em [Colocar um agente de IA numa automação](/ia/agente-na-automacao/).
 
-<Aside type="tip">
-Para escolher o canal, oferecer horários de um serviço, só sugerir a resposta para a equipe ou ligar o agente só para alguns contatos, use uma automação: gatilho **Cliente respondeu** e a ação **Ligar ou desligar o bot de IA**, no grupo **IA**. Nesse caso, tire o gatilho **Cliente respondeu** do agente, para ele não responder também sozinho.
+<Aside type="note">
+Quem tinha um agente com o gatilho **Cliente respondeu** não precisa fazer nada: o graao criou uma automação com o nome do agente, como **Agente Atendimento ao cliente responde sozinho**, já ativa, que faz o mesmo que o gatilho fazia.
 </Aside>
 
-O agente que responde sozinho usa a chave da OpenAI de quem o publicou; na automação, a de quem salvou o fluxo. Sem a chave, o agente não responde e o editor do fluxo avisa quando falta a chave.
+Na automação, o agente usa a chave da OpenAI de quem salvou o fluxo. Sem a chave, o agente não responde e o editor do fluxo avisa que ela falta.
 
 ## Perguntas frequentes
 
 **Publiquei o agente e ele não respondeu no WhatsApp. O que confiro?**
-Se o agente tem o gatilho **Cliente respondeu**, se o botão mostra **Publicado** (e não **Publicar de novo**) e se alguém da equipe respondeu aquele contato nas últimas 24 horas. Quando a IA falha, a conversa ganha uma nota "O bot de IA não respondeu" com o motivo.
+Se o agente está publicado, se **Usado nas automações**, no editor do agente, mostra uma automação ativa que começa por **Cliente respondeu** e se alguém da equipe respondeu aquele contato em **Conversas** nas últimas 24 horas: aí a conversa fica com a equipe. Quando a IA falha no meio de uma conversa que o agente assumiu, a conversa ganha uma nota "O bot de IA não respondeu" com o motivo; nos outros casos, o erro aparece em **Registros de execução**, na automação.
 
 **Onde vejo o que o agente fez?**
 Na aba **Atividade** do editor e em **Logs**. Quando o agente precisa de aprovação antes de agir, o pedido aparece em **Aprovações**.
 
 **Preciso de uma chave da OpenAI para o agente atender no WhatsApp?**
-Sim. Toda a IA do graao usa a chave da OpenAI da agência: conecte em **Visão da agência**, **Configurações**, aba **OpenAI**, e publique o agente (ou salve o fluxo) de novo. O consumo é cobrado pela OpenAI direto na conta da agência.
+Sim. Toda a IA do graao usa a chave da OpenAI da agência: conecte em **Visão da agência**, **Configurações**, aba **OpenAI**, e salve de novo a automação que usa o agente. O consumo é cobrado pela OpenAI direto na conta da agência.
 
 **Quanto de IA a subconta está usando?**
 Em **Uso de IA**, no canto inferior esquerdo da tela Agentes de IA.
@@ -80,6 +80,7 @@ Em **Uso de IA**, no canto inferior esquerdo da tela Agentes de IA.
 ## Veja também
 
 <CardGrid>
+  <LinkCard title="Colocar um agente de IA numa automação" href="/ia/agente-na-automacao/" description="Os modos do nó Agente de IA e as saídas de cada resultado." />
   <LinkCard title="Atender na caixa unificada" href="/conversas/caixa-unificada/" description="As conversas que o agente responde aparecem aqui." />
   <LinkCard title="Criar o primeiro fluxo de trabalho" href="/automacoes/primeiro-workflow/" description="Junte o agente a outras automações." />
 </CardGrid>

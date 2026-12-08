@@ -1980,7 +1980,8 @@ export function makeServer({
     // The bot switched on in a conversation has no run: its answer goes back by contact.
     const base = item.bot ? { runId: '', stepId: '', bot: true, contactId: item.contactId } : { runId: item.runId, stepId: item.stepId };
     try {
-      // An agent answering by itself ("Cliente respondeu", no workflow) uses the OpenAI of who published it.
+      // A contact an agent was answering by itself before agents lost their triggers (no workflow) uses the OpenAI of who
+      // published it; every other answer, the OpenAI of who saved the workflow.
       const connection = item.bot && !item.workflowId
         ? await agentConnection(workspace, state, item.agentId)
         : await workflowConnection(workspace, state, item.workflowId);
@@ -2001,9 +2002,10 @@ export function makeServer({
           await store.change(workspace, current => { meter.charge(current, 'workflow', ''); });
           return null;
         }
-        if (item.action === 'ai_agent' || item.action === 'conversation_ai') {
-          // "Rodar agente de IA" and the bot of Conversas: the published agent answers; the run shows in the agent's history.
-          const { knowledge, ...request } = agentWorkflowRequest(state, item.agentId, item.input, item.action === 'conversation_ai' ? { limit: 12000, query: item.query } : {});
+        if (item.action === 'ai_agent' || item.action === 'conversation_ai' || item.action === 'ai_agent_step') {
+          // "Rodar agente de IA", "Agente de IA" and the bot of Conversas: the published agent answers; the run shows in the agent's history.
+          const conversation = item.action !== 'ai_agent';
+          const { knowledge, ...request } = agentWorkflowRequest(state, item.agentId, item.input, conversation ? { limit: 12000, query: item.query } : {});
           const metered = { ...connection, onUsage: meter.onUsage };
           const found = await searchKnowledge({ knowledge: store.knowledge, workspace, state, ...knowledge, embed: questionEmbed(metered) });
           request.retrieved = found.retrieved;

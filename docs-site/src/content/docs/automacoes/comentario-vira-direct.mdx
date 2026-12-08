@@ -57,7 +57,7 @@ Cada comentário e cada DM é respondido por **uma** automação de palavra-chav
 
 As automações sem palavra-chave (que valem para qualquer comentário ou qualquer DM) continuam rodando todas, junto com a que respondeu.
 
-Para as DMs que nenhuma palavra-chave pegou, use o gatilho **Resposta padrão no Direct e no Messenger**: ele dispara só quando nenhuma automação de palavra-chave casou com a mensagem, por exemplo para avisar a equipe ou deixar um agente de IA responder.
+Para as DMs que nenhuma palavra-chave pegou, use o gatilho **Resposta padrão no Direct e no Messenger**: ele dispara só quando nenhuma automação de palavra-chave casou com a mensagem, por exemplo para avisar a equipe ou deixar o nó **Agente de IA** responder.
 
 ## Automações ligadas
 
@@ -71,8 +71,8 @@ A primeira mensagem vai do mesmo jeito como resposta privada ao comentário. A c
 **O que acontece se dois fluxos responderem ao mesmo comentário?**
 Entre os fluxos com palavra-chave, só o de regra mais específica roda (veja acima). Se um fluxo sem palavra-chave também mandar Direct, só a primeira resposta privada é aceita: na segunda, o graao tenta mandar na conversa normal e, se a pessoa nunca escreveu para a conta, o registro mostra **não enviada (fora da janela de 24 horas)**.
 
-**O agente de IA respondeu um comentário?**
-Não. O agente de IA responde só mensagens de conversa (Direct, Messenger, WhatsApp, chat do site). Um comentário nunca aciona o agente, e uma DM que uma automação de palavra-chave pegou também não, a não ser que o agente tenha sido ligado por essa mesma automação.
+**O agente de IA responde comentários?**
+Só quando a automação do comentário chama o agente. Com o gatilho de comentário seguido do nó **Agente de IA**, a primeira resposta do agente vai no Direct, como resposta privada ao comentário, e a conversa segue por lá. Um agente que já conversa com o contato não responde os comentários dele, e uma DM que uma automação de palavra-chave pegou fica com essa automação. Veja [Colocar um agente de IA numa automação](/ia/agente-na-automacao/).
 
 **Os botões funcionam?**
 Não na resposta privada, que a Meta documenta só com texto. Nas mensagens depois que a pessoa responder, os botões viram respostas rápidas normalmente.
@@ -87,4 +87,5 @@ Ainda não. A lista de **Post** mostra os posts que o Planejador social publicou
   <LinkCard title="Planejar e publicar posts nas redes sociais" href="/marketing/planejador-social/" />
   <LinkCard title="Gatilhos" href="/automacoes/gatilhos/" />
   <LinkCard title="Ações" href="/automacoes/acoes/" />
+  <LinkCard title="Colocar um agente de IA numa automação" href="/ia/agente-na-automacao/" />
 </CardGrid>

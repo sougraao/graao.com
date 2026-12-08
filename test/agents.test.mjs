@@ -74,24 +74,21 @@ test('Agent routes honor module and workspace permissions and snapshots start fr
   assert.deepEqual((await request('/api/action', { type: 'save', key: 'contacts', data: { name: 'Contato' } }, headers)).state.agents, []);
 });
 
-test('Studio agents start from templates, keep triggers, subagents and resources, and log each test run', async t => {
+test('Studio agents start from templates, keep subagents and resources, and log each test run', async t => {
   const calls = [];
   const request = await start(t, async context => { calls.push(context); return 'Resposta de teste'; });
   const send = (op, data) => request(`/api/agents/${op}`, data);
   assert.equal((await send('create', { template: 'nao-existe' })).status, 404);
   const { agent } = await send('create', { template: 'social' });
   assert.equal(agent.name, 'Posts para redes sociais');
-  assert.deepEqual(agent.triggers, [{ type: 'chat' }]);
+  assert.equal(agent.triggers, undefined, 'agents have no triggers: an automation calls them');
   assert.equal(agent.subagents.length, 1);
   assert.deepEqual(agent.resources, { webSearch: true, memory: false, approval: true });
 
   const base = { id: agent.id, revision: agent.revision, name: agent.name, icon: 'send', description: agent.description,
     instructions: agent.instructions, knowledge: [], subagents: agent.subagents, resources: { ...agent.resources, memory: true } };
-  assert.equal((await send('save', { ...base, triggers: [{ type: 'desconhecido' }] })).status, 400);
-  assert.equal((await send('save', { ...base, triggers: [{ type: 'tag' }] })).status, 400);
-  assert.equal((await send('save', { ...base, triggers: [{ type: 'schedule', value: 'Toda hora' }] })).status, 400);
-  const { agent: saved } = await send('save', { ...base, triggers: [{ type: 'chat' }, { type: 'tag', value: 'vip' }, { type: 'tag', value: 'VIP' }, { type: 'schedule', value: 'Semanalmente' }] });
-  assert.deepEqual(saved.triggers, [{ type: 'chat' }, { type: 'tag', value: 'vip' }, { type: 'schedule', value: 'Semanalmente' }]);
+  const { agent: saved } = await send('save', { ...base, triggers: [{ type: 'desconhecido' }, { type: 'schedule', value: 'Toda hora' }] });
+  assert.equal(saved.triggers, undefined, 'triggers sent by an older screen are ignored');
 
   const { agent: remembered } = await send('memory', { id: saved.id, action: 'add', kind: 'person', text: 'A Ana prefere e-mail.' });
   assert.equal(remembered.revision, saved.revision);
@@ -127,7 +124,15 @@ test('The builder chat rewrites the configuration but keeps the knowledge source
   assert.equal(requests[0].build.request, 'Qualifique leads de formulário');
   assert.equal(requests[0].connection.apiKey, undefined, 'local runs get only the usage meter, never a key');
   assert.equal(built.name, 'Qualificador');
-  assert.deepEqual(built.triggers, [{ type: 'form-submitted' }]);
+  assert.equal(built.triggers, undefined, 'the builder does not bring triggers back');
   assert.deepEqual(built.knowledge, [{ title: 'ICP', text: 'Clínicas em SP.' }]);
   assert.notEqual(built.revision, withSource.revision);
+});
+
+test('Templates and the agent prompt say nothing about triggers', async () => {
+  const { agentTemplates } = await import('../ui/agents-data.js');
+  const { agentInstructions } = await import('../agent-ai.mjs');
+  assert.deepEqual(agentTemplates.filter(template => 'triggers' in template).map(template => template.id), []);
+  const prompt = agentInstructions({ draft: { name: 'Ana', description: '', instructions: 'Ajude.', subagents: [], resources: {} } });
+  assert.doesNotMatch(prompt, /acionado por/);
 });

@@ -1,0 +1,118 @@
+---
+title: Colocar um agente de IA numa automação
+description: Com o nó Agente de IA, o agente responde uma mensagem ou assume a conversa com o contato, e o fluxo segue por um caminho para cada resultado.
+modulo: ia
+sidebar:
+  order: 2
+  badge: { text: Novo, variant: tip }
+---
+
+import { Steps, Aside, CardGrid, LinkCard } from '@astrojs/starlight/components';
+import Requisitos from '../../../components/Requisitos.astro';
+import Automacao from '../../../components/Automacao.astro';
+import Print from '../../../components/Print.astro';
+
+O agente de IA não tem gatilhos: ele age dentro de uma automação, no nó **Agente de IA**. A automação decide quando o agente entra (uma DM, um comentário, uma mensagem no WhatsApp) e o que acontece quando a conversa termina: marcar uma tag, avisar a equipe, mandar uma confirmação.
+
+<Requisitos permissao="Acesso aos módulos Agentes de IA e Automações na subconta" integracoes={['Chave da OpenAI conectada nas configurações da agência', 'Um agente de IA publicado']} />
+
+## Passo a passo
+
+<Steps>
+
+1. Publique o agente em **Agentes de IA**. Veja [Criar um agente de IA](/ia/agent-studio/).
+
+2. No menu da subconta, abra **Automações**, clique em **Criar fluxo de trabalho** e escolha **Iniciar do zero**. Adicione o gatilho que dá a vez ao agente, por exemplo **Cliente respondeu** ou **Resposta padrão no Direct e no Messenger**.
+
+3. Clique em **Adicionar ação** e escolha **Agente de IA**, no grupo **IA**.
+
+   <Print src="docs/ia/agente-na-automacao/01-escolher-agente-de-ia.118a4bcd.webp" alt="Janela Adicionar ação ao fluxo com a busca Agente de IA e a ação Agente de IA em destaque, depois do gatilho Cliente respondeu." />
+
+4. Configure o nó:
+   - **Agente (publicado)**: o agente que vai conversar.
+   - **O que o agente faz**:
+     - **Responder uma vez**: o agente responde à última mensagem do contato e o fluxo segue para a próxima etapa.
+     - **Assumir a conversa**: o agente responde cada mensagem nova do contato e o fluxo espera. Quando a conversa termina, o fluxo segue pela saída do resultado (veja abaixo).
+   - **Modo**: **Responder sozinho** manda a resposta ao contato; **Sugerir à equipe (nota em Conversas)** só deixa a sugestão como nota.
+   - **Canal**: o canal da última mensagem do cliente (o padrão) ou um canal fixo.
+   - **Marcar horários do serviço (opcional)**: com um serviço escolhido, o agente oferece os horários livres e marca o que o cliente escolher.
+   - **Objetivo desta etapa (opcional, aceita variáveis)**: o que o agente precisa conseguir, por exemplo "Descobrir o orçamento e marcar uma conversa com a equipe.". Quando conseguir, o fluxo segue por **Objetivo cumprido**.
+   - **Guardar a resposta na variável**: a última resposta do agente fica em `{{vars.resposta_agente}}`.
+   - **Encerrar se o cliente não responder em (horas)**: só em **Assumir a conversa**. O padrão é 24 horas; deixe vazio para o agente esperar sem limite.
+
+   <Print src="docs/ia/agente-na-automacao/02-configurar-agente.72584e51.webp" alt="Painel do nó Agente de IA com o agente Atendimento ao cliente, Assumir a conversa, Responder sozinho e o canal WhatsApp." />
+
+5. Em **Assumir a conversa**, o nó ganha uma saída para cada resultado. Clique no **+** de cada saída e coloque o que deve acontecer, por exemplo **Adicionar tag** em **Passou para a equipe**. Uma saída vazia segue direto para a etapa depois do nó.
+
+   <Print src="docs/ia/agente-na-automacao/03-saidas.2e1ffabb.webp" alt="Fluxo com o gatilho Cliente respondeu e o nó Agente de IA, com as saídas Objetivo cumprido, Passou para a equipe, Encerrou e Sem resposta." />
+
+6. Clique em **Publicar**.
+
+</Steps>
+
+## As saídas de Assumir a conversa
+
+| Saída | Quando o fluxo segue por ela |
+| --- | --- |
+| **Objetivo cumprido** | O agente conseguiu o objetivo da etapa. Só acontece com **Objetivo desta etapa** preenchido. |
+| **Passou para a equipe** | O agente passou a conversa para a equipe (o cliente pediu uma pessoa, reclamou ou perguntou algo que o agente não sabe), ou alguém da equipe respondeu o contato em **Conversas**. |
+| **Encerrou** | O cliente se despediu e o agente encerrou o atendimento. |
+| **Agendou** | O agente marcou um horário do serviço. Só aparece com um serviço em **Marcar horários do serviço**. |
+| **Sem resposta** | O cliente ficou sem responder pelo tempo de **Encerrar se o cliente não responder em (horas)**. Cada mensagem do cliente recomeça a contagem. Com o campo vazio, o agente espera sem limite. |
+
+O resultado fica em `{{vars.agente_resultado}}` (`goal`, `handoff`, `end`, `book` ou `timeout`), para um **Se / Senão** mais adiante.
+
+<Aside type="caution">
+Enquanto o agente tem a conversa, cada contato recebe até 30 respostas dele por dia. Um comentário nunca chega ao agente no meio da conversa: o agente responde só mensagens. Numa automação que começa por um comentário, a primeira resposta do agente vai no Direct como resposta privada ao comentário.
+</Aside>
+
+## Quando o agente não responde
+
+- **A equipe está na conversa.** Depois que alguém da equipe responde o contato em **Conversas**, ou que um agente passa a conversa para a equipe, os agentes ficam fora daquela conversa por 24 horas, e cada resposta da equipe recomeça a contagem. Nesse tempo, **Assumir a conversa** segue direto por **Passou para a equipe** e **Responder uma vez** segue para a próxima etapa sem responder. O modo **Sugerir à equipe** continua sugerindo.
+- **A mensagem ficou com outra automação.** Se uma automação de palavra-chave, a **Resposta padrão no Direct e no Messenger** ou o agente que já está na conversa pegou a mensagem que começou o fluxo, o nó não responde a ela. **Responder uma vez** segue para a próxima etapa; **Assumir a conversa** assume e espera a próxima mensagem do cliente (ou segue em frente, se outro agente já está na conversa).
+- **Foi um comentário.** Com o gatilho **Cliente respondeu**, um comentário não chega ao agente. Para responder quem comentou, comece a automação pelo gatilho de comentário.
+- **Foi um e-mail.** Com **Canal** no canal da última mensagem, o agente responde e-mails só quando a conversa estava no e-mail quando ele assumiu. Para deixar todos os e-mails com a equipe, coloque um **Se / Senão** antes do agente com a condição de o canal ser diferente de E-mail.
+- **A automação foi desativada ou apagada.** O agente sai das conversas dela.
+
+## Exemplos
+
+**Responder as DMs que nenhuma palavra-chave pegou.** Gatilho **Resposta padrão no Direct e no Messenger** e o nó **Agente de IA** em **Assumir a conversa**. As DMs com palavra-chave seguem com as automações delas; as outras ficam com o agente.
+
+**Comentário que vira agendamento.** Gatilho **Comentário em post social (ManyChat)** com a palavra QUERO e o nó **Agente de IA** em **Assumir a conversa**, com o serviço em **Marcar horários do serviço** e o objetivo "Marcar uma avaliação.". Na saída **Agendou**, a ação **Enviar Direct no Instagram** manda o endereço e o que levar. Na saída **Sem resposta**, **Adicionar tag** marca quem sumiu, para a equipe chamar depois.
+
+## Quem tinha agente respondendo sozinho
+
+Antes, um agente publicado com o gatilho **Cliente respondeu** respondia sozinho. Para nada mudar para o cliente, o graao criou para cada um desses agentes uma automação com o nome dele, como **Agente Atendimento ao cliente responde sozinho**. Se mais de um agente respondia sozinho, só a automação do publicado por último fica ativa, como antes; as outras ficam desativadas. A automação começa com **Cliente respondeu**, deixa de fora e-mails e comentários e chama o agente com **Assumir a conversa**, sem limite de tempo. Na saída **Passou para a equipe**, ela espera 24 horas, como o agente fazia antes. Edite ou desative essa automação como qualquer outra: desativada, ela tira o agente das conversas.
+
+## Automações ligadas
+
+<Automacao gatilhos={['Cliente respondeu', 'Resposta padrão no Direct e no Messenger', 'Comentário em post social (ManyChat)', 'Evento do bot de IA']} acoes={['Agente de IA', 'Remover de um fluxo']} />
+
+## Perguntas frequentes
+
+**Qual a diferença para Rodar agente de IA?**
+**Rodar agente de IA** manda um texto para o agente e guarda a resposta numa variável, sem falar com o contato. **Agente de IA** conversa com o contato.
+
+**Onde foram parar Bot de IA na conversa e Ligar ou desligar o bot de IA?**
+Foram substituídos por **Agente de IA** e não aparecem mais em **Adicionar ação**. Os fluxos que já usam esses nós continuam funcionando.
+
+**Uma automação de palavra-chave pegou a DM. O agente responde também?**
+Não. A DM fica com a automação de palavra-chave. O agente que já está na conversa continua esperando a próxima mensagem, e um nó **Agente de IA** que começou por essa DM não responde a ela.
+
+**Como tiro o agente de uma conversa?**
+Responda o contato em **Conversas**: o agente sai e o fluxo segue por **Passou para a equipe**. Por outra automação, use **Remover de um fluxo** com a automação do agente: a conversa volta para a equipe sem seguir por nenhuma saída. Desativar a automação do agente também tira o agente das conversas dela. No modo **Sugerir à equipe**, responder o contato não tira o agente, porque enviar as sugestões é o trabalho da equipe.
+
+**Um contato pode estar com dois agentes ao mesmo tempo?**
+Não. Enquanto um agente está na conversa, outro nó **Agente de IA** que começou por uma mensagem do cliente não responde a ela. Um nó que começou de outro jeito (uma tag, um formulário) assume a conversa, e a automação do agente anterior para ali.
+
+**Qual chave da OpenAI o agente usa?**
+A de quem salvou a automação. Sem a chave, o nó registra o erro e o fluxo segue para a próxima etapa.
+
+## Veja também
+
+<CardGrid>
+  <LinkCard title="Criar um agente de IA" href="/ia/agent-studio/" />
+  <LinkCard title="Base de conhecimento" href="/ia/base-de-conhecimento/" />
+  <LinkCard title="Responder no Direct quem comentou" href="/automacoes/comentario-vira-direct/" />
+  <LinkCard title="Ações" href="/automacoes/acoes/" />
+</CardGrid>

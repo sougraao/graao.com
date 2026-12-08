@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { migrateAgentTriggers } from './agent-migration.mjs';
 import { changeDashboard } from './dashboard-model.mjs';
 import { validDesign } from './ui/studio-design.js';
 import { formOpen, readAnswers, validFields, validTiers } from './ui/form-fields.js';
@@ -122,6 +123,7 @@ export function hydrateWorkspace(state) {
     deal.statusChangedAt ||= deal.created;
   }
   state.conversationSla = { ...fresh.conversationSla, ...state.conversationSla };
+  migrateAgentTriggers(state);
   return state;
 }
 export const uid = () => randomUUID();

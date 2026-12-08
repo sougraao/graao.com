@@ -202,7 +202,7 @@ async function start(t, { embedTexts, generateAgentReply }) {
   return { request, state, waitFor };
 }
 
-test('Server: the WhatsApp bot searches an indexed base by meaning and the run says so', async t => {
+test('Server: an agent called by a workflow on WhatsApp searches an indexed base by meaning and the run says so', async t => {
   const fake = fakeEmbed();
   const asked = [];
   const { request, state, waitFor } = await start(t, { embedTexts: fake.embed, generateAgentReply: async (context, connection) => {
@@ -215,13 +215,15 @@ test('Server: the WhatsApp bot searches an indexed base by meaning and the run s
   let { agent } = await request('/api/agents/create', { template: 'support' });
   ({ agent } = await request('/api/agents/save', { ...agent, bases: [kb.id] }));
   assert.equal((await request('/api/agents/publish', { id: agent.id, revision: agent.revision })).status, 200);
+  await request('/api/action', { type: 'save', key: 'workflows', data: { name: 'Atende', active: true, triggers: [{ type: 'customer_replied', config: { channel: 'WhatsApp' } }],
+    steps: [{ type: 'conversation_ai', config: { agentId: agent.id, mode: 'auto', channel: 'last', variable: 'resposta' } }] } });
   assert.ok(fake.timeouts.every(timeout => timeout === undefined), 'indexing keeps the long default timeout');
   fake.calls.length = 0;
   fake.timeouts.length = 0;
   const bia = (await request('/api/action', { type: 'save', key: 'contacts', data: { name: 'Bia', phone: '+5511999990000', tags: [], custom: {} } })).id;
   await request('/api/action', { type: 'message', data: { contactId: bia, channel: 'WhatsApp', direction: 'Inbound', body: 'Qual o valor para branquear os dentes?' } });
   const run = await waitFor(s => (s.agentRuns || []).find(row => row.kind === 'workflow'));
-  assert.ok(run, 'the bot answered');
+  assert.ok(run, 'the agent answered');
   assert.equal(run.retrieval, 'hybrid');
   assert.ok(run.retrievedChars > 0 && run.retrievedChars <= kbLimits.retrievalChars);
   assert.ok(run.sources.includes('Preços'));
