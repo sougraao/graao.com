@@ -1,12 +1,12 @@
 // Community screens of the client portal: the list on the home page and one group as a three-column app —
 // identity, sections and channels on the left; the section in the middle; the owner's blocks on the right.
 import { icon } from './icons.js';
-import { planPrice, themeIsDark, themeMode, themeStyle } from './community-data.js';
+import { communityTabKeys, planPrice, themeIsDark, themeMode, themeStyle, withTestimonialsTab } from './community-data.js';
 import { avatar, badgeChip, dateShort, empty, feedTab, h, segment } from './portal-community-feed.js';
 import { academyTab } from './portal-community-academy.js';
 
-export const communityTabs = [['discussion', 'Discussão'], ['academy', 'Academia'], ['events', 'Eventos'], ['members', 'Membros'], ['ranking', 'Ranking'], ['about', 'Sobre']];
-const tabIcons = { discussion: 'chat', academy: 'book', events: 'cal', members: 'users', ranking: 'award', about: 'note' };
+export const communityTabs = communityTabKeys;
+const tabIcons = { discussion: 'chat', academy: 'book', events: 'cal', members: 'users', ranking: 'award', testimonials: 'star', about: 'note' };
 const plural = (count, one, many) => `${count} ${count === 1 ? one : many}`;
 const span = (start, end) => {
   const a = new Date(start), b = new Date(end), same = a.toDateString() === b.toDateString();
@@ -173,7 +173,7 @@ export function sideWidgets(view, tabs) {
 export function communityPage(view, ui) {
   const { group, membership } = view;
   const status = membership?.status, member = status === 'active' && !membership.expired;
-  const tabs = (group.tabs || communityTabs.map(([key, label]) => ({ key, label, visible: true }))).filter(tab => tab.visible !== false);
+  const tabs = (group.tabs || withTestimonialsTab(undefined)).filter(tab => tab.visible !== false);
   const tab = tabs.some(row => row.key === ui.tab) ? ui.tab : tabs[0]?.key || 'discussion';
   const simpleJoin = !membership && group.access !== 'paid' && !(group.questions || []).length;
   const joinButton = simpleJoin ? `<button type="button" class="cp-public-primary cp-cm-join" data-cm-public="join">${group.visibility === 'private' ? 'Pedir para entrar' : 'Entrar na comunidade'}</button>`

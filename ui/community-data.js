@@ -89,7 +89,7 @@ export function cleanTheme(input) {
 }
 
 /** Tabs of the community in the portal; the admin renames, hides and reorders them. */
-export const communityTabKeys = [['discussion', 'Discussão'], ['academy', 'Academia'], ['events', 'Eventos'], ['members', 'Membros'], ['ranking', 'Ranking'], ['about', 'Sobre']];
+export const communityTabKeys = [['discussion', 'Discussão'], ['academy', 'Academia'], ['events', 'Eventos'], ['members', 'Membros'], ['ranking', 'Ranking'], ['testimonials', 'Depoimentos'], ['about', 'Sobre']];
 export const defaultTabs = () => communityTabKeys.map(([key, label]) => ({ key, label, visible: true }));
 /** Tabs saved before the Academia existed get it right after the discussion. */
 export function withAcademyTab(tabs) {
@@ -100,9 +100,52 @@ export function withAcademyTab(tabs) {
   return list;
 }
 
+/** Tabs saved before the Depoimentos existed get it hidden, right before Sobre: the owner turns it on. */
+export function withTestimonialsTab(tabs) {
+  if (!tabs) return defaultTabs().map(row => row.key === 'testimonials' ? { ...row, visible: false } : row);
+  if (tabs.some(row => row?.key === 'testimonials')) return tabs;
+  const list = [...tabs], at = list.findIndex(row => row?.key === 'about');
+  list.splice(at < 0 ? list.length : at, 0, { key: 'testimonials', label: 'Depoimentos', visible: false });
+  return list;
+}
+
 /** Blocks of the community's right column; the owner shows, hides and orders them. */
-export const widgetKeys = [['about', 'Sobre'], ['events', 'Próximos eventos'], ['ranking', 'Top do ranking'], ['members', 'Membros recentes']];
+export const widgetKeys = [['about', 'Sobre'], ['events', 'Próximos eventos'], ['ranking', 'Top do ranking'], ['members', 'Membros recentes'], ['related', 'Comunidades relacionadas'], ['testimonials', 'Depoimentos']];
 export const composerPromptDefault = 'Compartilhe algo com a comunidade…';
+
+/** The look of the community page: today's (Moderno) or the nostalgic one; the background pattern is CSS only. */
+export const communityStyles = [['modern', 'Moderno'], ['nostalgic', 'Nostálgico']];
+export const communityPatterns = [['none', 'Nenhuma'], ['dots', 'Bolinhas'], ['checks', 'Xadrez'], ['stripes', 'Listras'], ['diamonds', 'Losangos'], ['stars', 'Estrelinhas']];
+export const communityCategories = ['Negócios', 'Marketing e vendas', 'Tecnologia', 'Finanças', 'Educação', 'Saúde e bem-estar', 'Esportes', 'Arte e design', 'Música', 'Culinária',
+  'Moda e beleza', 'Espiritualidade', 'Maternidade e família', 'Hobbies', 'Outra'];
+/** Discussion as a feed or as a forum of topics: the owner's choice, else the forum in the nostalgic style. */
+export const layoutOf = group => ['feed', 'forum'].includes(group?.discussionLayout) ? group.discussionLayout : group?.style === 'nostalgic' ? 'forum' : 'feed';
+
+/** The luck of the day: ready phrases for an owner who did not write any. */
+export const luckPhrases = [
+  'Quem planta com carinho colhe amizades.', 'Hoje é um ótimo dia para aprender algo novo.', 'Uma boa conversa pode mudar o seu dia.',
+  'Pequenos passos também levam longe.', 'Sorria: alguém aqui torce por você.', 'A sua dúvida de hoje é a resposta de alguém amanhã.',
+  'Compartilhe o que sabe e veja tudo crescer.', 'Dias bons começam com uma boa pergunta.', 'Você está mais perto do que imagina.',
+  'Gentileza puxa gentileza.', 'Cada tentativa é um treino para o acerto.', 'Hoje vale celebrar uma pequena conquista.',
+  'Quem tem comunidade nunca caminha sozinho.', 'Um elogio sincero ilumina o dia de alguém.', 'Descanse quando precisar; recomece quando quiser.',
+  'Sua história inspira mais gente do que você pensa.', 'A curiosidade é a melhor companhia de hoje.', 'Ajude alguém hoje e ganhe um amigo.',
+  'O que é feito com calma fica bem feito.', 'Uma ideia simples pode virar algo lindo.', 'Hoje é dia de dar o primeiro passo.',
+  'Errar faz parte; desistir não precisa fazer.', 'Boas notícias costumam chegar devagar.', 'Escute mais um pouco: tem coisa boa vindo aí.',
+  'Seja a pessoa que você queria encontrar aqui.', 'O caminho fica mais leve com boas companhias.', 'Agradeça algo pequeno e veja o dia mudar.',
+  'Coragem é seguir mesmo sem ter todas as respostas.', 'Uma xícara de café e uma boa troca de ideias.', 'Hoje a sorte sorri para quem participa.'
+];
+/** The day (AAAA-MM-DD) of an instant in a time zone; an unknown zone counts in UTC. */
+export function localDay(at, zone) {
+  const format = timeZone => new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(at));
+  try { return format(zone || 'UTC'); } catch { return format('UTC'); }
+}
+/** One phrase per member per day: FNV-1a of group, member and day over the owner's list (or the ready one). */
+export function luckOf({ groupId, memberId, day, phrases }) {
+  const list = phrases?.length ? phrases : luckPhrases;
+  let hash = 0x811c9dc5;
+  for (const char of `${groupId}:${memberId}:${day}`) { hash ^= char.codePointAt(0); hash = Math.imul(hash, 0x01000193) >>> 0; }
+  return list[hash % list.length];
+}
 export const defaultLayout = () => ({ widgets: widgetKeys.map(([key]) => ({ key, visible: true })), composerPrompt: '' });
 
 /** Badges given automatically. Engagement ones count the current quarter. */

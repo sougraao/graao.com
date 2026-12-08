@@ -17,7 +17,7 @@ test('Group settings: plans, theme tokens, join questions, onboarding, tabs, mod
   const s = blank();
   const id = save(s, { name: 'Clube' });
   const group = () => s.communities.find(row => row.id === id);
-  assert.deepEqual([group().access, group().theme.preset, group().tabs.map(row => row.key), group().newsletter.enabled], ['free', 'default', ['discussion', 'academy', 'events', 'members', 'ranking', 'about'], false]);
+  assert.deepEqual([group().access, group().theme.preset, group().tabs.map(row => row.key), group().newsletter.enabled], ['free', 'default', ['discussion', 'academy', 'events', 'members', 'ranking', 'testimonials', 'about'], false]);
   assert.throws(() => save(s, { access: 'paid' }, id), /pelo menos um plano/);
   assert.throws(() => save(s, { access: 'paid', plans: [{ name: 'Mensal', price: 0.5 }] }, id), /R\$ 1/);
   assert.throws(() => save(s, { theme: { preset: 'custom', tokens: { primary: 'red' } } }, id), /Principal/);
@@ -32,7 +32,7 @@ test('Group settings: plans, theme tokens, join questions, onboarding, tabs, mod
   assert.equal(g.name, 'Clube', 'settings saved alone keep the name');
   assert.deepEqual(g.plans.map(row => [row.name, row.price, row.interval]), [['Mensal', 49.9, 'month'], ['Vitalício', 497, 'once']]);
   assert.deepEqual([g.theme.preset, g.theme.tokens.primary], ['oceano', '#0e7490']);
-  assert.deepEqual(g.tabs.map(row => [row.key, row.label, row.visible]), [['about', 'Comece aqui', true], ['events', 'Eventos', false], ['discussion', 'Discussão', true], ['academy', 'Academia', true], ['members', 'Membros', true], ['ranking', 'Ranking', true]]);
+  assert.deepEqual(g.tabs.map(row => [row.key, row.label, row.visible]), [['about', 'Comece aqui', true], ['events', 'Eventos', false], ['discussion', 'Discussão', true], ['academy', 'Academia', true], ['members', 'Membros', true], ['ranking', 'Ranking', true], ['testimonials', 'Depoimentos', false]]);
   assert.deepEqual(g.moderation, { keywords: ['golpe', 'pirâmide'], spamPack: true });
   assert.equal(heldReason(g, 'Entre nessa PIRÂMIDE'), 'Palavra-chave: pirâmide');
   assert.equal(heldReason(g, 'Me chama: wa.me/5511'), 'Anti-spam: wa.me/');
@@ -44,9 +44,9 @@ test('Layout: widgets keep known keys in order, composer prompt is trimmed, old 
   const s = blank();
   const id = save(s, { name: 'Clube' });
   const g = () => s.communities.find(row => row.id === id);
-  assert.deepEqual(g().layout, { widgets: [['about', true], ['events', true], ['ranking', true], ['members', true]].map(([key, visible]) => ({ key, visible })), composerPrompt: '' });
+  assert.deepEqual(g().layout, { widgets: [['about', true], ['events', true], ['ranking', true], ['members', true], ['related', true], ['testimonials', true]].map(([key, visible]) => ({ key, visible })), composerPrompt: '' });
   save(s, { layout: { widgets: [{ key: 'ranking', visible: false }, { key: 'x' }, { key: 'about' }], composerPrompt: '  Conte sua vitória da semana  ' } }, id);
-  assert.deepEqual(g().layout.widgets.map(row => [row.key, row.visible]), [['ranking', false], ['about', true], ['events', true], ['members', true]]);
+  assert.deepEqual(g().layout.widgets.map(row => [row.key, row.visible]), [['ranking', false], ['about', true], ['events', true], ['members', true], ['related', true], ['testimonials', true]]);
   assert.equal(g().layout.composerPrompt, 'Conte sua vitória da semana');
   assert.throws(() => save(s, { layout: { composerPrompt: 'x'.repeat(81) } }, id), /80/);
   assert.equal(g().name, 'Clube');
