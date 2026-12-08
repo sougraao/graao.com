@@ -383,5 +383,12 @@
     "titulo": "Divulgar o link da comunidade para quem ainda não é membro",
     "fase": "extra",
     "status": "escrito"
+  },
+  {
+    "grupo": "cursos",
+    "artigo": "personalidade-da-comunidade",
+    "titulo": "Dar personalidade à comunidade com o estilo Nostálgico",
+    "fase": "extra",
+    "status": "escrito"
   }
 ]
