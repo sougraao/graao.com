@@ -9,7 +9,8 @@ import { mediaFile } from './media-model.mjs';
 import { CONTENT_ACTOR, contentColumn, contentDemandOf, contentPlan, contentRows, freshContent, openContentDemand, postView as demandView, writeContentText } from './content-demands.mjs';
 import { contentHasText, moveDemandTo, noteDemand, postOf } from './production-model.mjs';
 import { stepOf } from './ui/production-data.js';
-import { artExtras, artImageModes, artQualities, cardText, contentConfig, interviewLeft, interviewQuestions, personModes, provenHooks, weeklyReview, columnName, contentColumns, contentFlows, reviewFlow, contentFormats, contentGoals, contentLimits as max, topicKey, voiceIssues } from './ui/content-data.js';
+import { eachStep } from './ui/workflow-data.js';
+import { artExtras, artImageModes, artQualities, cardText, contentConfig, interviewLeft, interviewQuestions, personModes, provenHooks, weeklyReview, columnName, contentColumns, contentFlows, reviewFlow, flowDrafts, contentFormats, contentGoals, contentLimits as max, topicKey, voiceIssues } from './ui/content-data.js';
 
 export const contentCollections = ['contentRadars', 'contentCards'];
 
@@ -463,6 +464,7 @@ export function contentCommand(s, command, { add, now, uid, run, save, workspace
       return 'queued';
     }
     case 'content-setup': return setupFlows(s, studio, d, { save, key });
+    case 'content-automation-options': return automationOptions(s, d);
     case 'content-art-file': {
       // Só do servidor: a imagem de um slide, pública para a Prancheta ler pelo endereço /m/<subconta>/<arquivo>.
       const file = add(s, 'files', { name: line(d.name, 120) || 'conteudo.webp', data: String(d.data || ''), folder: '', public: true, source: 'content' });
@@ -494,46 +496,89 @@ function queue(s, studio, item, key, now) {
 // ---- As três automações -------------------------------------------------------------------------
 
 /** Os fluxos prontos de conteúdo, com a hora da pesquisa. Religar não duplica: cada um guarda `contentFlow`. */
-export function flowDrafts({ time = '07:00', weekdays = false, writeTime = '' } = {}) {
-  const frequency = weekdays ? 'weekdays' : 'daily';
-  return {
-    research: { triggers: [{ type: 'daily_schedule', config: { frequency, time } }],
-      steps: [{ type: 'content_research', config: { topics: 7, ideaHeat: 70, maxIdeas: 3, stopOnError: true } }] },
-    // A copy roda logo depois da pesquisa (padrão) ou num horário fixo, como no kit (pesquisa 9h, copy 9h30).
-    write: { triggers: [writeTime ? { type: 'daily_schedule', config: { frequency, time: writeTime } } : { type: 'content_radar_ready', config: {} }],
-      steps: [{ type: 'content_write', config: { count: 0, minHeat: 60, stopOnError: true } },
-        { type: 'internal_notification', config: { body: 'Posts do dia para aprovar: {{vars.cards_escritos}}. Abra Marketing → Conteúdo automático ou diga no chat "aprovo o card N".' } }] },
-    art: { triggers: [{ type: 'content_card_moved', config: { to: 'approved' } }],
-      steps: [{ type: 'content_art', config: { card: '{{trigger.cardId}}', stopOnError: true } },
-        { type: 'internal_notification', config: { body: 'Arte do card #{{trigger.number}} pronta na Prancheta: {{vars.arte_link}}. Confira e envie ao Planejador social.' } }] },
-    review: { triggers: [{ type: 'daily_schedule', config: { frequency: 'weekly', weekday: '0', time: '18:00' } }],
-      steps: [{ type: 'internal_notification', config: { body: 'Hora da revisão da semana do conteúdo: anote os números dos posts e grave as decisões em Marketing → Conteúdo automático → Revisão da semana, ou peça no chat "revisão da semana".' } }] }
-  };
+export { flowDrafts };
+
+const clock = value => /^([01]\d|2[0-3]):[0-5]\d$/.test(String(value || '')) ? String(value) : '';
+/** O horário da copy: vazio é "logo depois da pesquisa"; fixo, precisa ser depois dela. */
+function writeTimeOf(value, researchTime) {
+  if (!value) return '';
+  const time = clock(value) || fail('Horário da copy no formato HH:MM, como 09:30.');
+  if (minutesOf(time) <= minutesOf(researchTime)) fail(`A copy precisa rodar depois da pesquisa (${researchTime}).`);
+  return time;
 }
 
+/**
+ * As receitas do conteúdo que faltam, criadas de uma vez (pelo chat): só as que não existem (nenhum fluxo com aquele
+ * `contentFlow`); as que existem ficam como a pessoa deixou. O lembrete da revisão nasce desligado.
+ */
 function setupFlows(s, studio, d, { save, key }) {
   if (!save) fail('Não foi possível criar as automações agora.', 500);
-  const time = /^([01]\d|2[0-3]):[0-5]\d$/.test(String(d.time || '')) ? d.time : '07:00';
-  // Sem dizer o horário da copy, fica como está; vazio volta para "logo depois da pesquisa".
-  const priorWrite = s.workflows.find(row => row.contentFlow === 'write')?.triggers?.find(row => row.type === 'daily_schedule')?.config?.time || '';
-  const writeTime = d.writeTime === undefined ? priorWrite : /^([01]\d|2[0-3]):[0-5]\d$/.test(String(d.writeTime || '')) ? d.writeTime : d.writeTime ? fail('Horário da copy no formato HH:MM, como 09:30.') : '';
-  if (writeTime && minutesOf(writeTime) <= minutesOf(time)) fail(`A copy precisa rodar depois da pesquisa (${time}).`);
-  const drafts = flowDrafts({ time, weekdays: d.weekdays === true, writeTime });
-  const wanted = Array.isArray(d.flows) && d.flows.length ? contentFlows.filter(flow => d.flows.includes(flow.key)) : [...contentFlows];
-  // O lembrete da revisão é opcional: entra com `review: true`; com `review: false`, o que existir fica desligado.
-  const reviewRow = s.workflows.find(row => row.contentFlow === 'review');
-  if (d.review === true || reviewRow) wanted.push(reviewFlow);
+  const time = clock(d.time) || '07:00';
+  const drafts = flowDrafts({ time, weekdays: d.weekdays === true, writeTime: writeTimeOf(d.writeTime, time) });
   if (key) studio.aiKey = key;
   const ids = {};
-  for (const flow of wanted) {
-    const prior = s.workflows.find(row => row.contentFlow === flow.key);
-    const data = { ...(prior ? { id: prior.id, folderId: prior.folderId || '' } : {}), name: prior?.name || flow.name, active: flow.key !== 'review' ? d.active !== false
-        // Sem dizer nada do lembrete, ele fica como estava (ligado só se já estava e as automações seguem ligadas).
-        : d.review === undefined ? Boolean(prior?.active) && d.active !== false : d.review === true && d.active !== false,
-      ...drafts[flow.key], contentFlow: flow.key, ...(key ? { aiKey: key } : {}) };
-    ids[flow.key] = save('workflows', data, prior?.id);
+  for (const flow of [...contentFlows, reviewFlow]) {
+    const prior = (s.workflows || []).find(row => row.contentFlow === flow.key);
+    if (prior) { ids[flow.key] = prior.id; continue; }
+    const active = flow.key === 'review' ? d.review === true && d.active !== false : d.active !== false;
+    ids[flow.key] = save('workflows', { name: flow.name, active, ...structuredClone(drafts[flow.key]), contentFlow: flow.key, ...(key ? { aiKey: key } : {}) });
   }
   return ids;
+}
+
+/** O passo da automação do conteúdo, para mudar as opções dele (pelo chat). Sem a automação: 409. */
+function recipeStep(s, key, type) {
+  const name = [...contentFlows, reviewFlow].find(flow => flow.key === key).name;
+  const flow = (s.workflows || []).find(row => row.contentFlow === key);
+  let found = null;
+  if (flow) eachStep(flow.steps || [], step => { if (!found && step.type === type) found = step; });
+  if (!found) fail(`Crie a automação ${name} em Automações (Criar fluxo de trabalho → ${name}) antes de mudar as opções.`, 409);
+  found.config ||= {};
+  return { flow, step: found };
+}
+
+/** "Opções das automações" pelo chat: fontes da pesquisa, posts por dia e formatos da copy, imagens da arte, horário da copy. */
+function automationOptions(s, d) {
+  const changed = [];
+  if (d.sources !== undefined) {
+    const sources = plain(d.sources), { step } = recipeStep(s, 'research', 'content_research');
+    for (const field of ['terms', 'sites', 'youtube', 'reddit', 'instagram']) {
+      if (sources[field] !== undefined) step.config[field] = lines(sources[field], field === 'terms' ? 10 : max.list, 300).join('\n');
+    }
+    if (sources.avoid !== undefined) step.config.avoid = str(sources.avoid, 1500);
+    changed.push('research');
+  }
+  if (d.count !== undefined || d.formats !== undefined) {
+    const { step } = recipeStep(s, 'write', 'content_write');
+    if (d.count !== undefined) {
+      const count = Math.round(Number(d.count));
+      if (!(count >= 1 && count <= max.postsPerDay)) fail(`Posts por dia: entre 1 e ${max.postsPerDay}.`);
+      step.config.count = count;
+    }
+    if (d.formats !== undefined) {
+      const formats = String(d.formats || '').split(',').map(item => item.trim()).filter(Boolean);
+      if (formats.some(item => !contentFormats.some(([id]) => id === item))) fail('Formatos: carrossel, post-unico ou reels.');
+      step.config.formats = formats.join(',');
+    }
+    changed.push('write');
+  }
+  if (d.images !== undefined || d.quality !== undefined) {
+    const { step } = recipeStep(s, 'art', 'content_art');
+    if (d.images !== undefined) step.config.images = one(d.images, artImageModes, '') || fail('Imagens com IA: none, cover ou all.');
+    if (d.quality !== undefined) step.config.quality = one(d.quality, artQualities, '') || fail('Qualidade das imagens: low, medium ou high.');
+    changed.push('art');
+  }
+  if (d.writeTime !== undefined) {
+    const { flow } = recipeStep(s, 'write', 'content_write');
+    const research = (s.workflows || []).find(row => row.contentFlow === 'research')?.triggers?.find(row => row.type === 'daily_schedule')?.config || {};
+    const time = writeTimeOf(d.writeTime, research.time || '07:00');
+    const frequency = research.frequency === 'weekdays' ? 'weekdays' : 'daily';
+    flow.triggers = [time ? { id: flow.triggers?.[0]?.id || `t-${Date.now().toString(36)}`, type: 'daily_schedule', config: { frequency, time } }
+      : { id: flow.triggers?.[0]?.id || `t-${Date.now().toString(36)}`, type: 'content_radar_ready', config: {} }];
+    changed.push('write');
+  }
+  if (!changed.length) fail('Diga o que mudar: fontes, posts por dia, formatos, imagens, qualidade ou horário da copy.');
+  return [...new Set(changed)];
 }
 
 // ---- O que a IA recebe ---------------------------------------------------------------------------

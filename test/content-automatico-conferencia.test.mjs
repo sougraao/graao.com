@@ -126,23 +126,7 @@ test('Style test: cover and slides in the saved style next to the brand referenc
   assert.throws(() => run(blank('Nova'), 'content-style-confirm'), /Monte o teste/);
 });
 
-test('Kit times: the copy can run at a fixed time after the research; saving again keeps it', () => {
-  assert.deepEqual(flowDrafts({ time: '09:00', writeTime: '09:30' }).write.triggers, [{ type: 'daily_schedule', config: { frequency: 'daily', time: '09:30' } }]);
-  assert.equal(flowDrafts().write.triggers[0].type, 'content_radar_ready');
-  const s = blank('Clínica');
-  run(s, 'content-settings', { profile });
-  const write = () => s.workflows.find(row => row.contentFlow === 'write').triggers[0];
-  run(s, 'content-setup', { time: '09:00', writeTime: '09:30', weekdays: true });
-  assert.equal(write().type, 'daily_schedule');
-  assert.equal(write().config.frequency, 'weekdays');
-  assert.equal(write().config.time, '09:30');
-  run(s, 'content-setup', { time: '09:00', weekdays: true });
-  assert.equal(write().config.time, '09:30', 'without saying, the copy time stays');
-  assert.throws(() => run(s, 'content-setup', { time: '10:00', writeTime: '09:30' }), /depois da pesquisa \(10:00\)/);
-  run(s, 'content-setup', { time: '09:00', writeTime: '' });
-  assert.equal(write().type, 'content_radar_ready', 'empty goes back to right after the research');
-  assert.equal(s.workflows.filter(row => row.contentFlow === 'write').length, 1);
-});
+// O horário fixo da copy (pesquisa 9h, copy 9h30) está em content-recipes.test.mjs: receita e opções pelo chat.
 
 test('Chat: research warnings, check the art again, the style test and the copy time, each confirmed', async t => {
   t.mock.timers.enable({ apis: ['Date'], now: NOON });

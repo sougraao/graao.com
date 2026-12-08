@@ -1,5 +1,6 @@
 import { icon } from './icons.js';
 import { fmt, h, pageShell, utabs } from './screens.js';
+import { contentRecipes } from './content-data.js';
 import { asTree, blankWorkflow, builderCanvas, builderClick, builderInput, canMoveStep, moveStep, nodeExists, pickerHtml, testReport, workflowTriggerText } from './workflow-builder.js';
 
 const triggers = [
@@ -35,6 +36,8 @@ const workflowRecipes = [
     tags: ['Personalizado'],
     recipe: null
   },
+  // Conteúdo automático: pesquisa, copy, arte e o lembrete da revisão (Produção → Post para redes).
+  ...contentRecipes(),
   {
     id: '01_novo_lead',
     title: '01. Novo Lead - Follow Up de Não Agendamento',

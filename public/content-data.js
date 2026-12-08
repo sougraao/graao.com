@@ -27,15 +27,51 @@ export const contentLimits = {
   postsPerDay: 5, contentFiles: 240
 };
 
-// As três automações que "Ligar automação" cria. `key` fica no fluxo (contentFlow) para religar sem duplicar.
+// As automações do conteúdo, receitas do "Criar fluxo de trabalho" em Automações. `key` fica no fluxo (contentFlow):
+// é por ele que o chat acha a automação certa e não cria outra igual.
 export const contentFlows = [
-  { key: 'research', name: 'Conteúdo · Pesquisa do dia', summary: 'Todo dia no horário marcado, pesquisa as pautas e grava a nota de calor.' },
-  { key: 'write', name: 'Conteúdo · Copy do dia', summary: 'Quando a pesquisa fica pronta, escreve os posts do dia e deixa em Texto para aprovar.' },
-  { key: 'art', name: 'Conteúdo · Arte', summary: 'Quando um card é aprovado, monta o carrossel na Prancheta e move para Pronto para postar.' }
+  { key: 'research', name: 'Conteúdo · Pesquisa do dia', summary: 'Todo dia no horário marcado, pesquisa as pautas, dá a nota de calor e abre as mais quentes como demandas em Pauta, em Produção → Post para redes.' },
+  { key: 'write', name: 'Conteúdo · Copy do dia', summary: 'Quando a pesquisa fica pronta, escreve os posts do dia e leva as demandas para Redação, para a equipe revisar.' },
+  { key: 'art', name: 'Conteúdo · Arte', summary: 'Quando uma demanda com texto entra em Design, monta a arte na Prancheta, confere e leva para Revisão.' }
 ];
 
 // O lembrete da revisão da semana (receita 10 do kit): opcional, domingo às 18h, só avisa a equipe no chat interno.
-export const reviewFlow = { key: 'review', name: 'Conteúdo · Revisão da semana', summary: 'Todo domingo às 18h, lembra a equipe de fazer a revisão da semana.' };
+export const reviewFlow = { key: 'review', name: 'Conteúdo · Lembrete da revisão', summary: 'Todo domingo às 18h, lembra a equipe de fazer a revisão da semana pelo chat da subconta.' };
+
+/**
+ * Os rascunhos das quatro automações do conteúdo. A copy roda logo depois da pesquisa (padrão) ou num horário fixo
+ * depois dela (`writeTime`), como no kit: pesquisa às 9h, copy às 9h30.
+ */
+export function flowDrafts({ time = '07:00', weekdays = false, writeTime = '' } = {}) {
+  const frequency = weekdays ? 'weekdays' : 'daily';
+  return {
+    research: { triggers: [{ type: 'daily_schedule', config: { frequency, time } }],
+      steps: [{ type: 'content_research', config: { topics: 7, maxIdeas: 3, ideaHeat: 70, stopOnError: true } }] },
+    write: { triggers: [writeTime ? { type: 'daily_schedule', config: { frequency, time: writeTime } } : { type: 'content_radar_ready', config: {} }],
+      steps: [{ type: 'content_write', config: { count: 2, minHeat: 60, stopOnError: true } },
+        { type: 'internal_notification', config: { body: 'Posts para revisar em Produção → Post para redes: {{vars.demandas_escritas}}. Aprove arrastando para Design ou diga no chat "aprovo o texto da D-0042".' } }] },
+    art: { triggers: [{ type: 'demand_moved', config: { to: 'post-design' } }],
+      steps: [{ type: 'content_art', config: { demand: '{{trigger.demandId}}', images: 'none', stopOnError: true } },
+        { type: 'internal_notification', config: { body: 'Arte da {{trigger.code}} pronta na Prancheta: {{vars.arte_link}}. Confira e use "Agendar post com esta arte".' } }] },
+    review: { triggers: [{ type: 'daily_schedule', config: { frequency: 'weekly', weekday: '0', time: '18:00' } }],
+      steps: [{ type: 'internal_notification', config: { body: 'Hora da revisão da semana do conteúdo: abra o chat da subconta e peça "revisão da semana".' } }] }
+  };
+}
+
+const recipeLook = {
+  research: ['conteudo_pesquisa', 'spark', ['Conteúdo', 'Gatilho: Horário']],
+  write: ['conteudo_copy', 'edit', ['Conteúdo', 'Gatilho: Pesquisa pronta']],
+  art: ['conteudo_arte', 'spark', ['Conteúdo', 'Gatilho: Demanda em Design']],
+  review: ['conteudo_revisao', 'clock', ['Conteúdo', 'Gatilho: Domingo 18h']]
+};
+/** As receitas do conteúdo no "Criar fluxo de trabalho" (ui/automation.js). */
+export const contentRecipes = () => {
+  const drafts = flowDrafts();
+  return [...contentFlows, reviewFlow].map(flow => {
+    const [id, glyph, tags] = recipeLook[flow.key];
+    return { id, title: flow.name, desc: flow.summary, glyph, tags, recipe: { name: flow.name, contentFlow: flow.key, ...structuredClone(drafts[flow.key]) } };
+  });
+};
 
 // Marcas de texto de IA (do kit "meu estilo"): proibidas para qualquer marca, além das palavras que a marca evita.
 export const aiMarks = ['no mundo de hoje', 'nos dias de hoje', 'você já parou para pensar', 'vamos falar sobre', 'desvende', 'revolucione', 'mergulhe',
