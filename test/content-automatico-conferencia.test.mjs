@@ -94,26 +94,7 @@ test('The art check: a clean carousel passes; overflow, tiny text, missing image
   assert.deepEqual(checkArt(photo, { files: ['foto1'] }).errors, []);
 });
 
-test('An art with errors waits in Aprovado; fixed in the Prancheta, "Conferir de novo" sends it to Pronto para postar', () => {
-  const s = blank('Clínica');
-  run(s, 'content-settings', { profile });
-  const card = approvedCard(s);
-  // A imagem da capa saiu de Arquivos antes de a arte ficar pronta.
-  const out = run(s, 'content-apply', { action: 'art', cardId: card.id, images: [{ slide: 0, src: '/m/demo/sumiu' }] });
-  assert.equal(out.errors, 1);
-  assert.equal(card.column, 'approved', 'not ready with an error');
-  assert.equal(card.artCheck.errors[0].code, 'imagem-nao-encontrada');
-  assert.match(card.history.map(item => item.text).join('\n'), /conferência da arte: 1 erro/);
-  assert.throws(() => run(s, 'content-move', { to: 'ready' }, { id: card.id }), /conferência da arte achou 1 erro/);
-
-  // Na Prancheta, a pessoa troca a foto por uma que existe em Arquivos.
-  const photo = run(s, 'content-photo', { name: 'nova.png', data: PNG });
-  s.pranchetaFiles.find(row => row.id === card.pranchetaId).document.images['foto-1'] = `/m/demo/${photo}`;
-  const checked = run(s, 'content-check', {}, { id: card.id });
-  assert.deepEqual(checked, { errors: 0, warnings: 0, column: 'ready' });
-  assert.equal(card.column, 'ready');
-  assert.throws(() => run(s, 'content-check', {}, { id: run(s, 'content-idea', { title: 'Sem arte' }) }), /ainda não tem arte/);
-});
+// A arte com erro segurando a demanda em Design e o "Conferir de novo" estão em content-art-demand.test.mjs.
 
 test('Style test: cover and slides in the saved style next to the brand references, confirmed by the person', () => {
   const s = blank('Clínica');

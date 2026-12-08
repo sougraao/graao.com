@@ -629,10 +629,11 @@ export const actionCatalog = [
       f('minHeat', 'Só pautas da pesquisa com calor de pelo menos', 'number', { min: 0, max: 100, value: 60 }),
       f('textStep', 'Etapa do texto', 'ref', { source: 'productionSteps', empty: 'Redação' })
     ] },
-    { type: 'content_art', label: 'Montar arte na Prancheta', icon: 'spark', ai: true, fixedVars: true, description: 'Monta o carrossel de um card aprovado na Prancheta, num frame de carrossel com um slide de 1080 × 1350 para cada parte: texto em camadas editáveis, cores, fontes e estilo visual da marca. Imagens geradas por IA são pagas: a automação só gera com a permissão ligada no perfil de conteúdo (Arte → As automações podem gerar imagens pagas); sem ela, monta sem imagem e avisa no card. O card vai para Pronto para postar e a pessoa confere antes de mandar ao Planejador social. Guarda {{vars.arte_link}} e {{vars.arte_id}}. Usa a OpenAI de quem salvou o fluxo.', fields: [
-      f('card', 'Card (número ou id, aceita variáveis)', 'text', { required: true, value: '{{trigger.cardId}}' }),
-      f('images', 'Imagens com IA', 'select', { options: [any('Como no perfil de conteúdo'), ...artImageModes] }),
-      f('quality', 'Qualidade das imagens', 'select', { options: [any('Como no perfil de conteúdo'), ...artQualities] })
+    { type: 'content_art', label: 'Montar arte na Prancheta', icon: 'spark', ai: true, fixedVars: true, description: 'Monta a arte de uma demanda de post na Prancheta, ligada à demanda: um frame de carrossel com um slide de 1080 × 1350 para cada parte, texto em camadas editáveis, cores, fontes e estilo visual da marca (Marca → Conteúdo). A imagem com IA é paga: escolha aqui se a automação pode gerar. A conferência da arte roda em seguida: sem erro, a demanda segue para a etapa depois da arte; com erro, fica onde está até alguém corrigir na Prancheta e clicar em "Conferir de novo". Demanda sem "Texto do post" passa sem arte. Nada é postado: "Agendar post com esta arte" leva a imagem para o post da demanda. Guarda {{vars.arte_link}} e {{vars.arte_id}}. Usa a OpenAI de quem salvou o fluxo.', fields: [
+      f('demand', 'Demanda (id ou código, aceita variáveis)', 'text', { required: true, value: '{{trigger.demandId}}' }),
+      f('images', 'Imagens com IA', 'select', { options: artImageModes }),
+      f('quality', 'Qualidade das imagens', 'select', { options: artQualities }),
+      f('afterStep', 'Etapa depois da arte', 'ref', { source: 'productionSteps', empty: 'Revisão' })
     ] }
   ] },
   { group: 'IA', items: [

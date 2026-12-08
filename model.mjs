@@ -768,6 +768,15 @@ function executeCommand(s, command, { workspace = 'demo', trackClick = true } = 
       size: Math.round(dataUri.length * 0.75),
       type: 'image/png'
     });
+    // Arte do conteúdo ligada a uma demanda com post ainda não publicado: a imagem vai para o post da demanda (a mesma
+    // imagem de novo, pelo nome, troca a anterior). Sem ligação, um rascunho novo como sempre.
+    const demand = existing?.contentDemandId ? (s.demands || []).find(row => row.id === existing.contentDemandId) : null;
+    const linked = demand?.postId ? (s.socialPosts || []).find(row => row.id === demand.postId && row.demandId === demand.id && !['published', 'publishing'].includes(row.status)) : null;
+    if (linked) {
+      linked.media = [...(linked.media || []).filter(item => item.name !== file.name), { fileId: file.id, name: file.name, type: 'image' }];
+      linked.updated = now();
+      return { fileId: file.id, postId: linked.id };
+    }
     // A draft in the Social Planner's own shape, ready to pick accounts and schedule.
     const post = add(s, 'socialPosts', {
       type: 'post', summary: str(d.body || existing?.name || 'Arte criada na Prancheta graao', 2000), overrides: {}, accountIds: [],

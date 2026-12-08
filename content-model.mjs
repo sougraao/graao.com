@@ -8,6 +8,7 @@ import { pranchetaFileRecord } from './prancheta-model.mjs';
 import { mediaFile } from './media-model.mjs';
 import { CONTENT_ACTOR, contentColumn, contentDemandOf, contentPlan, contentRows, freshContent, openContentDemand, postView as demandView, writeContentText } from './content-demands.mjs';
 import { contentHasText, moveDemandTo, noteDemand, postOf } from './production-model.mjs';
+import { stepOf } from './ui/production-data.js';
 import { artExtras, artImageModes, artQualities, cardText, contentConfig, interviewLeft, interviewQuestions, personModes, provenHooks, weeklyReview, columnName, contentColumns, contentFlows, reviewFlow, contentFormats, contentGoals, contentLimits as max, topicKey, voiceIssues } from './ui/content-data.js';
 
 export const contentCollections = ['contentRadars', 'contentCards'];
@@ -268,7 +269,9 @@ const moveRules = {
 };
 
 /** A conferência da arte do card, lendo o documento salvo na Prancheta (null sem arte). */
-export function artVerdict(s, card) {
+/** A conferência da arte de agora: `holder` é o conteúdo da demanda (ou um card antigo), com o `pranchetaId`. */
+export function artVerdict(s, holder) {
+  const card = holder || {};
   const file = card.pranchetaId ? (s.pranchetaFiles || []).find(row => row.id === card.pranchetaId) : null;
   return file?.document ? checkArt(file.document, { files: (s.files || []).map(row => row.id) }) : null;
 }
@@ -405,13 +408,13 @@ export function contentCommand(s, command, { add, now, uid, run, save, workspace
       return 'ok';
     }
     case 'content-check': {
-      // Conferir de novo depois de corrigir na Prancheta: sem erro, o card aprovado vai para Pronto para postar.
-      const card = cardOf(s, id || d.id || d.number);
-      const verdict = artVerdict(s, card) || fail('Este card ainda não tem arte na Prancheta.', 409);
-      keepVerdict(card, verdict, now);
-      remember(card, verdict.errors.length ? `conferência da arte: ${verdict.errors.length} erro(s)` : `conferência da arte sem erro${verdict.warnings.length ? `, ${verdict.warnings.length} aviso(s) para olhar` : ''}`, now);
-      if (!verdict.errors.length && card.column === 'approved') moveCard(s, card, 'ready', { why: 'arte conferida, sem erro', now, run });
-      return { errors: verdict.errors.length, warnings: verdict.warnings.length, column: card.column };
+      // Conferir de novo depois de corrigir na Prancheta: sem erro, a demanda na etapa da arte segue para a seguinte.
+      const demand = contentDemandOf(s, id || d.id || d.code);
+      const verdict = artVerdict(s, demand.content) || fail('Esta demanda ainda não tem arte na Prancheta.', 409);
+      keepVerdict(demand.content, verdict, now);
+      const note = verdict.errors.length ? `conferência da arte: ${verdict.errors.length} erro(s)` : `conferência da arte sem erro${verdict.warnings.length ? `, ${verdict.warnings.length} aviso(s) para olhar` : ''}`;
+      afterArt(s, demand, verdict, note, ctx);
+      return { errors: verdict.errors.length, warnings: verdict.warnings.length, step: stepOf((s.productionFlows || []).find(flow => flow.id === demand.flowId), demand.stepId)?.name || '' };
     }
     case 'content-results': {
       // Os números de um post publicado, anotados pela pessoa: curtidas e comentários (o engajamento do kit) e, se ela
@@ -449,10 +452,12 @@ export function contentCommand(s, command, { add, now, uid, run, save, workspace
         if (step === 'write' && Number(d.count) > 0) item.options.count = Math.min(max.postsPerDay, Number(d.count));
       }
       if (step === 'art') {
-        const card = cardOf(s, id || d.cardId || d.number);
-        if (!['approved', 'ready'].includes(card.column)) fail('A arte é feita para cards aprovados. Aprove o card antes.', 409);
-        item.cardId = card.id;
-        remember(card, by('arte pedida'), now);
+        // "Montar arte agora" numa demanda com texto: as opções da automação de arte, com o que a pessoa escolheu por cima.
+        const demand = contentDemandOf(s, id || d.demandId || d.id || d.code);
+        if (!contentHasText(s, demand)) fail('Esta demanda ainda não tem texto para a arte.', 409);
+        item.demandId = demand.id;
+        item.options = { ...contentConfig(s, 'art'), ...(d.images ? { images: d.images } : {}), ...(d.quality ? { quality: d.quality } : {}) };
+        noteDemand(s, demand, 'arte pedida', ctx);
       }
       queue(s, studio, item, key, now);
       return 'queued';
@@ -639,28 +644,35 @@ export function rewriteRequest(s, demandId, note) {
 }
 
 /**
- * Arte: o card aprovado, a marca (cores, fontes e logo), o estilo visual e quantas imagens gerar. `auto` é a automação:
- * sem a permissão de imagem paga do perfil, ela monta a arte sem imagem e avisa no card (`blocked`).
+ * Arte: a demanda com texto, a marca (cores, fontes e logo), o estilo visual e quantas imagens gerar. A imagem com IA
+ * é paga, então só sai quando a ação (ou a pessoa, no "Montar arte agora") pede: sem opção, nenhuma. Demanda sem
+ * "Texto do post" (uma demanda manual, por exemplo) passa sem arte: `skip`.
  */
-export function artRequest(s, cardId, options = {}) {
+export function artRequest(s, demandId, options = {}) {
   const studio = studioOf(s);
-  const card = (s.contentCards || []).find(row => row.id === cardId);
-  if (!card) return { problem: 'card não encontrado' };
-  if (!['approved', 'ready'].includes(card.column)) return { problem: `o card #${card.number} não está aprovado` };
-  if (!card.slides?.length && !card.caption) return { problem: `o card #${card.number} não tem texto` };
+  const demand = (s.demands || []).find(row => row.id === demandId);
+  if (!demand) return { problem: 'demanda não encontrada' };
+  if (!demand.content || !contentHasText(s, demand)) return { skip: 'demanda sem Texto do post' };
   const board = defaultBoard(s.brandBoards);
-  const wanted = one(options.images || studio.art.images, artImageModes, 'none');
-  // Capa com a foto real da pessoa (sem IA e sem custo): o card decide; sem escolha no card, vale o perfil.
+  // Capa com a foto real da pessoa (sem IA e sem custo): a demanda decide; sem escolha nela, vale Marca → Conteúdo.
   const photos = studio.art.photos.filter(photo => (s.files || []).some(row => row.id === photo));
-  const personCover = studio.art.person !== 'no' && photos.length > 0 && (card.personCover ?? studio.art.person === 'yes');
-  const personPhoto = personCover ? photos[(Math.max(1, card.number || 1) - 1) % photos.length] : '';
-  const blocked = options.auto && wanted !== 'none' && !studio.art.paidAuto ? wanted : '';
+  const personCover = studio.art.person !== 'no' && photos.length > 0 && (demand.content.personCover ?? studio.art.person === 'yes');
+  const number = Number(String(demand.code).replace(/\D/g, '')) || 1;
+  const personPhoto = personCover ? photos[(number - 1) % photos.length] : '';
+  const voice = profileFor(s, studio);
   return { request: {
-    card: postView(card), number: card.number, images: blocked ? 'none' : wanted, blocked, quality: one(options.quality || studio.art.quality, artQualities, 'medium'),
+    post: demandView(demand, postOf(s, demand), s), number: demand.code, images: one(options.images, artImageModes, 'none'), quality: one(options.quality || studio.art.quality, artQualities, 'medium'),
     visual: { style: studio.art.style, cover: studio.art.cover, never: studio.art.never }, personPhoto,
     brand: { name: board?.name || s.profile?.name || '', colors: (board?.colors || []).map(({ role, hex }) => ({ role, hex })), fonts: board?.fonts || { heading: 'Inter', body: 'Inter' } },
-    handle: studio.profile.handle || '', profile: { about: profileFor(s, studio).about, audience: profileFor(s, studio).audience }
+    handle: studio.profile.handle || '', profile: { about: voice.about, audience: voice.audience }
   } };
+}
+
+/** Arte sem erro na conferência e a demanda na etapa da arte: segue para a etapa depois da arte. Senão, só anota. */
+function afterArt(s, demand, verdict, note, ctx, config = {}) {
+  const plan = contentPlan(s, { ...contentConfig(s, 'art'), ...config, flowId: demand.flowId, textStep: demand.content.textStep || config.textStep || '', ...(demand.content.artStep ? { artStep: demand.content.artStep } : {}) });
+  if (!verdict.errors.length && !plan.problem && demand.stepId === plan.art.id) moveDemandTo(s, demand, plan.after.id, note, ctx);
+  else noteDemand(s, demand, note, ctx);
 }
 
 /** O card como a IA e o chat o veem. */
@@ -761,25 +773,28 @@ export function applyContent(s, d, ctx) {
       return { demands: [demand.code] };
     }
     case 'art': {
-      const card = s.contentCards.find(row => row.id === d.cardId);
-      if (!card) return { pranchetaId: '' };
-      // O documento sai do card aprovado e da marca padrão de agora; as imagens já estão em Arquivos (públicas).
+      // A arte da demanda na Prancheta, ligada a ela; as imagens já estão em Arquivos (públicas).
+      const demand = (s.demands || []).find(row => row.id === d.demandId && row.content);
+      if (!demand) return { pranchetaId: '' };
+      const config = plain(d.config);
       const board = defaultBoard(s.brandBoards);
       const images = (Array.isArray(d.images) ? d.images : []).map(item => ({ slide: Math.round(Number(item?.slide)), src: String(item?.src || '') }))
         .filter(item => Number.isInteger(item.slide) && item.slide >= 0 && /^\/m\/[\w-]+\/[\w-]+$/.test(item.src)).slice(0, max.slides);
-      const art = artDocument(card, { board, handle: studio.profile.handle, images, logo: board?.logo || '', extras: studio.art.extras });
+      const c = demand.content;
+      const view = { code: demand.code, number: demand.code, title: c.title || demand.title, format: c.format, slides: c.slides, hook: c.hook, thesis: c.thesis, word: c.word };
+      const art = artDocument(view, { board, handle: studio.profile.handle, images, logo: board?.logo || '', extras: studio.art.extras });
       const record = pranchetaFileRecord(s, { name: art.document.name, format: art.format, width: art.width, height: art.height,
-        document: art.document, tags: ['Conteúdo automático', `#${card.number}`] });
-      const file = add(s, 'pranchetaFiles', { ...record, updated: stamp(now), source: 'content', contentCardId: card.id });
-      card.pranchetaId = file.id;
-      remember(card, `arte montada na Prancheta: ${art.slides} slide(s), ${images.length} imagem(ns) com IA`, now);
+        document: art.document, tags: ['Conteúdo automático', demand.code] });
+      const file = add(s, 'pranchetaFiles', { ...record, updated: stamp(now), source: 'content', contentDemandId: demand.id });
+      const plan = contentPlan(s, { ...config, flowId: demand.flowId, textStep: c.textStep || '' });
+      Object.assign(c, { pranchetaId: file.id, artStep: plan.problem ? '' : plan.art.id });
       const verdict = checkArt(art.document, { files: (s.files || []).map(row => row.id) });
-      keepVerdict(card, verdict, now);
-      if (verdict.errors.length) remember(card, `conferência da arte: ${verdict.errors.length} erro(s); corrija na Prancheta e clique em "Conferir de novo"`, now);
-      if (d.blocked) remember(card, 'sem imagem com IA: as automações não têm permissão para gerar imagem paga (Marketing → Conteúdo automático → Arte). Peça "Montar arte agora" para gerar com a sua OpenAI', now);
-      if (card.column === 'approved' && !verdict.errors.length) moveCard(s, card, 'ready', { why: 'arte pronta na Prancheta e conferida', now, run });
-      done('art', 'ok', `card #${card.number}: arte na Prancheta`);
-      return { pranchetaId: file.id, number: card.number, slides: art.slides, images: images.length, errors: verdict.errors.length };
+      keepVerdict(c, verdict, now);
+      const said = [`arte pronta na Prancheta: ${art.slides} slide(s), ${images.length} imagem(ns) com IA`];
+      if (verdict.errors.length) said.push(`conferência da arte: ${verdict.errors.length} erro(s); corrija na Prancheta e clique em "Conferir de novo"`);
+      afterArt(s, demand, verdict, said.join('; '), ctx, config);
+      done('art', 'ok', `${demand.code}: arte na Prancheta`);
+      return { pranchetaId: file.id, code: demand.code, slides: art.slides, images: images.length, errors: verdict.errors.length };
     }
     case 'skip': { done(one(d.step, [['research'], ['write'], ['art']], 'write'), 'ok', d.message); return 'ok'; }
     case 'error': {

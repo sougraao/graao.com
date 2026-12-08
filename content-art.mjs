@@ -89,7 +89,7 @@ export function artDocument(card, { board = null, handle = '', images = [], logo
   const kind = card.format === 'reels' ? 'reels' : card.format === 'post-unico' ? 'single' : 'carousel';
   const slides = (card.slides?.length ? card.slides : [{ title: card.hook || card.title, text: card.thesis || '' }]).slice(0, kind === 'carousel' ? 10 : 1);
   const count = slides.length, height = kind === 'reels' ? REELS_H : SLIDE_H;
-  const frameId = `conteudo-${card.number || 1}`;
+  const frameId = `conteudo-${card.code || card.number || 1}`;
   const b = builder(frameId);
   const docImages = {};
   const imageOf = index => images.find(item => item.slide === index && /^\/m\/[\w-]+\/[\w-]+$/.test(item.src || ''));
@@ -153,7 +153,7 @@ ${body}`)) {
     if (allow.has('swipe') && kind === 'carousel' && !last && count > 1) b.text('Deslize', left + SLIDE_W - MARGIN - 300, height - 100, 300, 'deslize →', { size: 26, weight: 600, family: palette.body, color: palette.accentSmall, align: 'RIGHT' });
   });
 
-  const name = `#${card.number || ''} ${card.title || 'Conteúdo'}`.trim().slice(0, 150);
+  const name = `${card.code || `#${card.number || ''}`} ${card.title || 'Conteúdo'}`.trim().slice(0, 150);
   const frame = {
     id: frameId, type: 'FRAME', name, parentId: 'page-1', x: 0, y: 0, width: SLIDE_W * count, height,
     rotation: 0, flipX: false, flipY: false, visible: true, locked: false, opacity: 1, fills: [solid(palette.background)], strokes: [], strokeWeight: 0,

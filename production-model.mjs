@@ -473,6 +473,7 @@ function moveDemand(s, demand, d, ctx) {
   const to = stepOf(flow, str(d.to, max.id)) || fail('Escolha uma etapa deste fluxo.');
   if (to.id === demand.stepId) return demand.id;
   textGate(s, demand, flow, to);
+  artGate(demand, flow, to);
   const auto = movePost(s, demand, flow, to, ctx);
   const at = now(), before = turnOf(demand, flow);
   demand.stepId = to.id;
@@ -501,6 +502,15 @@ function textGate(s, demand, flow, to) {
   const at = id => (flow?.steps || []).findIndex(step => step.id === id), text = at(textStep);
   if (text < 0 || at(to.id) <= text || contentHasText(s, demand)) return;
   fail('Esta demanda de conteúdo ainda não tem texto. Escreva o texto ou peça para a IA escrever antes de seguir.', 409);
+}
+
+/** Arte com erro na conferência (texto cortado, imagem que sumiu): a demanda não passa da etapa da arte. */
+function artGate(demand, flow, to) {
+  const c = demand.content, errors = c?.artCheck?.errors?.length || 0;
+  if (!errors || !c.artStep) return;
+  const at = id => (flow?.steps || []).findIndex(step => step.id === id), art = at(c.artStep);
+  if (art < 0 || at(to.id) <= art) return;
+  fail(`A conferência da arte achou ${errors} erro(s). Corrija na Prancheta e clique em "Conferir de novo" antes de seguir.`, 409);
 }
 
 /** "Demanda mudou de etapa": um gatilho geral, sem contato. */

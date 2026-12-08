@@ -2051,8 +2051,11 @@ export function makeServer({
       const state = await store.load(workspace);
       // Pedido da tela ou do chat: o que a IA recebe sai do estado de agora. Num fluxo, já veio montado na inscrição.
       const built = fromRun ? { request: item.request } : action === 'research' ? researchRequest(state, item.options) : action === 'write' ? writeRequest(state, item.options)
-        : action === 'rewrite' ? rewriteRequest(state, demandId, item.note) : action === 'art' ? artRequest(state, cardId) : { problem: 'etapa desconhecida' };
-      if (built.done) { await apply({ action: 'skip', step, message: `nada a escrever: ${built.done}` }); vars = { demandas_escritas: '', cards_escritos: '' }; }
+        : action === 'rewrite' ? rewriteRequest(state, demandId, item.note) : action === 'art' ? artRequest(state, demandId, item.options) : { problem: 'etapa desconhecida' };
+      if (built.done || built.skip) {
+        await apply({ action: 'skip', step, message: built.done ? `nada a escrever: ${built.done}` : built.skip });
+        vars = step === 'art' ? { arte_link: '', arte_id: '' } : { demandas_escritas: '', cards_escritos: '' };
+      }
       else {
         if (built.problem || !built.request) throw Object.assign(new Error(built.problem || 'pedido vazio'), { status: 409 });
         const connection = await contentConnection(workspace, state, item);
@@ -2074,9 +2077,8 @@ export function makeServer({
           const { post } = await studioAI.rewrite(metered, request);
           await apply({ action: 'rewrite', demandId, post });
         } else if (action === 'art') {
-          const target = fromRun ? item.cardId : cardId;
           // A capa com a foto real da pessoa não passa pela IA: a foto vai como está.
-          const wanted = slidesWithImages(request.card, request.images).filter(slide => !(request.personPhoto && slide === 0));
+          const wanted = slidesWithImages(request.post, request.images).filter(slide => !(request.personPhoto && slide === 0));
           const images = request.personPhoto ? [{ slide: 0, src: `/m/${workspace}/${request.personPhoto}` }] : [];
           if (wanted.length) {
             const { prompts } = await studioAI.artPlan(metered, { ...request, slides: wanted });
@@ -2086,7 +2088,7 @@ export function makeServer({
               images.push({ slide, src: `/m/${workspace}/${fileId}` });
             }
           }
-          const out = await apply({ action: 'art', cardId: target, images, blocked: request.blocked || '' });
+          const out = await apply({ action: 'art', demandId, images, config });
           vars = { arte_link: documentMail.linkOf({ path: `/app?workspace=${workspace}#prancheta/editor/${out.pranchetaId}` }), arte_id: out.pranchetaId };
         }
       }

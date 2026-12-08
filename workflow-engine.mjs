@@ -1522,10 +1522,11 @@ export function createEngine({ add, now, preferencePath = null, makeAffiliate = 
         return { names: contentVars[node.type], payload: { request: built.request, config: { ...c } }, problem: built.problem || '', skip: built.done ? `nada a escrever: ${built.done}` : '' };
       }
       case 'content_art': {
-        const ref = text(c.card).trim().replace(/^#/, '');
-        const card = (s.contentCards || []).find(row => row.id === ref || String(row.number) === ref);
-        const built = card ? artRequest(s, card.id, { images: c.images, quality: c.quality, auto: true }) : { problem: 'card de conteúdo não encontrado' };
-        return { names: contentVars[node.type], payload: { cardId: card?.id || '', request: built.request }, problem: built.problem || '' };
+        // A demanda que entrou em Design (pelo id ou pelo código). Sem "Texto do post" ela passa sem arte (skip).
+        const ref = text(c.demand ?? '').trim().replace(/^#/, '');
+        const demand = ref ? (s.demands || []).find(row => row.id === ref || row.code === ref.toUpperCase()) : null;
+        const built = demand ? artRequest(s, demand.id, { images: c.images, quality: c.quality }) : { problem: 'demanda não encontrada' };
+        return { names: contentVars[node.type], payload: { demandId: demand?.id || '', request: built.request, config: { ...c } }, problem: built.problem || '', skip: built.skip || '' };
       }
       default: return { names: [], payload: {}, problem: 'ação de IA desconhecida' };
     }
