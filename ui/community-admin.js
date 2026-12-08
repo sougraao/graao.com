@@ -190,13 +190,16 @@ export function themeInput(form, target) {
   for (const node of form.querySelectorAll('[data-ca-preview], [data-ca-patterns]')) node.setAttribute('style', themeStyle({ tokens }));
 }
 
-/** Personalidade: the phrase counter, and switching to Nostálgico suggests the forum and the luck of the day (the owner can undo it before saving). */
+/** Personalidade: the phrase counter, and switching to Nostálgico suggests the forum, the luck of the day and, over the
+ *  Padrão theme, the Céu theme (the blues of the old communities); the owner can undo any of it before saving. */
 export function personalityInput(form, target) {
   if (target.matches('[data-ca-luck]')) form.querySelector('[data-ca-luck-count]').textContent = `${luckLines(target.value).length}/60`;
   if (target.name === 'style' && target.value === 'nostalgic' && target.checked) {
     const forum = form.querySelector('[name="discussionLayout"][value="forum"]'), luck = form.querySelector('[name="luck.enabled"]');
     if (forum) forum.checked = true;
     if (luck) luck.checked = true;
+    const ceu = form.querySelector('[name="theme.preset"]:checked')?.value === 'default' && form.querySelector('[name="theme.preset"][value="ceu"]');
+    if (ceu) { ceu.checked = true; themeInput(form, ceu); }
   }
 }
 

@@ -323,20 +323,119 @@ html.cp-cm-on::-webkit-scrollbar-corner{background:var(--cm-scroll-track)}
 .cp-cm-visit-quotes h2{margin:0;font-size:17px}
 .cp-cm-visit-quotes p{font-style:italic}
 
-/* Estilo Nostálgico: faixa do topo na cor principal, caixas de cantos menores com faixa de título, letra do app menor. */
-.cp-cm[data-style="nostalgic"]{font-size:13.5px}
-.cp-cm[data-style="nostalgic"] .cp-public-card,.cp-cm[data-style="nostalgic"] .cp-cm-side,.cp-cm[data-style="nostalgic"] .cp-forum,.cp-cm[data-style="nostalgic"] .cp-cm-hero{border-radius:14px}
-.cp-cm[data-style="nostalgic"] .cp-cm-widget{padding:0 16px 16px!important;overflow:hidden}
-.cp-cm[data-style="nostalgic"] .cp-cm-widget h2{margin:0 -16px 4px!important;padding:9px 16px;background:var(--c-soft);border-bottom:1px solid var(--c-line);font-size:13.5px!important}
-.cp-cm[data-style="nostalgic"] .cp-cm-nav button{padding:8px 10px}
-.cp-cm[data-style="nostalgic"] .cp-forum-head strong{font-size:14px}
-.cp-cm-band{grid-column:1/-1;display:flex;align-items:center;gap:18px;min-width:0;padding:8px 10px 8px 18px;border-radius:14px;background:var(--cm-primary);color:var(--cm-onPrimary,#fff)}
-.cp-cm .cp-cm-band strong{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:inherit;font-size:15px}
-.cp-cm-band nav{display:flex;gap:2px;min-width:0;overflow-x:auto;scrollbar-width:none}
-.cp-cm .cp-cm-band button{flex:none;padding:6px 12px;border:0;background:none;color:inherit;font:inherit;font-size:13px;font-weight:600;transition:background .2s}
-.cp-cm .cp-cm-band button:hover{background:color-mix(in srgb,currentColor 14%,transparent)}
-.cp-cm .cp-cm-band button[aria-current]{background:color-mix(in srgb,currentColor 20%,transparent);text-decoration:underline;text-underline-offset:4px}
+/* Estilo Nostálgico: a pele das comunidades de antigamente, nas cores do tema do dono (nunca a marca de ninguém).
+   Letra Verdana pequena; caixas brancas de borda fina com faixa de título clara; ficha e fórum em tabela de linhas
+   alternadas; fotos quadradas em grade de três; rótulos em minúsculas com a contagem entre parênteses; botões pequenos
+   em degradê. Os tons saem da cor principal do tema, então o modo escuro do membro segue sozinho. */
+.cp-cm[data-style="nostalgic"]{
+  --nk-link:color-mix(in srgb,var(--cm-primary) 72%,var(--cm-font));
+  --nk-bar:color-mix(in srgb,var(--cm-primary) 15%,var(--cm-surface));
+  --nk-row:color-mix(in srgb,var(--cm-primary) 6%,var(--cm-surface));
+  --nk-line:color-mix(in srgb,var(--cm-primary) 30%,var(--cm-surface));
+  --c-line:var(--nk-line);--c-hover:var(--nk-row);--c-soft:var(--nk-bar);
+  gap:12px;font:12px/1.5 Verdana,Tahoma,"DejaVu Sans",Geneva,sans-serif}
+body.cp-cm-on:has(.cp-cm[data-style="nostalgic"]){background-color:color-mix(in srgb,var(--cm-primary) 13%,var(--cm-background))}
+.cp-cm[data-style="nostalgic"] :is(h1,h2,h3,strong,b,button,input,textarea,select){font-family:inherit;letter-spacing:0}
+.cp-cm[data-style="nostalgic"] .cp-cm-main{gap:12px}
+.cp-cm[data-style="nostalgic"] h1{font-size:18px;line-height:1.3}
+.cp-cm[data-style="nostalgic"] p{font-size:12px}
+.cp-cm[data-style="nostalgic"] .cp-public-card{padding:12px;border-color:var(--nk-line);border-radius:6px;box-shadow:none}
+.cp-cm[data-style="nostalgic"] .cp-public-card h2{font-size:13px;color:var(--nk-link)}
+.cp-cm[data-style="nostalgic"] :is(input,textarea,select){border-radius:3px}
+.cp-cm[data-style="nostalgic"] :is(.cp-avatar,.cp-avatar img){border-radius:3px}
+.cp-cm[data-style="nostalgic"] :is(.cp-public-primary,.cp-public-ghost,.cp-cm-join){min-height:0;gap:5px;padding:3px 10px;border:1px solid var(--nk-line);border-radius:3px;
+  background:linear-gradient(var(--cm-surface),var(--nk-bar));color:var(--nk-link);font-size:11.5px;font-weight:700;line-height:1.5;text-transform:lowercase;box-shadow:none}
+.cp-cm[data-style="nostalgic"] :is(.cp-public-primary,.cp-public-ghost,.cp-cm-join):hover{background:var(--nk-bar);color:var(--nk-link);text-decoration:underline}
+.cp-cm[data-style="nostalgic"] :is(.cp-public-primary,.cp-public-ghost,.cp-cm-join) svg{width:12px;height:12px}
+.cp-cm[data-style="nostalgic"] :is(.cp-public-link,.cp-cm-more){color:var(--nk-link)}
+.cp-cm[data-style="nostalgic"] .cp-cm-more{font-size:11px;text-transform:lowercase}
+.cp-cm[data-style="nostalgic"] .cp-cm-more svg{display:none}
+.cp-cm[data-style="nostalgic"] .cp-cm-more:hover{text-decoration:underline}
+.cp-cm[data-style="nostalgic"] .cp-cm-new{padding:0 4px;border-radius:2px;font-size:10px;line-height:1.5}
+
+/* Faixa do topo: atalhos em minúsculas separados por traço, o atual em negrito. */
+.cp-cm-band{grid-column:1/-1;display:flex;align-items:center;gap:14px;min-width:0;padding:5px 8px 5px 12px;border:1px solid var(--nk-line);border-radius:6px;
+  background:linear-gradient(var(--cm-surface),var(--nk-bar));color:var(--nk-link)}
+.cp-cm .cp-cm-band strong{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:inherit;font-size:14px}
+.cp-cm-band nav{display:flex;align-items:center;min-width:0;overflow-x:auto;scrollbar-width:none}
+.cp-cm .cp-cm-band nav button{flex:none;padding:1px 8px;border:0;border-radius:0;background:none;color:inherit;font:inherit;font-size:12px;text-transform:lowercase}
+.cp-cm .cp-cm-band nav button+button{border-left:1px solid var(--nk-line)}
+.cp-cm .cp-cm-band nav button:hover{text-decoration:underline}
+.cp-cm .cp-cm-band nav button[aria-current]{color:var(--c-text);font-weight:700}
 .cp-cm .cp-cm-band button:focus-visible{outline-color:currentColor}
+
+/* Coluna da esquerda: a foto grande da comunidade, o nome e a lista de links com a contagem entre parênteses. */
+.cp-cm[data-style="nostalgic"] .cp-cm-side{gap:8px;padding:10px;border-radius:6px;background:var(--cm-surface)}
+.cp-cm[data-style="nostalgic"] .cp-cm-id{flex-direction:column;align-items:center;gap:6px;padding:0 0 8px;text-align:center}
+.cp-cm[data-style="nostalgic"] .cp-cm-id :is(img,.cp-cm-tile){width:100%;max-width:170px;height:auto;aspect-ratio:1;border:1px solid var(--nk-line);border-radius:4px;font-size:64px}
+.cp-cm[data-style="nostalgic"] .cp-cm-id strong{font-size:13px}
+.cp-cm[data-style="nostalgic"] .cp-cm-id small{font-size:11px}
+.cp-cm[data-style="nostalgic"] :is(.cp-cm-nav,.cp-cm-channels){gap:0}
+.cp-cm[data-style="nostalgic"] :is(.cp-cm-nav,.cp-cm-channels) button{gap:4px;padding:3px 6px;border-radius:0;color:var(--nk-link);font-size:12px;font-weight:400;text-transform:lowercase}
+.cp-cm[data-style="nostalgic"] .cp-cm-nav button svg{display:none}
+.cp-cm[data-style="nostalgic"] :is(.cp-cm-nav,.cp-cm-channels) button:hover{background:none;color:var(--nk-link);text-decoration:underline}
+.cp-cm[data-style="nostalgic"] :is(.cp-cm-nav,.cp-cm-channels) button[aria-current]{background:var(--nk-bar);color:var(--c-text);font-weight:700}
+.cp-cm[data-style="nostalgic"] .cp-cm-count{margin-left:0;min-width:0;padding:0;border-radius:0;background:none;color:var(--c-muted);font-size:12px;font-weight:400;line-height:inherit}
+.cp-cm[data-style="nostalgic"] .cp-cm-count::before{content:"("}
+.cp-cm[data-style="nostalgic"] .cp-cm-count::after{content:")"}
+.cp-cm[data-style="nostalgic"] .cp-cm-channels h2{margin:6px 6px 2px!important;font-size:11px!important;letter-spacing:0;text-transform:lowercase}
+
+/* Cabeçalho: nome, descrição, botões pequenos e a ficha em tabela (a foto já está na coluna da esquerda). */
+.cp-cm[data-style="nostalgic"]:has(.cp-cm-side) .cp-cm-profile{grid-template-columns:minmax(0,1fr)}
+.cp-cm[data-style="nostalgic"]:has(.cp-cm-side) .cp-cm-photo{display:none}
+.cp-cm[data-style="nostalgic"] .cp-cm-photo :is(img,.cp-cm-tile){border:1px solid var(--nk-line);border-radius:4px}
+.cp-cm[data-style="nostalgic"] .cp-cm-profile-body{gap:6px}
+.cp-cm[data-style="nostalgic"] .cp-cm-profile-body h1{font-size:18px}
+.cp-cm[data-style="nostalgic"] .cp-cm-since{padding:0;border-radius:0;background:none;color:var(--c-muted);font-size:11px;font-weight:400}
+.cp-cm[data-style="nostalgic"] .cp-cm-ficha{display:table;width:100%;margin:4px 0 0;padding:0;border:1px solid var(--nk-line);border-collapse:collapse}
+.cp-cm[data-style="nostalgic"] .cp-cm-ficha div{display:table-row;padding:0;border:0;border-radius:0;background:var(--cm-surface)}
+.cp-cm[data-style="nostalgic"] .cp-cm-ficha div:nth-child(odd){background:var(--nk-row)}
+.cp-cm[data-style="nostalgic"] .cp-cm-ficha :is(dt,dd){display:table-cell;padding:4px 10px;font-size:12px!important;vertical-align:top}
+.cp-cm[data-style="nostalgic"] .cp-cm-ficha dt{width:34%;color:var(--c-muted);text-align:right;text-transform:lowercase;white-space:nowrap}
+.cp-cm[data-style="nostalgic"] .cp-cm-ficha dt::after{content:":"}
+.cp-cm[data-style="nostalgic"] .cp-cm-ficha dd{margin:0;font-weight:400!important}
+
+/* Sorte do dia numa linha só, como uma legenda. */
+.cp-cm[data-style="nostalgic"] .cp-cm-luck{display:block;padding:8px 12px!important}
+.cp-cm[data-style="nostalgic"] .cp-cm-luck-icon{display:none}
+.cp-cm[data-style="nostalgic"] :is(.cp-cm-luck h2,.cp-cm-luck p){display:inline;margin:0;font-size:12px}
+.cp-cm[data-style="nostalgic"] .cp-cm-luck h2{color:var(--nk-link)!important;text-transform:lowercase}
+.cp-cm[data-style="nostalgic"] .cp-cm-luck h2::after{content:": "}
+
+/* Fórum em tabela: faixa de título colada à lista, linhas alternadas. */
+.cp-cm[data-style="nostalgic"] .cp-forum-bar{padding:4px 6px 4px 10px;border:1px solid var(--nk-line);border-radius:6px 6px 0 0;background:var(--nk-bar)}
+.cp-cm[data-style="nostalgic"] .cp-forum-count{color:var(--nk-link);font-size:12px;font-weight:700;text-transform:lowercase}
+.cp-cm[data-style="nostalgic"] .cp-forum-bar+.cp-forum{margin-top:-12px;border-top:0;border-radius:0 0 6px 6px}
+.cp-cm[data-style="nostalgic"] .cp-forum{padding:0;border-color:var(--nk-line);border-radius:6px;overflow:hidden}
+.cp-cm[data-style="nostalgic"] .cp-forum li:nth-child(even){background:var(--nk-row)}
+.cp-cm[data-style="nostalgic"] .cp-forum-topic{gap:10px;padding:6px 10px;border-radius:0}
+.cp-cm[data-style="nostalgic"] .cp-forum-topic:hover{background:var(--nk-bar)}
+.cp-cm[data-style="nostalgic"] .cp-forum-head strong{color:var(--nk-link);font-size:12px}
+.cp-cm[data-style="nostalgic"] .cp-forum-topic:hover .cp-forum-head strong{text-decoration:underline}
+.cp-cm[data-style="nostalgic"] :is(.cp-forum-title small,.cp-forum-replies,.cp-forum-last){font-size:11px}
+.cp-cm[data-style="nostalgic"] .cp-forum-replies b{font-size:12px}
+
+/* Caixas da direita: faixa de título, membros e comunidades relacionadas em grade de três. */
+.cp-cm[data-style="nostalgic"] .cp-cm-widget{padding:0 12px 10px!important;overflow:hidden}
+.cp-cm[data-style="nostalgic"] .cp-cm-widget h2{margin:0 -12px 8px!important;padding:5px 12px;background:var(--nk-bar);border-bottom:1px solid var(--nk-line);
+  color:var(--nk-link)!important;font-size:12px!important;font-weight:700;text-transform:lowercase}
+.cp-cm[data-style="nostalgic"] .cp-cm-widget .cp-cm-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.cp-cm[data-style="nostalgic"] .cp-cm-widget .cp-cm-grid .cp-avatar{max-width:72px;font-size:15px}
+.cp-cm[data-style="nostalgic"] .cp-cm-stats{gap:12px;font-size:11px}
+.cp-cm[data-style="nostalgic"] .cp-cm-stats b{font-size:12px}
+.cp-cm[data-style="nostalgic"] .cp-cm-mini li{gap:8px;padding:3px 0}
+.cp-cm[data-style="nostalgic"] .cp-cm-mini strong{color:var(--nk-link);font-size:12px;font-weight:400}
+.cp-cm[data-style="nostalgic"] .cp-cm-mini b{font-size:12px}
+.cp-cm[data-style="nostalgic"] .cp-cm-mini small{font-size:11px}
+.cp-cm[data-style="nostalgic"] .cp-cm-date{border-radius:3px}
+.cp-cm[data-style="nostalgic"] .cp-cm-grid .cp-avatar{border:1px solid var(--nk-line)}
+.cp-cm[data-style="nostalgic"] :is(.cp-cm-grid .cp-avatar,.cp-cm-grid .cp-avatar img){border-radius:3px}
+.cp-cm[data-style="nostalgic"] .cp-cm-grid-name{color:var(--nk-link);font-size:11px;font-weight:400}
+.cp-cm[data-style="nostalgic"] .cp-cm-related{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.cp-cm[data-style="nostalgic"] .cp-cm-related button{flex-direction:column;gap:3px;padding:0;border-radius:0;color:var(--nk-link);font-size:11px;font-weight:400;text-align:center}
+.cp-cm[data-style="nostalgic"] .cp-cm-related button:hover{background:none;text-decoration:underline}
+.cp-cm[data-style="nostalgic"] .cp-cm-related .cp-cm-tile{width:100%;height:auto;aspect-ratio:1;border:1px solid var(--nk-line);border-radius:3px;font-size:22px}
+.cp-cm[data-style="nostalgic"] .cp-cm-related span:last-child{display:-webkit-box;max-width:100%;white-space:normal;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 
 /* Estampa de fundo (nos dois estilos): só gradientes nas cores de borda e terciária do tema, no fundo da página (atrás do cabeçalho e das caixas). */
 body.cp-cm-on:has(.cp-cm[data-pattern]:not([data-pattern="none"])){background-attachment:fixed}
@@ -356,6 +455,10 @@ body.cp-cm-on:has(.cp-cm[data-pattern="stars"]){background-image:radial-gradient
   .cp-cm-profile-body>p,.cp-cm-actions,.cp-cm-profile .cp-cm-ficha{grid-column:1/-1}
   .cp-cm-ficha{grid-template-columns:repeat(2,minmax(0,1fr))}
   .cp-cm-review{margin-left:0}
+  .cp-cm[data-style="nostalgic"] .cp-cm-id{flex-direction:row;text-align:left}
+  .cp-cm[data-style="nostalgic"] .cp-cm-id :is(img,.cp-cm-tile){width:44px;font-size:20px}
+  .cp-cm[data-style="nostalgic"] :is(.cp-cm-nav,.cp-cm-channels) button{border-color:var(--nk-line);border-radius:3px}
+  .cp-cm[data-style="nostalgic"] .cp-cm-ficha dt{width:40%;white-space:normal}
 }
 
 @media (prefers-reduced-motion:reduce){.cp-cm *{transition:none!important;animation:none!important}}
