@@ -22,7 +22,7 @@ import { blogScreen, blogTabs } from './blogs.js';
 import { storeScreen, storeTabs } from './stores.js';
 import { webinarScreen, webinarTabs } from './webinars.js';
 import { qrScreen, qrTabs } from './qr-codes.js';
-import { liveScreen, liveTabs } from './live.js';
+import { liveScreen } from './live.js';
 import { analyticsScreen, analyticsTabs } from './sites-analytics.js';
 import {automationScreen} from './automation.js';
 import {portalAdminScreen, portalTabs} from './client-portal.js';
@@ -60,7 +60,7 @@ import {cardFields, opportunityPreferences, opportunityResults} from './opportun
 import {opportunityStatuses} from './dashboard-data.js';
 import {cardContext, filterButton, forecastView, listTabs, moreMenu, pipelinesView, quickActionBar, smartTagChips, stageStyle} from './opportunities.js';
 
-export const nav=[['launchpad','Launchpad','sun','Setup guide'],['dashboard','Painel de controle','grid','Dashboard'],['conversations','Conversas','chat','Conversations'],['calendars','Calendários','cal','Calendars'],['contacts','Contatos','contacts','Contacts'],['opportunities','Oportunidades','leads','Opportunities'],['payments','Pagamentos','pay','Payments'],['ai-agents','Agentes de IA','spark','AI Agents'],['marketing','Marketing','send','Marketing'],['production','Produção','check','Production'],['automation','Automações','flow','Automation'],['sites','Sites','site','Sites'],['memberships','Assinaturas','play','Memberships'],['media','Mídia Drive','folder','Media Storage'],['reputation','Reputação','award','Reputation'],['reporting','Relatórios','chart','Reporting'],['settings','Configurações','gear','Settings']];
+export const nav=[['launchpad','Launchpad','sun','Setup guide'],['dashboard','Painel de controle','grid','Dashboard'],['conversations','Conversas','chat','Conversations'],['calendars','Calendários','cal','Calendars'],['contacts','Contatos','contacts','Contacts'],['opportunities','Oportunidades','leads','Opportunities'],['payments','Pagamentos','pay','Payments'],['ai-agents','Agentes de IA','spark','AI Agents'],['marketing','Marketing','send','Marketing'],['production','Produção','check','Production'],['automation','Automações','flow','Automation'],['sites','Sites','site','Sites'],['lives','Lives','meg','Lives'],['memberships','Assinaturas','play','Memberships'],['media','Mídia Drive','folder','Media Storage'],['reputation','Reputação','award','Reputation'],['reporting','Relatórios','chart','Reporting'],['settings','Configurações','gear','Settings']];
 export const h=x=>String(x??'').replace(/[&<>"']/g,v=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[v]);
 const brl = new Intl.NumberFormat('pt-BR', { style:'currency', currency:'BRL' });
 export function money(value) { return brl.format(value || 0); }
@@ -306,7 +306,6 @@ function sites(c){
   if(blogTabs.includes(c.tab)) return blogScreen(c);
   if(storeTabs.includes(c.tab)) return storeScreen(c);
   if(webinarTabs.includes(c.tab)) return webinarScreen(c);
-  if(liveTabs.includes(c.tab)) return liveScreen(c);
   if(qrTabs.includes(c.tab)) return qrScreen(c);
   if(analyticsTabs.includes(c.tab)) return analyticsScreen(c);
   if(!['forms','submissions'].includes(c.tab)) return sitesScreen(c);
@@ -440,7 +439,7 @@ function settings(c){
   });
 }
 // Pergunte ao <subconta>: o chat (ui/graao-chat.js) é montado pelo app.js depois do render.
-export const screens={launchpad,'ask-ai':dashboard,ask:()=>'<div class="sc-host" data-graao-chat-host></div>',dashboard,conversations,calendars,contacts,opportunities,automation:automationScreen,payments,marketing,sites,memberships,media,reputation:reputationScreen,production:productionScreen,'my-demands':()=>pageShell({title:'Minhas demandas',desc:'As demandas de todos os seus clientes em que é a sua vez ou que são suas.',className:'md-page',content:myDemandsScreen()}),reporting,settings,studio,'ai-agents':agentsScreen,prancheta:()=>pageShell({title:'Prancheta',desc:'A ferramenta de prancheta foi movida para a visão da agência.',cta:'<a class="primary" href="#agency/prancheta">Ir para Prancheta da Agência</a>',content:empty('Ferramenta da Agência','A Prancheta Criativa agora está centralizada no menu da sua agência.','palette')})};
+export const screens={launchpad,'ask-ai':dashboard,ask:()=>'<div class="sc-host" data-graao-chat-host></div>',dashboard,conversations,calendars,contacts,opportunities,automation:automationScreen,payments,marketing,sites,lives:liveScreen,memberships,media,reputation:reputationScreen,production:productionScreen,'my-demands':()=>pageShell({title:'Minhas demandas',desc:'As demandas de todos os seus clientes em que é a sua vez ou que são suas.',className:'md-page',content:myDemandsScreen()}),reporting,settings,studio,'ai-agents':agentsScreen,prancheta:()=>pageShell({title:'Prancheta',desc:'A ferramenta de prancheta foi movida para a visão da agência.',cta:'<a class="primary" href="#agency/prancheta">Ir para Prancheta da Agência</a>',content:empty('Ferramenta da Agência','A Prancheta Criativa agora está centralizada no menu da sua agência.','palette')})};
 export { date, empty, name, primary, row, search, table };
 
 export function publicView(data,workspace){

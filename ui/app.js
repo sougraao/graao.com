@@ -39,7 +39,7 @@ import { installBlogs } from './blogs.js';
 import { installStores } from './stores.js';
 import { installWebinars } from './webinars.js';
 import { installQr } from './qr-codes.js';
-import { installLive } from './live.js';
+import { installLive, liveStudioHash } from './live.js';
 import { installMedia } from './media.js';
 import { installAnalytics } from './sites-analytics.js';
 import { unmountDesignStage } from './design-workspace.js';
@@ -211,10 +211,8 @@ async function load(){
 }
 // Guia de configuração desativado na subconta (Configurações › Perfil da empresa): some do menu.
 const launchpadOff = () => c.s?.launchpad?.hidden === true;
-// Lives é módulo próprio dentro de Sites: quem tem só Lives abre Sites direto na aba Lives; quem não tem não vê a aba.
 const can = module => !c.access?.modules || c.access.modules.includes(module);
-const liveTabIds = ['lives', 'live'];
-setTabGate((key, id) => key !== 'sites' || (liveTabIds.includes(id) ? can('lives') : can('sites')));
+setTabGate((key, id) => key !== 'sites' || can(id === 'lives' ? 'lives' : 'sites'));
 const pendingMenuOrders = new Map();
 const currentMenuOrder = () => pendingMenuOrders.get(c.workspace) ?? c.menuOrder;
 const homeHash = () => orderedNavItems(workspaceNav().defaults, currentMenuOrder())[0]?.href || '';
@@ -226,7 +224,15 @@ const entryHash = () => {
 // O Chat com IA (Pergunte ao <subconta>) também não: vale o `ask` que o dono da agência liberou para a pessoa.
 // A página Conversas serve a dois módulos: as conversas com clientes (`client-chats`) e o Chat interno (`team-chat`).
 const chatView = id => { const scope = chatScope(c.access?.modules); return id === 'conversations' ? scope.clients || scope.team : id === 'client-chats' ? scope.clients : id === 'team-chat' ? scope.team : undefined; };
-const allowedView = id => chatView(id) ?? (id === 'ask' ? c.access?.ask === true : id === 'production' ? c.access?.production === true : id === 'my-demands' ? c.access?.agency !== true : id === 'launchpad' && launchpadOff() ? false : id === 'launchpad' || id === 'home' ? !c.access?.modules || c.access.modules.length > 0 : !c.access?.modules || c.access.modules.includes(id) || (id === 'sites' && c.access.modules.includes('lives')) || (id === 'prancheta' && (!c.access?.modules || c.access.modules.includes('marketing') || c.access.modules.includes('prancheta'))));
+const allowedView = id => {
+  const chat = chatView(id);
+  if (chat !== undefined) return chat;
+  if (id === 'ask' || id === 'production') return c.access?.[id] === true;
+  if (id === 'my-demands') return c.access?.agency !== true;
+  if (id === 'launchpad' && launchpadOff()) return false;
+  if (id === 'launchpad' || id === 'home') return !c.access?.modules || c.access.modules.length > 0;
+  return can(id) || (id === 'prancheta' && can('marketing'));
+};
 // The agency's installed app (mobile-shell.js); outside it nothing changes.
 let mobileShell = { active: () => false, start: () => '', header: () => '', paint() {} };
 let agencyUI, agencyEnv, agencyLoading, openingWorkspace;
@@ -268,7 +274,7 @@ const sessionDismissed=new Set();
 const inboxContext=()=>({c,mutate,render,flash,dialog,close});
 async function mutate(command){ const workspace=c.workspace;const d=await api(url('/api/action'),command);if(workspace===c.workspace){c.s=d.state;c.m=d.metrics;}return d.id; }
 const go=(view,tab='')=>{const next=`#${view}${tab?`/${tab}`:''}`; if(location.hash===next) route(); else location.hash=next;};
-const validTabs={media:['trash','folder'],launchpad:['initial','marketing','sales','website','commerce'],contacts:crmTabs.contacts.map(t=>t[0]),conversations:['all','unread','recent','starred',...conversationSections],calendars:['calendar','appointments','services','resources','field','booking','meetings'],opportunities:crmTabs.opportunities.map(t=>t[0]),automation:['workflows','folder','smart','review','deleted','overview','builder','settings','enrollments','logs'],payments:[...crmTabs.payments.map(t=>t[0]),'document','estimate',...invoiceTabs],sites:['funnels','websites','forms','submissions','funnel','form','form-analytics','surveys','survey-analytics','survey-submissions','quizzes','quiz-analytics','quiz-submissions','chat-widget','chat-insights','chat','blogs','blog','post','blog-settings','stores','store','webinars','webinar','lives','live','qr-codes','qr','analytics','editor','build'],marketing:['social','content','events',...emailTabs,'countdown','affiliates','ads','loyalty','brand','prancheta'],prancheta:['files','editor','templates'],memberships:['portal','portal-members','portal-settings','courses','course','communities','community','offers','certificates'],reporting:['reports','attribution','google-ads','meta-ads','overview','calls','snapshots','new','editor'],studio:['recent','projects','starred','templates','project','build'],reputation:reputationTabs,production:productionTabs,'ai-agents':['agent','edit','knowledge','base','templates','logs','usage'],settings:crmTabs.settings.map(t=>t[0])};
+const validTabs={media:['trash','folder'],launchpad:['initial','marketing','sales','website','commerce'],contacts:crmTabs.contacts.map(t=>t[0]),conversations:['all','unread','recent','starred',...conversationSections],calendars:['calendar','appointments','services','resources','field','booking','meetings'],opportunities:crmTabs.opportunities.map(t=>t[0]),automation:['workflows','folder','smart','review','deleted','overview','builder','settings','enrollments','logs'],payments:[...crmTabs.payments.map(t=>t[0]),'document','estimate',...invoiceTabs],sites:['funnels','websites','forms','submissions','funnel','form','form-analytics','surveys','survey-analytics','survey-submissions','quizzes','quiz-analytics','quiz-submissions','chat-widget','chat-insights','chat','blogs','blog','post','blog-settings','stores','store','webinars','webinar','qr-codes','qr','analytics','editor','build'],lives:['live'],marketing:['social','content','events',...emailTabs,'countdown','affiliates','ads','loyalty','brand','prancheta'],prancheta:['files','editor','templates'],memberships:['portal','portal-members','portal-settings','courses','course','communities','community','offers','certificates'],reporting:['reports','attribution','google-ads','meta-ads','overview','calls','snapshots','new','editor'],studio:['recent','projects','starred','templates','project','build'],reputation:reputationTabs,production:productionTabs,'ai-agents':['agent','edit','knowledge','base','templates','logs','usage'],settings:crmTabs.settings.map(t=>t[0])};
 function leaveAgentEditor() {
   if (editor) void editor.flush();
   editor = null;
@@ -330,6 +336,13 @@ function route(){ const [key,tab,project]=location.hash.slice(1).split('/');
   if (key === 'my-demands' && c.access?.agency) { location.replace('#agency/my-demands'); return; }
   // The AI Studio now lives inside Sites: old links keep working.
   if (key === 'studio') { location.replace(tab === 'project' && project ? `#sites/editor/${project}` : tab === 'build' ? '#sites/build' : '#sites/funnels'); return; }
+  if (key === 'sites') {
+    if (tab === 'lives' || tab === 'live') {
+      location.replace(can('lives') ? tab === 'live' && project ? liveStudioHash(project) : '#lives' : can('sites') ? '#sites' : '#lives');
+      return;
+    }
+    if (!can('sites') && can('lives')) { location.replace('#lives'); return; }
+  }
   const view = key === 'link' && allowedView('client-chats') ? 'link'
     : Object.hasOwn(screens,key) && allowedView(key) ? key : '';
   if (!view) {
@@ -338,8 +351,7 @@ function route(){ const [key,tab,project]=location.hash.slice(1).split('/');
     app.innerHTML = `<main class="boot boot-error"><h1>Nenhum módulo disponível</h1><p>Seu acesso a esta subconta está ativo. Solicite as permissões necessárias à sua agência.</p><div class="inline-gap"><button class="secondary" data-act="workspaces">Trocar de workspace</button>${c.access?.agency ? '<a class="secondary" href="#agency/dashboard">Visão da agência</a>' : ''}</div></main>`;
     return;
   }
-  const rawTab=view==='sites'&&!can('sites')&&!liveTabIds.includes(tab)?'lives':view==='sites'&&!can('lives')&&liveTabIds.includes(tab)?'':tab;
-  const nextTab=view==='link'?rawTab||'':view==='ask'?(/^[\w-]{4,80}$/.test(tab||'')?tab:''):view==='reporting'?(validTabs.reporting.includes(tab)?tab:'reports'):validTabs[view]?.includes(rawTab)?rawTab:'';
+  const nextTab=view==='link'?tab||'':view==='ask'?(/^[\w-]{4,80}$/.test(tab||'')?tab:''):view==='reporting'?(validTabs.reporting.includes(tab)?tab:'reports'):validTabs[view]?.includes(tab)?tab:'';
   const automationId = view === 'automation' ? project || '' : '';
   const opportunityViews = ['', 'pipeline', 'list'];
   const switchingOpportunityView = c.view === 'opportunities' && view === c.view &&
