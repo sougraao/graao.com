@@ -193,7 +193,7 @@ function draw(message = '') {
     ${signedIn ? (profileView ? (community ? `<div class="cp-cm cp-cm-solo">${profileBody()}</div>` : profileBody()) : community ? communityPage(community, cmUi) : course ? (courseView === 'page' ? coursePage(course, bar).replace('Meus cursos</button>', `${cmReturn ? 'Academia' : 'Meus cursos'}</button>`) : player(course)) : `<section class="cp-public-welcome">
       <h1>${member?.name ? `Olá, ${h(member.name)}` : 'Bem-vindo ao portal'}</h1>
       ${introduction ? `<p>${h(introduction)}</p>` : ''}
-      ${portal?.profiles ? `<div class="cp-public-me">${switcher(cmUi.mine, cmUi.switcherOpen === 'home', 'home')}<a href="#perfil=eu" class="cp-public-link">${icon('user', 15)} Meu perfil</a></div>` : ''}</section>${library(courses)}${communityCards(portal?.communities)}${loyaltyCard(portal?.loyalty, redeemed)}${uploadCard(portal?.files)}${pushCard()}`) :
+      ${portal?.profiles ? `<div class="cp-public-me">${switcher(cmUi.mine, cmUi.switcherOpen === 'home', 'home')}<a href="#perfil=eu" class="cp-public-link">${icon('contacts', 15)} Meu perfil</a></div>` : ''}</section>${library(courses)}${communityCards(portal?.communities)}${loyaltyCard(portal?.loyalty, redeemed)}${uploadCard(portal?.files)}${pushCard()}`) :
       visiting ? visitorPage(visit, cmUi, visitSent) : `<section class="cp-public-card cp-signin"><div class="cp-course-icon">${icon('key',24)}</div>
         <h1>Acesse seu portal</h1>
         ${access ? '<p>Confirme para entrar com o seu link de acesso.</p><button type="button" class="cp-public-primary" data-portal-public="enter">Entrar no portal</button>' :

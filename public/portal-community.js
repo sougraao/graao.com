@@ -189,7 +189,7 @@ export function communityPage(view, ui, now = Date.now()) {
   const { group, membership } = view;
   // Names and photos link to the member profile only when this member has an account (the server says so).
   profileUi.on = Boolean(view.profiles);
-  const me = place => view.profiles ? `<div class="cp-cm-me">${switcher(ui.mine, ui.switcherOpen === place, place)}<a href="#perfil=eu" class="cp-public-link">${icon('user', 15)} Meu perfil</a></div>` : '';
+  const me = place => view.profiles ? `<div class="cp-cm-me">${switcher(ui.mine, ui.switcherOpen === place, place)}<a href="#perfil=eu" class="cp-public-link">${icon('contacts', 15)} Meu perfil</a></div>` : '';
   const status = membership?.status, member = status === 'active' && !membership.expired;
   const tabs = (group.tabs || withTestimonialsTab(undefined)).filter(tab => tab.visible !== false);
   const tab = tabs.some(row => row.key === ui.tab) ? ui.tab : tabs[0]?.key || 'discussion';
