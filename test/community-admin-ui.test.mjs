@@ -1,0 +1,73 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { moderationTab, personalityInput, readSettings, settingsSections } from '../ui/community-admin.js';
+
+const others = [{ id: 'g1', name: 'Clube', active: true }, { id: 'g2', name: 'Vizinha', active: true }, { id: 'g3', name: 'Parada', active: false }];
+
+test('Settings show style, pattern, discussion layout and the Personalidade section', () => {
+  const html = settingsSections({ id: 'g1', name: 'Clube', style: 'nostalgic', pattern: 'stars', category: 'Música', luck: { enabled: true, phrases: ['Oi'] }, related: ['g2'] },
+    { communities: others });
+  assert.match(html, /name="style" value="nostalgic" checked/);
+  assert.equal((html.match(/name="pattern"/g) || []).length, 6);
+  assert.match(html, /name="pattern" value="stars" checked/);
+  assert.match(html, /name="discussionLayout" value="forum" checked/);
+  assert.match(html, /id="ca-personality"/);
+  assert.match(html, /data-id="ca-personality"/);
+  const category = html.match(/name="category"[^>]*>([\s\S]*?)<\/select>/)[1];
+  assert.equal((category.match(/<option/g) || []).length, 16);
+  assert.match(category, /<option value="Música" selected>/);
+  assert.match(html, /name="luck.enabled" checked/);
+  assert.match(html, /name="luck.phrases"[^>]*>Oi<\/textarea>/);
+  assert.match(html, /1\/60/);
+  assert.match(html, /name="related.id" value="g2" checked/);
+  assert.doesNotMatch(html, /name="related.id" value="(g1|g3)"/);
+  assert.match(html, /Realce/);
+  assert.match(html, /data-ca-preview[^>]*data-style="nostalgic" data-pattern="stars"/);
+});
+
+test('A group saved before opens the editor as today: modern, no pattern, feed', () => {
+  const html = settingsSections({ id: 'g1', name: 'Clube' }, { communities: others });
+  assert.match(html, /name="style" value="modern" checked/);
+  assert.match(html, /name="pattern" value="none" checked/);
+  assert.match(html, /name="discussionLayout" value="feed" checked/);
+  assert.match(html, /<option value="" selected>Sem categoria/);
+  assert.doesNotMatch(html, /name="luck.enabled" checked/);
+  assert.match(html, /name="related.id" value="g2">/);
+});
+
+test('No other community: the related list says so', () => {
+  assert.match(settingsSections({ id: 'g1', name: 'Clube' }, { communities: [{ id: 'g1', name: 'Clube', active: true }] }), /Nenhuma outra comunidade ativa/);
+});
+
+test('Moderation lists pending testimonials with approve and reject', () => {
+  const c = { s: { profile: { timezone: 'America/Sao_Paulo' } } };
+  const html = moderationTab(c, { queue: [], testimonials: [{ id: 't1', name: 'Ana', body: 'Amo', created: '2026-12-08T12:00:00Z', status: 'pending' },
+    { id: 't2', name: 'Bia', body: 'Já foi', created: '2026-12-07T12:00:00Z', status: 'approved' }] });
+  assert.match(html, /data-cm="mod-testimonial" data-act="approve" data-id="t1"/);
+  assert.match(html, /data-cm="mod-testimonial" data-act="reject" data-id="t1"/);
+  assert.doesNotMatch(html, /data-id="t2"/);
+  assert.match(html, /Amo/);
+  assert.match(moderationTab(c, { queue: [], testimonials: [] }), /Nenhum depoimento esperando/);
+  assert.match(moderationTab(c, { queue: [] }), /Nenhum depoimento esperando/);
+});
+
+test('Switching to Nostálgico suggests the forum and the luck of the day; the counter follows the lines', () => {
+  const forum = { checked: false }, luck = { checked: false }, count = { textContent: '' };
+  const form = { querySelector: selector => ({ '[name="discussionLayout"][value="forum"]': forum, '[name="luck.enabled"]': luck, '[data-ca-luck-count]': count })[selector] };
+  personalityInput(form, { name: 'style', value: 'modern', checked: true, matches: () => false });
+  assert.deepEqual([forum.checked, luck.checked], [false, false]);
+  personalityInput(form, { name: 'style', value: 'nostalgic', checked: true, matches: () => false });
+  assert.deepEqual([forum.checked, luck.checked], [true, true]);
+  personalityInput(form, { name: 'luck.phrases', value: 'Um\n\n  Dois \n', matches: selector => selector === '[data-ca-luck]' });
+  assert.equal(count.textContent, '2/60');
+});
+
+test('readSettings sends the personality fields', () => {
+  const values = { style: 'nostalgic', pattern: 'dots', discussionLayout: 'forum', category: 'Música', 'luck.enabled': 'on', 'luck.phrases': 'Um\r\n\r\nDois', 'related.id': ['g2', 'g3'] };
+  const listOf = name => [values[name]].flat().filter(value => value !== undefined);
+  globalThis.FormData = class { get(name) { return listOf(name)[0] ?? null; } getAll(name) { return listOf(name); } has(name) { return name in values; } };
+  const form = { querySelector: () => null, querySelectorAll: () => [] };
+  const out = readSettings(form);
+  assert.deepEqual({ style: out.style, pattern: out.pattern, discussionLayout: out.discussionLayout, category: out.category, luck: out.luck, related: out.related },
+    { style: 'nostalgic', pattern: 'dots', discussionLayout: 'forum', category: 'Música', luck: { enabled: true, phrases: ['Um', 'Dois'] }, related: ['g2', 'g3'] });
+});
