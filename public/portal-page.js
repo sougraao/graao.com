@@ -1,5 +1,5 @@
 import { icon } from './icons.js';
-import { communityCards, communityPage } from './portal-community.js';
+import { communityCards, communityPage, visitorPage } from './portal-community.js';
 import { themeMode, themeStyle } from './community-data.js';
 import { smoothScroll } from './portal-smooth-scroll.js';
 import { loyaltyCard } from './portal-loyalty.js';
@@ -14,12 +14,15 @@ const day = value => new Intl.DateTimeFormat('pt-BR',{ day:'2-digit', month:'sho
 
 let access = null;
 function readAccessLink() {
-  const token = new URLSearchParams(location.hash.slice(1)).get('access');
+  const hash = new URLSearchParams(location.hash.slice(1)), token = hash.get('access');
   if (token === null) return false;
   access = token;
-  history.replaceState(null,'',location.pathname);
+  // The community the link opens on stays in the address: the page opens it after signing in (and on a reload).
+  const target = hash.get('comunidade');
+  history.replaceState(null,'',location.pathname + location.search + (target ? `#comunidade=${encodeURIComponent(target)}` : ''));
   return true;
 }
+const targetCommunity = () => new URLSearchParams(location.search).get('comunidade') || new URLSearchParams(location.hash.slice(1)).get('comunidade');
 readAccessLink();
 
 async function api(route, body) {
@@ -88,6 +91,12 @@ function player(course) {
 }
 
 let portal, course, community = null, courseView = 'lesson', redeemed = null;
+// A community link opened without a portal session: the group as anyone sees it, and the address the link was sent to.
+let visit = null, visitSent = '';
+const loadVisit = async () => {
+  const id = targetCommunity();
+  visit = id ? await api(`community-visit/${encodeURIComponent(id)}`).catch(() => null) : null;
+};
 // A course opened from a community's Academia goes back there, not to the portal home.
 let cmReturn = '';
 // The member's light/dark choice for communities lives in this browser only.
@@ -140,10 +149,12 @@ function draw(message = '') {
   const { title, introduction, color, signedIn, courses, member } = portal || { title: 'Portal do cliente' };
   document.title = community ? `${community.group.name} · ${title}` : course ? `${course.name} · ${title}` : title;
   if (/^#[\da-f]{6}$/i.test(color)) document.body.style.setProperty('--portal-color',color);
-  paintCommunity(community?.group);
+  const visiting = !signedIn && !access && visit;
+  if (visiting) document.title = `${visit.community.name} · ${title}`;
+  paintCommunity(community?.group || (visiting ? visit.community : null));
   cmUi.me = member?.name || '';
   cmUi.mePhoto = member?.photo || '';
-  root.innerHTML = `<div class="cp-public-shell ${course || community ? 'cp-wide' : ''}"><header class="cp-public-header">
+  root.innerHTML = `<div class="cp-public-shell ${course || community || visiting ? 'cp-wide' : ''}"><header class="cp-public-header">
       <div class="cp-public-brand">${icon('lock',20)}<span>${h(title)}</span></div>
       ${signedIn ? '<button type="button" class="cp-public-link" data-portal-public="logout">Sair</button>' : ''}
     </header>
@@ -151,7 +162,7 @@ function draw(message = '') {
     ${signedIn ? (community ? communityPage(community, cmUi) : course ? (courseView === 'page' ? coursePage(course, bar).replace('Meus cursos</button>', `${cmReturn ? 'Academia' : 'Meus cursos'}</button>`) : player(course)) : `<section class="cp-public-welcome">
       <h1>${member?.name ? `Olá, ${h(member.name)}` : 'Bem-vindo ao portal'}</h1>
       ${introduction ? `<p>${h(introduction)}</p>` : ''}</section>${library(courses)}${communityCards(portal?.communities)}${loyaltyCard(portal?.loyalty, redeemed)}${uploadCard(portal?.files)}${pushCard()}`) :
-      `<section class="cp-public-card cp-signin"><div class="cp-course-icon">${icon('key',24)}</div>
+      visiting ? visitorPage(visit, cmUi, visitSent) : `<section class="cp-public-card cp-signin"><div class="cp-course-icon">${icon('key',24)}</div>
         <h1>Acesse seu portal</h1>
         ${access ? '<p>Confirme para entrar com o seu link de acesso.</p><button type="button" class="cp-public-primary" data-portal-public="enter">Entrar no portal</button>' :
           `<p>Peça um link de acesso à equipe responsável por seus cursos.</p><button type="button" class="cp-public-ghost" data-portal-public="admin-enter">${icon('user',16)} Entrar como equipe / administrador</button>`}</section>`}
@@ -173,6 +184,12 @@ const openCourse = async (id, lesson = '') => {
 root.addEventListener('click', async event => {
   const button = event.target.closest('button');
   if (!button || button.type === 'submit') return;
+  if (button.dataset.cmVisit === 'again') {
+    visitSent = '';
+    draw();
+    root.querySelector('.cp-cm-visit-form input[name="email"]')?.focus();
+    return;
+  }
   if (button.dataset.portalPush !== undefined) {
     button.disabled = true;
     try { await enablePush(); button.textContent = 'Notificações ativadas'; }
@@ -200,8 +217,10 @@ root.addEventListener('click', async event => {
     } else if (action === 'logout') {
       await api('logout',{});
       course = null;
+      community = null;
       cmReturn = '';
       portal = await api('home');
+      await loadVisit();
     } else if (action === 'back' && cmReturn) {
       course = null;
       const id = cmReturn;
@@ -330,6 +349,27 @@ function confirmDelete(button) {
 }
 
 root.addEventListener('submit', async event => {
+  const visitForm = event.target.closest('[data-cm-visit-form]');
+  if (visitForm && visit) {
+    event.preventDefault();
+    const { name, email } = visitForm.elements, submit = visitForm.querySelector('button[type="submit"]');
+    const fail = (text, field) => {
+      visitForm.querySelector('.cp-public-error')?.remove();
+      visitForm.insertAdjacentHTML('afterbegin', `<p class="cp-public-error" role="alert">${h(text)}</p>`);
+      if (field) { field.setAttribute('aria-invalid', 'true'); field.focus(); }
+    };
+    const address = email.value.trim();
+    if (!/^[^\s@,<>]+@[^\s@,<>]+\.[^\s@,<>]+$/.test(address)) return fail('Informe um e-mail válido.', email);
+    email.removeAttribute('aria-invalid');
+    submit.disabled = true;
+    try {
+      await api(`community-visit/${encodeURIComponent(visit.community.id)}`, { name: name.value, email: address });
+      visitSent = address;
+      draw();
+      root.querySelector('.cp-cm-visit-sent h2')?.focus();
+    } catch (error) { submit.disabled = false; fail(error.message); }
+    return;
+  }
   const upload = event.target.closest('[data-portal-upload]');
   if (upload) {
     event.preventDefault();
@@ -403,21 +443,29 @@ window.addEventListener('hashchange', () => {
 });
 
 try {
+  let entered = false;
   if (access !== null) {
     try {
       await api('exchange', { token: access });
       access = null;
+      entered = true;
     } catch {}
   }
   portal = await api('home');
   const query = new URLSearchParams(location.search);
-  const hash = new URLSearchParams(location.hash.slice(1));
-  const targetCommunity = query.get('comunidade') || hash.get('comunidade');
-  if (targetCommunity && portal?.signedIn) {
+  const target = targetCommunity();
+  if (target && portal?.signedIn) {
     Object.assign(cmUi, { tab: 'discussion', channel: '', period: '30', feed: 'recent', openComments: new Set() });
-    await loadCommunity(targetCommunity);
+    await loadCommunity(target);
     cmUi.tab = (community?.group?.tabs || []).find(tab => tab.visible !== false)?.key || 'discussion';
-  }
+    // Arriving from the link the visitor asked for: a free group with no entry questions is joined (or, private, asked
+    // for) right away; questions and paid plans stay on the page for the member to answer or choose.
+    const { group, membership } = community || {};
+    if (entered && group && !membership && group.access !== 'paid' && !(group.questions || []).length) {
+      await communityAction({ action: 'join', answers: [] });
+      portal = await api('home');
+    }
+  } else if (target && !access) await loadVisit();
   const ticket = query.get('evento'), plan = query.get('plano');
   if (ticket || plan) history.replaceState(null, '', location.pathname + location.hash);
   draw(ticket === 'pago' ? 'Pagamento recebido. Seu ingresso aparece na aba Eventos da comunidade assim que o pagamento for confirmado.' : ticket === 'voltou' ? 'O pagamento do ingresso não foi concluído. Você pode tentar de novo na aba Eventos.'
