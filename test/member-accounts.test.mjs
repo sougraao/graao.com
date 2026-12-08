@@ -402,3 +402,11 @@ test('Pass limit: 20 per hour per account', async t => {
   const blocked = await h.pass(ana, { workspaceId: w2, communityId: p });
   assert.deepEqual([blocked.status, blocked.body.error], [429, 'Muitas trocas de comunidade em pouco tempo. Aguarde alguns minutos.']);
 });
+
+test('The profile screens are served to the portal', async t => {
+  const h = await setup(t);
+  const served = await fetch(`${h.base}/portal-profile.js`);
+  assert.equal(served.status, 200);
+  assert.match(served.headers.get('content-type'), /javascript/);
+  assert.match(await served.text(), /export function profilePage/);
+});

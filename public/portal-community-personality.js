@@ -2,7 +2,7 @@
 // since when), the luck of the day, counters beside the sections, members as a grid of photos, related
 // communities and the members' testimonials about the community.
 import { icon } from './icons.js';
-import { avatar, dateShort, empty, h, relativeTime } from './portal-community-feed.js';
+import { avatar, dateShort, empty, h, personLink, relativeTime } from './portal-community-feed.js';
 
 const firstName = name => String(name || '').trim().split(/\s+/)[0] || 'Membro';
 const initial = name => String(name || '').trim()[0]?.toUpperCase() || '?';
@@ -58,8 +58,8 @@ export function navCount(view, key) {
 
 /** Members as rounded squares with their photo (or initials) and first name. */
 export function memberGrid(members, limit = Infinity) {
-  return `<ul class="cp-cm-grid">${members.slice(0, limit).map(member => `<li title="${h(member.name)}">${avatar({ name: member.name, photo: member.photo })}
-    <span class="cp-cm-grid-name">${h(firstName(member.name))}</span>${member.role === 'moderator' ? '<small>Moderação</small>' : ''}</li>`).join('')}</ul>`;
+  return `<ul class="cp-cm-grid">${members.slice(0, limit).map(member => `<li title="${h(member.name)}">${personLink(member, `${avatar({ name: member.name, photo: member.photo })}
+    <span class="cp-cm-grid-name">${h(firstName(member.name))}</span>`)}${member.role === 'moderator' ? '<small>Moderação</small>' : ''}</li>`).join('')}</ul>`;
 }
 
 /** Related communities of the same account: each opens in this portal (as a visitor preview when not a member). */
@@ -71,7 +71,7 @@ export function relatedBlock(view) {
 }
 
 const quote = (row, now) => `<li class="cp-cm-quote">${avatar({ name: row.name, photo: row.photo }, 'sm')}
-  <div><p>${h(row.body)}</p><small>${h(row.name)}${row.created ? ` · ${h(relativeTime(row.created, now))}` : ''}</small></div></li>`;
+  <div><p>${h(row.body)}</p><small>${personLink(row, h(row.name))}${row.created ? ` · ${h(relativeTime(row.created, now))}` : ''}</small></div></li>`;
 
 /** The right-hand block: up to 3 approved testimonials (the caller adds "Ver tudo"). */
 export function testimonialsBlock(view, title = 'Depoimentos', now = Date.now()) {

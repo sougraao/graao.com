@@ -280,3 +280,17 @@ test('Testimonials tab: form for the member, pending list only for moderators', 
   assert.match(queue, /data-cm-public="testimonial-review" data-id="t9" data-value="approve"/);
   assert.match(queue, /data-cm-public="testimonial-review" data-id="t9" data-value="reject"/);
 });
+
+test('Names link to the profile only when profiles are on', () => {
+  const view = makeView({ posts: [post('p1', { author: { ...author('Ana'), memberId: 'm-ana' }, comments: [{ id: 'c1', body: 'Oi', created: ago(60e3), held: '', reports: 0, reported: false,
+    author: { ...author('Bia'), memberId: 'm-bia' }, likes: 0, liked: false, mine: false, canDelete: false }] })] });
+  view.members = view.members.map(row => ({ ...row, memberId: `m-${row.name.toLowerCase()}` }));
+  ui.openComments = new Set(['p1']);
+  const on = communityPage({ ...view, profiles: true }, ui, NOW);
+  for (const id of ['m-ana', 'm-bia']) assert.match(on, new RegExp(`href="#perfil=${id}"`));
+  assert.match(on, /href="#perfil=eu"/, 'Meu perfil');
+  assert.match(on, /class="cp-switcher"/);
+  const off = communityPage({ ...view, profiles: false }, ui, NOW);
+  assert.doesNotMatch(off, /#perfil=|cp-switcher/);
+  delete ui.openComments;
+});

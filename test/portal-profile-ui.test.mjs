@@ -1,0 +1,46 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { myProfileForm, personLink, profilePage, profileUi, switcher } from '../ui/portal-profile.js';
+
+const ana = { memberId: 'm1', mine: false, name: 'Ana Souza', photo: '', headline: 'Corredora', city: 'Recife', occupation: 'Nutricionista',
+  interests: ['Corrida'], link: 'https://ana.test', memberSince: '2026-03-01T00:00:00Z', groups: [{ id: 'g1', name: 'Clube', common: true }, { id: 'g2', name: 'Outro', common: false }] };
+
+test('Profile page shows the account fields, common badge and back button; no e-mail', () => {
+  const html = profilePage(ana);
+  for (const bit of ['Ana Souza', 'Corredora', 'Recife', 'Nutricionista', 'Corrida', 'em comum', 'profile-back', 'noopener', 'Membro desde', 'Clube', 'Outro']) assert.ok(html.includes(bit), bit);
+  assert.equal(html.match(/em comum/g).length, 1);
+  assert.doesNotMatch(html, /Editar perfil/);
+  assert.match(profilePage({ ...ana, mine: true }), /href="#perfil=eu"[^>]*>[^<]*Editar perfil/);
+  assert.match(profilePage({ ...ana, photo: '/fotos-perfil/abcdefghijklmnopqrstuv.jpg' }), /<img src="\/fotos-perfil\/abcdefghijklmnopqrstuv\.jpg"/);
+  assert.doesNotMatch(profilePage({ ...ana, link: '', city: '', interests: [] }), /noopener|cp-profile-interests/);
+});
+
+test('My profile form: the account limits, wall choice, photo only with upload, and the delete warning', () => {
+  const html = myProfileForm({ ...ana, mine: true, wallOpen: false, photoUpload: false }, { current: [{ communityId: 'g1', name: 'Clube', status: 'active' }], others: [] });
+  for (const bit of ['name="name"', 'maxlength="80"', 'maxlength="120"', 'value="Corrida"', 'name="wallOpen"', 'Receber recados no meu perfil', 'data-portal-public="profile-delete"',
+    'Apaga sua conta e seu perfil em todas as comunidades. O que você escreveu nas comunidades continua lá.', 'data-community="g1"']) assert.ok(html.includes(bit), bit);
+  assert.doesNotMatch(html, /name="wallOpen" checked/);
+  assert.doesNotMatch(html, /Trocar foto/);
+  assert.match(myProfileForm({ ...ana, mine: true, wallOpen: true, photoUpload: true }, null), /Trocar foto/);
+});
+
+test('Switcher groups other workspaces and marks pending requests', () => {
+  const html = switcher({ current: [{ communityId: 'g1', name: 'Clube', status: 'active' }], others: [{ workspaceName: 'Academia', items: [{ workspaceId: 'w2', communityId: 'g9', name: 'Corrida', status: 'requested' }] }] }, true);
+  assert.match(html, /<details class="cp-switcher"[^>]* open/);
+  assert.match(html, /data-community="g1"/);
+  assert.match(html, /data-portal-public="switch"[^>]*data-workspace="w2"/);
+  assert.match(html, /Academia/);
+  assert.match(html, /aguardando aprovação/);
+  const gone = switcher({ current: [], others: [{ workspaceName: 'Academia', items: [{ workspaceId: 'w2', communityId: 'g9', name: 'Corrida', status: 'active', unavailable: true }] }] }, true);
+  assert.match(gone, /disabled[^>]*>[\s\S]*indisponível/);
+  assert.match(switcher(null, false), /Minhas comunidades/);
+  assert.doesNotMatch(switcher(null, false), / open/);
+});
+
+test('Person links only when profiles are on and the person has a member id', () => {
+  profileUi.on = true;
+  assert.equal(personLink({ memberId: 'm1', name: 'Ana' }, '<b>Ana</b>'), '<a href="#perfil=m1" class="cp-person"><b>Ana</b></a>');
+  assert.equal(personLink({ name: 'Equipe', staff: true }, 'Equipe'), 'Equipe');
+  profileUi.on = false;
+  assert.equal(personLink({ memberId: 'm1', name: 'Ana' }, 'Ana'), 'Ana');
+});

@@ -378,3 +378,34 @@ body.cp-cm-on:has(.cp-cm[data-pattern="stars"]){background-image:radial-gradient
   .cp-cm-composer-fields{grid-template-columns:minmax(0,1fr)}
   .cp-cm .cp-post-share span,.cp-cm .cp-comment-form button span{display:none}
 }
+
+/* Perfil do membro: nomes e fotos como links, "Minhas comunidades" e "Meu perfil" (lateral e faixa do Nostálgico),
+   e a página do perfil aberta por cima da comunidade, numa coluna só. */
+.cp-cm-faces .cp-person{display:inline-flex;margin-left:-8px}
+.cp-cm-faces .cp-person:first-child{margin-left:0}
+.cp-cm-faces .cp-person .cp-avatar{margin-left:0}
+.cp-cm-grid .cp-person{display:grid;justify-items:center;gap:5px;min-width:0}
+.cp-cm-mini li .cp-person{min-width:0;overflow:hidden}
+.cp-cm-mini li .cp-person strong{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cp-cm-me{display:grid;gap:6px}
+.cp-cm-me>.cp-public-link{justify-self:start;font-size:13px;font-weight:650;text-decoration:none}
+.cp-cm .cp-switcher>summary{border-color:var(--c-line);background:var(--c-surface);color:var(--c-text);font-size:13px}
+.cp-cm .cp-switcher>summary:focus-visible{outline-color:var(--c-accent)}
+.cp-cm .cp-switcher-list button:hover:not(:disabled){background:var(--c-hover)}
+.cp-cm .cp-switcher-list small,.cp-cm .cp-switcher-body h3{color:var(--c-muted)}
+.cp-cm-band .cp-cm-me{display:flex;align-items:center;gap:12px;flex:none;margin-left:auto}
+.cp-cm-band .cp-switcher{position:relative}
+.cp-cm .cp-cm-band .cp-switcher>summary{border-color:color-mix(in srgb,currentColor 35%,transparent);background:none;color:inherit}
+.cp-cm-band .cp-switcher-body{position:absolute;top:calc(100% + 6px);right:0;z-index:20;width:280px;max-height:60vh;overflow:auto;margin:0;padding:10px;border:1px solid var(--c-line);border-radius:14px;
+  background:var(--c-surface);color:var(--c-text);box-shadow:0 12px 32px rgb(0 0 0 / .18)}
+.cp-cm .cp-cm-band .cp-switcher-list button{padding:7px 8px;border-radius:10px;color:var(--c-text);font-size:14px;font-weight:500}
+.cp-cm .cp-cm-band .cp-switcher-list button:hover:not(:disabled){background:var(--c-hover)}
+.cp-cm .cp-cm-band .cp-cm-me>.cp-public-link{color:inherit}
+.cp-cm.cp-cm-solo{grid-template-columns:minmax(0,760px);justify-content:center}
+.cp-cm .cp-profile{margin:0}
+.cp-cm .cp-avatar-xl{width:96px;height:96px;font-size:32px}
+.cp-cm .cp-profile-check input{width:18px;height:18px;padding:0}
+.cp-cm .cp-profile-photo-pick input{width:1px;padding:0}
+.cp-cm .cp-profile-groups>ul li>span:not(.cp-tag):not(.cp-switcher-tile){color:var(--c-text)}
+.cp-cm .cp-danger-ghost{color:#c2264f}
+@media (max-width:600px){.cp-cm .cp-avatar-xl{width:72px;height:72px;font-size:24px}}

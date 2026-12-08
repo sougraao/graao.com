@@ -6,6 +6,7 @@ import { smoothScroll } from './portal-smooth-scroll.js';
 import { loyaltyCard } from './portal-loyalty.js';
 import { assignmentBlock, certificateLink, coursePage, instructorCard, liveBlock, nextLessonCard, quizAnswers, quizBlock, themed } from './portal-course-extra.js';
 import { askText, showCopy, tell } from './ask.js';
+import { cropPhoto, myProfileForm, profilePage, switcher } from './portal-profile.js';
 
 const root = document.querySelector('#portal');
 const workspace = location.pathname.split('/')[2];
@@ -102,7 +103,34 @@ const loadVisit = async () => {
 let cmReturn = '';
 // The member's light/dark choice for communities lives in this browser only.
 const savedMode = () => { try { const value = localStorage.getItem('graao:cm-mode'); return value === 'light' || value === 'dark' ? value : ''; } catch { return ''; } };
-const cmUi = { tab: 'discussion', channel: '', period: '30', feed: 'recent', openComments: new Set(), topic: '', composing: false, mode: savedMode() };
+const cmUi = { tab: 'discussion', channel: '', period: '30', feed: 'recent', openComments: new Set(), topic: '', composing: false, mode: savedMode(), mine: null, switcherOpen: '' };
+// A member profile opened from a name (#perfil=<id>) or "Meu perfil" (#perfil=eu), drawn over the page it came from.
+let profileView = null;
+const profileFromHash = () => {
+  if (!location.hash.startsWith('#perfil=')) return '';
+  try { return decodeURIComponent(location.hash.slice(8)); } catch { return ''; }
+};
+// Leaving a profile puts back the address of what is underneath (the open community, or the portal home).
+const leaveProfileHash = () => history.replaceState(null, '', location.pathname + location.search + (community ? `#comunidade=${encodeURIComponent(community.group.id)}` : ''));
+async function showProfile(id) {
+  if (!portal?.signedIn) return;
+  try {
+    if (id === 'eu') {
+      const [profile, list] = await Promise.all([api('profile'), cmUi.mine && !cmUi.mine.error ? cmUi.mine : api('my-communities').catch(error => ({ error: error.message }))]);
+      cmUi.mine = list;
+      profileView = { profile, mine: true };
+    } else profileView = { profile: await api(`profile/${encodeURIComponent(id)}`) };
+    draw();
+    root.querySelector('.cp-profile h1')?.focus();
+  } catch (error) {
+    if (error.status === 401) { community = null; if (portal) portal.signedIn = false; }
+    profileView = null;
+    leaveProfileHash();
+    draw(error.message);
+  }
+}
+// The page's own message after an action that worked (the profile saved, the photo changed, the profile deleted).
+const okNotice = text => root.querySelector('.cp-public-header')?.insertAdjacentHTML('afterend', `<p class="cp-public-ok" role="status">${h(text)}</p>`);
 const uploadCard = files => `<section class="cp-public-card cp-upload"><h2>${icon('upload', 18)} Enviar um arquivo para a equipe</h2>
   <p>Imagem, vídeo, áudio, PDF, TXT ou CSV de até 700 KB.</p>
   <form data-portal-upload><label class="cp-sr" for="cp-upload-file">Arquivo</label><input id="cp-upload-file" type="file" name="file" required accept="image/png,image/jpeg,image/gif,image/webp,video/mp4,video/webm,audio/mpeg,audio/wav,audio/ogg,application/pdf,text/plain,text/csv">
@@ -160,14 +188,19 @@ function draw(message = '') {
       ${signedIn ? '<button type="button" class="cp-public-link" data-portal-public="logout">Sair</button>' : ''}
     </header>
     ${message ? `<p class="cp-public-error" role="alert">${h(message)}</p>` : ''}
-    ${signedIn ? (community ? communityPage(community, cmUi) : course ? (courseView === 'page' ? coursePage(course, bar).replace('Meus cursos</button>', `${cmReturn ? 'Academia' : 'Meus cursos'}</button>`) : player(course)) : `<section class="cp-public-welcome">
+    ${signedIn ? (profileView ? (community ? `<div class="cp-cm cp-cm-solo">${profileBody()}</div>` : profileBody()) : community ? communityPage(community, cmUi) : course ? (courseView === 'page' ? coursePage(course, bar).replace('Meus cursos</button>', `${cmReturn ? 'Academia' : 'Meus cursos'}</button>`) : player(course)) : `<section class="cp-public-welcome">
       <h1>${member?.name ? `Olá, ${h(member.name)}` : 'Bem-vindo ao portal'}</h1>
-      ${introduction ? `<p>${h(introduction)}</p>` : ''}</section>${library(courses)}${communityCards(portal?.communities)}${loyaltyCard(portal?.loyalty, redeemed)}${uploadCard(portal?.files)}${pushCard()}`) :
+      ${introduction ? `<p>${h(introduction)}</p>` : ''}
+      ${portal?.profiles ? `<div class="cp-public-me">${switcher(cmUi.mine, cmUi.switcherOpen === 'home', 'home')}<a href="#perfil=eu" class="cp-public-link">${icon('user', 15)} Meu perfil</a></div>` : ''}</section>${library(courses)}${communityCards(portal?.communities)}${loyaltyCard(portal?.loyalty, redeemed)}${uploadCard(portal?.files)}${pushCard()}`) :
       visiting ? visitorPage(visit, cmUi, visitSent) : `<section class="cp-public-card cp-signin"><div class="cp-course-icon">${icon('key',24)}</div>
         <h1>Acesse seu portal</h1>
         ${access ? '<p>Confirme para entrar com o seu link de acesso.</p><button type="button" class="cp-public-primary" data-portal-public="enter">Entrar no portal</button>' :
           `<p>Peça um link de acesso à equipe responsável por seus cursos.</p><button type="button" class="cp-public-ghost" data-portal-public="admin-enter">${icon('user',16)} Entrar como equipe / administrador</button>`}</section>`}
   </div>`;
+}
+
+function profileBody() {
+  return profileView.mine ? myProfileForm(profileView.profile, cmUi.mine) : profilePage(profileView.profile);
 }
 
 const loadCommunity = async id => {
@@ -199,7 +232,7 @@ root.addEventListener('click', async event => {
   }
   const action = button.dataset.portalPublic;
   button.disabled = true;
-  let focus = '';
+  let focus = '', notice = '', done = '';
   try {
     if (action === 'enter') {
       await api('exchange',{ token:access });
@@ -215,10 +248,38 @@ root.addEventListener('click', async event => {
         await loadCommunity(targetCommunity);
         cmUi.tab = (community?.group?.tabs || []).find(tab => tab.visible !== false)?.key || 'discussion';
       }
+    } else if (action === 'profile-back') {
+      profileView = null;
+      leaveProfileHash();
+      focus = community ? '.cp-cm h1' : '.cp-public-welcome h1';
+    } else if (action === 'profile-delete') {
+      if (!confirmDelete(button)) return;
+      await api('profile', { action: 'delete' });
+      profileView = null; cmUi.mine = null; cmUi.switcherOpen = '';
+      leaveProfileHash();
+      portal = await api('home');
+      if (community) await loadCommunity(community.group.id);
+      done = 'Seu perfil foi apagado.';
+    } else if (action === 'switch') {
+      const { workspace: workspaceId, community: communityId } = button.dataset;
+      try {
+        const { url } = await api('switch', { workspaceId, communityId });
+        location.assign(url);
+        return;
+      } catch (error) {
+        if (error.status !== 410) throw error;
+        // The community closed (or the other portal did): the item stays in the list, unavailable.
+        for (const group of cmUi.mine?.others || []) for (const row of group.items) if (row.workspaceId === workspaceId && row.communityId === communityId) row.unavailable = true;
+        notice = error.message;
+        focus = `[data-switcher="${CSS.escape(button.closest('[data-switcher]')?.dataset.switcher || '')}"] summary`;
+      }
     } else if (action === 'logout') {
       await api('logout',{});
       course = null;
       community = null;
+      profileView = null;
+      cmUi.mine = null;
+      cmUi.switcherOpen = '';
       cmReturn = '';
       portal = await api('home');
       await loadVisit();
@@ -255,8 +316,9 @@ root.addEventListener('click', async event => {
       await openCourse(course.id, button.dataset.lesson);
       focus = '.cp-lesson-title';
     } else if (button.dataset.community) {
-      Object.assign(cmUi, { tab: 'discussion', channel: '', period: '30', feed: 'recent', openComments: new Set(), topic: '', composing: false });
+      Object.assign(cmUi, { tab: 'discussion', channel: '', period: '30', feed: 'recent', openComments: new Set(), topic: '', composing: false, switcherOpen: '' });
       await loadCommunity(button.dataset.community);
+      if (profileView) { profileView = null; leaveProfileHash(); }
       cmUi.tab = (community.group.tabs || []).find(tab => tab.visible !== false)?.key || 'discussion';
       focus = '.cp-cm h1';
     } else if (button.dataset.cmPublic) {
@@ -305,20 +367,22 @@ root.addEventListener('click', async event => {
       else if (verb === 'delete' && !confirmDelete(button)) return;
       else if (['join','leave','like','vote','delete'].includes(verb)) {
         await communityAction({ action: verb, postId: post, commentId: comment, optionId: option });
-        if (verb === 'join' || verb === 'leave') { portal = await api('home'); focus = '.cp-cm h1'; }
+        if (verb === 'join' || verb === 'leave') { portal = await api('home'); cmUi.mine = null; cmUi.switcherOpen = ''; focus = '.cp-cm h1'; }
       }
     } else if (button.dataset.course) {
       await openCourse(button.dataset.course);
       courseView = course.page?.productPage === false ? 'lesson' : 'page';
       focus = '.cp-lesson-title';
     }
-    draw();
-    if (focus) { const target = root.querySelector(focus); if (target && !target.matches('button')) target.setAttribute('tabindex','-1'); target?.focus(); }
+    draw(notice);
+    if (done) okNotice(done);
+    if (focus) { const target = root.querySelector(focus); if (target && !target.matches('button, summary')) target.setAttribute('tabindex','-1'); target?.focus(); }
   } catch (error) {
     if (error.status === 401) {
       access = null;
       course = null;
       community = null;
+      profileView = null;
       if (portal) portal.signedIn = false;
     }
     draw(error.message);
@@ -349,6 +413,38 @@ root.addEventListener('input', event => {
 // A click outside closes an open "⋯" menu.
 // A member photo that fails to load (an expired link) leaves the initials underneath.
 root.addEventListener('error', event => { if (event.target.matches?.('.cp-avatar img')) event.target.remove(); }, true);
+// "Minhas comunidades" fetches the list the first time it opens and keeps it until the member joins or leaves one.
+let loadingMine = false;
+root.addEventListener('toggle', async event => {
+  const box = event.target.closest?.('[data-switcher]');
+  if (!box || !box.matches('details')) return;
+  const place = box.dataset.switcher;
+  // Closed after an error: the next opening tries again. A redraw that keeps it open fetches nothing.
+  if (!box.open) { if (cmUi.switcherOpen === place) cmUi.switcherOpen = ''; if (cmUi.mine?.error) cmUi.mine = null; return; }
+  cmUi.switcherOpen = place;
+  if (cmUi.mine || loadingMine) return;
+  loadingMine = true;
+  try { cmUi.mine = await api('my-communities').catch(error => ({ error: error.message })); } finally { loadingMine = false; }
+  if (cmUi.switcherOpen !== place) return;
+  draw();
+  root.querySelector(`[data-switcher="${CSS.escape(place)}"] summary`)?.focus();
+}, true);
+// A new photo: cut to a square in the browser, then sent; the profile comes back with it.
+root.addEventListener('change', async event => {
+  const input = event.target.closest('[data-profile-photo]');
+  if (!input || !profileView?.mine) return;
+  const box = input.closest('.cp-profile-photo');
+  const fail = text => { box.querySelector('.cp-public-error')?.remove(); box.insertAdjacentHTML('beforeend', `<p class="cp-public-error" role="alert">${h(text)}</p>`); };
+  input.disabled = true;
+  try {
+    const data = await cropPhoto(input.files?.[0]);
+    profileView = { profile: await api('profile', { action: 'photo', data }), mine: true };
+    if (community) await loadCommunity(community.group.id);
+    draw();
+    okNotice('Foto atualizada.');
+    root.querySelector('.cp-profile-photo-pick')?.focus();
+  } catch (error) { input.disabled = false; input.value = ''; fail(error.message); }
+});
 document.addEventListener('click', event => {
   for (const open of root.querySelectorAll('.cp-cm-menu[open]')) if (!open.contains(event.target)) open.open = false;
 });
@@ -399,6 +495,27 @@ root.addEventListener('submit', async event => {
       draw();
       root.querySelector('.cp-upload')?.insertAdjacentHTML('beforeend', '<p class="cp-public-ok" role="status">Arquivo enviado. A equipe já recebeu.</p>');
     } catch (error) { button.disabled = false; fail(error.message); }
+    return;
+  }
+  const profileForm = event.target.closest('[data-profile-form]');
+  if (profileForm) {
+    event.preventDefault();
+    const fields = new FormData(profileForm), submit = profileForm.querySelector('button[type="submit"]');
+    submit.disabled = true;
+    try {
+      const profile = await api('profile', { action: 'save', name: fields.get('name'), headline: fields.get('headline'), city: fields.get('city'), occupation: fields.get('occupation'),
+        link: fields.get('link'), interests: String(fields.get('interests') || '').split(',').map(item => item.trim()).filter(Boolean), wallOpen: fields.get('wallOpen') === 'on' });
+      profileView = { profile, mine: true };
+      if (community) await loadCommunity(community.group.id);
+      draw();
+      okNotice('Perfil salvo.');
+      root.querySelector('.cp-profile h1')?.focus();
+    } catch (error) {
+      if (error.status === 401) { community = null; profileView = null; if (portal) portal.signedIn = false; draw(error.message); return; }
+      submit.disabled = false;
+      profileForm.querySelector('.cp-public-error')?.remove();
+      profileForm.insertAdjacentHTML('afterbegin', `<p class="cp-public-error" role="alert">${h(error.message)}</p>`);
+    }
     return;
   }
   const courseForm = event.target.closest('[data-course-form]');
@@ -453,11 +570,24 @@ root.addEventListener('submit', async event => {
   }
 });
 
-window.addEventListener('hashchange', () => {
-  if (!readAccessLink()) return;
-  course = null;
-  if (portal) portal.signedIn = false;
-  draw();
+window.addEventListener('hashchange', async () => {
+  if (readAccessLink()) {
+    course = null;
+    profileView = null;
+    if (portal) portal.signedIn = false;
+    draw();
+    return;
+  }
+  // A name clicked (#perfil=<id>) opens that profile; the browser's back button closes it again.
+  const id = profileFromHash();
+  if (id) await showProfile(id);
+  else if (profileView) {
+    profileView = null;
+    draw();
+    const heading = root.querySelector(community ? '.cp-cm h1' : '.cp-public-welcome h1');
+    heading?.setAttribute('tabindex', '-1');
+    heading?.focus();
+  }
 });
 
 try {
@@ -491,6 +621,7 @@ try {
   if (ticket || plan) history.replaceState(null, '', location.pathname + location.hash);
   draw(ticket === 'pago' ? 'Pagamento recebido. Seu ingresso aparece na aba Eventos da comunidade assim que o pagamento for confirmado.' : ticket === 'voltou' ? 'O pagamento do ingresso não foi concluído. Você pode tentar de novo na aba Eventos.'
     : plan === 'pago' ? 'Pagamento recebido. O acesso à comunidade é liberado assim que o pagamento for confirmado.' : plan === 'voltou' ? 'A assinatura não foi concluída. Você pode tentar de novo na página da comunidade.' : '');
+  if (profileFromHash()) await showProfile(profileFromHash());
   if (location.hash === '#cursos') root.querySelector('#cursos')?.scrollIntoView();
   if (location.hash.startsWith('#post-')) root.querySelector(`#${CSS.escape(location.hash.slice(1))}`)?.scrollIntoView({ block: 'center' });
 } catch (error) {
