@@ -6,6 +6,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { hydrateWorkspace, uid } from './model.mjs';
 import { auditOptions, auditPage, storedEntry } from './agency-audit.mjs';
 import { listedEvent, pageOf, pageOptions, storedEvent } from './tracking-events.mjs';
+import { sqliteProfiles, supabaseProfiles } from './member-profiles-store.mjs';
 
 export function workspaceMissing() {
   return Object.assign(new Error('Workspace not found.'), { status: 404 });
@@ -190,6 +191,7 @@ export function createSqliteStore(path) {
     tracking: sqliteTracking(db),
     knowledge: sqliteKnowledge(db),
     audit: sqliteAudit(db),
+    profiles: sqliteProfiles(db),
     load,
     list: agencyId => agencyId === undefined ? list.all() : listByAgency.all(agencyId),
     belongsToAgency: (id, agencyId) => Boolean(owned.get(id, agencyId)),
@@ -500,6 +502,7 @@ export function createSupabaseStore({ projectUrl, publishableKey, storageKey, re
     tracking,
     knowledge,
     audit,
+    profiles: supabaseProfiles(optionalTable('member profiles', 'profiles_unavailable')),
     load: async id => (await read(id)).state,
     unchanged,
     list: agencyId => {
