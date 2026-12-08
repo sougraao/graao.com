@@ -264,7 +264,7 @@ const deliveryFailure = reason => ({ 'not-connected': 'not_connected', 'invalid-
 const personalId = session => `user-${session.id}`;
 const workspaceSegment = '(demo|(?:user-)?[0-9a-f-]{36})';
 const portalPage = new RegExp(`^/portal/${workspaceSegment}/?$`);
-const portalApi = new RegExp(`^/api/client-portal/${workspaceSegment}/(admin|home|exchange|logout|course|progress|community-admin|community-visit|community|offer-grant|loyalty|admin-enter|files|push)(?:/([0-9a-f-]{36}))?$`);
+const portalApi = new RegExp(`^/api/client-portal/${workspaceSegment}/(admin|home|exchange|logout|course|progress|community-admin|community-visit|community|offer-grant|loyalty|admin-enter|files|push|profile)(?:/([0-9a-f-]{36}))?$`);
 const storePath = new RegExp(`^/loja/${workspaceSegment}/([0-9a-f-]{36})(?:/(carrinho)|/p/([a-z0-9-]{1,80}))?/?$`);
 const storeApi = new RegExp(`^/api/store/${workspaceSegment}/([0-9a-f-]{36})/(quote|checkout|cart|restore|review|view)$`);
 const socialFilePath = new RegExp(`^/m/${workspaceSegment}/([0-9a-f-]{36})$`);
@@ -392,7 +392,7 @@ export function makeServer({
   // A member who signs in gets their account (one per e-mail across the platform); `accounts` is set up below.
   const onPortalSignIn = async (workspace, memberId) => {
     const member = (await clientPortal.directory(workspace)).members?.find(row => row.id === memberId);
-    if (member) await accounts.link(workspace, member);
+    if (member) await accounts.link(workspace, member, { signIn: true });
   };
   const clientPortal = makeClientPortal({ ...portalOptions, store, onCourseActivity, onLogin: onPortalLogin, onSignIn: onPortalSignIn, loadState: workspace => store.load(workspace),
     extraCourses: (workspace, state, memberId) => community.includedCourses(workspace, state, memberId), linkOrigin: clientOrigin });
@@ -420,7 +420,7 @@ export function makeServer({
     flushLater(workspace);
   };
   const community = makeCommunity({ store, onEventJoin, onMemberJoin, onActivity: onCommunityActivity, onMembership: (workspace, memberId) => accounts.sync(workspace, memberId) });
-  const accounts = makeMemberAccounts({ store, clientPortal, community });
+  const accounts = makeMemberAccounts({ store, clientPortal, community, r2 });
   const liveBus = new EventEmitter();
   liveBus.setMaxListeners(0);
   // A paid SuperChat invoice: unlocks the SuperChat message into the live queue + OBS alert stream.
@@ -2761,7 +2761,7 @@ if (window.opener) { window.opener.postMessage(m, ${JSON.stringify(base)}); wind
   const storePageRoute = createStorePageRoutes({ store, ready, error, publicAccountPolicy, publicPreview, storePath, withPixels });
   const storeApiRoute = createStoreApiRoutes({ store, ready, error, abacate, allowSign, allowTracking, allowPurchase, allowQuote, change, flushLater, payload, publicAccountPolicy, publicBase, clientBase, storeApi });
   const pranchetaRoute = createPranchetaRoutes({ store, error, access, change, changeAgency, loadAgency, payload, requireActiveAccount, workspaceAccess });
-  const portalRoute = createPortalRoutes({ store, auth, ready, root, error, portalApi, portalPage, abacate, change, clientPortal, community, accounts, flushLater, grantOffer, payload, publicAccountPolicy, publicBase, clientBase, requireActiveAccount, workspaceAccess, allowVisit });
+  const portalRoute = createPortalRoutes({ store, auth, ready, root, error, portalApi, portalPage, abacate, change, clientPortal, community, accounts, flushLater, grantOffer, payload, publicAccountPolicy, publicBase, clientBase, redirectToR2, requireActiveAccount, workspaceAccess, allowVisit });
   const documentRoute = createDocumentRoutes({ store, ready, root, error, workspaceSegment, abacate, allowSign, change, flushLater, payload, publicAccountPolicy, publicBase, clientBase });
   const affiliateRoute = createAffiliateRoutes({ store, ready, error, workspaceSegment, allowSign, change, flushLater, payload, publicAccountPolicy, publicBase, clientBase, referralsOf });
   const offerPageRoute = createOfferPageRoutes({ store, ready, error, workspaceSegment, clientPortal, publicAccountPolicy, withPixels });

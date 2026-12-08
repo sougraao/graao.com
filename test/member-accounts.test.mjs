@@ -7,8 +7,8 @@ import { createAccountPurge } from '../account-purge.mjs';
 import { blank, execute } from '../model.mjs';
 
 // A server with communities in the demo sub-account (and others created by the agency); members sign in by the invite link.
-async function setup(t, { store = createSqliteStore(':memory:') } = {}) {
-  const { server, host } = makeServer({ store, auth: null, allowLocalAccess: true, port: 0, socialScheduler: false });
+async function setup(t, { store = createSqliteStore(':memory:'), r2 = null } = {}) {
+  const { server, host } = makeServer({ store, auth: null, allowLocalAccess: true, port: 0, socialScheduler: false, r2 });
   await new Promise(resolve => server.listen(0, host, resolve));
   t.after(() => new Promise(resolve => server.close(resolve)));
   const base = `http://${host}:${server.address().port}`;
@@ -39,7 +39,8 @@ async function setup(t, { store = createSqliteStore(':memory:') } = {}) {
     assert.equal(created.status, 201, JSON.stringify(created.body));
     return created.body.id;
   };
-  return { store, call, portal, signIn, save, act, view, admin, member, workspace };
+  const profile = (cookie, body, id = '', ws = 'demo') => call(`${portal(ws)}/profile${id ? `/${id}` : ''}`, body, as(cookie));
+  return { base, store, call, portal, signIn, save, act, view, admin, member, workspace, profile };
 }
 
 const index = async (store, profileId) => (await store.profiles.memberships(profileId)).map(row => [row.workspaceName, row.communityName, row.status]);
@@ -172,4 +173,137 @@ test('Deleting the sub-account drops its index rows', async t => {
   assert.equal((await h.store.profiles.memberships(profileId)).length, 2);
   await createAccountPurge({ store: h.store }).local(w2);
   assert.deepEqual((await h.store.profiles.memberships(profileId)).map(row => row.workspaceId), ['demo']);
+});
+
+test('Profile visibility: a common active community in this workspace, or the team', async t => {
+  const h = await setup(t);
+  const w2 = await h.workspace('W2 Academia');
+  const a = await h.save({ name: 'A', visibility: 'public' }), b = await h.save({ name: 'B', visibility: 'public' });
+  const z = await h.save({ name: 'Zeta Remota', visibility: 'public' }, w2);
+  const ana = await h.signIn('ana@exemplo.test', 'Ana'), bia = await h.signIn('bia@exemplo.test', 'Bia');
+  const caio = await h.signIn('caio@exemplo.test', 'Caio'), dora = await h.signIn('dora@exemplo.test', 'Dora');
+  const ana2 = await h.signIn('ana@exemplo.test', 'Ana', w2);
+  for (const who of [ana, bia, dora]) await h.act(a, { action: 'join' }, who);
+  await h.act(b, { action: 'join' }, caio);
+  await h.act(z, { action: 'join' }, ana2, w2);
+  const anaId = (await h.member('demo', 'ana@exemplo.test')).id, doraId = (await h.member('demo', 'dora@exemplo.test')).id;
+  assert.equal((await h.admin({ action: 'member', memberId: doraId, status: 'banned' }, a)).status, 200);
+  assert.equal((await h.profile(bia, undefined, anaId)).status, 200);
+  const hidden = await h.profile(caio, undefined, anaId);
+  assert.deepEqual([hidden.status, hidden.body.error], [404, 'Perfil indisponível.']);
+  assert.equal((await h.profile(dora, undefined, anaId)).status, 404, 'banned does not count');
+  const seen = (await h.profile(bia, undefined, anaId)).body;
+  assert.deepEqual([seen.memberId, seen.mine, seen.name], [anaId, false, 'Ana']);
+  assert.ok(Date.parse(seen.memberSince));
+  assert.deepEqual(seen.groups.map(row => [row.name, row.common]), [['A', true]]);
+  const text = JSON.stringify(seen);
+  assert.ok(!text.includes('W2 Academia') && !text.includes('Zeta Remota') && !text.includes('@'));
+  for (const key of ['email', 'id', 'profileId', 'wallOpen']) assert.ok(!(key in seen), key);
+  assert.equal((await h.profile(ana, undefined, anaId)).body.mine, true);
+  const staff = (await h.call(`${h.portal()}/admin-enter`, {})).cookie.split(';')[0];
+  assert.equal((await h.profile(staff, undefined, anaId)).status, 200, 'the team sees every member');
+  for (const body of [undefined, { action: 'save', name: 'Equipe' }]) {
+    const refused = await h.profile(staff, body);
+    assert.deepEqual([refused.status, refused.body.error], [403, 'Perfil indisponível para a equipe.']);
+  }
+});
+
+test('Editing the profile updates the name shown in every workspace of the index', async t => {
+  const h = await setup(t);
+  const w2 = await h.workspace('Academia Dois');
+  const here = await h.save({ name: 'Aqui', visibility: 'public' }), there = await h.save({ name: 'Lá', visibility: 'public' }, w2);
+  const ana = await h.signIn('ana@exemplo.test', 'Ana'), ana2 = await h.signIn('ana@exemplo.test', 'Ana Dois', w2);
+  await h.act(here, { action: 'join' }, ana);
+  await h.act(there, { action: 'join' }, ana2, w2);
+  assert.equal((await h.profile(ana, { action: 'save', name: '' })).status, 400);
+  const saved = await h.profile(ana, { action: 'save', name: 'Ana Nova', headline: 'Corredora', city: 'Recife', interests: ['Corrida'], link: 'https://ana.test', wallOpen: false });
+  assert.equal(saved.status, 200, JSON.stringify(saved.body));
+  assert.deepEqual([saved.body.mine, saved.body.name, saved.body.headline, saved.body.wallOpen, saved.body.photoUpload], [true, 'Ana Nova', 'Corredora', false, false]);
+  assert.deepEqual((await h.view(there, ana2, w2)).members.map(row => row.name), ['Ana Nova']);
+  assert.deepEqual((await h.view(here, ana)).members.map(row => row.name), ['Ana Nova']);
+  assert.equal((await h.member(w2, 'ana@exemplo.test')).name, 'Ana Dois', 'the registration keeps its name');
+  const mine = (await h.profile(ana)).body;
+  assert.deepEqual([mine.city, mine.interests, mine.link], ['Recife', ['Corrida'], 'https://ana.test']);
+});
+
+test('Photo upload: checks the type and the size, needs R2, and is served by a random key', async t => {
+  const puts = [], removed = [];
+  const r2 = { put: async (key, body, type) => { puts.push([key, type, body.length]); }, remove: async key => { removed.push(key); }, downloadUrl: key => `https://r2.example.test/${key}` };
+  const h = await setup(t, { r2 });
+  const ana = await h.signIn('ana@exemplo.test', 'Ana');
+  const { profileId } = await h.member('demo', 'ana@exemplo.test');
+  const png = Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex'), jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 16]);
+  const up = data => h.profile(ana, { action: 'photo', data });
+  assert.equal((await h.profile(ana)).body.photoUpload, true);
+  const first = await up(`data:image/png;base64,${png.toString('base64')}`);
+  assert.equal(first.status, 200, JSON.stringify(first.body));
+  assert.match(first.body.photo, /^\/fotos-perfil\/[A-Za-z0-9_-]{22}\.jpg$/);
+  assert.ok(!first.body.photo.includes(profileId));
+  const key = `profiles/${first.body.photo.slice(14, 36)}.jpg`;
+  assert.deepEqual(puts, [[key, 'image/png', png.length]]);
+  const served = await fetch(h.base + first.body.photo, { redirect: 'manual' });
+  assert.deepEqual([served.status, served.headers.get('location')], [302, `https://r2.example.test/${key}`]);
+  const second = await up(`data:image/jpeg;base64,${jpeg.toString('base64')}`);
+  assert.equal(second.status, 200);
+  assert.deepEqual(removed, [key], 'the old photo leaves R2');
+  assert.equal((await h.member('demo', 'ana@exemplo.test')).display.photo, second.body.photo);
+  assert.equal((await up('data:text/plain;base64,aGVsbG8=')).status, 400);
+  assert.equal((await up(`data:image/png;base64,${Buffer.concat([png, Buffer.alloc(301 * 1024)]).toString('base64')}`)).status, 400);
+  assert.equal((await h.profile(ana, { action: 'delete' })).status, 200);
+  assert.ok(removed.includes(`profiles/${second.body.photo.slice(14, 36)}.jpg`), 'deleting the profile removes its photo');
+  const bare = await setup(t);
+  const bob = await bare.signIn('bob@exemplo.test', 'Bob');
+  const refused = await bare.profile(bob, { action: 'photo', data: `data:image/png;base64,${png.toString('base64')}` });
+  assert.deepEqual([refused.status, refused.body.error], [409, 'A troca de foto não está disponível.']);
+  assert.equal((await bare.profile(bob)).body.photoUpload, false);
+  assert.equal((await fetch(`${bare.base}/fotos-perfil/abcdefghijklmnopqrstuv.jpg`, { redirect: 'manual' })).status, 404);
+});
+
+test('Deleting the profile clears the copies, and a new sign-in creates a new account', async t => {
+  const h = await setup(t);
+  const w2 = await h.workspace('Academia Dois');
+  const here = await h.save({ name: 'Aqui', visibility: 'public' }), there = await h.save({ name: 'Lá', visibility: 'public' }, w2);
+  const ana = await h.signIn('ana@exemplo.test', 'Ana Cadastro'), ana2 = await h.signIn('ana@exemplo.test', 'Ana Dois', w2);
+  await h.act(here, { action: 'join' }, ana);
+  await h.act(there, { action: 'join' }, ana2, w2);
+  await h.act(here, { action: 'post', title: 'Oi', body: 'Texto' }, ana);
+  await h.profile(ana, { action: 'save', name: 'Ana Perfil' });
+  const { profileId } = await h.member('demo', 'ana@exemplo.test');
+  const gone = await h.profile(ana, { action: 'delete' });
+  assert.deepEqual([gone.status, gone.body], [200, { deleted: true }]);
+  assert.equal(await h.store.profiles.byEmail('ana@exemplo.test'), null);
+  assert.deepEqual(await h.store.profiles.memberships(profileId), []);
+  const community = await h.view(here, ana);
+  assert.equal(community.profiles, false, 'no new account until the next sign-in');
+  assert.deepEqual(community.members.map(row => row.name), ['Ana Cadastro']);
+  assert.deepEqual(community.posts.map(post => [post.title, post.author.name]), [['Oi', 'Ana Cadastro']]);
+  assert.deepEqual((await h.view(there, ana2, w2)).members.map(row => row.name), ['Ana Dois']);
+  assert.deepEqual([(await h.profile(ana)).status, (await h.profile(ana)).body.error], [409, 'Seu perfil ainda não está disponível.']);
+  await h.signIn('ana@exemplo.test');
+  const again = await h.member('demo', 'ana@exemplo.test');
+  assert.ok(again.profileId);
+  assert.notEqual(again.profileId, profileId);
+});
+
+test('Community payloads carry member ids for profile links, never for the team', async () => {
+  const store = createSqliteStore(':memory:');
+  const community = makeCommunity({ store });
+  const s = blank();
+  const id = execute(s, { type: 'save', key: 'communities', data: { name: 'Clube', visibility: 'public' } });
+  const portal = { members: [{ id: 'ana', name: 'Ana', email: 'ana@x.test' }, { id: 'bia', name: 'Bia', email: 'bia@x.test' }] };
+  for (const memberId of ['ana', 'bia']) await community.act('w', s, portal, { id: memberId }, id, { action: 'join' });
+  const posted = await community.act('w', s, portal, { id: 'ana' }, id, { action: 'post', title: 'Oi', body: 'Texto' });
+  await community.act('w', s, portal, { id: 'bia' }, id, { action: 'comment', postId: posted.posts[0].id, body: 'Olá' });
+  await community.admin('w', s, portal, id, { action: 'post', title: 'Equipe', body: 'Aviso' });
+  await community.act('w', s, portal, { id: 'bia' }, id, { action: 'testimonial', body: 'Ótimo' });
+  const queue = await community.admin('w', s, portal, id, null);
+  await community.admin('w', s, portal, id, { action: 'testimonial-approve', testimonialId: queue.testimonials[0].id });
+  const view = await community.read('w', s, portal, { id: 'ana' }, id, {});
+  const mine = view.posts.find(post => post.title === 'Oi');
+  assert.deepEqual([mine.author.memberId, mine.comments[0].author.memberId], ['ana', 'bia']);
+  assert.equal(view.posts.find(post => post.title === 'Equipe').author.memberId, undefined);
+  assert.deepEqual(view.members.map(row => row.memberId), ['ana', 'bia']);
+  assert.ok(view.leaderboard.top.length && view.leaderboard.top.every(row => ['ana', 'bia'].includes(row.memberId)));
+  assert.deepEqual(view.testimonials.approved.map(row => row.memberId), ['bia']);
+  assert.deepEqual(await community.profileGroups('w', s, 'bia', 'ana'), { common: true, groups: [{ id, name: 'Clube', common: true }] });
 });

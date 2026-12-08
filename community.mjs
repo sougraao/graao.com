@@ -141,7 +141,7 @@ export function makeCommunity({ store, onEventJoin = null, onMemberJoin = null, 
 
   function postView(state, group, data, post, viewer, names, levels, badges = new Map()) {
     const person = id => id === 'staff' ? { name: state.profile.name, staff: true, level: 0, badges: [] }
-      : { name: names.get(id) || 'Membro', photo: names.photoOf?.(id) || '', staff: false, level: levels.get(id) || 1, badges: badgeLabels(badges.get(id)) };
+      : { memberId: id, name: names.get(id) || 'Membro', photo: names.photoOf?.(id) || '', staff: false, level: levels.get(id) || 1, badges: badgeLabels(badges.get(id)) };
     const author = person(post.authorId);
     const moderator = viewer === 'staff' || data.members[viewer]?.role === 'moderator';
     const seeComment = comment => !comment.held || moderator || comment.authorId === viewer;
@@ -184,7 +184,7 @@ export function makeCommunity({ store, onEventJoin = null, onMemberJoin = null, 
         share: Math.round(active.filter(id => levelOf(all.get(id) || 0) === index + 1).length / total * 100) })),
       top: active.map(id => ({ id, name: names.get(id) || 'Membro', photo: names.photoOf?.(id) || '', points: recent.get(id) || 0, level: levelOf(all.get(id) || 0) }))
         .filter(row => row.points > 0).sort((a, b) => b.points - a.points || a.name.localeCompare(b.name)).slice(0, 10)
-        .map(({ id, ...row }) => row),
+        .map(({ id, ...row }) => ({ memberId: id, ...row })),
       me: data.members[viewer] ? (() => { const mine = all.get(viewer) || 0, level = levelOf(mine);
         return { points: mine, level, next: levelThresholds[level] === undefined ? null : levelThresholds[level] - mine }; })() : null
     };
@@ -239,7 +239,7 @@ export function makeCommunity({ store, onEventJoin = null, onMemberJoin = null, 
     const testimonials = testimonialsView(data, names, member.id, { moderator: membership?.status === 'active' && membership.role === 'moderator' });
     return { ...view, luck, moderators, testimonials, posts: feed(state, group, data, member.id, names, channelId), events: eventsOf(state, group, data, member.id, names), live: liveBanner(state, data),
       members: Object.entries(data.members).filter(([, row]) => row.status === 'active')
-        .map(([id, row]) => ({ name: names.get(id) || 'Membro', photo: names.photoOf?.(id) || '', role: row.role, joinedAt: row.joinedAt, level: levelOf(scores(group, data).get(id) || 0), badges: badgeLabels(badges.get(id)) }))
+        .map(([id, row]) => ({ memberId: id, name: names.get(id) || 'Membro', photo: names.photoOf?.(id) || '', role: row.role, joinedAt: row.joinedAt, level: levelOf(scores(group, data).get(id) || 0), badges: badgeLabels(badges.get(id)) }))
         .sort((a, b) => a.name.localeCompare(b.name)),
       leaderboard: leaderboard(group, data, names, member.id, ['7', '30', 'all'].includes(period) ? period : '30'),
       // All three periods at once: the portal switches between them without asking again.
@@ -274,6 +274,15 @@ export function makeCommunity({ store, onEventJoin = null, onMemberJoin = null, 
       const status = row?.status === 'active' || row?.status === 'requested' ? row.status : row && row.status !== 'banned' && (row.status === 'pending' || row.pendingInvoiceId) ? 'pending' : '';
       return status ? [{ workspaceId: workspace, communityId: group.id, memberId, status, communityName: group.name, workspaceName: state.profile?.name || '', joinedAt: row.joinedAt || '' }] : [];
     });
+  }
+
+  // The communities of this workspace a member is active in (what their profile lists), each marked `common` when the
+  // viewer is active there too.
+  async function profileGroups(workspace, state, targetId, viewerId = '') {
+    const doc = await load(workspace);
+    const groups = state.communities.filter(group => group.active !== false && doc.groups[group.id]?.members?.[targetId]?.status === 'active')
+      .map(group => ({ id: group.id, name: group.name, common: Boolean(viewerId) && doc.groups[group.id].members[viewerId]?.status === 'active' }));
+    return { common: groups.some(group => group.common), groups };
   }
 
   async function read(workspace, state, portal, member, groupId, options) {
@@ -645,7 +654,8 @@ export function makeCommunity({ store, onEventJoin = null, onMemberJoin = null, 
     for (const row of added) await onEventJoin?.(workspace, row);
     for (const memberId of welcome) await onMemberJoin?.(workspace, { groupId, memberId });
     await announce(workspace, groupId, activity);
-    if (typeof input.memberId === 'string') await membershipChanged(workspace, [input.memberId]);
+    if (['member', 'remove'].includes(input.action)) await membershipChanged(workspace, [input.memberId]);
+    if (input.action === 'add') await membershipChanged(workspace, welcome);
     return result;
   }
 
@@ -737,5 +747,5 @@ export function makeCommunity({ store, onEventJoin = null, onMemberJoin = null, 
     return outcome;
   }
 
-  return { home, preview, read, includedCourses, act, admin, enroll, unenroll, grantPoints, channelAccess, registerEvent, reserve, markPending, grantTicket, dueReminders, reservePlan, markPlanPending, grantPlan, dueNewsletters, membershipRows };
+  return { home, preview, read, includedCourses, act, admin, enroll, unenroll, grantPoints, channelAccess, registerEvent, reserve, markPending, grantTicket, dueReminders, reservePlan, markPlanPending, grantPlan, dueNewsletters, membershipRows, profileGroups };
 }

@@ -541,7 +541,8 @@ export function makeClientPortal({
   }
 
   // The member account link and the copy of its name and photo the communities show (never the registration name).
-  // Only these two keys change; `null` removes one.
+  // Only these keys change; `null` removes one. `unlinked`: the member deleted their account (a new one comes with the
+  // next sign-in, not with the next page).
   async function updateMember(workspace, memberId, patch = {}) {
     return change(workspace, doc => {
       const member = doc.members.find(row => row.id === memberId) || fail('Cliente não encontrado.', 404);
@@ -551,6 +552,9 @@ export function makeClientPortal({
       if (Object.hasOwn(patch, 'display')) {
         if (patch.display) member.display = { name: text(patch.display.name, 80), photo: text(patch.display.photo, 300) };
         else delete member.display;
+      }
+      if (Object.hasOwn(patch, 'unlinked')) {
+        if (patch.unlinked) member.unlinkedAt = new Date().toISOString(); else delete member.unlinkedAt;
       }
       return member;
     });

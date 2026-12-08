@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { AGENCY_ID } from '../agency-model.mjs';
 import { portalCookie } from '../client-portal.mjs';
+import { photoObject } from '../member-accounts.mjs';
 import { loyaltyView } from '../loyalty-model.mjs';
 import { pushSubscription } from '../web-push.mjs';
 import { NEXT_ROUTE } from './next-route.mjs';
@@ -13,7 +14,7 @@ import { NEXT_ROUTE } from './next-route.mjs';
 export function createPortalRoutes(deps) {
   const {
     store, auth, ready, root, error, portalApi, portalPage, abacate, change, clientPortal, community, accounts = null, flushLater, grantOffer, payload, publicAccountPolicy, publicBase, clientBase = req => publicBase(req), requireActiveAccount, workspaceAccess,
-    allowVisit = () => true
+    allowVisit = () => true, redirectToR2 = null
   } = deps;
   // The portal session, with the member account linked the first time a member (never the team) opens it.
   async function signedWithAccount(workspace, token) {
@@ -25,6 +26,12 @@ export function createPortalRoutes(deps) {
     return { ...signed, profiles: Boolean(accounts?.enabled(signed.member, { staff: signed.staff })) };
   }
   return async function portalRoute({ req, res, p, method, url, id, json, send, proto }) {
+    // A photo a member sent to their profile: a random key, served by a short signed R2 link.
+    const photo = p.match(/^\/fotos-perfil\/([A-Za-z0-9_-]{22})\.jpg$/);
+    if (photo && (method === 'GET' || method === 'HEAD')) {
+      if (!redirectToR2) throw error('Arquivo indisponível.',404);
+      return redirectToR2(res, photoObject(photo[1]));
+    }
     const portalMatch = p.match(portalApi);
     if (portalMatch) {
       const [, workspace, operation, courseId] = portalMatch;
@@ -36,7 +43,22 @@ export function createPortalRoutes(deps) {
         if (!invoice) throw error('Venda não encontrada.',404);
         return json(await grantOffer(workspace, invoice.offerId, invoice.contactId, invoice.id));
       }
-      if (operation !== 'community-admin' && Boolean(courseId) !== ['course','progress','community','community-visit'].includes(operation)) throw error('Página do portal não encontrada.',404);
+      if (!['community-admin','profile'].includes(operation) && Boolean(courseId) !== ['course','progress','community','community-visit'].includes(operation)) throw error('Página do portal não encontrada.',404);
+      // The member profile: another member's (only with a community in common here), or "Meu perfil" to edit.
+      if (operation === 'profile') {
+        if (!accounts) throw error('Página do portal não encontrada.',404);
+        const input = method === 'POST' ? await payload(req) : null;
+        await publicAccountPolicy(workspace, method === 'POST', 'memberships');
+        const { member, staff } = await signedWithAccount(workspace, portalCookie(req,res,workspace,undefined,proto === 'https'));
+        if (method === 'GET' && courseId) return json(await accounts.view(workspace, member, courseId, { staff }));
+        if (staff) throw error('Perfil indisponível para a equipe.',403);
+        if (method === 'GET') return json(await accounts.own(workspace, member));
+        if (courseId) throw error('Método indisponível.',405);
+        if (input.action === 'save') return json(await accounts.save(workspace, member, input));
+        if (input.action === 'photo') return json(await accounts.photo(workspace, member, input));
+        if (input.action === 'delete') return json(await accounts.remove(workspace, member));
+        throw error('Ação do perfil não encontrada.',404);
+      }
       // A community link opened without a portal session: who the group is (GET) and the access link by e-mail (POST).
       if (operation === 'community-visit') {
         await publicAccountPolicy(workspace, method === 'POST', 'memberships');
