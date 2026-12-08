@@ -8,6 +8,7 @@ export default {
     { nome: 'criar-agente', destacar: 'main >> text=Crie seu próprio agente' },
     { nome: 'modelos', acao: page => page.locator('main').getByText('Comece por um caso de uso').scrollIntoViewIfNeeded(),
       destacar: 'main button:has-text("Atendimento ao cliente")' },
-    { nome: 'editor-do-agente', acao: page => page.locator('main button:has-text("Atendimento ao cliente")').first().click(), espera: 1800 },
+    { nome: 'editor-do-agente', acao: page => page.locator('main button:has-text("Atendimento ao cliente")').first().click(), espera: 1800,
+      destacar: '[data-agent-action="publish"]' },
   ],
 };
