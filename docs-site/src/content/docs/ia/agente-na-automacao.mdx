@@ -33,7 +33,7 @@ O agente de IA não tem gatilhos: ele age dentro de uma automação, no nó **Ag
    - **Marcar horários do serviço (opcional)**: com um serviço escolhido, o agente oferece os horários livres e marca o que o cliente escolher.
    - **Objetivo desta etapa (opcional, aceita variáveis)**: o que o agente precisa conseguir, por exemplo "Descobrir o orçamento e marcar uma conversa com a equipe.". Quando conseguir, o fluxo segue por **Objetivo cumprido**.
    - **Guardar a resposta na variável**: a última resposta do agente fica em `{{vars.resposta_agente}}`.
-   - **Encerrar se o cliente não responder em (horas)**: só em **Assumir a conversa**. O padrão é 24 horas.
+   - **Encerrar se o cliente não responder em (horas)**: só em **Assumir a conversa**. O padrão é 24 horas; deixe vazio para o agente esperar sem limite.
 
 4. Em **Assumir a conversa**, o nó ganha uma saída para cada resultado. Clique no **+** de cada saída e coloque o que deve acontecer, por exemplo **Adicionar tag** em **Passou para a equipe**. Uma saída vazia segue direto para a etapa depois do nó.
 
@@ -57,6 +57,14 @@ O resultado fica em `{{vars.agente_resultado}}` (`goal`, `handoff`, `end`, `book
 Enquanto o agente tem a conversa, cada contato recebe até 30 respostas dele por dia. Um comentário nunca chega ao agente no meio da conversa: o agente responde só mensagens. Numa automação que começa por um comentário, a primeira resposta do agente vai no Direct como resposta privada ao comentário.
 </Aside>
 
+## Quando o agente não responde
+
+- **A equipe está na conversa.** Depois que alguém da equipe responde o contato em **Conversas**, ou que um agente passa a conversa para a equipe, os agentes ficam fora daquela conversa por 24 horas, e cada resposta da equipe recomeça a contagem. Nesse tempo, **Assumir a conversa** segue direto por **Passou para a equipe** e **Responder uma vez** segue para a próxima etapa sem responder. O modo **Sugerir à equipe** continua sugerindo.
+- **A mensagem ficou com outra automação.** Se uma automação de palavra-chave, a **Resposta padrão no Direct e no Messenger** ou o agente que já está na conversa pegou a mensagem que começou o fluxo, o nó não responde a ela. **Responder uma vez** segue para a próxima etapa; **Assumir a conversa** assume e espera a próxima mensagem do cliente (ou segue em frente, se outro agente já está na conversa).
+- **Foi um comentário.** Com o gatilho **Cliente respondeu**, um comentário não chega ao agente. Para responder quem comentou, comece a automação pelo gatilho de comentário.
+- **Foi um e-mail.** Com **Canal** no canal da última mensagem, o agente responde e-mails só quando a conversa estava no e-mail quando ele assumiu. Para deixar todos os e-mails com a equipe, coloque um **Se / Senão** antes do agente com a condição de o canal ser diferente de E-mail.
+- **A automação foi desativada ou apagada.** O agente sai das conversas dela.
+
 ## Exemplos
 
 **Responder as DMs que nenhuma palavra-chave pegou.** Gatilho **Resposta padrão no Direct e no Messenger** e o nó **Agente de IA** em **Assumir a conversa**. As DMs com palavra-chave seguem com as automações delas; as outras ficam com o agente.
@@ -65,7 +73,7 @@ Enquanto o agente tem a conversa, cada contato recebe até 30 respostas dele por
 
 ## Quem tinha agente respondendo sozinho
 
-Antes, um agente publicado com o gatilho **Cliente respondeu** respondia sozinho. Para nada mudar para o cliente, o graao criou para cada um desses agentes uma automação com o nome dele, como **Agente Atendimento ao cliente responde sozinho**, já ativa. Ela começa com **Cliente respondeu**, deixa de fora e-mails e comentários e chama o agente com **Assumir a conversa**, sem limite de tempo. Na saída **Passou para a equipe**, ela espera 24 horas, como o agente fazia antes. Edite ou desative essa automação como qualquer outra.
+Antes, um agente publicado com o gatilho **Cliente respondeu** respondia sozinho. Para nada mudar para o cliente, o graao criou para cada um desses agentes uma automação com o nome dele, como **Agente Atendimento ao cliente responde sozinho**. Se mais de um agente respondia sozinho, só a automação do publicado por último fica ativa, como antes; as outras ficam desativadas. A automação começa com **Cliente respondeu**, deixa de fora e-mails e comentários e chama o agente com **Assumir a conversa**, sem limite de tempo. Na saída **Passou para a equipe**, ela espera 24 horas, como o agente fazia antes. Edite ou desative essa automação como qualquer outra: desativada, ela tira o agente das conversas.
 
 ## Automações ligadas
 
@@ -80,13 +88,13 @@ Antes, um agente publicado com o gatilho **Cliente respondeu** respondia sozinho
 Foram substituídos por **Agente de IA** e não aparecem mais em **Adicionar ação**. Os fluxos que já usam esses nós continuam funcionando.
 
 **Uma automação de palavra-chave pegou a DM. O agente responde também?**
-Não. A DM fica com a automação de palavra-chave, e o agente continua esperando a próxima mensagem.
+Não. A DM fica com a automação de palavra-chave. O agente que já está na conversa continua esperando a próxima mensagem, e um nó **Agente de IA** que começou por essa DM não responde a ela.
 
 **Como tiro o agente de uma conversa?**
-Responda o contato em **Conversas**: o agente sai e o fluxo segue por **Passou para a equipe**. Por outra automação, use **Remover de um fluxo** com a automação do agente: a conversa volta para a equipe sem seguir por nenhuma saída. No modo **Sugerir à equipe**, responder o contato não tira o agente, porque enviar as sugestões é o trabalho da equipe.
+Responda o contato em **Conversas**: o agente sai e o fluxo segue por **Passou para a equipe**. Por outra automação, use **Remover de um fluxo** com a automação do agente: a conversa volta para a equipe sem seguir por nenhuma saída. Desativar a automação do agente também tira o agente das conversas dela. No modo **Sugerir à equipe**, responder o contato não tira o agente, porque enviar as sugestões é o trabalho da equipe.
 
 **Um contato pode estar com dois agentes ao mesmo tempo?**
-Não. O último agente que assumiu fica com a conversa, e a automação do anterior para ali.
+Não. Enquanto um agente está na conversa, outro nó **Agente de IA** que começou por uma mensagem do cliente não responde a ela. Um nó que começou de outro jeito (uma tag, um formulário) assume a conversa, e a automação do agente anterior para ali.
 
 **Qual chave da OpenAI o agente usa?**
 A de quem salvou a automação. Sem a chave, o nó registra o erro e o fluxo segue para a próxima etapa.

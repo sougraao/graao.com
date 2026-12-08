@@ -53,7 +53,7 @@ Alimente o agente com o que a empresa sabe (preços, horários, perguntas freque
 
 </Steps>
 
-O agente sai da conversa quando passa o atendimento para a equipe ou quando alguém da equipe responde o cliente em **Conversas**, e o fluxo segue pela saída **Passou para a equipe**. Cada contato recebe até 30 respostas do agente por dia. Os detalhes, as outras saídas e como deixar os e-mails com a equipe estão em [Colocar um agente de IA numa automação](/ia/agente-na-automacao/).
+O agente sai da conversa quando passa o atendimento para a equipe ou quando alguém da equipe responde o cliente em **Conversas**, e o fluxo segue pela saída **Passou para a equipe**. Depois disso, o agente fica fora daquela conversa por 24 horas, e cada resposta da equipe recomeça a contagem. Cada contato recebe até 30 respostas do agente por dia. As outras saídas e o que acontece com e-mails e comentários estão em [Colocar um agente de IA numa automação](/ia/agente-na-automacao/).
 
 <Aside type="note">
 Quem tinha um agente com o gatilho **Cliente respondeu** não precisa fazer nada: o graao criou uma automação com o nome do agente, como **Agente Atendimento ao cliente responde sozinho**, já ativa, que faz o mesmo que o gatilho fazia.
@@ -64,7 +64,7 @@ Na automação, o agente usa a chave da OpenAI de quem salvou o fluxo. Sem a cha
 ## Perguntas frequentes
 
 **Publiquei o agente e ele não respondeu no WhatsApp. O que confiro?**
-Se o agente está publicado, se **Usado nas automações**, no editor do agente, mostra uma automação ativa que começa por **Cliente respondeu** e se alguém da equipe já respondeu aquele contato em **Conversas**: aí a conversa fica com a equipe. Quando a IA falha, a conversa ganha uma nota "O bot de IA não respondeu" com o motivo.
+Se o agente está publicado, se **Usado nas automações**, no editor do agente, mostra uma automação ativa que começa por **Cliente respondeu** e se alguém da equipe respondeu aquele contato em **Conversas** nas últimas 24 horas: aí a conversa fica com a equipe. Quando a IA falha no meio de uma conversa que o agente assumiu, a conversa ganha uma nota "O bot de IA não respondeu" com o motivo; nos outros casos, o erro aparece em **Registros de execução**, na automação.
 
 **Onde vejo o que o agente fez?**
 Na aba **Atividade** do editor e em **Logs**. Quando o agente precisa de aprovação antes de agir, o pedido aparece em **Aprovações**.

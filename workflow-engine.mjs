@@ -182,7 +182,7 @@ function cleanConfig(s, spec, raw = {}, { publishing, label }) {
     if (field.kind === 'conditions') continue;
     let value = raw[field.key];
     if (field.kind === 'number') {
-      value = value === '' || value === undefined || value === null ? (field.value ?? '') : Number(value);
+      value = value === '' && field.blank ? '' : value === '' || value === undefined || value === null ? (field.value ?? '') : Number(value);
       if (value !== '' && (!Number.isFinite(value) || (field.min !== undefined && value < field.min) || (field.max !== undefined && value > field.max))) fail(`${label}: “${field.label}” fora do intervalo permitido.`);
     } else if (field.kind === 'select') {
       value = str(String(value ?? field.value ?? field.options[0]?.[0] ?? ''), 40);
@@ -1502,6 +1502,19 @@ export function createEngine({ add, now, preferencePath = null, makeAffiliate = 
           if (c.stopOnError) { run.status = 'Failed'; run.at = ''; run.finished = now(); return; }
           run.at = node.next; continue;
         }
+        const held = node.type === 'ai_agent_step' && agentHeld(s, run, c, contact);
+        if (held?.next === 'skip') { run.results.push(`${label}: ${held.line}`); trace(held.line); run.at = node.next; continue; }
+        if (held?.next === 'handoff') {
+          const outcome = AGENT_OUTCOMES.find(([route]) => route === 'handoff')[1];
+          run.vars = { ...(run.vars || {}), agente_resultado: 'handoff' }; output(run, id, { agente_resultado: 'handoff' });
+          run.results.push(`${label}: ${held.line} · ${outcome}`); trace(outcome);
+          run.at = node.routes?.find(route => route.id === 'handoff')?.first ?? node.next; continue;
+        }
+        if (held?.next === 'wait') {
+          run.at = node.next; startAgentWait(s, run, id);
+          run.results.push(`${label}: ${held.line}`); trace('aguardando o cliente');
+          return;
+        }
         // "Assumir a conversa" with the last word from the team: no answer now, the agent waits for the client.
         if (node.type === 'ai_agent_step' && c.takeover === 'conversation' && !clientSpokeLast(s, contact)) {
           run.at = node.next; startAgentWait(s, run, id);
@@ -1645,8 +1658,11 @@ export function createEngine({ add, now, preferencePath = null, makeAffiliate = 
       booked = config.serviceId && bookAppointment && Number.isFinite(at) ? bookAppointment(s, contact, { serviceId: config.serviceId, start: new Date(at).toISOString() }) : { error: 'sem serviço para marcar' };
       lines.push(booked.error ? `não marcou: ${booked.error}` : `marcou ${decision.day} ${decision.time}`);
     }
-    if (decision.action === 'handoff' && contact.aiBot?.origin === 'agent') endAgentBot(contact);
-    if (['handoff', 'end'].includes(decision.action) && contact.aiBot) delete contact.aiBot;
+    if (decision.action === 'handoff' && config.mode !== 'suggest') pauseAgent(contact);
+    if (['handoff', 'end'].includes(decision.action) && contact.aiBot) {
+      if (contact.aiBot.runId && contact.aiBot.runId !== run.id) stopAgentRun(s, contact, 'Outro agente encerrou a conversa: a execução do agente parou aqui');
+      else delete contact.aiBot;
+    }
     if (decision.text) {
       if (config.mode === 'suggest') {
         add(s, 'messages', { contactId: contact.id, body: `Sugestão do bot de IA (${channel}): ${decision.text}`.slice(0, 5000), subject: '', channel: 'Note', direction: 'Outbound', read: false, starred: false, origin: 'workflow', workflowId: run.workflowId || '' });
@@ -1700,7 +1716,7 @@ export function createEngine({ add, now, preferencePath = null, makeAffiliate = 
     const c = run.graph?.nodes?.[stepId]?.config || {}, contact = contactOf(s, run.contactId), hours = agentHours(c.timeoutHours);
     if (contact.aiBot?.runId !== run.id) stopAgentRun(s, contact, 'Outro agente assumiu a conversa: a execução parou aqui');
     contact.aiBot = { status: 'on', agentId: c.agentId || '', mode: c.mode === 'suggest' ? 'suggest' : 'auto', channel: BOT_CHANNELS[c.channel] ? c.channel : 'last', serviceId: str(c.serviceId, 80),
-      workflowId: run.workflowId, runId: run.id, stepId, goal: agentGoal(s, contact, run, c), timeoutHours: hours, since: now(), day: '', replies: 0 };
+      workflowId: run.workflowId, runId: run.id, stepId, goal: agentGoal(s, contact, run, c), timeoutHours: hours, email: botChannel(s, contact, c.channel) === 'Email', since: now(), day: '', replies: 0 };
     run.status = 'Waiting'; run.waitFor = { type: 'agent', step: stepId }; run.wakeAt = agentDeadline(hours);
   }
   function finishAgentStep(s, run, outcome) {
@@ -1721,6 +1737,37 @@ export function createEngine({ add, now, preferencePath = null, makeAffiliate = 
   function endAgentBot(contact) {
     if (contact.aiBot?.origin === 'agent') delete contact.aiBot;
   }
+  // After a person of the team answers, or an agent hands the conversation off, agents stay out of it for 24 hours
+  // (an "Agente de IA" node that only suggests answers excepted).
+  const AGENT_PAUSE_MS = 24 * 3600e3;
+  function pauseAgent(contact) {
+    contact.aiBotPause = { until: new Date(Date.parse(now()) + AGENT_PAUSE_MS).toISOString() };
+  }
+  const agentPaused = contact => String(contact?.aiBotPause?.until || '') > now();
+  // A bot that still answers this contact: the bot of a node waiting for the client, or one switched on by a flow.
+  function liveBot(s, contact) {
+    const bot = contact?.aiBot;
+    return bot?.status === 'on' && (!bot.runId || Boolean(waitingAgentRun(s, bot.runId))) ? bot : null;
+  }
+  function triggerType(s, run) {
+    const workflow = s.workflows.find(row => row.id === run.workflowId);
+    return (workflow?.triggers || []).find(trigger => trigger.id === run.context?.triggerId)?.type || '';
+  }
+  // Why an "Agente de IA" node does not answer, and what it does instead: skip (next step), handoff (the team has the
+  // conversation) or wait (take the conversation and wait for the next message).
+  function agentHeld(s, run, c, contact) {
+    const takeover = c.takeover === 'conversation', ctx = run.context || {};
+    if (ctx.kind === 'comment' && triggerType(s, run) === 'customer_replied') return { next: 'skip', line: 'comentário: o agente responde só mensagens' };
+    // The message that started the run is another automation's: a keyword one, "Resposta padrão" or the agent already
+    // in the conversation.
+    const owner = String(ctx.handledBy || '');
+    if (owner && !owner.split(',').includes(run.workflowId)) {
+      if (!takeover || liveBot(s, contact)) return { next: 'skip', line: 'a mensagem ficou com outra automação' };
+      return { next: 'wait', line: 'a mensagem ficou com outra automação: assumiu a conversa, aguardando a próxima mensagem do cliente' };
+    }
+    if (c.mode !== 'suggest' && agentPaused(contact)) return { next: takeover ? 'handoff' : 'skip', line: 'a equipe está na conversa (o agente fica fora por 24 horas depois que a equipe responde ou recebe a conversa)' };
+    return null;
+  }
   // A new message of a client whose conversation has the bot on: the agent answers (at most BOT_DAILY_REPLIES a day).
   function botInbound(s, ctx) {
     // A comment is public: the agent answers in a conversation, so a comment never reaches it.
@@ -1731,20 +1778,27 @@ export function createEngine({ add, now, preferencePath = null, makeAffiliate = 
     if (found) agentBot(found, ctx);
     const contact = found, bot = contact?.aiBot;
     if (!bot || bot.status !== 'on' || !BOT_CHANNELS[ctx.channel]) return;
-    if (bot.origin === 'agent' && ctx.channel === 'Email') return;
+    // E-mails stay with the team, unless the agent of a node took a conversation that was on e-mail.
+    if (ctx.channel === 'Email' && (bot.origin === 'agent' || bot.runId && !bot.email)) return;
     if (bot.channel !== 'last' && bot.channel !== ctx.channel) return;
     if (bot.runId) {
       const waiting = waitingAgentRun(s, bot.runId);
       if (!waiting) { delete contact.aiBot; return; }
+      const flow = s.workflows.find(row => row.id === bot.workflowId);
+      if (!flow?.active) { stopAgentRun(s, contact, 'A automação foi desativada ou apagada: o agente saiu da conversa'); return; }
       if (bot.timeoutHours) waiting.wakeAt = agentDeadline(bot.timeoutHours);
     }
     const agent = (s.agents || []).find(row => row.id === bot.agentId && row.published);
+    if (!agent) return;
+    // From here the message is the bot's, even past the daily limit: no other agent answers it.
+    const owner = bot.workflowId || `agente:${bot.agentId}`;
     const day = String(now()).slice(0, 10);
     if (bot.day !== day) Object.assign(bot, { day, replies: 0 });
-    if (!agent || bot.replies >= BOT_DAILY_REPLIES || (s.workflowOutbox || []).some(item => item.bot && item.contactId === contact.id)) return;
+    if (bot.replies >= BOT_DAILY_REPLIES || (s.workflowOutbox || []).some(item => item.bot && item.contactId === contact.id)) return owner;
     bot.replies++;
     outbox(s, { kind: 'ai', bot: true, runId: '', stepId: '', contactId: contact.id, workflowId: bot.workflowId, action: 'conversation_ai', variable: 'resposta_bot', agentId: bot.agentId,
       input: botInput(s, contact, { channel: botChannel(s, contact, bot.channel), serviceId: bot.serviceId, goal: bot.goal || '' }), query: botQuery(s, contact) });
+    return owner;
   }
   // The answer to botInbound: no workflow run, the bot's settings are on the contact.
   function botResult(s, item) {
@@ -1898,6 +1952,8 @@ export function createEngine({ add, now, preferencePath = null, makeAffiliate = 
     for (const row of found) if (row.strength === 0 || row === winner) enroll(s, row.workflow, { ...ctx, depth, triggerId: ctx.triggerId || row.trigger.id }, label);
     if (winner) return { handled: true, workflowIds: [winner.workflow.id] };
     if (type !== 'social_dm_received') return { handled: false, workflowIds: [] };
+    const bot = liveBot(s, contactOf(s, ctx.contactId)), channel = ctx.network === 'facebook' ? 'Facebook' : 'Instagram';
+    if (bot && (bot.channel === 'last' || bot.channel === channel)) return { handled: false, workflowIds: [] };
     const fallback = emit(s, 'social_default_reply', ctx);
     return { handled: fallback.workflowIds.length > 0, workflowIds: fallback.workflowIds };
   }
@@ -1909,12 +1965,16 @@ export function createEngine({ add, now, preferencePath = null, makeAffiliate = 
     if (depth > MAX_DEPTH) return { handled: false, workflowIds: [] };
     // Lead scoring (and other listeners) see each event first, with this engine's trigger filter.
     onEvent?.(s, type, ctx, { matches: trigger => matchTrigger(trigger, type, ctx) });
-    if (type === 'customer_replied') botInbound(s, ctx);
+    if (type === 'customer_replied') {
+      const owner = botInbound(s, ctx);
+      if (owner) ctx = { ...ctx, handledBy: [ctx.handledBy, owner].filter(Boolean).join(',') };
+    }
     // A person of the team answered in Conversas: the agent steps aside. An "Agente de IA" node follows "Passou para a
     // equipe" (except when it only suggests answers: then the team sending them is the point).
     if (type === 'user_replied' && contactOf(s, ctx.contactId)) {
       const contact = contactOf(s, ctx.contactId), waiting = contact.aiBot?.mode !== 'suggest' && waitingAgentRun(s, contact.aiBot?.runId);
       endAgentBot(contact);
+      pauseAgent(contact);
       if (waiting) finishAgentStep(s, waiting, 'handoff');
     }
     if (ctx.contactId) {

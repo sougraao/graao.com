@@ -375,7 +375,7 @@ test('Conversation: silence past the limit follows the timeout path, and every c
   const other = save(s, 'contacts', { name: 'Caio', phone: '+5511988880000', tags: [], custom: {} });
   s.workflows.find(row => row.id === id).active = false;
   const open = agentFlow(s, { timeoutHours: '' });
-  s.workflows.find(row => row.id === open).steps[0].config.timeoutHours = '';
+  assert.equal(s.workflows.find(row => row.id === open).steps[0].config.timeoutHours, '', 'an empty limit is saved as no limit');
   inbound(s, other, 'Oi');
   answer(s, aiItem(s), 'Olá!');
   assert.deepEqual([runsOf(s, open)[0].status, runsOf(s, open)[0].wakeAt], ['Waiting', '']);
@@ -420,6 +420,119 @@ test('A keyword automation that takes the DM keeps the agent quiet and waiting',
   assert.equal(runsOf(s, agent)[0].status, 'Waiting', 'the agent keeps the conversation');
   meta('m_2', 'e o horário?');
   assert.equal(s.workflowOutbox.filter(item => item.bot).length, 1);
+});
+
+const dm = (s, mid, body) => execute(s, { type: 'social-interaction-trigger', data: { kind: 'dm', network: 'instagram', accountId: '17841400000000002', senderId: '9001', authorName: 'Ana', mid, body } });
+const aiCount = s => s.workflowOutbox.filter(item => item.kind === 'ai').length;
+
+test('After the team writes or the agent hands off, the agent stays out of the conversation for 24 hours', () => {
+  const { s, contactId } = setup();
+  const id = agentFlow(s);
+  const contact = () => s.contacts.find(row => row.id === contactId);
+  // The team writes first, and the client answers.
+  execute(s, { type: 'message', data: { contactId, channel: 'WhatsApp', direction: 'Outbound', body: 'Olá Bia, sua proposta ficou pronta.' } });
+  inbound(s, contactId, 'Oba, pode mandar?');
+  assert.equal(aiCount(s), 0, 'the agent does not step into a conversation the team is having');
+  assert.deepEqual([runsOf(s, id)[0].status, runsOf(s, id)[0].vars.agente_resultado], ['Completed', 'handoff']);
+  assert.deepEqual(tagsOf(s, contactId), ['equipe', 'depois']);
+  // Once the pause is over (a pause saved before this change counts the same way), the agent answers again.
+  contact().aiBotPause = { until: new Date(Date.now() - 1000).toISOString() };
+  inbound(s, contactId, 'Oi de novo');
+  assert.equal(aiCount(s), 1);
+  // Its own handoff keeps it away too.
+  answer(s, aiItem(s), '[[TRANSFERIR]] Já chamo alguém da equipe.');
+  assert.equal(runsOf(s, id).at(-1).vars.agente_resultado, 'handoff');
+  inbound(s, contactId, 'Alô?');
+  assert.equal(aiCount(s), 1, 'no new answer while the team has the conversation');
+});
+
+test('An agent node does not answer a DM that a keyword automation took', () => {
+  const { s } = setup();
+  const keyword = flow(s, 'Link', { type: 'social_dm_received', config: { keyword: 'quero', match: 'word' } }, [{ type: 'add_tag', config: { tag: 'link' } }]);
+  const once = flow(s, 'Uma vez', { type: 'customer_replied', config: {} }, [{ type: 'ai_agent_step', config: { agentId: 'ag1', takeover: 'once', variable: 'resposta_agente' } }]);
+  dm(s, 'm_1', 'quero o link');
+  assert.equal(runsOf(s, keyword).length, 1);
+  assert.equal(aiCount(s), 0, 'one answer: the keyword automation\'s');
+  assert.match(runsOf(s, once)[0].results.join(' '), /outra automação/);
+  dm(s, 'm_2', 'e o horário?');
+  assert.equal(aiCount(s), 1, 'a DM no automation took goes to the agent');
+});
+
+test('"Cliente respondeu" with a comment does not reach the agent node; a comment trigger does', () => {
+  const { s } = setup();
+  const meta = data => execute(s, { type: 'social-interaction-trigger', data: { network: 'instagram', accountId: '17841400000000002', senderId: '9001', authorName: 'Ana', ...data } });
+  const replied = flow(s, 'Cliente', { type: 'customer_replied', config: {} }, [{ type: 'ai_agent_step', config: { agentId: 'ag1', takeover: 'once', variable: 'resposta_agente' } }]);
+  meta({ kind: 'comment', mid: '17900000000000003', commentId: '17900000000000003', mediaId: '17800000000000001', body: 'lindo!' });
+  assert.equal(aiCount(s), 0, 'a comment is public: the agent answers messages');
+  assert.match(runsOf(s, replied)[0].results.join(' '), /comentário/);
+  save(s, 'workflows', { ...structuredClone(s.workflows.find(row => row.id === replied)), active: false }, replied);
+  const commented = flow(s, 'Comentário', { type: 'social_comment_received', config: { network: 'instagram', keyword: 'quero' } }, [{ type: 'ai_agent_step', config: { agentId: 'ag1', takeover: 'once', variable: 'resposta_agente' } }]);
+  meta({ kind: 'comment', mid: '17900000000000004', commentId: '17900000000000004', mediaId: '17800000000000001', body: 'quero' });
+  assert.equal(aiItem(s)?.workflowId, commented, 'an automation that starts with the comment can call the agent');
+});
+
+test('"Resposta padrão" waits while an agent has the conversation, and the agent does not answer over it', () => {
+  const { s } = setup();
+  const fallback = flow(s, 'Padrão', { type: 'social_default_reply', config: {} }, [{ type: 'add_tag', config: { tag: 'padrao' } }]);
+  const agent = flow(s, 'Agente', { type: 'customer_replied', config: {} }, [{ type: 'ai_agent_step', config: { agentId: 'ag1', takeover: 'conversation', variable: 'resposta_agente' } }]);
+  dm(s, 'm_1', 'Olá');
+  assert.equal(runsOf(s, fallback).length, 1, 'the first DM is the default reply\'s');
+  assert.equal(aiCount(s), 0, 'one answer: the agent takes the conversation and waits for the next message');
+  assert.equal(runsOf(s, agent)[0].status, 'Waiting');
+  dm(s, 'm_2', 'qual o preço?');
+  assert.equal(runsOf(s, fallback).length, 1, 'while the agent has the conversation, the default reply does not fire');
+  assert.equal(s.workflowOutbox.filter(item => item.bot).length, 1);
+});
+
+test('A second agent automation does not answer a message the agent in the conversation answers', () => {
+  const { s, contactId } = setup();
+  const first = agentFlow(s);
+  inbound(s, contactId, 'Oi');
+  answer(s, aiItem(s), 'Olá! Como posso ajudar?');
+  const second = flow(s, 'Outro', { type: 'customer_replied', config: {} }, [{ type: 'ai_agent_step', config: { agentId: 'ag1', takeover: 'once', variable: 'resposta_agente' } }]);
+  s.workflowOutbox = [];
+  inbound(s, contactId, 'Quanto custa?');
+  assert.equal(aiCount(s), 1, 'one answer, from the agent that has the conversation');
+  assert.equal(s.workflowOutbox[0].bot, true);
+  assert.equal(runsOf(s, first)[0].status, 'Waiting');
+  assert.match(runsOf(s, second)[0].results.join(' '), /outra automação/);
+});
+
+test('Turning the automation off or deleting it takes its agent out of the conversation', () => {
+  const { s, contactId } = setup();
+  const id = agentFlow(s);
+  inbound(s, contactId, 'Oi');
+  answer(s, aiItem(s), 'Olá! Como posso ajudar?');
+  save(s, 'workflows', { ...structuredClone(s.workflows.find(row => row.id === id)), active: false }, id);
+  s.workflowOutbox = [];
+  inbound(s, contactId, 'Ainda tem horário?');
+  assert.equal(aiCount(s), 0);
+  assert.equal(runsOf(s, id)[0].status, 'Canceled');
+  assert.equal(s.contacts.find(row => row.id === contactId).aiBot, undefined);
+
+  const other = save(s, 'contacts', { name: 'Caio', phone: '+5511988880000', tags: [], custom: {} });
+  const gone = agentFlow(s);
+  inbound(s, other, 'Oi');
+  answer(s, aiItem(s), 'Olá, Caio!');
+  execute(s, { type: 'delete', key: 'workflows', id: gone });
+  s.workflowOutbox = [];
+  inbound(s, other, 'Oi?');
+  assert.equal(aiCount(s), 0);
+  assert.equal(s.contacts.find(row => row.id === other).aiBot, undefined);
+});
+
+test('Another agent ending the conversation also ends the waiting run', () => {
+  const { s, contactId } = setup();
+  const id = agentFlow(s);
+  inbound(s, contactId, 'Oi');
+  answer(s, aiItem(s), 'Olá! Como posso ajudar?');
+  flow(s, 'Despedida', { type: 'contact_tag', config: { change: 'added', tag: 'fim' } }, [{ type: 'ai_agent_step', config: { agentId: 'ag1', takeover: 'once', variable: 'resposta_agente' } }]);
+  save(s, 'contacts', { ...s.contacts.find(row => row.id === contactId), tags: ['fim'] }, contactId);
+  answer(s, aiItem(s), 'Obrigado pelo contato! [[ENCERRAR]]');
+  const run = runsOf(s, id)[0];
+  assert.equal(run.status, 'Canceled', 'no run is left waiting for a bot that is gone');
+  assert.match(run.results.at(-1), /Outro agente encerrou a conversa/);
+  assert.equal(s.contacts.find(row => row.id === contactId).aiBot, undefined);
 });
 
 test('Server: the bot switched on answers through the published agent with the OpenAI of who saved the flow', async t => {

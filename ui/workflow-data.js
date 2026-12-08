@@ -662,7 +662,7 @@ export const actionCatalog = [
       f('serviceId', 'Marcar horários do serviço (opcional)', 'ref', { source: 'services', empty: 'Não marcar horários' }),
       f('goal', 'Objetivo desta etapa (opcional, aceita variáveis)', 'textarea', { placeholder: 'Descobrir o orçamento e marcar uma conversa com a equipe.' }),
       f('variable', 'Guardar a resposta na variável', 'text', { required: true, value: 'resposta_agente' }),
-      f('timeoutHours', 'Encerrar se o cliente não responder em (horas)', 'number', { min: 1, max: 720, value: 24, when: { takeover: 'conversation' } })
+      f('timeoutHours', 'Encerrar se o cliente não responder em (horas)', 'number', { min: 1, max: 720, value: 24, blank: true, placeholder: 'Vazio: sem limite', when: { takeover: 'conversation' } })
     ] },
     { type: 'conversation_ai', label: 'Bot de IA na conversa', icon: 'chat', ai: true, replacedBy: 'ai_agent_step', description: 'Um agente de IA publicado lê a conversa com o contato e responde à última mensagem dele, com a base de conhecimento do agente. Ele passa a conversa para a equipe quando o cliente pede uma pessoa ou quando não sabe responder, encerra quando o cliente se despede e, com um serviço escolhido, oferece horários livres e marca o escolhido. A resposta fica em {{vars.nome}}.', fields: [
       f('agentId', 'Agente (publicado)', 'ref', { source: 'agents', required: true, empty: 'Escolha o agente' }),

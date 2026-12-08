@@ -19,12 +19,14 @@ export function migrateAgentTriggers(state, { now = () => new Date().toISOString
   const at = now();
   state.migrations = { ...state.migrations, agentNode: at };
   state.workflows ??= [];
+  // With several such agents, only the one published last answered: only its automation is active.
+  const last = state.agents.filter(answeredAlone).sort((a, b) => String(b.published.at || '').localeCompare(String(a.published.at || '')))[0];
   let created = 0;
   for (const agent of state.agents) {
     if (!answeredAlone(agent)) continue;
     const id = flowId(agent.id);
     if (state.workflows.some(row => row.id === id)) continue;
-    state.workflows.push({ id, created: agent.published.at || at, updated: agent.published.at || at, name: `Agente ${agent.name} responde sozinho`, active: true, folderId: '', allowReentry: true, fired: {},
+    state.workflows.push({ id, created: agent.published.at || at, updated: agent.published.at || at, name: `Agente ${agent.name} responde sozinho`, active: agent === last, folderId: '', allowReentry: true, fired: {},
       aiKey: agent.published.aiKey || null,
       triggers: [{ id: stepId(agent.id, 'trigger'), type: 'customer_replied', config: { channel: '', keyword: '' } }],
       // The agent never answered e-mails or comments.
