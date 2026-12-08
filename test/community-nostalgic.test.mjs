@@ -147,3 +147,8 @@ test('Visitors see up to 3 approved testimonials, first name only', async t => {
   assert.deepEqual(preview.testimonials.map(row => row.name), ['Dora', 'Carla', 'Bia']);
   assert.ok(preview.testimonials.every(row => !('photo' in row) && !row.name.includes(' ')));
 });
+
+test('New portal files are served', async t => {
+  const { base } = await setup(t);
+  for (const file of ['/portal-community-forum.js']) assert.equal((await fetch(base + file)).status, 200, file);
+});

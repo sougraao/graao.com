@@ -4,6 +4,7 @@ import { icon } from './icons.js';
 import { communityTabKeys, planPrice, themeIsDark, themeMode, themeStyle, withTestimonialsTab } from './community-data.js';
 import { avatar, badgeChip, dateShort, empty, feedTab, h, segment } from './portal-community-feed.js';
 import { academyTab } from './portal-community-academy.js';
+import { forumTab, topicPage } from './portal-community-forum.js';
 
 export const communityTabs = communityTabKeys;
 const tabIcons = { discussion: 'chat', academy: 'book', events: 'cal', members: 'users', ranking: 'award', testimonials: 'star', about: 'note' };
@@ -170,7 +171,7 @@ export function sideWidgets(view, tabs) {
     .map(row => { const body = blocks[row.key](); return body ? `<section class="cp-public-card cp-cm-widget" data-widget="${row.key}">${body}</section>` : ''; }).join('');
 }
 
-export function communityPage(view, ui) {
+export function communityPage(view, ui, now = Date.now()) {
   const { group, membership } = view;
   const status = membership?.status, member = status === 'active' && !membership.expired;
   const tabs = (group.tabs || withTestimonialsTab(undefined)).filter(tab => tab.visible !== false);
@@ -185,7 +186,7 @@ export function communityPage(view, ui) {
   else if (tab === 'members') body = membersTab(view);
   else if (tab === 'ranking') body = rankingTab(view, ui);
   else if (tab === 'about') body = aboutTab(view);
-  else if (tab === 'discussion') body = feedTab(view, ui);
+  else if (tab === 'discussion') body = group.discussionLayout === 'forum' ? (ui.topic ? topicPage(view, ui, now) : forumTab(view, ui, now)) : feedTab(view, ui, now);
   else if (tab === 'academy') body = academyTab(view);
   const current = tabs.find(row => row.key === tab), channel = tab === 'discussion' && group.channels.find(row => row.id === ui.channel);
   const aside = sideWidgets(view, tabs);

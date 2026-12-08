@@ -260,6 +260,27 @@ html.cp-cm-on::-webkit-scrollbar-corner{background:var(--cm-scroll-track)}
 .cp-cm-visit-sent div{display:grid;gap:6px;justify-items:start}
 .cp-cm-visit-staff{margin:0;text-align:center;font-size:13px}
 .cp-cm-visit-staff .cp-public-link{font-size:13px}
+/* Fórum: the topics in one card (title, replies, last reply); the topic page reuses the post card. */
+.cp-forum-count{font-size:13px;font-weight:600;color:var(--c-muted)}
+.cp-forum{list-style:none;margin:0;padding:6px;display:grid;background:var(--c-surface);border:1px solid var(--c-line);border-radius:18px}
+.cp-forum li+li{border-top:1px solid var(--c-line)}
+.cp-forum-topic{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(110px,auto);align-items:center;gap:14px;width:100%;padding:12px;border:0;border-radius:12px;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.cp-forum-topic:hover{background:var(--c-hover)}
+.cp-forum-topic:focus-visible{outline:2px solid var(--c-accent);outline-offset:-2px}
+.cp-forum-title{display:grid;gap:3px;min-width:0}
+.cp-forum-head{display:flex;align-items:center;gap:6px;min-width:0}
+.cp-forum-head strong{font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.cp-forum-head svg{vertical-align:-2px}
+.cp-forum-title small,.cp-forum-replies,.cp-forum-last{font-size:12.5px;color:var(--c-muted)}
+.cp-forum-replies{white-space:nowrap}
+.cp-forum-replies b{font-size:14px;color:var(--c-text)}
+.cp-forum-last{text-align:right;white-space:nowrap}
+.cp-cm-new{flex:none;padding:1px 8px;border-radius:999px;background:var(--cm-accent,var(--cm-primary));color:var(--cm-onAccent,#fff);font-size:11px;font-weight:700;line-height:1.6}
+.cp-topic-bar{justify-content:flex-start}
+@media (max-width:759px){
+  .cp-forum-topic{grid-template-columns:minmax(0,1fr) auto;gap:6px 12px}
+  .cp-forum-last{grid-column:1/-1;text-align:left}
+}
 @media (prefers-reduced-motion:reduce){.cp-cm *{transition:none!important;animation:none!important}}
 @media (max-width:1099px){
   .cp-cm,.cp-cm.cp-cm-no-aside{grid-template-columns:220px minmax(0,1fr)}

@@ -1,5 +1,6 @@
 import { icon } from './icons.js';
 import { communityCards, communityPage, visitorPage } from './portal-community.js';
+import { topicFromHash } from './portal-community-forum.js';
 import { themeMode, themeStyle } from './community-data.js';
 import { smoothScroll } from './portal-smooth-scroll.js';
 import { loyaltyCard } from './portal-loyalty.js';
@@ -101,7 +102,7 @@ const loadVisit = async () => {
 let cmReturn = '';
 // The member's light/dark choice for communities lives in this browser only.
 const savedMode = () => { try { const value = localStorage.getItem('graao:cm-mode'); return value === 'light' || value === 'dark' ? value : ''; } catch { return ''; } };
-const cmUi = { tab: 'discussion', channel: '', period: '30', feed: 'recent', openComments: new Set(), mode: savedMode() };
+const cmUi = { tab: 'discussion', channel: '', period: '30', feed: 'recent', openComments: new Set(), topic: '', composing: false, mode: savedMode() };
 const uploadCard = files => `<section class="cp-public-card cp-upload"><h2>${icon('upload', 18)} Enviar um arquivo para a equipe</h2>
   <p>Imagem, vídeo, áudio, PDF, TXT ou CSV de até 700 KB.</p>
   <form data-portal-upload><label class="cp-sr" for="cp-upload-file">Arquivo</label><input id="cp-upload-file" type="file" name="file" required accept="image/png,image/jpeg,image/gif,image/webp,video/mp4,video/webm,audio/mpeg,audio/wav,audio/ogg,application/pdf,text/plain,text/csv">
@@ -210,7 +211,7 @@ root.addEventListener('click', async event => {
       const hash = new URLSearchParams(location.hash.slice(1));
       const targetCommunity = new URLSearchParams(location.search).get('comunidade') || hash.get('comunidade');
       if (targetCommunity) {
-        Object.assign(cmUi, { tab: 'discussion', channel: '', period: '30', feed: 'recent', openComments: new Set() });
+        Object.assign(cmUi, { tab: 'discussion', channel: '', period: '30', feed: 'recent', openComments: new Set(), topic: '', composing: false });
         await loadCommunity(targetCommunity);
         cmUi.tab = (community?.group?.tabs || []).find(tab => tab.visible !== false)?.key || 'discussion';
       }
@@ -254,14 +255,18 @@ root.addEventListener('click', async event => {
       await openCourse(course.id, button.dataset.lesson);
       focus = '.cp-lesson-title';
     } else if (button.dataset.community) {
-      Object.assign(cmUi, { tab: 'discussion', channel: '', period: '30', feed: 'recent', openComments: new Set() });
+      Object.assign(cmUi, { tab: 'discussion', channel: '', period: '30', feed: 'recent', openComments: new Set(), topic: '', composing: false });
       await loadCommunity(button.dataset.community);
       cmUi.tab = (community.group.tabs || []).find(tab => tab.visible !== false)?.key || 'discussion';
       focus = '.cp-cm h1';
     } else if (button.dataset.cmPublic) {
       const { cmPublic: verb, value, post, comment, option } = button.dataset;
-      if (verb === 'tab') { cmUi.tab = value; focus = `[data-cm-public="tab"][data-value="${value}"]`; }
-      else if (verb === 'channel') { cmUi.channel = value; cmUi.tab = 'discussion'; focus = `[data-cm-public="channel"][data-value="${value}"]`; }
+      if (verb === 'tab') { Object.assign(cmUi, { tab: value, topic: '', composing: false }); focus = `[data-cm-public="tab"][data-value="${value}"]`; }
+      else if (verb === 'channel') { Object.assign(cmUi, { channel: value, tab: 'discussion', topic: '', composing: false }); focus = `[data-cm-public="channel"][data-value="${value}"]`; }
+      // The forum: open a topic, go back to the list, open or close the "Novo tópico" composer.
+      else if (verb === 'topic') { cmUi.topic = value; focus = '[data-cm-public="topic-back"]'; }
+      else if (verb === 'topic-back') { focus = `[data-cm-public="topic"][data-value="${CSS.escape(cmUi.topic)}"]`; cmUi.topic = ''; }
+      else if (verb === 'new-topic') { cmUi.composing = value !== 'close'; focus = cmUi.composing ? '.cp-cm-composer textarea' : '[data-cm-public="new-topic"]'; }
       else if (verb === 'events') { cmUi.events = value; focus = `[data-cm-public="events"][data-value="${value}"]`; }
       else if (verb === 'mode') { cmUi.mode = value; try { localStorage.setItem('graao:cm-mode', value); } catch { /* private window: the choice lasts this visit */ } await switchMode(value); return; }
       else if (verb === 'feed') { cmUi.feed = value; focus = `[data-cm-public="feed"][data-value="${value}"]`; }
@@ -423,6 +428,7 @@ root.addEventListener('submit', async event => {
     } else if (form.dataset.cmPublicForm === 'post') {
       await communityAction({ action: 'post', channelId: fields.get('channelId'), title: fields.get('title'), body: fields.get('body'), link: fields.get('link'),
         poll: String(fields.get('poll') || '').split(/\r?\n/).map(line => line.trim()).filter(Boolean) });
+      cmUi.composing = false;
     } else {
       await communityAction({ action: 'comment', postId: form.dataset.post, body: fields.get('body') });
     }
@@ -455,9 +461,12 @@ try {
   const query = new URLSearchParams(location.search);
   const target = targetCommunity();
   if (target && portal?.signedIn) {
-    Object.assign(cmUi, { tab: 'discussion', channel: '', period: '30', feed: 'recent', openComments: new Set() });
+    Object.assign(cmUi, { tab: 'discussion', channel: '', period: '30', feed: 'recent', openComments: new Set(), topic: '', composing: false });
     await loadCommunity(target);
     cmUi.tab = (community?.group?.tabs || []).find(tab => tab.visible !== false)?.key || 'discussion';
+    // A shared post link in a forum opens the topic itself.
+    const topic = topicFromHash(location.hash, community?.group);
+    if (topic) Object.assign(cmUi, { tab: 'discussion', topic });
     // Arriving from the link the visitor asked for: a free group with no entry questions is joined (or, private, asked
     // for) right away; questions and paid plans stay on the page for the member to answer or choose.
     const { group, membership } = community || {};

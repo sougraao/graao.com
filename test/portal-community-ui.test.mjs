@@ -4,6 +4,7 @@ import { communityPage, visitorPage } from '../ui/portal-community.js';
 import { defaultLayout, defaultTabs } from '../ui/community-data.js';
 import { feedTab, filterFeed, relativeTime } from '../ui/portal-community-feed.js';
 import { academyTab } from '../ui/portal-community-academy.js';
+import { forumTopics, topicFromHash } from '../ui/portal-community-forum.js';
 
 const NOW = Date.parse('2026-11-23T12:00:00Z');
 const ago = ms => new Date(NOW - ms).toISOString();
@@ -12,11 +13,11 @@ const post = (id, extra = {}) => ({ id, channelId: 'c1', channel: 'Avisos', titl
   created: ago(3600e3), author: author('Ana'), mine: false, canDelete: false, commentsEnabled: true, held: '', reports: 0, reported: false,
   likes: 0, liked: false, poll: null, comments: [], ...extra });
 
-export function makeView({ widgets, tabs, membership = { status: 'active', role: 'member', onboardingDone: [] }, posts, academy = [], layout } = {}) {
+export function makeView({ widgets, tabs, membership = { status: 'active', role: 'member', onboardingDone: [] }, posts, academy = [], layout, group = {} } = {}) {
   return {
     group: { id: 'g1', name: 'Clube', description: 'Gente boa', cover: '', visibility: 'public', welcome: '', memberPosts: true,
       channels: [{ id: 'c1', name: 'Avisos' }, { id: 'c2', name: 'Dúvidas' }], access: 'free', plans: [], trialDays: 0, questions: [], onboarding: [],
-      theme: null, layout: layout || { ...defaultLayout(), ...(widgets ? { widgets } : {}) }, tabs: tabs || defaultTabs(), memberCount: 3, postCount: 3 },
+      theme: null, layout: layout || { ...defaultLayout(), ...(widgets ? { widgets } : {}) }, tabs: tabs || defaultTabs(), memberCount: 3, postCount: 3, ...group },
     membership, academy,
     posts: posts || [post('p1'), post('p2'), post('p3')],
     events: [{ id: 'e1', title: 'Live de terça', start: new Date(NOW + 86400e3).toISOString(), end: new Date(NOW + 90000e3).toISOString(), past: false, recordings: [],
@@ -158,4 +159,53 @@ test('Visitante sem sessão: a comunidade, o formulário de e-mail e, depois de 
   const closed = visitorPage({ community: group, emailReady: false }, { mode: '' });
   assert.doesNotMatch(closed, /data-cm-visit-form/);
   assert.match(closed, /Peça o acesso à equipe/);
+});
+
+const comment = (name, at) => ({ id: `c-${name}`, body: 'Oi', created: at, author: author(name), likes: 0, liked: false, mine: false, canDelete: false, held: '', reports: 0, reported: false });
+const forumPosts = () => [
+  post('old', { created: ago(5 * 86400e3), activity: ago(600e3), comments: [comment('Ana', ago(7200e3)), comment('Caio', ago(3600e3)), comment('Bia', ago(600e3))] }),
+  post('quiet', { channelId: 'c2', created: ago(3 * 86400e3), activity: ago(3 * 86400e3) }),
+  post('pin', { pinned: true, created: ago(9 * 86400e3), activity: ago(9 * 86400e3) })];
+const forum = extra => makeView({ posts: forumPosts(), group: { discussionLayout: 'forum' }, ...extra });
+
+test('Forum lists topics by last activity with pinned on top and a "novo" mark', () => {
+  assert.deepEqual(forumTopics(forumPosts(), NOW).map(row => row.post.id), ['pin', 'old', 'quiet']);
+  const old = forumTopics(forumPosts(), NOW)[1];
+  assert.deepEqual([old.replies, old.last.name, old.fresh], [3, 'Bia', true]);
+  assert.equal(forumTopics(forumPosts(), NOW)[2].last, null);
+  const html = communityPage(forum(), { ...ui, tab: 'discussion' }, NOW);
+  assert.match(html, /class="cp-forum"/);
+  assert.deepEqual([...html.matchAll(/data-cm-public="topic" data-value="([a-z]+)"/g)].map(match => match[1]), ['pin', 'old', 'quiet']);
+  assert.equal((html.match(/class="cp-cm-new"/g) || []).length, 1);
+  assert.match(html, /data-cm-public="new-topic"/);
+  assert.doesNotMatch(html, /data-cm-public-form="post"/, 'the composer stays closed until "Novo tópico"');
+  assert.match(communityPage(forum(), { ...ui, tab: 'discussion', composing: true }), /data-cm-public-form="post"/);
+});
+
+test('Forum keeps the channel filter', () => {
+  const html = communityPage(forum(), { ...ui, tab: 'discussion', channel: 'c2' });
+  assert.deepEqual([...html.matchAll(/data-cm-public="topic" data-value="([a-z]+)"/g)].map(match => match[1]), ['quiet']);
+});
+
+test('Topic page shows the post, every reply and the reply form; a missing topic falls back to the list', () => {
+  const html = communityPage(forum(), { ...ui, tab: 'discussion', topic: 'old' });
+  assert.equal((html.match(/class="cp-comment-bubble"/g) || []).length, 3);
+  assert.match(html, /data-cm-public-form="comment" data-post="old"/);
+  assert.match(html, /data-cm-public="topic-back"/);
+  assert.doesNotMatch(html, /class="cp-forum"/);
+  assert.match(communityPage(forum(), { ...ui, tab: 'discussion', topic: 'sumiu' }), /class="cp-forum"/);
+});
+
+test('Feed layout is unchanged when the group uses the feed', () => {
+  const html = communityPage(makeView({ posts: forumPosts(), group: { discussionLayout: 'feed' } }), { ...ui, tab: 'discussion' });
+  assert.doesNotMatch(html, /class="cp-forum"/);
+  assert.match(html, /data-cm-public="feed"/);
+  assert.match(html, /data-cm-public-form="post"/);
+});
+
+test('A shared post link opens its topic only in a forum', () => {
+  assert.equal(topicFromHash('#post-abc', { discussionLayout: 'forum' }), 'abc');
+  assert.equal(topicFromHash('#post-abc', { discussionLayout: 'feed' }), '');
+  assert.equal(topicFromHash('#cursos', { discussionLayout: 'forum' }), '');
+  assert.equal(topicFromHash('#post-a%20b', { discussionLayout: 'forum' }), 'a b');
 });
