@@ -64,7 +64,7 @@ Pesquisa do dia (automação)          Pauta        Redação           Design  
 ```
 
 1. **Pesquisa do dia.** A automação "Conteúdo · Pesquisa do dia" roda no horário (padrão 07:00), pesquisa as fontes, dá calor de 0 a 100 a cada pauta, sempre com fonte e data, e grava a pesquisa como hoje. As pautas mais quentes viram demandas em **Pauta** do "Post para redes": no máximo 3 por dia e só com calor 70 ou mais (os dois números são opções da ação; 0 demandas = só grava a pesquisa). Pauta que já virou demanda nos últimos 14 dias não vira de novo.
-   - A demanda nasce com: título da pauta, briefing com o ângulo, o gancho sugerido, as fontes com data, os cuidados e o calor, a palavra do "Comenta" só se houver material cadastrado, o post de rascunho ligado no Planejador (como toda demanda de post) e o prazo do dia seguinte às 10:00 no fuso da subconta (ajustável na demanda).
+   - A demanda nasce com: título da pauta, briefing com o ângulo, o gancho sugerido, as fontes com data, os cuidados e o calor, a palavra do "Comenta" só se houver material cadastrado, o post de rascunho ligado no Planejador (como toda demanda de post) e o prazo mais cedo em que nenhuma etapa nasce atrasada: o Produção calcula o prazo de cada etapa para trás a partir da data da demanda, então a data é a que faz a etapa de entrada vencer no dia seguinte às 10:00 no fuso da subconta (no "Post para redes" de fábrica, 9 dias depois). Ajustável na demanda.
    - No topo da coluna Pauta do "Post para redes" aparece uma faixa discreta: "Pesquisa de hoje · 7 pautas · a mais quente: X (82)". Ela abre um painel lateral com a pesquisa inteira; cada pauta que não virou demanda tem "Virar demanda". O painel também tem "Pesquisar agora".
 2. **Copy do dia.** A automação "Conteúdo · Copy do dia" roda quando a pesquisa termina. Ela escreve até a meta de posts por dia, nesta ordem: primeiro as demandas em Pauta marcadas para a IA escrever (as que a pesquisa abriu e as que a equipe marcou com "Escrever com IA"), as de prazo mais próximo primeiro; se ainda faltar, as pautas quentes da pesquisa de hoje que não viraram demanda (abrindo a demanda). Para cada uma:
    - a legenda vai para o post ligado no Planejador (a legenda mora só lá);
@@ -74,7 +74,7 @@ Pesquisa do dia (automação)          Pauta        Redação           Design  
 3. **Revisão do texto, em Redação.** A demanda mostra a seção "Texto do post" com Editar, "Pedir ajuste" e "Aprovar texto".
    - "Pedir ajuste" pede o que mudar, a IA reescreve na hora, e a tela pergunta "vale só para este post ou para sempre?". Para sempre vira lição na Marca. Pedir ajuste numa demanda que já está em Design ou Revisão a traz de volta para Redação.
    - **Aprovar o texto = mover de Redação para Design**, pelo botão, arrastando no quadro, pelo chat ou pelo MCP. Demanda de conteúdo sem texto não sai de Redação para a frente (a mensagem diz por quê).
-4. **Arte, em Design.** A automação "Conteúdo · Arte" roda quando uma demanda do "Post para redes" entra em Design e tem "Texto do post". Ela monta o carrossel na Prancheta da subconta como hoje (marca padrão, estilo das artes, foto da pessoa na capa quando for o caso), liga a arte à demanda ("Abrir arte" na demanda), põe as imagens da arte no post ligado do Planejador e move a demanda para **Revisão**.
+4. **Arte, em Design.** A automação "Conteúdo · Arte" roda quando uma demanda do "Post para redes" entra em Design e tem "Texto do post". Ela monta o carrossel na Prancheta da subconta como hoje (marca padrão, estilo das artes, foto da pessoa na capa quando for o caso), liga a arte à demanda ("Abrir arte" na demanda) e move a demanda para **Revisão**. Em Revisão a pessoa confere a arte e usa "Agendar post com esta arte" da Prancheta, que, numa arte ligada a uma demanda, põe as imagens no post da demanda em vez de criar um post novo (o servidor não desenha a arte; quem gera as imagens é o editor da Prancheta).
    - Demanda do "Post para redes" feita à mão, sem "Texto do post", passa por Design sem a automação fazer nada.
    - Na demanda há também "Montar arte agora", com a OpenAI de quem clica.
 5. **Revisão, Aprovação do cliente, Agendado e Publicado** funcionam como hoje. A demanda chega a Publicado quando o post é publicado.
@@ -186,7 +186,7 @@ As regras de segurança do kit continuam nas descrições: nunca inventar númer
 
 - A pesquisa abre no máximo N demandas com calor mínimo, não repete pauta de 14 dias, e com N = 0 só grava a pesquisa.
 - A copy escreve primeiro as demandas marcadas, depois a pesquisa; a legenda vai para o post ligado; a demanda vai para Redação com a pessoa da Equipe; demanda manual sem "Escrever com IA" não é tocada.
-- Demanda de conteúdo sem texto não sai de Redação para a frente; com texto, mover para Design dispara "Demanda mudou de etapa" e a arte; a arte liga a Prancheta, põe as imagens no post e move para Revisão; demanda manual sem texto passa por Design sem arte.
+- Demanda de conteúdo sem texto não sai de Redação para a frente; com texto, mover para Design dispara "Demanda mudou de etapa" e a arte; a arte liga a Prancheta e move para Revisão; "Agendar post com esta arte" numa arte ligada põe as imagens no post da demanda; demanda manual sem texto passa por Design sem arte.
 - Automação com imagens "nenhuma" nunca gera imagem paga.
 - Migração: cada coluna para a etapa certa, postados e arquivados ficam como histórico, automações migradas com as opções certas, nada roda duas vezes.
 - Chat e MCP: as ferramentas mudadas respondem sobre demandas; código D-0042 aceito.
@@ -196,14 +196,13 @@ As regras de segurança do kit continuam nas descrições: nunca inventar númer
 
 - O desenho exato da faixa da pesquisa em Pauta, do painel lateral e da seção "Texto do post" na demanda, seguindo os componentes de Produção que já existem.
 - Como o selo "Conteúdo" e o calor aparecem no cartão do quadro.
-- O jeito de pôr as imagens no post ligado (o envio da Prancheta para o Planejador hoje cria um post novo; precisa aceitar o post da demanda).
 - Os nomes das ferramentas novas do MCP.
 
 ## 10. Decisões tomadas por mim (para o dono conferir)
 
 1. **Pauta sem enxurrada:** a pesquisa abre no máximo 3 demandas por dia, só com calor 70 ou mais; o resto fica no painel da pesquisa com "Virar demanda".
 2. **A copy só escreve o que é dela:** demandas que a pesquisa abriu ou que alguém marcou "Escrever com IA". Demanda manual não é tocada.
-3. **Prazo da demanda nova:** dia seguinte às 10:00, ajustável.
+3. **Prazo da demanda nova:** a data mais cedo em que nenhuma etapa nasce atrasada (a etapa de entrada vence no dia seguinte às 10:00), ajustável.
 4. **Imagem paga:** a escolha de imagens na ação da automação é a permissão (padrão: nenhuma).
 5. **Gatilho novo e geral** "Demanda mudou de etapa", que substitui o de card.
 6. **Migração:** cards abertos viram demandas; postados e arquivados ficam só como histórico, sem tela.
