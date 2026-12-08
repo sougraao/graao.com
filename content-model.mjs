@@ -6,7 +6,7 @@ import { brandVoicePrompt, defaultBoard } from './ui/brand-data.js';
 import { artDocument, checkArt } from './content-art.mjs';
 import { pranchetaFileRecord } from './prancheta-model.mjs';
 import { mediaFile } from './media-model.mjs';
-import { CONTENT_ACTOR, contentColumn, contentDemandOf, contentPlan, contentRows, freshContent, openContentDemand, postView as demandView, writeContentText } from './content-demands.mjs';
+import { CONTENT_ACTOR, CONTENT_MIGRATION, contentColumn, contentDemandOf, contentPlan, contentRows, freshContent, openContentDemand, postView as demandView, writeContentText } from './content-demands.mjs';
 import { contentHasText, moveDemandTo, noteDemand, postOf } from './production-model.mjs';
 import { stepOf } from './ui/production-data.js';
 import { eachStep } from './ui/workflow-data.js';
@@ -67,7 +67,9 @@ export const studioDefaults = () => ({
   art: { images: 'none', quality: 'medium', paidAuto: false, style: '', cover: '', never: [], extras: [], person: 'no', photos: [], references: [], styleTest: { fileId: '', at: '', confirmed: '' } },
   // As revisões da semana que a pessoa gravou (as decisões), da mais antiga para a mais nova.
   reviews: [],
-  aiKey: null, seq: 0, runs: {}
+  aiKey: null, seq: 0, runs: {},
+  // Subconta nova não tem nada da aba antiga para levar à Produção (content-migrate.mjs).
+  migrated: CONTENT_MIGRATION
 });
 
 /** O estúdio da subconta, com os campos que faltarem (subconta antiga ou estado novo). */

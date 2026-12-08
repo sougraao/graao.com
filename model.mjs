@@ -53,6 +53,7 @@ import { offerBeforeDelete, offerAccessCommand, offerCheckout, offerCollections,
 import { pipelineCommand, stageColors } from './pipeline-model.mjs';
 import { createEngine, workflowRecord } from './workflow-engine.mjs';
 import { contentCommand, contentDefaults } from './content-model.mjs';
+import { CONTENT_MIGRATION, migrateContent } from './content-migrate.mjs';
 import { pranchetaFileRecord, createCanonicalTemplates, checkPranchetaSave, applyPranchetaSave } from './prancheta-model.mjs';
 import { directories } from './ui/gbp-data.js';
 import { brandCollections, brandFields } from './brand-model.mjs';
@@ -424,6 +425,8 @@ export function metrics(s) {
 // Every command: contacts created by a referred visitor are attributed to the affiliate, then paid
 // invoices become commissions (see affiliate-model.mjs).
 export function execute(s, command, options = {}) {
+  // Conteúdo automático: a migração única da aba antiga para a Produção, num caminho de escrita, até terminar.
+  if (s.contentStudio?.migrated !== CONTENT_MIGRATION) migrateContent(s, { add, now, uid, workspace: options.workspace || 'demo' });
   const before = options.affiliate ? new Set(s.contacts.map(row => row.id)) : null;
   // Public commands carry the visitor's first and last touch (an empty object for a direct visit).
   const sources = options.attribution ? attributionSnapshot(s) : null;

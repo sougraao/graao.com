@@ -6,6 +6,9 @@ import { contentFormats, contentGoals, contentLimits as max, contentStepsOf, car
 import { stepOf } from './ui/production-data.js';
 import { zonedIso, zonedParts } from './ui/social-data.js';
 
+/** A versão da migração única da aba antiga para a Produção (content-migrate.mjs). */
+export const CONTENT_MIGRATION = 'producao-1';
+
 /** Quem age quando é a automação (aparece no histórico e, sem dono na equipe, como responsável). */
 export const CONTENT_ACTOR = { id: 'Conteúdo automático', name: 'Conteúdo automático', admin: false };
 
