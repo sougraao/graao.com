@@ -46,7 +46,8 @@ export function createCommandRunner(deps) {
     requireWorkspaceCommand(who, command);
     command.actor = who.name;
     // Produção: quem age e se é administrador saem da sessão; um `person` mandado pelo navegador é descartado.
-    if (/^demand-/.test(command.type) || command.type === 'production-team-save') {
+    // O conteúdo automático abre, move e anota demandas: vale o mesmo para os comandos `content-*`.
+    if (/^(demand|content)-/.test(command.type) || command.type === 'production-team-save') {
       command.person = { id: personOf(who), name: who.name, admin: isProductionAdmin(who) };
       // Subconta criada antes da Produção (ou que perdeu uma cópia) recebe os fluxos da agência antes do comando.
       await ensureFlows?.(who.agencyId || 'agency', id);

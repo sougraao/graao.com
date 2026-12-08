@@ -69,6 +69,10 @@ export function cleanContent(prior = {}, d = {}, studio = {}) {
   return out;
 }
 
+/** O "Texto do post" vazio de uma demanda nova, com o que vier por cima. */
+export const freshContent = (extra = {}) => ({ origin: 'equipe', ai: true, textStep: '', writtenAt: '', adjustments: [], checks: [], pranchetaId: '', personCover: null, results: null,
+  format: 'carrossel', goal: 'alcance', hooks: [], slides: [], sources: [], word: '', material: '', ...extra });
+
 /**
  * Abre uma demanda de conteúdo na etapa de entrada (ou em `stepId`), com o post de rascunho e o prazo que não nasce
  * atrasado. A automação age como CONTENT_ACTOR; a tela e o chat, como a pessoa.
@@ -82,8 +86,7 @@ export function openContentDemand(s, { title, briefing = '', content = {}, confi
     due: contentDue(plan.flow, plan.entry.id, Date.parse(ctx.now()), zoneOf(s)) }, { ...ctx, person });
   const demand = s.demands.find(row => row.id === id);
   if (at.id !== demand.stepId) demand.stepId = at.id;
-  demand.content = { origin: 'equipe', ai: true, textStep: '', writtenAt: '', adjustments: [], checks: [], pranchetaId: '', personCover: null, results: null,
-    format: 'carrossel', goal: 'alcance', hooks: [], slides: [], sources: [], word: '', material: '', ...content };
+  demand.content = freshContent(content);
   return demand;
 }
 
@@ -120,7 +123,7 @@ const columnOf = (s, demand) => {
 export function contentRows(s) {
   const rows = (s.demands || []).filter(demand => demand.content).map(demand => {
     const column = columnOf(s, demand), post = postOf(s, demand), moved = demand.history?.findLast?.(entry => entry.from !== entry.to)?.at;
-    return { id: demand.id, number: demand.code, title: demand.title, hook: demand.content.hook || '', format: demand.content.format || 'carrossel', column,
+    return { id: demand.id, number: demand.code, title: demand.title, hook: demand.content.hook || '', word: demand.content.word || '', format: demand.content.format || 'carrossel', column,
       postedAt: column === 'posted' ? String(demand.closedAt || demand.updated || '').slice(0, 10) : '', link: post?.results?.find?.(row => row.url)?.url || '',
       results: demand.content.results || null, created: demand.created, updated: demand.updated, movedAt: moved || demand.updated || demand.created, radarId: demand.content.radarId || '' };
   });

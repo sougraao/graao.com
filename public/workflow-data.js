@@ -2,7 +2,7 @@
 // filters, actions with their fields, condition subjects and operators, and template variables.
 import { tr } from './i18n.js';
 import { connectorActionGroups, connectorTriggerGroups } from './connectors-data.js';
-import { artImageModes, artQualities, contentColumns, contentFormats } from './content-data.js';
+import { artImageModes, artQualities } from './content-data.js';
 
 // Field kinds: text, textarea, number, select (static options), ref (options from workspace records), tags, time, datetime, conditions.
 const f = (key, label, kind = 'text', extra = {}) => ({ key, label, kind, ...extra });
@@ -51,6 +51,8 @@ export const refSources = {
   affiliates: s => (s.affiliates || []).map(row => [row.id, `${row.name} (${row.code})`]),
   affiliateCampaigns: s => (s.affiliateCampaigns || []).map(row => [row.id, row.name]),
   socialCategories: s => (s.socialCategories || []).map(row => [row.id, row.name]),
+  productionFlows: s => (s.productionFlows || []).filter(flow => !flow.archived).map(flow => [flow.id, flow.name]),
+  productionSteps: s => (s.productionFlows || []).filter(flow => !flow.archived).flatMap(flow => (flow.steps || []).map(step => [step.id, `${flow.name} · ${step.name}`])),
   socialAccounts: s => (s.socialAccounts || []).map(row => [row.id, `${row.name}${row.handle ? ` (${row.handle})` : ''} · ${socialNetworks.find(([id]) => id === row.provider)?.[1] || row.provider}`]),
   dateFields: s => (s.customFields || []).filter(row => row.object === 'Contact' && row.type === 'Date').map(row => [row.id, row.name]),
   // The other sub-accounts this user can open (the app keeps them in c.workspaces).
@@ -271,7 +273,15 @@ export const triggerCatalog = [
       f('categoryId', 'Categoria', 'ref', { source: 'socialCategories', empty: 'Qualquer categoria' })
     ] }
   ] },
-  // Conteúdo automático (Marketing → Conteúdo automático): o horário que abre o dia, a pesquisa pronta e o card que mudou de coluna. Sem contato.
+  // Produção: a demanda que mudou de etapa, de qualquer fluxo. Sem contato.
+  { group: 'Produção', items: [
+    { type: 'demand_moved', label: 'Demanda mudou de etapa', icon: 'flow', description: 'Quando uma demanda da Produção muda de etapa: arrastada no quadro, pelo chat, por uma automação ou pela publicação do post ligado. Não tem contato. Use {{trigger.code}} (D-0042), {{trigger.title}}, {{trigger.fromName}} e {{trigger.toName}}; {{trigger.demandId}} vai para Montar arte na Prancheta.', fields: [
+      f('flowId', 'Fluxo', 'ref', { source: 'productionFlows', empty: 'Qualquer fluxo' }),
+      f('from', 'Saiu da etapa', 'ref', { source: 'productionSteps', empty: 'Qualquer etapa' }),
+      f('to', 'Entrou na etapa', 'ref', { source: 'productionSteps', empty: 'Qualquer etapa' })
+    ] }
+  ] },
+  // Conteúdo automático: o horário que abre o dia e a pesquisa pronta. Sem contato.
   { group: 'Conteúdo', items: [
     { type: 'daily_schedule', label: 'Horário do dia', icon: 'clock', scheduled: true, description: 'Uma vez por dia (ou só nos dias úteis, ou num dia da semana), no horário escolhido, no fuso da subconta. Não tem contato: use ações que não precisam de contato, como Pesquisar pautas do dia. {{trigger.date}} traz a data.', fields: [
       f('frequency', 'Frequência', 'select', { options: [['daily', 'Todo dia'], ['weekdays', 'Dias úteis (segunda a sexta)'], ['weekly', 'Toda semana']] }),
@@ -280,10 +290,6 @@ export const triggerCatalog = [
     ] },
     { type: 'content_radar_ready', label: 'Pesquisa do dia pronta', icon: 'spark', description: 'Quando a pesquisa do dia termina e grava as pautas em Marketing → Conteúdo automático (pela automação, pela tela ou pelo chat). Não tem contato. Use {{trigger.topics}} (quantas pautas), {{trigger.best}} (a mais quente) e {{trigger.heat}} (o calor dela, de 0 a 100).', fields: [
       f('minHeat', 'Só se a pauta mais quente tiver calor de pelo menos', 'number', { min: 0, max: 100, value: 0 })
-    ] },
-    { type: 'content_card_moved', label: 'Card de conteúdo mudou de coluna', icon: 'flow', description: 'Quando um card do quadro de Conteúdo automático muda de coluna, pela tela, pelo chat ou pela IA. Não tem contato. Use {{trigger.number}}, {{trigger.title}}, {{trigger.from}} e {{trigger.to}}; {{trigger.cardId}} vai para Montar arte na Prancheta.', fields: [
-      f('to', 'Foi para a coluna', 'select', { options: [any('Qualquer coluna'), ...contentColumns] }),
-      f('format', 'Formato', 'select', { options: [any('Qualquer formato'), ...contentFormats] })
     ] }
   ] },
   { group: 'Agendamentos', items: [
@@ -604,14 +610,24 @@ export const actionCatalog = [
   ] },
   // Conteúdo automático: as três etapas do kit (pesquisa, copy e arte). Gravam no quadro de conteúdo; nada é postado.
   { group: 'Conteúdo', items: [
-    { type: 'content_research', label: 'Pesquisar pautas do dia', icon: 'spark', ai: true, fixedVars: true, description: 'A IA pesquisa na web as notícias e discussões do dia para o perfil de conteúdo da subconta (Marketing → Conteúdo automático), dá a cada pauta uma nota de calor de 0 a 100, sempre com fonte e data, e grava a pesquisa. As pautas mais quentes viram ideias no quadro. Nada é postado. Guarda {{vars.pesquisa_pautas}}, {{vars.pesquisa_melhor}}, {{vars.pesquisa_calor}} e {{vars.ideias_criadas}}. Usa a OpenAI de quem salvou o fluxo.', fields: [
+    { type: 'content_research', label: 'Pesquisar pautas do dia', icon: 'spark', ai: true, fixedVars: true, description: 'A IA pesquisa na web as notícias e discussões do dia para a marca (Marca → Conteúdo), nas fontes daqui, dá a cada pauta uma nota de calor de 0 a 100, sempre com fonte e data, e grava a pesquisa. As pautas mais quentes viram demandas em Produção → Post para redes, na etapa de entrada, com o briefing e as fontes. Nada é postado. Guarda {{vars.pesquisa_pautas}}, {{vars.pesquisa_melhor}}, {{vars.pesquisa_calor}} e {{vars.demandas_criadas}}. Usa a OpenAI de quem salvou o fluxo.', fields: [
       f('topics', 'Quantas pautas pesquisar', 'number', { min: 3, max: 10, value: 7 }),
-      f('ideaHeat', 'Virar ideia no quadro a partir do calor', 'number', { min: 0, max: 100, value: 70 }),
-      f('maxIdeas', 'No máximo quantas ideias novas', 'number', { min: 0, max: 5, value: 3 })
+      f('maxIdeas', 'Viram demanda (no máximo)', 'number', { min: 0, max: 5, value: 3 }),
+      f('ideaHeat', 'Viram demanda a partir do calor', 'number', { min: 0, max: 100, value: 70 }),
+      f('flowId', 'Fluxo da Produção', 'ref', { source: 'productionFlows', empty: 'Post para redes' }),
+      f('entryStep', 'Etapa em que a demanda entra', 'ref', { source: 'productionSteps', empty: 'A primeira etapa' }),
+      f('terms', 'Termos para pesquisar (um por linha)', 'textarea'),
+      f('sites', 'Sites e portais (um por linha)', 'textarea'),
+      f('youtube', 'Canais do YouTube (um por linha)', 'textarea'),
+      f('reddit', 'Comunidades do Reddit (uma por linha)', 'textarea'),
+      f('instagram', 'Perfis do Instagram (um por linha)', 'textarea'),
+      f('avoid', 'O que evitar', 'textarea')
     ] },
-    { type: 'content_write', label: 'Escrever posts do dia', icon: 'spark', ai: true, fixedVars: true, description: 'A IA escolhe as melhores pautas (primeiro as ideias priorizadas do quadro, depois a pesquisa do dia) e escreve os posts no tom do perfil de conteúdo e das lições: gancho, slides, legenda e fontes. Os cards vão para Texto para aprovar; nada é postado. Respeita a meta de posts por dia. Guarda {{vars.cards_escritos}} (os números dos cards). Usa a OpenAI de quem salvou o fluxo.', fields: [
-      f('count', 'Quantos posts (0 = a meta do perfil)', 'number', { min: 0, max: 5, value: 0 }),
-      f('minHeat', 'Só pautas da pesquisa com calor de pelo menos', 'number', { min: 0, max: 100, value: 60 })
+    { type: 'content_write', label: 'Escrever posts do dia', icon: 'spark', ai: true, fixedVars: true, description: 'A IA escreve os posts no tom da marca (Marca → Conteúdo) e das lições: primeiro as demandas da etapa de entrada marcadas com "Escrever com IA", depois as pautas quentes da pesquisa do dia. O texto (gancho, slides e fontes) fica na demanda e a legenda no post ligado; a demanda vai para a etapa do texto (Redação) em Produção → Post para redes. Nada é postado. Respeita a meta de posts por dia. Guarda {{vars.demandas_escritas}} (os códigos das demandas). Usa a OpenAI de quem salvou o fluxo.', fields: [
+      f('count', 'Posts por dia', 'number', { min: 1, max: 5, value: 2 }),
+      f('formats', 'Formatos', 'select', { options: [['', 'Carrossel, post único e roteiro de Reels'], ['carrossel', 'Só carrossel'], ['carrossel,post-unico', 'Carrossel e post único'], ['post-unico', 'Só post único'], ['reels', 'Só roteiro de Reels']] }),
+      f('minHeat', 'Só pautas da pesquisa com calor de pelo menos', 'number', { min: 0, max: 100, value: 60 }),
+      f('textStep', 'Etapa do texto', 'ref', { source: 'productionSteps', empty: 'Redação' })
     ] },
     { type: 'content_art', label: 'Montar arte na Prancheta', icon: 'spark', ai: true, fixedVars: true, description: 'Monta o carrossel de um card aprovado na Prancheta, num frame de carrossel com um slide de 1080 × 1350 para cada parte: texto em camadas editáveis, cores, fontes e estilo visual da marca. Imagens geradas por IA são pagas: a automação só gera com a permissão ligada no perfil de conteúdo (Arte → As automações podem gerar imagens pagas); sem ela, monta sem imagem e avisa no card. O card vai para Pronto para postar e a pessoa confere antes de mandar ao Planejador social. Guarda {{vars.arte_link}} e {{vars.arte_id}}. Usa a OpenAI de quem salvou o fluxo.', fields: [
       f('card', 'Card (número ou id, aceita variáveis)', 'text', { required: true, value: '{{trigger.cardId}}' }),

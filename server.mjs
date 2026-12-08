@@ -2025,6 +2025,8 @@ export function makeServer({
     const fromRun = item.kind === 'ai', action = fromRun ? contentSteps[item.action] : item.action;
     const step = action === 'rewrite' ? 'write' : action;
     const cardId = item.cardId || '';
+    // A configuração da ação (fluxo, etapas, fontes): no fluxo veio na inscrição; no pedido da tela ou do chat, nas opções.
+    const config = (fromRun ? item.config : item.options) || {};
     const meter = usageMeter();
     let vars = null, error = '', last = null, called = false;
     const apply = async data => { last = await change(workspace, { type: 'content-apply', data }); return last.id; };
@@ -2033,7 +2035,7 @@ export function makeServer({
       // Pedido da tela ou do chat: o que a IA recebe sai do estado de agora. Num fluxo, já veio montado na inscrição.
       const built = fromRun ? { request: item.request } : action === 'research' ? researchRequest(state, item.options) : action === 'write' ? writeRequest(state, item.options)
         : action === 'rewrite' ? rewriteRequest(state, cardId, item.note) : action === 'art' ? artRequest(state, cardId) : { problem: 'etapa desconhecida' };
-      if (built.done) { await apply({ action: 'skip', step, message: `nada a escrever: ${built.done}` }); vars = { cards_escritos: '' }; }
+      if (built.done) { await apply({ action: 'skip', step, message: `nada a escrever: ${built.done}` }); vars = { demandas_escritas: '', cards_escritos: '' }; }
       else {
         if (built.problem || !built.request) throw Object.assign(new Error(built.problem || 'pedido vazio'), { status: 409 });
         const connection = await contentConnection(workspace, state, item);
@@ -2043,13 +2045,14 @@ export function makeServer({
         const request = built.request;
         if (action === 'research') {
           const { radar } = await studioAI.research(metered, request);
-          const out = await apply({ action: 'research', radar, ideaHeat: item.ideaHeat ?? 70, maxIdeas: item.maxIdeas ?? 3, origin: fromRun ? 'automação' : 'pedido' });
-          vars = { pesquisa_pautas: String(out.topics), pesquisa_melhor: out.best, pesquisa_calor: String(out.heat), ideias_criadas: out.ideas.map(n => `#${n}`).join(', ') };
+          const out = await apply({ action: 'research', radar, ideaHeat: item.ideaHeat ?? config.ideaHeat ?? 70, maxIdeas: item.maxIdeas ?? config.maxIdeas ?? 3, config, origin: fromRun ? 'automação' : 'pedido' });
+          const made = out.demands.join(', ');
+          vars = { pesquisa_pautas: String(out.topics), pesquisa_melhor: out.best, pesquisa_calor: String(out.heat), demandas_criadas: made, ideias_criadas: made };
         } else if (action === 'write') {
           const { posts } = await studioAI.write(metered, request);
-          const out = await apply({ action: 'write', posts });
-          if (!out.cards.length) throw new Error('a IA não devolveu post com texto');
-          vars = { cards_escritos: out.cards.map(n => `#${n}`).join(', ') };
+          const out = await apply({ action: 'write', posts, config });
+          if (!out.demands.length) throw new Error(out.problem || 'a IA não devolveu post com texto');
+          vars = { demandas_escritas: out.demands.join(', '), cards_escritos: out.demands.join(', ') };
         } else if (action === 'rewrite') {
           const { post } = await studioAI.rewrite(metered, request);
           await apply({ action: 'rewrite', cardId, post });

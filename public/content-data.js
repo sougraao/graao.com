@@ -144,3 +144,42 @@ export const cardText = card => [card.title, card.hook, card.thesis, ...(card.sl
 
 /** Para a busca por título: sem acento, sem pontuação, minúsculas. */
 export const topicKey = value => fold(value).replace(/[^a-z0-9]+/g, ' ').trim();
+
+// ---- Conteúdo dentro da Produção (spec 2026-12-08) ----------------------------------------------------
+
+const contentStepTypes = { research: 'content_research', write: 'content_write', art: 'content_art' };
+const firstStepOf = (steps, type) => {
+  for (const step of Array.isArray(steps) ? steps : []) {
+    if (step?.type === type) return step;
+    for (const value of Object.values(step || {})) if (Array.isArray(value)) { const hit = firstStepOf(value, type); if (hit) return hit; }
+  }
+  return null;
+};
+
+/** A configuração da ação do fluxo de conteúdo (`research`, `write` ou `art`), mesmo desligado. `{}` sem o fluxo. */
+export function contentConfig(s, key) {
+  const flow = (s?.workflows || []).find(row => row.contentFlow === key);
+  const step = flow && contentStepTypes[key] ? firstStepOf(flow.steps, contentStepTypes[key]) : null;
+  return step?.config && typeof step.config === 'object' ? { ...step.config } : {};
+}
+
+const presetContentSteps = ['post-pauta', 'post-redacao', 'post-design', 'post-revisao'];
+const contentStepKeys = ['entryStep', 'textStep', 'artStep', 'afterStep'];
+const contentStepLabels = ['de entrada', 'do texto', 'da arte', 'depois da arte'];
+
+/**
+ * O fluxo de post e as quatro etapas que o conteúdo usa (entrada, texto, arte e depois da arte). Cada etapa: a da
+ * config, senão a de fábrica, senão a posição entre as etapas antes da primeira marca. Faltou etapa: `problem`.
+ */
+export function contentStepsOf(flows = [], config = {}) {
+  const posts = (flows || []).filter(flow => flow?.kind === 'post' && !flow.archived);
+  const flow = posts.find(row => row.id === config.flowId) || posts.find(row => row.id === 'flow-post') || posts[0];
+  if (!flow) return { problem: 'nenhum fluxo de post na Produção desta subconta' };
+  const steps = flow.steps || [], has = id => Boolean(id) && steps.some(step => step.id === id);
+  const firstMark = steps.findIndex(step => step.marker), free = firstMark < 0 ? steps : steps.slice(0, firstMark);
+  const ids = contentStepKeys.map((key, index) => has(config[key]) ? config[key] : has(presetContentSteps[index]) ? presetContentSteps[index] : free[index]?.id || '');
+  const missing = ids.findIndex(id => !id);
+  if (missing >= 0) return { problem: `o fluxo "${flow.name}" não tem a etapa ${contentStepLabels[missing]}` };
+  const [entry, text, art, after] = ids;
+  return { flowId: flow.id, entry, text, art, after };
+}
