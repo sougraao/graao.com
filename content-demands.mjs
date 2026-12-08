@@ -104,7 +104,8 @@ export function writeContentText(s, demand, fields = {}, ctx) {
   return { captionSaved };
 }
 
-const columnOf = (s, demand) => {
+/** Em que coluna da revisão da semana a demanda está (ideias, texto, aprovado, pronto ou postado). */
+export const contentColumn = (s, demand) => {
   const flow = (s.productionFlows || []).find(row => row.id === demand.flowId);
   const steps = flow?.steps || [], at = id => steps.findIndex(step => step.id === id);
   let stage = '';
@@ -122,7 +123,7 @@ const columnOf = (s, demand) => {
 /** Demandas de conteúdo e cards antigos (sem `migratedTo`) no formato que weeklyReview e provenHooks leem. */
 export function contentRows(s) {
   const rows = (s.demands || []).filter(demand => demand.content).map(demand => {
-    const column = columnOf(s, demand), post = postOf(s, demand), moved = demand.history?.findLast?.(entry => entry.from !== entry.to)?.at;
+    const column = contentColumn(s, demand), post = postOf(s, demand), moved = demand.history?.findLast?.(entry => entry.from !== entry.to)?.at;
     return { id: demand.id, number: demand.code, title: demand.title, hook: demand.content.hook || '', word: demand.content.word || '', format: demand.content.format || 'carrossel', column,
       postedAt: column === 'posted' ? String(demand.closedAt || demand.updated || '').slice(0, 10) : '', link: post?.results?.find?.(row => row.url)?.url || '',
       results: demand.content.results || null, created: demand.created, updated: demand.updated, movedAt: moved || demand.updated || demand.created, radarId: demand.content.radarId || '' };

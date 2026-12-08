@@ -5,6 +5,7 @@ import { blankAgency } from '../agency-model.mjs';
 import { artDocument, checkArt } from '../content-art.mjs';
 import { clockAt, flowDrafts, lateAt } from '../content-model.mjs';
 import { blank, execute } from '../model.mjs';
+import { presetFlows } from '../ui/production-data.js';
 
 // O que faltava do kit graao_social_media: a pesquisa que avisa quando rodou atrasada e quais fontes falharam, a
 // conferência "zero erro" antes de Pronto para postar, o teste de estilo ao lado das referências e os horários do kit.
@@ -32,10 +33,14 @@ test('Late research: more than 3 hours after the time of the automation, with th
   assert.equal(lateAt('America/Sao_Paulo', '', NOON), '', 'asked on the screen is never late');
 });
 
-test('Research keeps the late hour and the sources report; the copy marks the cards written late', t => {
+test('Research keeps the late hour and the sources report; the copy marks the demands written late', t => {
   t.mock.timers.enable({ apis: ['Date'], now: NOON });
   const s = blank('Clínica');
   s.profile.timezone = 'America/Sao_Paulo';
+  s.productionFlows = presetFlows();
+  s.socialAccounts = [{ id: 'a1', provider: 'facebook', name: 'Página', status: 'connected' }];
+  s.brandBoards = [{ id: 'b1', name: 'Marca', isDefault: true, colors: [], fonts: { heading: 'Inter', body: 'Inter' },
+    voice: { summary: profile.about, audience: profile.audience, traits: [], use: [], avoid: [], example: '' } }];
   run(s, 'content-settings', { profile });
   run(s, 'content-apply', { action: 'research', scheduled: '07:00', origin: 'automação', maxIdeas: 0, radar: { topics: [topic('Carvão ativado')], skipped: [], notes: '',
     sources_report: { read: 4, total: 6, failed: [{ source: 'reddit.com/r/odontologia', reason: 'não abriu duas vezes' }, { source: '', reason: 'sem nome' }] } } });
@@ -47,12 +52,13 @@ test('Research keeps the late hour and the sources report; the copy marks the ca
   assert.match(s.contentStudio.runs.research.message, /rodou atrasada, às 12:30 · 1 fonte\(s\) falharam/);
 
   const post = { candidate: `radar:${radar.id}#0`, title: 'Carvão ativado', format: 'carrossel', goal: 'alcance', hook: 'Carvão', caption: 'Legenda', slides: short };
-  run(s, 'content-apply', { action: 'write', auto: true, posts: [post] });
-  const card = s.contentCards.at(-1);
-  assert.equal(card.late, '12:30', 'a copy after a late research is late too');
-  assert.match(card.history.map(item => item.text).join('\n'), /escrito pela copy do dia, atrasado, às 12:30/);
-  run(s, 'content-apply', { action: 'write', posts: [{ ...post, candidate: '', title: 'Pedido na tela' }] });
-  assert.equal(s.contentCards.at(-1).late, '', 'asked on the screen is never late');
+  run(s, 'content-apply', { action: 'write', auto: true, posts: [post], config: {} });
+  const demand = s.demands.at(-1);
+  assert.equal(demand.content.late, '12:30', 'a copy after a late research is late too');
+  assert.match(demand.history.map(item => item.note).join('\n'), /escrito pela copy do dia, atrasado, às 12:30/);
+  const asked = run(s, 'content-idea', { title: 'Pedido na tela' });
+  run(s, 'content-apply', { action: 'write', posts: [{ ...post, candidate: `demand:${asked}`, title: 'Pedido na tela' }], config: {} });
+  assert.equal(s.demands.find(row => row.id === asked).content.late, '', 'asked on the screen is never late');
 });
 
 test('The art check: a clean carousel passes; overflow, tiny text, missing image and low contrast fail', () => {

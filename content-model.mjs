@@ -6,8 +6,8 @@ import { brandVoicePrompt, defaultBoard } from './ui/brand-data.js';
 import { artDocument, checkArt } from './content-art.mjs';
 import { pranchetaFileRecord } from './prancheta-model.mjs';
 import { mediaFile } from './media-model.mjs';
-import { CONTENT_ACTOR, contentPlan, contentRows, freshContent, openContentDemand, writeContentText } from './content-demands.mjs';
-import { moveDemandTo, noteDemand } from './production-model.mjs';
+import { CONTENT_ACTOR, contentColumn, contentDemandOf, contentPlan, contentRows, freshContent, openContentDemand, postView as demandView, writeContentText } from './content-demands.mjs';
+import { contentHasText, moveDemandTo, noteDemand, postOf } from './production-model.mjs';
 import { artExtras, artImageModes, artQualities, cardText, contentConfig, interviewLeft, interviewQuestions, personModes, provenHooks, weeklyReview, columnName, contentColumns, contentFlows, reviewFlow, contentFormats, contentGoals, contentLimits as max, topicKey, voiceIssues } from './ui/content-data.js';
 
 export const contentCollections = ['contentRadars', 'contentCards'];
@@ -187,13 +187,13 @@ function styleTest(s, studio, { add, now, workspace }) {
 
 /** O que falta para a IA escrever: sem quem é a marca e o público, ela inventaria. */
 export function profileProblem(s) {
-  const { profile } = studioOf(s);
-  const board = defaultBoard(s.brandBoards);
-  if (!(profile.about || board?.voice?.summary) || !(profile.audience || board?.voice?.audience)) {
-    return 'preencha o perfil de conteúdo (quem é a marca e o público) em Marketing → Conteúdo automático';
-  }
-  return '';
+  // Quem é a marca e o público moram na voz da marca padrão (Marketing → Marca), não no conteúdo.
+  const voice = defaultBoard(s.brandBoards)?.voice;
+  return voice?.summary && voice?.audience ? '' : 'preencha quem é a marca e o público em Marketing → Marca';
 }
+
+/** A demanda de conteúdo cujo post já saiu: o texto, o ajuste e a legenda não mudam mais. */
+const published = (s, demand) => contentColumn(s, demand) === 'posted' || postOf(s, demand)?.status === 'published';
 
 // ---- Cards --------------------------------------------------------------------------------------
 
@@ -340,63 +340,36 @@ export function contentCommand(s, command, { add, now, uid, run, save, workspace
       noteDemand(s, demand, ai ? 'marcada para a IA escrever' : 'a IA não escreve mais esta demanda', ctx);
       return demand.id;
     }
-    case 'content-card': {
-      const card = cardOf(s, id || d.id || d.number);
-      if (['posted', 'archived'].includes(card.column)) fail('Card postado ou arquivado não muda. Traga de volta antes de editar.', 409);
-      // O rascunho que a tela cria no Planejador social fica ligado ao card, para abrir de novo sem duplicar.
-      if (d.socialPostId !== undefined) {
-        card.socialPostId = (s.socialPosts || []).some(post => post.id === d.socialPostId) ? String(d.socialPostId) : '';
-        if (card.socialPostId) remember(card, by('rascunho criado no Planejador social'), now);
-      }
-      // A capa com a foto da pessoa, card a card (vazio = como no perfil de conteúdo).
-      if (d.personCover !== undefined) {
-        card.personCover = d.personCover === null || d.personCover === '' ? null : d.personCover === true;
-        remember(card, by(card.personCover === null ? 'capa como no perfil' : card.personCover ? 'capa com a foto da pessoa' : 'capa sem a foto da pessoa'), now);
-      }
-      const fields = postFields(d, studio, card);
-      if (!Object.keys(fields).length) return card.id;
-      Object.assign(card, fields);
-      check(card, studio);
-      remember(card, by('texto editado'), now);
-      return card.id;
-    }
-    case 'content-move': {
-      const card = cardOf(s, id || d.id || d.number);
-      let to = str(d.to, 20);
-      if (to === 'restore') to = card.column === 'archived' ? card.restoreTo || (hasText(card) ? 'review' : 'ideas') : fail('Só um card arquivado pode voltar do arquivo.', 409);
-      const note = str(d.note, max.note);
-      if (to === 'archived' && !note) fail('Diga o motivo do descarte.');
-      if (to === 'posted') {
-        card.postedAt = /^\d{4}-\d{2}-\d{2}/.test(String(d.postedAt || '')) ? String(d.postedAt).slice(0, 10) : today(zoneOf(s), Date.now()).day;
-        if (d.link !== undefined) card.link = httpUrl(d.link);
-      }
-      const verb = { approved: 'aprovado', posted: 'postado', archived: 'descartado', review: 'voltou para aprovação', ideas: 'voltou para ideias', ready: 'marcado como pronto' }[to];
-      const moved = moveCard(s, card, to, { why: `${by(verb || 'movido')}${note ? `: ${note}` : ''}`, now, run });
-      if (!moved && to === 'posted' && d.link !== undefined) remember(card, by('link do post atualizado'), now);
-      return card.id;
+    case 'content-post': {
+      // "Texto do post" editado pela pessoa: o texto na demanda, a legenda no post ligado. Post publicado não muda.
+      const demand = contentDemandOf(s, id || d.id || d.code);
+      if (published(s, demand)) fail('Este post já foi publicado: o texto não muda mais.', 409);
+      // A capa com a foto da pessoa, demanda a demanda (vazio = como em Marca → Conteúdo).
+      if (d.personCover !== undefined) demand.content.personCover = d.personCover === null || d.personCover === '' ? null : d.personCover === true;
+      const { captionSaved } = writeContentText(s, demand, d, ctx);
+      noteDemand(s, demand, d.caption !== undefined && !captionSaved && postOf(s, demand) ? 'texto do post editado; a legenda ficou como estava porque o post já está saindo' : 'texto do post editado', ctx);
+      return demand.id;
     }
     case 'content-adjust': {
-      const card = cardOf(s, id || d.id || d.number);
-      const note = str(d.note, max.note) || fail('Diga o que mudar no card.');
-      if (!hasText(card)) fail('Este card ainda não tem texto para ajustar.', 409);
-      if (['posted', 'archived'].includes(card.column)) fail('Card postado ou arquivado não recebe ajuste.', 409);
-      card.adjustments = [...(card.adjustments || []), { at: stamp(now), note, by: actor, done: false }].slice(-max.adjustments);
-      if (card.column !== 'review') moveCard(s, card, 'review', { why: `${by('pedido de ajuste')}: ${note}`, now, run });
-      else remember(card, `${by('pedido de ajuste')}: ${note}`, now);
-      if (d.rewrite !== false) queue(s, studio, { action: 'rewrite', cardId: card.id, note }, key, now);
-      return card.id;
-    }
-    case 'content-priority': {
-      const card = cardOf(s, id || d.id || d.number);
-      card.priority = d.priority !== false;
-      remember(card, by(card.priority ? 'priorizado' : 'prioridade tirada'), now);
-      return card.id;
+      // Pedido de ajuste: anota, traz a demanda de volta para a etapa do texto e (por padrão) pede a reescrita à IA.
+      const demand = contentDemandOf(s, id || d.id || d.code);
+      const note = str(d.note, max.note) || fail('Diga o que mudar no post.');
+      if (!contentHasText(s, demand)) fail('Esta demanda ainda não tem texto para ajustar.', 409);
+      if (demand.closedAt || published(s, demand)) fail('Post publicado não recebe ajuste.', 409);
+      demand.content.adjustments = [...(demand.content.adjustments || []), { at: stamp(now), note, by: person.name || actor, done: false }].slice(-max.adjustments);
+      const plan = contentPlan(s, { flowId: demand.flowId, textStep: demand.content.textStep });
+      const steps = plan.flow?.steps || [], at = stepId => steps.findIndex(step => step.id === stepId);
+      if (!plan.problem && at(demand.stepId) > at(plan.text.id)) moveDemandTo(s, demand, plan.text.id, `pedido de ajuste: ${note}`, ctx);
+      else noteDemand(s, demand, `pedido de ajuste: ${note}`, ctx);
+      if (d.rewrite !== false) queue(s, studio, { action: 'rewrite', demandId: demand.id, note }, key, now);
+      return demand.id;
     }
     case 'content-lesson': {
       const rule = line(d.rule, 300) || fail('Escreva a regra da lição.');
       // Só correção que vale para sempre vira lição (a tela e o chat perguntam antes: "só este post ou para sempre?").
-      const number = Number(String(d.card ?? '').replace('#', '')) || 0;
-      const lesson = { id: uid(), at: stamp(now), said: line(d.said, 300), rule, ...(number ? { card: number } : {}) };
+      // A demanda de onde a lição veio fica pelo código (D-0042), para a revisão mostrar.
+      const from = d.demand !== undefined && d.demand !== null && d.demand !== '' ? contentDemandOf(s, String(d.demand).replace('#', '')).code : '';
+      const lesson = { id: uid(), at: stamp(now), said: line(d.said, 300), rule, ...(from ? { demand: from } : {}) };
       studio.profile.lessons = [...studio.profile.lessons.filter(item => topicKey(item.rule) !== topicKey(rule)), lesson].slice(-max.lessons);
       return lesson.id;
     }
@@ -443,21 +416,21 @@ export function contentCommand(s, command, { add, now, uid, run, save, workspace
     case 'content-results': {
       // Os números de um post publicado, anotados pela pessoa: curtidas e comentários (o engajamento do kit) e, se ela
       // tiver, salvamentos, compartilhamentos e visualizações.
-      const card = cardOf(s, id || d.id || d.number);
-      if (card.column !== 'posted') fail('Anote os números depois de marcar o card como postado.', 409);
+      const demand = contentDemandOf(s, id || d.id || d.code);
+      if (!published(s, demand)) fail('Anote os números depois que o post for publicado.', 409);
       const count = value => value === undefined || value === null || value === '' ? null : Math.max(0, Math.min(1e9, Math.round(Number(value)))) || 0;
       const results = { likes: count(d.likes), comments: count(d.comments), saves: count(d.saves), shares: count(d.shares), views: count(d.views), at: stamp(now) };
       if (results.likes === null && results.comments === null) fail('Anote pelo menos as curtidas ou os comentários.');
-      card.results = results;
-      remember(card, by(`números anotados: ${results.likes ?? 0} curtidas, ${results.comments ?? 0} comentários`), now);
-      return card.id;
+      demand.content.results = results;
+      noteDemand(s, demand, `números anotados: ${results.likes ?? 0} curtidas, ${results.comments ?? 0} comentários`, ctx);
+      return demand.id;
     }
     case 'content-review': {
       // A revisão da semana: as decisões que a pessoa tomou (até 3) e as notas, com o resumo dos números do dia.
       const decisions = lines(d.decisions, 3, 300);
       const notes = str(d.notes, 2000);
       if (!decisions.length && !notes) fail('Escreva pelo menos uma decisão para a semana que vem.');
-      const week = weeklyReview({ cards: s.contentCards, radars: s.contentRadars, lessons: studio.profile.lessons });
+      const week = weeklyReview({ cards: contentRows(s), radars: s.contentRadars, lessons: studio.profile.lessons });
       const summary = { posted: week.posted, average: week.average, reference: week.reference, best: week.best?.number ?? null, worst: week.worst?.number ?? null };
       const review = { id: uid(), at: stamp(now), decisions, notes, summary };
       studio.reviews = [...studio.reviews, review].slice(-max.reviews);
@@ -562,12 +535,12 @@ function setupFlows(s, studio, d, { save, key }) {
 
 const profileFor = (s, studio) => {
   const { profile } = studio;
-  const board = defaultBoard(s.brandBoards);
+  const voice = defaultBoard(s.brandBoards)?.voice || {};
   return {
-    name: s.profile?.name || '', handle: profile.handle, about: profile.about || board?.voice?.summary || '', audience: profile.audience || board?.voice?.audience || '',
-    offer: profile.offer, cta: profile.cta, vocative: profile.vocative, tone: profile.tone, use: profile.use, avoid: [...profile.avoid, ...(board?.voice?.avoid || [])],
+    name: s.profile?.name || '', handle: profile.handle, about: voice.summary || '', audience: voice.audience || '',
+    offer: profile.offer, cta: profile.cta, vocative: profile.vocative, tone: profile.tone, use: voice.use || [], avoid: voice.avoid || [],
     forbidden: profile.forbidden, hooks: profile.hooks, notes: profile.notes, freebies: profile.freebies, formats: profile.formats,
-    aim: profile.aim, person: profile.person, admired: profile.admired, bestPost: profile.bestPost, provenHooks: provenHooks(s.contentCards),
+    aim: profile.aim, person: profile.person, admired: profile.admired, bestPost: profile.bestPost, provenHooks: provenHooks(contentRows(s)),
     lessons: profile.lessons.map(item => item.rule)
   };
 };
@@ -657,11 +630,12 @@ export function writeRequest(s, config = {}, at = Date.now()) {
 }
 
 /** Ajuste: o card como está e o pedido da pessoa. */
-export function rewriteRequest(s, cardId, note) {
+/** Ajuste: a demanda como a IA a vê (com a legenda do post e os ajustes abertos) e o pedido da pessoa. */
+export function rewriteRequest(s, demandId, note) {
   const studio = studioOf(s);
-  const card = (s.contentCards || []).find(row => row.id === cardId);
-  if (!card || !hasText(card)) return { problem: 'card não encontrado ou sem texto' };
-  return { request: { note: str(note, max.note), card: postView(card), profile: profileFor(s, studio), voice: brandVoicePrompt(defaultBoard(s.brandBoards)) } };
+  const demand = (s.demands || []).find(row => row.id === demandId && row.content);
+  if (!demand || !contentHasText(s, demand)) return { problem: 'demanda não encontrada ou sem texto' };
+  return { request: { note: str(note, max.note), post: demandView(demand, postOf(s, demand), s), profile: profileFor(s, studio), voice: brandVoicePrompt(defaultBoard(s.brandBoards)) } };
 }
 
 /**
@@ -778,14 +752,13 @@ export function applyContent(s, d, ctx) {
       return { demands: made };
     }
     case 'rewrite': {
-      const card = s.contentCards.find(row => row.id === d.cardId);
-      if (!card) return { cards: [] };
-      Object.assign(card, postFields(plain(d.post), studio, card));
-      check(card, studio);
-      for (const item of card.adjustments || []) item.done = true;
-      remember(card, 'texto reescrito com o pedido de ajuste', now);
-      done('write', 'ok', `card #${card.number} reescrito`);
-      return { cards: [card.number] };
+      const demand = (s.demands || []).find(row => row.id === d.demandId && row.content);
+      if (!demand) return { demands: [] };
+      writeContentText(s, demand, plain(d.post), ctx);
+      for (const item of demand.content.adjustments || []) item.done = true;
+      noteDemand(s, demand, 'texto reescrito com o pedido de ajuste', ctx);
+      done('write', 'ok', `${demand.code} reescrita`);
+      return { demands: [demand.code] };
     }
     case 'art': {
       const card = s.contentCards.find(row => row.id === d.cardId);
@@ -814,6 +787,8 @@ export function applyContent(s, d, ctx) {
       done(step, 'error', d.message);
       const card = d.cardId ? s.contentCards.find(row => row.id === d.cardId) : null;
       if (card) remember(card, `${step === 'art' ? 'a arte' : 'a IA'} não concluiu: ${line(d.message, 200)}`, now);
+      const demand = d.demandId ? (s.demands || []).find(row => row.id === d.demandId && row.content) : null;
+      if (demand) noteDemand(s, demand, `${step === 'art' ? 'a arte' : 'a IA'} não concluiu: ${line(d.message, 200)}`, ctx);
       return 'ok';
     }
     default: fail('Resultado de conteúdo desconhecido.');
@@ -823,12 +798,20 @@ export function applyContent(s, d, ctx) {
 // ---- Resumo para o chat da subconta -------------------------------------------------------------
 
 /** Quantos cards por coluna, o que espera a pessoa e se as automações estão ligadas. */
+/** O resumo do conteúdo para o chat: demandas por etapa, o que espera na etapa do texto, a última pesquisa e as receitas. */
 export function contentSummary(s) {
   const studio = studioOf(s);
-  const counts = Object.fromEntries(contentColumns.map(([id]) => [id, s.contentCards.filter(card => card.column === id).length]));
-  const flows = Object.fromEntries(contentFlows.map(flow => [flow.key, Boolean(s.workflows?.find(row => row.contentFlow === flow.key)?.active)]));
+  const plan = contentPlan(s, contentConfig(s, 'write'));
+  const open = (s.demands || []).filter(row => row.content && !row.closedAt && !plan.problem && row.flowId === plan.flow.id);
+  const steps = plan.problem ? [] : plan.flow.steps.filter(step => !step.marker || open.some(row => row.stepId === step.id))
+    .map(step => ({ name: step.name, count: open.filter(row => row.stepId === step.id).length }));
   const radar = s.contentRadars.at(-1);
-  return { counts, flows, lastResearch: radar ? { date: radar.date, topics: radar.topics.length, best: radar.topics[0]?.title || '', heat: radar.topics[0]?.heat ?? 0 } : null,
-    waiting: s.contentCards.filter(card => card.column === 'review').map(card => ({ number: card.number, title: card.title })).slice(0, 10), profileReady: !profileProblem(s), runs: studio.runs,
-    interviewLeft: interviewLeft(studio.profile).length };
+  const automations = Object.fromEntries(['research', 'write', 'art', 'review'].map(key => {
+    const flow = (s.workflows || []).find(row => row.contentFlow === key);
+    return [key, { exists: Boolean(flow), active: Boolean(flow?.active) }];
+  }));
+  return { steps, automations, problem: plan.problem || '',
+    lastResearch: radar ? { date: radar.date, topics: radar.topics.length, best: radar.topics[0]?.title || '', heat: radar.topics[0]?.heat ?? 0, late: radar.late || '', failed: radar.failed?.length || 0 } : null,
+    waiting: plan.problem ? [] : open.filter(row => row.stepId === plan.text.id).map(row => ({ code: row.code, title: row.title })).slice(0, 10),
+    profileReady: !profileProblem(s), runs: studio.runs, interviewLeft: interviewLeft(studio.profile).length };
 }

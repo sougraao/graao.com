@@ -45,9 +45,9 @@ const commandModules = {
   'event-plan-duplicate': 'marketing', 'event-plan-orchestrate': 'marketing',
   'event-message-preview': 'marketing', 'event-message-schedule': 'marketing', 'event-message-cancel': 'marketing', 'event-message-retry': 'marketing', 'event-groups-save': 'marketing', 'event-send-settings': 'marketing',
   'prancheta-export-media': 'marketing', 'prancheta-to-social': 'marketing', 'prancheta-template': 'marketing',
-  'content-settings': 'marketing', 'content-idea': 'production', 'content-adopt': 'production', 'content-ai': 'production', 'content-card': 'marketing', 'content-move': 'marketing', 'content-adjust': 'marketing',
-  'content-priority': 'marketing', 'content-lesson': 'marketing', 'content-lesson-remove': 'marketing', 'content-run': 'production', 'content-setup': 'marketing',
-  'content-photo': 'marketing', 'content-photo-remove': 'marketing', 'content-results': 'marketing', 'content-check': 'marketing', 'content-style-test': 'marketing', 'content-style-confirm': 'marketing', 'content-review': 'marketing',
+  'content-settings': 'marketing', 'content-idea': 'production', 'content-adopt': 'production', 'content-ai': 'production', 'content-post': 'production', 'content-adjust': 'production',
+  'content-lesson': 'marketing', 'content-lesson-remove': 'marketing', 'content-run': 'production', 'content-setup': 'marketing',
+  'content-photo': 'marketing', 'content-photo-remove': 'marketing', 'content-results': 'production', 'content-check': 'marketing', 'content-style-test': 'marketing', 'content-style-confirm': 'marketing', 'content-review': 'marketing',
   message: 'conversations', thread: 'conversations', 'team-message': 'team-chat',
   'manual-action': 'conversations', 'conversation-sla': 'conversations', 'dismiss-sla': 'conversations',
   pipeline: 'opportunities', stage: 'opportunities', import: 'contacts',
@@ -161,6 +161,8 @@ export function requireWorkspaceCommand(access, command) {
   if (type === 'event-plan-orchestrate') requireModule(access, 'contacts', 'calendars');
   // Ligar os fluxos de Conteúdo automático grava fluxos: precisa também de Automações.
   if (type === 'content-setup') requireModule(access, 'automation');
+  // A legenda mora no post do Planejador social: editar a legenda pela demanda pede também Marketing.
+  if (type === 'content-post' && data?.caption !== undefined) requireModule(access, 'marketing');
   // O envio sai pelo WhatsApp da subconta.
   if (/^event-(message|send|groups)-/.test(type)) requireModule(access, 'conversations');
 }

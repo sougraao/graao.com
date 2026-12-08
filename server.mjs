@@ -2041,7 +2041,7 @@ export function makeServer({
   async function contentStep(workspace, item) {
     const fromRun = item.kind === 'ai', action = fromRun ? contentSteps[item.action] : item.action;
     const step = action === 'rewrite' ? 'write' : action;
-    const cardId = item.cardId || '';
+    const cardId = item.cardId || '', demandId = item.demandId || '';
     // A configuração da ação (fluxo, etapas, fontes): no fluxo veio na inscrição; no pedido da tela ou do chat, nas opções.
     const config = (fromRun ? item.config : item.options) || {};
     const meter = usageMeter();
@@ -2051,7 +2051,7 @@ export function makeServer({
       const state = await store.load(workspace);
       // Pedido da tela ou do chat: o que a IA recebe sai do estado de agora. Num fluxo, já veio montado na inscrição.
       const built = fromRun ? { request: item.request } : action === 'research' ? researchRequest(state, item.options) : action === 'write' ? writeRequest(state, item.options)
-        : action === 'rewrite' ? rewriteRequest(state, cardId, item.note) : action === 'art' ? artRequest(state, cardId) : { problem: 'etapa desconhecida' };
+        : action === 'rewrite' ? rewriteRequest(state, demandId, item.note) : action === 'art' ? artRequest(state, cardId) : { problem: 'etapa desconhecida' };
       if (built.done) { await apply({ action: 'skip', step, message: `nada a escrever: ${built.done}` }); vars = { demandas_escritas: '', cards_escritos: '' }; }
       else {
         if (built.problem || !built.request) throw Object.assign(new Error(built.problem || 'pedido vazio'), { status: 409 });
@@ -2072,7 +2072,7 @@ export function makeServer({
           vars = { demandas_escritas: out.demands.join(', '), cards_escritos: out.demands.join(', ') };
         } else if (action === 'rewrite') {
           const { post } = await studioAI.rewrite(metered, request);
-          await apply({ action: 'rewrite', cardId, post });
+          await apply({ action: 'rewrite', demandId, post });
         } else if (action === 'art') {
           const target = fromRun ? item.cardId : cardId;
           // A capa com a foto real da pessoa não passa pela IA: a foto vai como está.
@@ -2092,7 +2092,7 @@ export function makeServer({
       }
     } catch (problem) {
       error = problem.status === 402 ? 'limite mensal de IA da subconta atingido' : String(problem.message || 'falha da IA').slice(0, 300);
-      await apply({ action: 'error', step, message: error, cardId: fromRun ? item.cardId || '' : cardId }).catch(() => {});
+      await apply({ action: 'error', step, message: error, cardId: fromRun ? item.cardId || '' : cardId, demandId }).catch(() => {});
     }
     if (called) await store.change(workspace, current => { meter.charge(current, 'content', '', error); });
     if (fromRun) last = await change(workspace, { type: 'workflow-ai-result', data: { results: [{ runId: item.runId, stepId: item.stepId, ...(error ? { error } : { vars: vars || {} }) }] } });
