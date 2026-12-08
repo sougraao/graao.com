@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { communityPage, visitorPage } from '../ui/portal-community.js';
-import { defaultLayout, defaultTabs } from '../ui/community-data.js';
+import { defaultLayout, defaultTabs, withTestimonialsTab } from '../ui/community-data.js';
 import { feedTab, filterFeed, relativeTime } from '../ui/portal-community-feed.js';
 import { academyTab } from '../ui/portal-community-academy.js';
 import { forumTopics, topicFromHash } from '../ui/portal-community-forum.js';
@@ -208,4 +208,75 @@ test('A shared post link opens its topic only in a forum', () => {
   assert.equal(topicFromHash('#post-abc', { discussionLayout: 'feed' }), '');
   assert.equal(topicFromHash('#cursos', { discussionLayout: 'forum' }), '');
   assert.equal(topicFromHash('#post-a%20b', { discussionLayout: 'forum' }), 'a b');
+});
+
+const nostalgic = extra => {
+  const view = makeView({ group: { style: 'nostalgic', pattern: 'dots', discussionLayout: 'forum', category: 'Música', createdAt: ago(400 * 86400e3), createdBy: 'Agência Demo',
+    related: [{ id: 'g2', name: 'Tráfego Pago' }], testimonialCount: 1 }, ...extra });
+  view.membership.joinedAt = ago(90 * 86400e3);
+  view.luck = 'Quem planta, colhe.'; view.moderators = ['Bia'];
+  view.testimonials = { approved: [{ id: 't1', name: 'Ana Souza', photo: '', body: 'Amo esta turma', created: ago(3600e3), mine: false }], mine: null, pending: [], count: 1 };
+  return view;
+};
+
+test('A group saved before renders as today', () => {
+  const html = communityPage(makeView({ tabs: withTestimonialsTab(defaultTabs().filter(tab => tab.key !== 'testimonials')) }), ui);
+  assert.match(html, /data-style="modern"/);
+  assert.doesNotMatch(html, /data-value="testimonials"/);
+  assert.doesNotMatch(html, /data-widget="(related|testimonials)"/);
+  assert.doesNotMatch(html, /cp-cm-band|cp-cm-ficha|cp-cm-luck|cp-cm-count/);
+});
+
+test('Nostalgic page: band, ficha, counters, luck, member grid, related and testimonials', () => {
+  const html = communityPage(nostalgic(), ui, NOW);
+  for (const bit of ['data-pattern="dots"', 'cp-cm-band', 'cp-cm-ficha', 'Música', 'Agência Demo', 'Moderação', 'Quem planta, colhe.', 'data-community="g2"', 'Tráfego Pago',
+    'data-widget="testimonials"', 'Amo esta turma', 'data-cm-public="invite"', 'Membro desde', 'cp-cm-grid']) assert.ok(html.includes(bit), bit);
+  assert.match(html, /cp-cm-count">3</, 'members counter');
+  assert.match(html, /<h1 tabindex="-1">Clube<\/h1>/);
+});
+
+test('Luck shows only on the discussion list', () => {
+  assert.doesNotMatch(communityPage(nostalgic(), { ...ui, tab: 'events' }, NOW), /cp-cm-luck/);
+  const quiet = nostalgic(); quiet.luck = '';
+  assert.doesNotMatch(communityPage(quiet, ui, NOW), /cp-cm-luck/);
+  assert.match(communityPage(makeView({ group: { discussionLayout: 'feed' } }), ui), /data-cm-public="feed"/);
+});
+
+test('Ficha drops the items without data; the about tab shows it in both styles', () => {
+  const view = makeView({ group: { style: 'nostalgic', createdBy: 'Agência Demo' } });
+  view.moderators = [];
+  const html = communityPage(view, ui);
+  for (const gone of ['Categoria', 'Criada em', 'Moderação']) assert.ok(!html.includes(gone), gone);
+  assert.match(html, /Criada por/);
+  const about = communityPage(makeView({ group: { category: 'Música', createdBy: 'Agência Demo' } }), { ...ui, tab: 'about' });
+  assert.match(about, /cp-cm-ficha/);
+  assert.match(about, /Música/);
+});
+
+test('Visitor page shows up to 3 testimonials with first name and no photo', () => {
+  const community = { id: 'g1', name: 'Clube', description: '', cover: '', visibility: 'public', access: 'free', trialDays: 0, theme: null, memberCount: 3, postCount: 3,
+    style: 'nostalgic', pattern: 'dots', category: '', testimonials: [{ name: 'Ana', body: 'Bom' }, { name: 'Bia', body: 'Ótimo' }] };
+  const html = visitorPage({ community, emailReady: true }, {});
+  assert.match(html, /data-style="nostalgic"/);
+  assert.match(html, /Ana/); assert.match(html, /Ótimo/);
+  assert.doesNotMatch(html, /<img/);
+  assert.doesNotMatch(visitorPage({ community: { ...community, testimonials: [] }, emailReady: true }, {}), /cp-cm-quotes/);
+});
+
+test('Testimonials tab: form for the member, pending list only for moderators', () => {
+  const member = nostalgic();
+  member.testimonials.mine = { body: 'Meu texto', status: 'pending' };
+  const html = communityPage(member, { ...ui, tab: 'testimonials' }, NOW);
+  assert.match(html, /data-cm-public-form="testimonial"/);
+  assert.match(html, /maxlength="600"/);
+  assert.match(html, />Meu texto</);
+  assert.match(html, /em análise/);
+  assert.match(html, /primeiro nome/);
+  assert.match(html, /data-cm-public="testimonial-delete"/);
+  assert.doesNotMatch(html, /data-cm-public="testimonial-review"/);
+  const moderator = nostalgic({ membership: { status: 'active', role: 'moderator', onboardingDone: [] } });
+  moderator.testimonials.pending = [{ id: 't9', name: 'Caio', body: 'Espera', created: ago(60e3) }];
+  const queue = communityPage(moderator, { ...ui, tab: 'testimonials' }, NOW);
+  assert.match(queue, /data-cm-public="testimonial-review" data-id="t9" data-value="approve"/);
+  assert.match(queue, /data-cm-public="testimonial-review" data-id="t9" data-value="reject"/);
 });

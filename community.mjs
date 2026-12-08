@@ -220,7 +220,7 @@ export function makeCommunity({ store, onEventJoin = null, onMemberJoin = null, 
     const paid = group.access === 'paid', allowed = hasAccess(group, membership);
     const open = allowed || (!paid && ((!membership && group.visibility === 'public') || (membership?.status === 'requested' && group.visibility === 'public')));
     const header = groupHeader(state, group, data);
-    const view = { group: { ...header, channels: header.channels.filter(channel => channelOpen(group, data, member.id, channel.id)) }, membership: membership ? { status: membership.status, role: membership.role, planId: membership.planId || '',
+    const view = { group: { ...header, channels: header.channels.filter(channel => channelOpen(group, data, member.id, channel.id)) }, membership: membership ? { status: membership.status, role: membership.role, planId: membership.planId || '', joinedAt: membership.joinedAt || '',
       paidUntil: membership.paidUntil || '', expired: paid && membership.status === 'active' && !allowed, trialUsed: Boolean(membership.trialUsed),
       onboardingDone: membership.onboardingDone || [] } : null,
       academy: academyView(state, group, member, { workspace, allowed: hasAccess(group, membership) }) };

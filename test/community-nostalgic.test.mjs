@@ -46,6 +46,7 @@ test('Group view carries the personality, the ficha and the luck of the day', as
   assert.ok(Date.parse(community.group.createdAt));
   assert.equal(community.group.createdBy, 'Demo Workspace');
   assert.equal(community.luck, 'Só esta');
+  assert.ok(Date.parse(community.membership.joinedAt), 'membro desde');
   assert.deepEqual(community.moderators, []);
   await act(a, { action: 'join' }, bia);
   const biaId = (await admin(undefined, a)).body.members.find(row => row.name === 'bia').id;
@@ -150,5 +151,5 @@ test('Visitors see up to 3 approved testimonials, first name only', async t => {
 
 test('New portal files are served', async t => {
   const { base } = await setup(t);
-  for (const file of ['/portal-community-forum.js']) assert.equal((await fetch(base + file)).status, 200, file);
+  for (const file of ['/portal-community-forum.js', '/portal-community-personality.js']) assert.equal((await fetch(base + file)).status, 200, file);
 });
