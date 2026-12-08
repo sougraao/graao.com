@@ -352,7 +352,8 @@ const contentTools = [
     { cardId: cardRef }, ({ state, args }) => {
       const card = contentCardOf(state, args.cardId);
       return { card: { ...cardShape(card), thesis: card.thesis, hook: card.hook, hooks: card.hooks, caption: card.caption, origin: card.origin, ...(card.material ? { material: card.material } : {}),
-        ...(card.link ? { link: card.link, postedAt: card.postedAt } : {}), ...(card.pranchetaId ? { art: `#prancheta/editor/${card.pranchetaId}` } : {}) },
+        ...(card.link ? { link: card.link, postedAt: card.postedAt } : {}), ...(card.pranchetaId ? { art: `#prancheta/editor/${card.pranchetaId}` } : {}),
+        ...(card.artCheck ? { artCheck: { errors: card.artCheck.errors.map(row => row.text), warnings: card.artCheck.warnings.map(row => row.text) } } : {}), ...(card.late ? { writtenLate: card.late } : {}) },
       slides: card.slides || [], sources: card.sources || [], adjustments: (card.adjustments || []).slice(-5), history: (card.history || []).slice(-8) };
     }, ['cardId']),
   read('get_content_research', 'marketing', 'Ver pesquisa do dia', 'Mostra a pesquisa de pautas de um dia (padrão: a mais recente): cada assunto com a nota de calor (0 a 100), as fontes com link e data, o ângulo, o gancho sugerido e os cuidados.',
@@ -360,7 +361,9 @@ const contentTools = [
       const radars = state.contentRadars || [];
       const radar = args.date ? radars.filter(row => row.date === args.date).at(-1) : radars.at(-1);
       if (!radar) return { research: null, aviso: args.date ? 'Não houve pesquisa neste dia.' : 'Ainda não houve pesquisa. Rode a etapa "research" ou ligue as automações.' };
-      return { date: radar.date, origin: radar.origin, notes: radar.notes, topics: radar.topics.map(({ title, heat, what, why, angle, hook, format, word, care, sources }) =>
+      const warnings = { ...(radar.late ? { rodouAtrasada: `às ${radar.late}` } : {}), ...(radar.sourcesTotal ? { fontesLidas: `${radar.sourcesRead ?? 0} de ${radar.sourcesTotal}` } : {}),
+        ...(radar.failed?.length ? { fontesQueFalharam: radar.failed } : {}) };
+      return { date: radar.date, origin: radar.origin, notes: radar.notes, ...warnings, topics: radar.topics.map(({ title, heat, what, why, angle, hook, format, word, care, sources }) =>
         ({ title, heat, what, why, angle, hook, format: formatName(format), ...(word ? { word } : {}), ...(care ? { care } : {}), sources })), skipped: radar.skipped || [] };
     }),
   write('save_content_settings', 'marketing', 'Salvar perfil de conteúdo', 'Muda o perfil de conteúdo (quem é a marca, público, tom, palavras, posts por dia, formatos, materiais do "Comenta PALAVRA"), as fontes da pesquisa e o jeito da arte. Só os campos enviados mudam; uma lista enviada substitui a anterior.', {
@@ -421,6 +424,15 @@ const contentTools = [
     await act({ type: 'content-card', id: card.id, data });
     return { success: true, cardId: card.id };
   }),
+  write('check_content_art', 'marketing', 'Conferir a arte de novo', 'Confere de novo a arte do card na Prancheta (texto saindo do slide ou colado na borda, texto pequeno, texto em cima de texto, contraste baixo, imagem que sumiu). Use depois que a pessoa corrigir a arte. Sem erro, o card aprovado vai para Pronto para postar; com erro, ele fica em Aprovado e a resposta diz quantos erros há (os detalhes saem em get_content_card, em artCheck).',
+    { cardId: cardRef }, ['cardId'], async ({ state, args, act }) => {
+      const card = contentCardOf(state, args.cardId);
+      if (!card.pranchetaId) fail('Este card ainda não tem arte na Prancheta.', 409);
+      const out = (await act({ type: 'content-check', id: card.id })).id;
+      return { success: true, cardId: card.id, errors: out.errors, warnings: out.warnings, column: out.column };
+    }),
+  write('test_content_style', 'marketing', 'Montar o teste de estilo', 'Monta na Prancheta uma capa e dois slides no estilo salvo do conteúdo automático (o último card escrito, ou um texto de exemplo), ao lado das artes de referência que a pessoa mandou pela tela. Sem IA e sem custo. Depois a pessoa abre, compara e confirma o estilo na tela.',
+    {}, [], async ({ act }) => ({ success: true, pranchetaId: (await act({ type: 'content-style-test', data: {} })).id, link: '#marketing/content' })),
   write('prioritize_content_card', 'marketing', 'Priorizar card de conteúdo', 'Põe ou tira a prioridade de um card: a copy do dia escreve primeiro as ideias priorizadas.',
     { cardId: cardRef, priority: flag('Falso tira a prioridade (padrão: verdadeiro).') }, ['cardId'], async ({ state, args, act }) => {
       const card = contentCardOf(state, args.cardId);
@@ -456,10 +468,10 @@ const contentTools = [
       await act({ type: 'content-run', ...(card && { id: card.id }), data: { step: args.step, ...(card && { cardId: card.id }), ...(args.topics && { topics: args.topics }), ...(args.count && { count: args.count }) } });
       return { success: true, step: args.step, aviso: 'Etapa na fila: o resultado aparece no quadro de conteúdo em alguns minutos.' };
     }),
-  write('setup_content_automation', 'marketing', 'Ligar automações de conteúdo', 'Cria ou atualiza as três automações do conteúdo automático: a pesquisa do dia no horário marcado, a copy logo depois da pesquisa e a arte quando um card é aprovado. Usam a OpenAI de quem confirmar. Pede também a permissão de Automações.',
-    { time: text('Horário da pesquisa, HH:MM no fuso da subconta (padrão 07:00).'), weekdays: flag('Só de segunda a sexta.'), active: flag('Falso cria as automações desligadas.'),
+  write('setup_content_automation', 'marketing', 'Ligar automações de conteúdo', 'Cria ou atualiza as três automações do conteúdo automático: a pesquisa do dia no horário marcado, a copy logo depois da pesquisa (ou num horário fixo) e a arte quando um card é aprovado. Usam a OpenAI de quem confirmar. Pede também a permissão de Automações. Os horários do kit são pesquisa 09:00 e copy 09:30.',
+    { time: text('Horário da pesquisa, HH:MM no fuso da subconta (padrão 07:00).'), writeTime: text('Horário fixo da copy, HH:MM, depois da pesquisa (ex.: 09:30). Texto vazio volta para "logo depois da pesquisa". Sem o campo, fica como está.'), weekdays: flag('Só de segunda a sexta.'), active: flag('Falso cria as automações desligadas.'),
       review: flag('Verdadeiro liga o lembrete da revisão da semana (domingo às 18h, no chat interno); falso desliga. Sem o campo, fica como está.') },
-    [], async ({ args, act }) => ({ success: true, workflows: (await act({ type: 'content-setup', data: { time: args.time, weekdays: args.weekdays === true, active: args.active !== false, ...(args.review !== undefined && { review: args.review === true }) } })).id }))
+    [], async ({ args, act }) => ({ success: true, workflows: (await act({ type: 'content-setup', data: { time: args.time, weekdays: args.weekdays === true, active: args.active !== false, ...(args.review !== undefined && { review: args.review === true }), ...(args.writeTime !== undefined && { writeTime: args.writeTime }) } })).id }))
 ];
 catalog.push(...contentTools);
 
@@ -639,6 +651,8 @@ const cards = {
       return [`Editar ${contentCardLine(state, refs, args.cardId)}`, ...changes].join(' · ');
     }
   },
+  test_content_style: { describe: ({ state }) => `Montar o teste de estilo do conteúdo automático na Prancheta${(state.contentStudio?.art?.references || []).length ? `, ao lado de ${(state.contentStudio.art.references).length} referência(s) da marca` : ', sem referências da marca (mande pela tela para comparar)'}` },
+  check_content_art: { describe: ({ args, state, refs }) => `Conferir de novo a arte d${contentCardLine(state, refs, args.cardId)}` },
   prioritize_content_card: { describe: ({ args, state, refs }) => `${args.priority === false ? 'Tirar a prioridade d' : 'Priorizar '}${args.priority === false ? contentCardLine(state, refs, args.cardId) : contentCardLine(state, refs, args.cardId)}` },
   add_content_lesson: {
     describe: ({ args, state }) => {
@@ -679,12 +693,15 @@ const cards = {
   setup_content_automation: {
     describe: ({ args, state }) => {
       if (args.time !== undefined && !/^([01]\d|2[0-3]):[0-5]\d$/.test(args.time)) fail('Horário no formato HH:MM, como 07:00.');
+      if (args.writeTime && !/^([01]\d|2[0-3]):[0-5]\d$/.test(args.writeTime)) fail('Horário da copy no formato HH:MM, como 09:30.');
+      const priorWrite = (state.workflows || []).find(row => row.contentFlow === 'write')?.triggers?.find(row => row.type === 'daily_schedule')?.config?.time || '';
+      const writeAt = args.writeTime === undefined ? priorWrite : args.writeTime;
       const prior = (state.workflows || []).some(row => row.contentFlow);
       const verb = args.active === false ? (prior ? 'Atualizar e desligar' : 'Criar desligadas') : prior ? 'Atualizar e ligar' : 'Ligar';
       const art = state.contentStudio?.art || {};
       const images = art.paidAuto && art.images && art.images !== 'none' ? 'com imagens pagas' : 'sem imagem paga';
       const review = args.review === true ? ' · lembrete da revisão da semana aos domingos às 18h' : args.review === false ? ' · sem lembrete da revisão da semana' : '';
-      return `${verb} as automações de conteúdo: pesquisa às ${args.time || '07:00'} ${args.weekdays ? 'de segunda a sexta' : 'todo dia'}, copy logo depois da pesquisa e arte (${images}) quando um card for aprovado · usam a sua OpenAI${review}`;
+      return `${verb} as automações de conteúdo: pesquisa às ${args.time || '07:00'} ${args.weekdays ? 'de segunda a sexta' : 'todo dia'}, ${writeAt ? `copy às ${writeAt}` : 'copy logo depois da pesquisa'} e arte (${images}) quando um card for aprovado · usam a sua OpenAI${review}`;
     }
   },
   enroll_contact_in_workflow: {
