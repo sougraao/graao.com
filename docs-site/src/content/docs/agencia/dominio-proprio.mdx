@@ -21,21 +21,23 @@ Com o domínio próprio, seus clientes entram no graao por um endereço da agên
 
 1. No painel da agência, abra **Configurações** e vá para a aba **Empresa e marca**. Em **White Label das subcontas**, digite o endereço em **Domínio para subcontas**, por exemplo app.suaagencia.com.br. Use um subdomínio (com "app." ou "portal." na frente), não o endereço do site da agência.
 
-   <Print src="docs/agencia/dominio-proprio/01-campo-do-dominio.02a1d4fa.webp" alt="Seção White Label das subcontas com app.agenciademo.com.br no campo Domínio para subcontas." />
+   <Print src="docs/agencia/dominio-proprio/01-campo-do-dominio.3bf51e1b.webp" alt="Seção White Label das subcontas com app.agenciademo.com.br no campo Domínio para subcontas." />
 
 2. Clique em **Salvar dados da empresa**. O graao adiciona o domínio à hospedagem.
 
-3. Clique em **Verificar domínio**. Abaixo do botão aparece uma tabela com os registros que faltam no DNS: o **CNAME** do endereço (por exemplo, `app` apontando para `cname.vercel-dns.com`) e, quando a hospedagem pede, um **TXT** que prova que o domínio é seu. Cada linha traz o tipo, o nome e o valor exatos.
+3. Clique em **Verificar domínio**. Se o domínio ainda não estiver na hospedagem (por exemplo, porque foi salvo antes de a conexão automática ser ligada), o graao adiciona nessa hora. Abaixo do botão aparece uma tabela com os registros que faltam no DNS: o **CNAME** do endereço (por exemplo, `app` apontando para `cname.vercel-dns.com`) e, quando a hospedagem pede, um **TXT** que prova que o domínio é seu. Cada linha traz o tipo, o nome e o valor exatos.
 
 4. No painel do seu domínio, crie os registros da tabela. No campo **Nome**, digite só o que aparece na coluna Nome (`app`, `_vercel` ou `@`): o painel completa com o resto do domínio sozinho. Se digitar o nome inteiro, o registro vira `app.suaagencia.com.br.suaagencia.com.br` e não funciona. Se o domínio estiver na Cloudflare, deixe o registro do endereço como **Somente DNS** (nuvem cinza). Depois volte à **Empresa e marca** e clique em **Verificar domínio** de novo. A mudança de DNS pode levar algumas horas.
 
-   <Print src="docs/agencia/dominio-proprio/02-verificar-dominio.6f48ae07.webp" alt="Abaixo do botão Verificar domínio, a mensagem pedindo a prova de posse, o aviso sobre o campo Nome e a tabela com o CNAME app e o TXT _vercel." />
+   <Print src="docs/agencia/dominio-proprio/02-verificar-dominio.02d02817.webp" alt="Abaixo do botão Verificar domínio, a mensagem pedindo a prova de posse, o aviso sobre o campo Nome e a tabela com o CNAME app e o TXT _vercel." />
 
 5. Quando aparecer **Pronto: o domínio aponta para o graao.**, mande o novo endereço aos clientes. Quem abre o endereço vai direto para a tela de entrada da agência: logotipo, cor da marca, nome no texto, no rodapé e na aba do navegador, sem nada do graao. Por segurança, o botão de entrar com o Google leva a pessoa para a tela de entrada do graao.com, onde ela entra com a mesma conta Google. A tela de carregamento e a confirmação de celular também mostram o seu logotipo.
 
+   <Print src="docs/agencia/dominio-proprio/03-dominio-pronto.e41ee036.webp" alt="Abaixo do botão Verificar domínio, a mensagem Pronto: o domínio aponta para o graao." />
+
    Pelo domínio da agência só entra quem você liberou em **Usuários** (ou como usuário de uma subconta). Quem entra com um e-mail sem acesso vê **Acesso não liberado** e o botão **Entrar com outra conta**. Nenhuma conta nova é criada.
 
-   <Print src="docs/agencia/dominio-proprio/03-entrada-com-a-marca.38c0c828.webp" alt="Tela de entrada no domínio da agência com o logotipo AD, o fundo na cor verde da marca e o rodapé com o nome Agência Demo." />
+   <Print src="docs/agencia/dominio-proprio/05-entrada-com-a-marca.f9bd7138.webp" alt="Tela de entrada no domínio da agência com o logotipo AD, o texto Acesse a plataforma Agência Demo, o brilho verde da marca no fundo e o rodapé com o nome Agência Demo." />
 
 </Steps>
 
@@ -69,8 +71,31 @@ O registro está passando pelo proxy da Cloudflare (nuvem laranja). Mude para **
 **Troquei o domínio. O antigo continua ligado à agência?**
 Não. Ao trocar ou apagar o domínio em **Domínio para subcontas**, o endereço antigo sai da hospedagem e pode ser usado em outro lugar.
 
+**Os links dos aplicativos móvel e desktop usam o domínio próprio?**
+Usam. Com o domínio salvo aqui, o link de instalação dos dois aplicativos sai com ele, e o app instalado abre a entrada com a sua marca. A tela **Aplicativo desktop** mostra o domínio em **Endereço do app**. Se você trocar o domínio, envie o link novo a quem ainda não instalou.
+
+**O portal do cliente usa o domínio próprio?**
+Usa. Com o domínio salvo aqui, o endereço do portal em **Assinaturas › Portal do cliente**, o QR Code do app do portal, os links de acesso e os e-mails de convite, acesso, lembrete de evento e novidades da comunidade saem com ele, como `https://app.suaagencia.com.br/portal/...`. O botão **Abrir portal** continua abrindo no endereço em que você está, para a equipe entrar sem fazer login de novo. Links enviados antes da troca continuam com o endereço antigo.
+
+**Os links que as subcontas mandam aos clientes usam o domínio próprio?**
+Usam. Com o domínio salvo aqui, os links que as subcontas mandam ou copiam para os clientes saem com ele, como `https://app.suaagencia.com.br/fatura/...`. Isso vale para:
+
+- assinatura de documentos, orçamentos e faturas, no e-mail, no WhatsApp e no botão **Copiar**;
+- páginas de oferta e de venda de cursos, links de pagamento, lojas, lives e webinários, inclusive a volta depois do pagamento;
+- formulários (o link e o código de incorporação), chat do site, contadores, script de rastreamento e widget de avaliações;
+- pedidos de avaliação, depoimentos em vídeo, agendamento, preferências de e-mail, QR Codes, relatórios compartilhados, sites publicados, afiliados e aprovação de posts;
+- os envios das automações, como pedidos de avaliação e links de agendamento;
+- no painel da agência, apresentações, grupos de marcas e relatórios de prospecção.
+
+Envie links aos clientes só depois de ver **Pronto: o domínio aponta para o graao.**: antes disso, o endereço ainda não abre. Links, QR Codes impressos e códigos já colados em sites continuam funcionando, porque o endereço do graao também abre as mesmas páginas. O link para o cliente conectar as redes sociais continua com o endereço do graao, porque as redes só devolvem a conexão para ele. Endereços usados só pela equipe, como webhooks e MCP, também não mudam.
+
 **Posso usar o domínio principal do site, sem o "app."?**
 Não é recomendado. O domínio principal costuma apontar para o site da agência, e mudá-lo tiraria o site do ar. Use um subdomínio só para o graao. Se mesmo assim usar o domínio principal, a tabela pede um registro **A** com o nome `@` no lugar do CNAME, porque o domínio principal não aceita CNAME.
+
+**A mensagem diz que o domínio está em outro projeto ou em outra conta da Vercel. O que fazer?**
+O domínio, ou o domínio principal dele, já foi ligado a um site seu ou de outra pessoa na Vercel. Entre nessa conta da Vercel, remova o domínio do projeto antigo e clique em **Verificar domínio** de novo. Abaixo da mensagem, o graao mostra a resposta exata da hospedagem.
+
+<Print src="docs/agencia/dominio-proprio/04-outro-projeto.63aca929.webp" alt="Abaixo do botão Verificar domínio, o aviso de que o domínio está em outro projeto ou em outra conta da Vercel e a resposta da hospedagem." />
 
 **Criei os registros e a verificação não passa. O que conferir?**
 Veja se o painel do domínio não juntou o nome duas vezes, como `_vercel.suaagencia.com.br.suaagencia.com.br`. Apague o registro e crie de novo só com o nome curto da tabela. Depois espere alguns minutos e clique em **Verificar domínio**.

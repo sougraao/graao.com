@@ -22,6 +22,7 @@ import { blogScreen, blogTabs } from './blogs.js';
 import { storeScreen, storeTabs } from './stores.js';
 import { webinarScreen, webinarTabs } from './webinars.js';
 import { qrScreen, qrTabs } from './qr-codes.js';
+import { liveScreen, liveTabs } from './live.js';
 import { analyticsScreen, analyticsTabs } from './sites-analytics.js';
 import {automationScreen} from './automation.js';
 import {portalAdminScreen, portalTabs} from './client-portal.js';
@@ -35,7 +36,6 @@ import {estimatesScreen} from './estimates.js';
 import {invoicesScreen, invoiceTabs} from './invoices.js';
 import {paymentSettingsScreen} from './payment-settings.js';
 import {emailServicesView} from './email-services.js';
-import {phoneSettingsView} from './phone-settings.js';
 import {callReportView} from './call-report.js';
 import {connectorsView} from './connectors.js';
 import {emailMarketingScreen} from './email-marketing.js';
@@ -44,6 +44,7 @@ import { affiliatesScreen } from './affiliates.js';
 import { adsReportScreen, adsScreen, reportingAdsTabs } from './ads.js';
 import { brandScreen } from './brand.js';
 import { loyaltyScreen } from './loyalty.js';
+import { contentStudioScreen } from './content-studio.js';
 import { preferencesScreen } from './preferences.js';
 import { walletScreen } from './wallet.js';
 import { labsScreen } from './labs.js';
@@ -77,7 +78,12 @@ const primary=(label,key,extra='')=>`<button class="primary" data-edit="${key}" 
 const action=(label,action,ico='')=>`<button class="secondary" data-act="${action}">${ico?i(ico,16):''}${label}</button>`;
 const link=(label,view)=>`<a class="text-link" href="#${view}">${label} ${i('arrow',15)}</a>`;
 export const tabs=(values,current)=>`<div class="tabs" aria-label="Seção">${values.map(([value,label])=>`<button data-tab="${value}" class="${value===current?'selected':''}" aria-pressed="${value===current}">${label}</button>`).join('')}</div>`;
+// Which tabs of a tab row the person may open (app.js sets it from the permissions): the Lives tab inside Sites
+// follows the Lives module, the other Sites tabs follow Sites.
+let tabGate = null;
+export const setTabGate = fn => { tabGate = fn; };
 export function utabs({ key, items, current, content = '', label = 'Seções', nested = false, flush = false, fill = false, className = '' }) {
+  if (tabGate) items = items.filter(entry => tabGate(key, Array.isArray(entry) ? entry[0] : entry.value));
   const buttons = items.map(entry => {
     const item = Array.isArray(entry) ? { value: entry[0], label: entry[1] } : entry;
     const on = item.value === current;
@@ -283,11 +289,12 @@ function payments(c){
 }
 function marketing(c){
   const t=c.tab||'social';
-  const marketingTabs = [['social','Planejador social'],['events','Eventos'],['email','E-mails'],['countdown','Contadores'],['affiliates','Afiliados'],['ads','Anúncios'],['loyalty','Fidelidade'],['brand','Marca']];
+  const marketingTabs = [['social','Planejador social'],['content','Conteúdo automático'],['events','Eventos'],['email','E-mails'],['countdown','Contadores'],['affiliates','Afiliados'],['ads','Anúncios'],['loyalty','Fidelidade'],['brand','Marca']];
   if(t==='affiliates') return affiliatesScreen(c,{ marketingTabs });
   if(t==='ads') return adsScreen(c,{ marketingTabs });
   if(t==='brand') return brandScreen(c,{ marketingTabs });
   if(t==='loyalty') return loyaltyScreen(c,{ marketingTabs });
+  if(t==='content') return contentStudioScreen(c,{ marketingTabs });
   if(t==='social') return socialPlanner(c,{ pageShell, utabs, marketingTabs });
   if(t==='events') return eventPlanner(c,{ pageShell, utabs, marketingTabs });
   if(t==='countdown') return countdownScreen(c,{ marketingTabs });
@@ -299,6 +306,7 @@ function sites(c){
   if(blogTabs.includes(c.tab)) return blogScreen(c);
   if(storeTabs.includes(c.tab)) return storeScreen(c);
   if(webinarTabs.includes(c.tab)) return webinarScreen(c);
+  if(liveTabs.includes(c.tab)) return liveScreen(c);
   if(qrTabs.includes(c.tab)) return qrScreen(c);
   if(analyticsTabs.includes(c.tab)) return analyticsScreen(c);
   if(!['forms','submissions'].includes(c.tab)) return sitesScreen(c);
@@ -419,10 +427,10 @@ function settings(c){
   if(c.tab==='labs') return labsScreen(c,{ key: 'settings', items: crmTabs.settings.map(([k, label]) => [k, tr(label)]), current: c.tab, label: tr('Seções de configurações') });
   if(c.tab==='wallet') return walletScreen(c,{ key: 'settings', items: crmTabs.settings.map(([k, label]) => [k, tr(label)]), current: c.tab, label: tr('Seções de configurações') });
   if(['tracking','scoring','preferences'].includes(c.tab)){ const tabs={ key: 'settings', items: crmTabs.settings.map(([k, label]) => [k, tr(label)]), current: c.tab, label: tr('Seções de configurações') }; return c.tab==='tracking'?trackingScreen(c,tabs):c.tab==='preferences'?preferencesScreen(c,tabs):scoringScreen(c,tabs); }
-  if(c.tab&&!['business','fiscal','workspaces','whatsapp','abacatepay','google','email','phone','connectors'].includes(c.tab)) return settingsTab(c,c.tab);
+  if(c.tab&&!['business','fiscal','workspaces','whatsapp','abacatepay','google','email','connectors'].includes(c.tab)) return settingsTab(c,c.tab);
   const p=c.s.profile;
   const tab = c.tab || 'business';
-  const body = tab==='fiscal'?fiscalForm(c.s.fiscal,{attr:'data-form="fiscal"'}):tab==='connectors'?connectorsView(c):tab==='phone'?phoneSettingsView(c):tab==='email'?emailServicesView(c):tab==='google'?googleSubView(c):tab==='abacatepay'?abacateSubView(c):tab==='whatsapp'?whatsappSubView(c):tab==='workspaces'?`<section class="surface set-card"><div class="set-section"><header class="set-head"><h2>Seus workspaces</h2><p class="dim">As subcontas que você pode abrir.</p></header><div class="set-body is-list">${c.workspaces.map(w=>`<div class="line-item"><b>${h(w.name)}</b>${w.id===c.workspace?badge('Atual','blue'):`<button class="secondary" data-workspace="${w.id}">Trocar</button>`}</div>`).join('')}</div></div></section>`:`<form data-form="profile" class="surface settings-form set-form"><section class="set-section"><header class="set-head"><h2>Perfil da empresa</h2><p class="dim">Os dados que aparecem em faturas, e-mails e páginas desta subconta.</p></header><div class="set-body"><div class="field-grid"><label>Nome do workspace<input name="name" value="${h(p.name)}" required></label><label>E-mail da empresa<input name="email" type="email" value="${h(p.email)}"></label>${phoneField({ name: 'phone', label: 'Telefone', value: p.phone, id: 'sub-profile-phone' })}<label>Fuso horário<input name="timezone" value="${h(p.timezone)}" required></label><label>Moeda<input readonly value="Real brasileiro (BRL)"></label><label>${tr('Idioma da plataforma')}<select data-lang-choice-select><option value="pt" ${getLanguage()==='pt'?'selected':''}>Português (Brasil)</option><option value="es" ${getLanguage()==='es'?'selected':''}>Español (Latinoamérica)</option></select></label></div></div></section><footer class="set-foot"><p class="form-status" role="alert"></p><button class="primary">Salvar alterações</button></footer></form>${launchpadSetting(c)}`;
+  const body = tab==='fiscal'?fiscalForm(c.s.fiscal,{attr:'data-form="fiscal"'}):tab==='connectors'?connectorsView(c):tab==='email'?emailServicesView(c):tab==='google'?googleSubView(c):tab==='abacatepay'?abacateSubView(c):tab==='whatsapp'?whatsappSubView(c):tab==='workspaces'?`<section class="surface set-card"><div class="set-section"><header class="set-head"><h2>Seus workspaces</h2><p class="dim">As subcontas que você pode abrir.</p></header><div class="set-body is-list">${c.workspaces.map(w=>`<div class="line-item"><b>${h(w.name)}</b>${w.id===c.workspace?badge('Atual','blue'):`<button class="secondary" data-workspace="${w.id}">Trocar</button>`}</div>`).join('')}</div></div></section>`:`<form data-form="profile" class="surface settings-form set-form"><section class="set-section"><header class="set-head"><h2>Perfil da empresa</h2><p class="dim">Os dados que aparecem em faturas, e-mails e páginas desta subconta.</p></header><div class="set-body"><div class="field-grid"><label>Nome do workspace<input name="name" value="${h(p.name)}" required></label><label>E-mail da empresa<input name="email" type="email" value="${h(p.email)}"></label>${phoneField({ name: 'phone', label: 'Telefone', value: p.phone, id: 'sub-profile-phone' })}<label>Fuso horário<input name="timezone" value="${h(p.timezone)}" required></label><label>Moeda<input readonly value="Real brasileiro (BRL)"></label><label>${tr('Idioma da plataforma')}<select data-lang-choice-select><option value="pt" ${getLanguage()==='pt'?'selected':''}>Português (Brasil)</option><option value="es" ${getLanguage()==='es'?'selected':''}>Español (Latinoamérica)</option></select></label></div></div></section><footer class="set-foot"><p class="form-status" role="alert"></p><button class="primary">Salvar alterações</button></footer></form>${launchpadSetting(c)}`;
   return pageShell({
     title: tr('Configurações'),
     desc: tr('Gerencie o workspace ativo.'),
@@ -431,7 +439,8 @@ function settings(c){
     content: body
   });
 }
-export const screens={launchpad,'ask-ai':dashboard,dashboard,conversations,calendars,contacts,opportunities,automation:automationScreen,payments,marketing,sites,memberships,media,reputation:reputationScreen,production:productionScreen,'my-demands':()=>pageShell({title:'Minhas demandas',desc:'As demandas de todos os seus clientes em que é a sua vez ou que são suas.',className:'md-page',content:myDemandsScreen()}),reporting,settings,studio,'ai-agents':agentsScreen,prancheta:()=>pageShell({title:'Prancheta',desc:'A ferramenta de prancheta foi movida para a visão da agência.',cta:'<a class="primary" href="#agency/prancheta">Ir para Prancheta da Agência</a>',content:empty('Ferramenta da Agência','A Prancheta Criativa agora está centralizada no menu da sua agência.','palette')})};
+// Pergunte ao <subconta>: o chat (ui/graao-chat.js) é montado pelo app.js depois do render.
+export const screens={launchpad,'ask-ai':dashboard,ask:()=>'<div class="sc-host" data-graao-chat-host></div>',dashboard,conversations,calendars,contacts,opportunities,automation:automationScreen,payments,marketing,sites,memberships,media,reputation:reputationScreen,production:productionScreen,'my-demands':()=>pageShell({title:'Minhas demandas',desc:'As demandas de todos os seus clientes em que é a sua vez ou que são suas.',className:'md-page',content:myDemandsScreen()}),reporting,settings,studio,'ai-agents':agentsScreen,prancheta:()=>pageShell({title:'Prancheta',desc:'A ferramenta de prancheta foi movida para a visão da agência.',cta:'<a class="primary" href="#agency/prancheta">Ir para Prancheta da Agência</a>',content:empty('Ferramenta da Agência','A Prancheta Criativa agora está centralizada no menu da sua agência.','palette')})};
 export { date, empty, name, primary, row, search, table };
 
 export function publicView(data,workspace){

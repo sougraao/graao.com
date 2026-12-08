@@ -1,0 +1,79 @@
+---
+title: Registrar ligações e ver o histórico
+description: Guarde no graao as ligações feitas pelo celular, veja todas em Relatórios → Ligações e limpe as etapas de ligação dos fluxos antigos.
+modulo: conversas
+sidebar:
+  badge: { text: Novo, variant: tip }
+---
+
+import { Steps, Aside, CardGrid, LinkCard } from '@astrojs/starlight/components';
+import Print from '../../../components/Print.astro';
+import Requisitos from '../../../components/Requisitos.astro';
+import Automacao from '../../../components/Automacao.astro';
+
+Desde 1º de dezembro de 2026, o graao não faz nem recebe ligações: os números comprados pelo graao, a URA, a fila de ligações em sequência e o agente de voz saíram da plataforma. As ligações que a equipe faz pelo celular continuam no histórico do contato. Um fluxo registra cada uma, e ela aparece na conversa do contato e em **Relatórios → Ligações**.
+
+<Requisitos permissao="Acesso ao módulo Automações na subconta" />
+
+## Registrar uma ligação num fluxo
+
+<Steps>
+
+1. Abra o fluxo em **Automações**, clique em **Adicionar ação** e busque por "ligação". Escolha **Registrar ligação** para guardar uma ligação que já aconteceu, ou **Ação manual: ligação** para deixar uma ligação na fila da equipe.
+
+   <Print src="docs/conversas/ligacoes/01-buscar-acao.67f6652a.webp" alt="Janela Adicionar ação ao fluxo com a busca ligação e as opções Registrar ligação e Ação manual: ligação." />
+
+2. Em **Registrar ligação**, escolha se a ligação foi **Feita para o contato** ou **Recebida do contato**, o **Resultado** (Atendida, Não atendida, Caixa postal ou Ocupado) e a **Duração (minutos)**. As **Notas** aceitam variáveis. Com o **Telefone** vazio, vale o telefone do contato.
+
+   <Print src="docs/conversas/ligacoes/02-registrar-ligacao.c069cefa.webp" alt="Painel da etapa Registrar ligação com os campos Ligação, Resultado, Duração em minutos, Notas e Telefone." />
+
+3. Clique em **Publicar**. Cada vez que um contato passa pela etapa, a ligação entra na conversa dele e em **Relatórios → Ligações**, com a direção, o resultado e a duração.
+
+   <Print src="docs/conversas/ligacoes/05-relatorio-ligacoes.4f386a39.webp" alt="Relatórios na aba Ligações com os totais de ligações, atendidas, não atendidas e duração média e a tabela com data, contato, direção, resultado, duração e gravação." />
+
+</Steps>
+
+<Aside type="tip">Na fila de **Ações manuais** de Conversas, a ação manual de ligação mostra o telefone do contato com o botão **Ligar**, que abre o telefone do celular ou do computador. Quando a pessoa conclui a ação, o fluxo segue.</Aside>
+
+## Limpar um fluxo antigo com etapas de ligação
+
+Fluxos criados antes da mudança podem ter etapas e gatilhos de ligação. Eles continuam salvos, com o selo **Removida**. A etapa removida registra um erro quando o contato passa por ela, e o fluxo segue para a próxima etapa. O gatilho removido não dispara mais.
+
+<Steps>
+
+1. Abra o fluxo em **Automações**. As etapas e os gatilhos de ligação aparecem com o selo **Removida** e o aviso **Saiu do graao**.
+
+   <Print src="docs/conversas/ligacoes/03-fluxo-antigo.c7354a66.webp" alt="Editor do fluxo Retorno de ligação perdida com o gatilho Ligação terminou e a etapa Ligar para o contato marcados como Removida, seguidos da etapa Adicionar tag." />
+
+2. Clique no cartão e depois em **Remover**. Num gatilho, o botão é **Remover gatilho**. Se o fluxo ficar sem gatilho, escolha outro em **Adicionar gatilho**.
+
+   <Print src="docs/conversas/ligacoes/04-etapa-removida.5d1bf329.webp" alt="Painel da etapa Ligar para o contato explicando que as ligações saíram do graao, com o botão Remover." />
+
+3. Clique em **Publicar**.
+
+</Steps>
+
+<Aside type="tip">Para continuar reagindo a uma ligação perdida, peça para a equipe pôr uma tag no contato (por exemplo, **ligacao-perdida**) e comece o fluxo pelo gatilho **Tag do contato**.</Aside>
+
+## Automações ligadas
+
+<Automacao gatilhos={['Tag do contato']} acoes={['Registrar ligação', 'Ação manual: ligação']} />
+
+## Perguntas frequentes
+
+**As ligações antigas somem?**
+Não. Elas continuam em **Relatórios → Ligações** e na conversa de cada contato. Só a gravação das ligações antigas não está mais disponível: no lugar dela aparece o aviso **Gravação não está mais disponível**.
+
+**O que acontece com quem liga para o número antigo?**
+Os números comprados pelo graao foram cancelados, então a ligação não é atendida. Avise os seus clientes e troque o número no site, nas redes e na assinatura de e-mail.
+
+**A etapa removida para o fluxo?**
+Normalmente não: ela registra um erro no histórico da execução e o contato segue para a próxima etapa. A exceção é a etapa que estava marcada com **Erro interrompe o fluxo**: aí a execução para e fica como **Falhou**. Remover a etapa resolve os dois casos.
+
+## Veja também
+
+<CardGrid>
+  <LinkCard title="Ações das automações" href="/automacoes/acoes/" />
+  <LinkCard title="Responder uma conversa" href="/conversas/responder/" />
+  <LinkCard title="Atender na caixa unificada" href="/conversas/caixa-unificada/" />
+</CardGrid>

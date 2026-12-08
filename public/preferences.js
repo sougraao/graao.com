@@ -1,6 +1,7 @@
 // Configurações → Preferências de comunicação (6b.4): the page texts and the topics contacts choose from, with
 // how many contacts left each channel and topic; plus the summary and private link shown in a contact's record.
 import { icon } from './icons.js';
+import { clientOrigin } from './app-link.js';
 import { h, pageShell } from './screens.js';
 
 const defaults = { title: 'Suas preferências de comunicação', intro: 'Escolha como e sobre o que você quer receber nossas mensagens.',
@@ -39,7 +40,7 @@ export function installPreferences({ c, mutate, flash, render }) {
     if (el.dataset.pf === 'copy-link') {
       try {
         const token = await mutate({ type: 'preferences-link', data: { contactId: el.dataset.id } });
-        const link = `${location.origin}/preferencias/${c.workspace}/${token}`;
+        const link = `${clientOrigin(c)}/preferencias/${c.workspace}/${token}`;
         await navigator.clipboard.writeText(link).then(() => flash('Link de preferências copiado.'), () => flash(link));
       } catch (error) { flash(error.message, true); }
     }

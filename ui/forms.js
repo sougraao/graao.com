@@ -1,6 +1,7 @@
 // Sites → Formulários, Pesquisas e Questionários: list, analytics and submissions, plus the builder
 // (palette of fields, live canvas, field properties, steps and jumps, quiz scoring, settings, embed, results).
 import { icon } from './icons.js';
+import { clientOrigin } from './app-link.js';
 import { h, pageShell, utabs } from './screens.js';
 import { designStage, mountDesignStage } from './design-workspace.js';
 import { destinationField, readDestination } from './destination-field.js';
@@ -13,7 +14,7 @@ const KINDS = {
   survey: { list: 'surveys', analytics: 'survey-analytics', subs: 'survey-submissions', one: 'pesquisa', One: 'Pesquisa', many: 'pesquisas', Many: 'Pesquisas', New: 'Nova pesquisa', all: 'Todas as pesquisas', icon: 'chart', fem: true },
   quiz: { list: 'quizzes', analytics: 'quiz-analytics', subs: 'quiz-submissions', one: 'questionário', One: 'Questionário', many: 'questionários', Many: 'Questionários', New: 'Novo questionário', all: 'Todos os questionários', icon: 'award', fem: false }
 };
-export const siteTabs = [['funnels', 'Funis'], ['websites', 'Sites'], ['blogs', 'Blogs'], ['stores', 'Lojas'], ['forms', 'Formulários'], ['surveys', 'Pesquisas'], ['quizzes', 'Questionários'], ['chat-widget', 'Chat'], ['webinars', 'Webinars'], ['qr-codes', 'QR Codes'], ['analytics', 'Análises']];
+export const siteTabs = [['funnels', 'Funis'], ['websites', 'Sites'], ['blogs', 'Blogs'], ['stores', 'Lojas'], ['forms', 'Formulários'], ['surveys', 'Pesquisas'], ['quizzes', 'Questionários'], ['chat-widget', 'Chat'], ['webinars', 'Webinars'], ['lives', 'Lives'], ['qr-codes', 'QR Codes'], ['analytics', 'Análises']];
 export const formTabs = Object.values(KINDS).flatMap(k => [k.list, k.analytics, k.subs]).concat('form');
 const kindOf = form => KINDS[form?.kind] ? form.kind : 'form';
 const kindForTab = tab => Object.keys(KINDS).find(kind => [KINDS[kind].list, KINDS[kind].analytics, KINDS[kind].subs].includes(tab)) || 'form';
@@ -25,7 +26,7 @@ const when = iso => iso ? new Intl.DateTimeFormat('pt-BR', { day: '2-digit', mon
 const norm = value => String(value || '').normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
 const badge = (label, tone = '') => `<span class="badge ${tone}">${h(label)}</span>`;
 const formUrl = (c, form) => `/form/${c.workspace}/${form.id}`;
-const absolute = path => `${location.origin}${path}`;
+const absolute = (c, path) => `${clientOrigin(c)}${path}`;
 const pct = (a, b) => b ? `${(Math.round(a / b * 1000) / 10).toLocaleString('pt-BR')}%` : '—';
 const settingsOf = form => ({ button: form.button || 'Enviar', accent: form.accent || '#155eef', showTitle: form.showTitle !== false, addTags: form.addTags || [],
   onSubmit: { action: 'message', message: '', url: '', siteId: '', page: '', serviceId: '', ...(form.onSubmit || {}) }, routes: form.routes || [], schedule: { start: '', end: '', closedMessage: '', ...(form.schedule || {}) } });
@@ -301,7 +302,7 @@ function settingsHtml(c) {
 }
 
 function integrateHtml(c, form) {
-  const link = absolute(formUrl(c, form));
+  const link = absolute(c, formUrl(c, form));
   const id = `graao-form-${form.id.slice(0, 8)}`;
   const embed = `<iframe id="${id}" src="${link}?embed=1" title="${form.name.replace(/"/g, '')}" style="width:100%;border:0;min-height:420px" loading="lazy"></iframe>\n<script>addEventListener('message',e=>{if(e.data&&e.data.graaoForm==='${form.id}'){document.getElementById('${id}').style.height=e.data.height+'px'}})</script>`;
   if (!form.active) return `<div class="surface empty fb-integrate-off">${icon('lock', 24)}<strong>Publique o formulário para compartilhar</strong><p>O link e o código de incorporação funcionam depois de publicar.</p><button class="primary" data-fb-publish="on">Publicar formulário</button></div>`;

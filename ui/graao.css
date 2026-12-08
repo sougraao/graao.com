@@ -20,7 +20,7 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--g-brand);outline-of
 .boot{min-height:111.111111dvh;display:grid;place-content:center;justify-items:center;text-align:center;gap:10px;padding:24px;color:var(--g-dim);font-weight:600}
 .boot::before{content:'';width:132px;height:60px;margin:0 auto 14px;background:url(/graao-gato.svg) center/contain no-repeat;transform-origin:50% 85%;animation:g-flicker 1.6s var(--ease-std) infinite alternate}
 @keyframes g-flicker{to{transform:translateY(-4px)}}
-:root[data-marca=agencia] .boot::before{display:none}:root[data-marca=agencia] .boot-quip{display:none}.boot .boot-logo{width:88px;height:88px;margin:0 auto 12px;object-fit:cover;border-radius:22px}
+:root[data-marca=agencia] .boot::before{display:none}:root[data-marca=agencia] .boot-quip{display:none}:root[data-marca=conta] .boot::before,:root[data-marca=conta] .boot-quip{display:none}:root[data-marca=conta] .boot:not(.boot-marca) .boot-title{visibility:hidden}.boot .boot-logo{display:block;width:auto;height:88px;max-width:min(280px,80vw);margin:0 auto 12px;object-fit:contain;border-radius:16px}
 .boot-live::before{display:none}.boot .boot-mark{width:132px;height:60px;margin:0 auto 14px;transform-origin:50% 85%;animation:g-flicker 1.6s var(--ease-std) infinite alternate}
 @media (prefers-reduced-motion:reduce){.boot::before,.boot .boot-mark{animation:none}}
 .boot-title{font-size:19px;font-weight:700;letter-spacing:-.015em;color:var(--g-ink)}
@@ -60,6 +60,8 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--g-brand);outline-of
 .g-side .logo .g-mark{margin-right:-2px}
 .g-side .logo .ag-logo{margin-right:6px}
 .g-side .logo .g-mark,.g-side .logo .ag-logo{flex:none;width:34px;height:34px;transition:transform .5s var(--ease-out)}
+/* O logotipo da agência na proporção dele: um logotipo horizontal fica largo, nunca recortado num quadrado. */
+.g-side .logo .ag-logo{width:auto;max-width:96px;object-fit:contain}.shell.wide .g-side .logo-mark .ag-logo{max-width:148px}.shell:not(.wide) .g-side .logo .ag-logo{max-width:44px}
 .g-side .logo .g-mark{width:48px;height:22px}
 .shell:not(.wide) .g-side .logo .g-mark{width:44px;height:20px;margin-right:0}
 /* O gato é largo (≈2,2:1): as caixas seguem essa proporção, senão sobra espaço em cima e embaixo dele.
@@ -98,7 +100,7 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--g-brand);outline-of
 .side-avatar{flex:none;width:30px;height:30px;display:grid;place-items:center;border-radius:var(--r-control);background:var(--g-grad-brand);color:var(--g-grad-on,#fff);font-size:12px;font-weight:800;letter-spacing:-.02em}
 .side-avatar-logo{background:var(--g-surface-2);border:1px solid var(--g-line);padding:0;overflow:hidden}
 /* O logotipo da agência preenche o formato do avatar (antes ficava pequeno, com fundo sobrando em volta). */
-.side-avatar-logo img{width:100%;height:100%;object-fit:cover;display:block}
+.side-avatar-logo img{width:100%;height:100%;object-fit:contain;display:block}
 .side-account-text{flex:1;display:grid;line-height:1.25}
 .side-account-text b{font-size:13px;font-weight:750;overflow:hidden;text-overflow:ellipsis}
 .side-account-text small{font-size:12px;color:var(--g-dim);overflow:hidden;text-overflow:ellipsis}
@@ -137,6 +139,15 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--g-brand);outline-of
 .side-foot::before{content:'';position:absolute;top:0;left:12px;right:10px;height:1px;background:var(--g-line);pointer-events:none}
 .shell:not(.wide) .side-foot{padding:8px 0 0}
 .shell:not(.wide) .side-foot::before{left:16px;right:16px}
+
+.g-side .nav-link[data-menu-item]{cursor:grab;user-select:none;-webkit-touch-callout:none}
+.side-menu-grip{position:relative;display:grid;place-items:center;flex:none;touch-action:none}
+.side-menu-grip::after{content:'';position:absolute;inset:-7px -3px}
+.g-side[data-menu-dragging],.g-side[data-menu-dragging] .nav-link{cursor:grabbing}
+.g-side .nav-link[data-menu-dragging]{opacity:.45}
+.g-side .nav-link[data-menu-drop]::after{content:'';position:absolute;inset-inline:3px;height:2px;border-radius:2px;background:var(--g-brand);pointer-events:none}
+.g-side .nav-link[data-menu-drop="before"]::after{top:1px}
+.g-side .nav-link[data-menu-drop="after"]::after{bottom:1px}
 
 /* Tooltip for the collapsed rail */
 .g-tip{position:fixed;z-index:60;left:0;top:0;padding:6px 10px;border-radius:var(--r-control);background:var(--g-ink);color:var(--g-surface);font-size:12.5px;font-weight:650;letter-spacing:-.005em;white-space:nowrap;pointer-events:none;box-shadow:0 8px 24px -8px rgba(15,19,26,.5);opacity:0;transform:translate(var(--tx,0),var(--ty,0)) translateX(-4px) scale(.96);transform-origin:left center;transition:opacity .14s ease,transform .24s var(--ease-out)}

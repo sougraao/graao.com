@@ -1,9 +1,13 @@
 import { icon as i, brandIcon } from './icons.js';
 import { tr } from './i18n.js';
 import { avatar, badge, date, empty, h, money, search, tabs } from './screens.js';
-import { slaRecords } from './conversations.js';
+import { chatScope, slaRecords } from './conversations.js';
 import { conversationAiBar } from './conversation-ai.js';
 import { messageParts, textPieces } from './message-media.js';
+import { parseMentions } from './mention-format.js';
+import { attachMentionInput } from './mention-input.js';
+import { pillHtml } from './mentions.js';
+import { personPushOff, personPushOn, personPushState } from './person-push.js';
 import { composerAction, composerChannels, fixedRuleValues, inboxFilterFields, inboxRule, inboxSorts, replyChannel } from './inbox-data.js';
 
 // Inbox layout: box navigation | conversation list | open thread | contact panel with a section rail.
@@ -137,6 +141,16 @@ function messageContent(value) {
     ? `<a class="text-link" href="${h(href)}" target="_blank" rel="noopener noreferrer nofollow">${h(href.startsWith('/') ? new URL(href, location.origin).href : text)}</a>`
     : h(text)).join('');
 }
+/** Mensagem do Chat interno: links clicáveis e as menções (@pessoa, #tela, #demanda) como pílulas com cartão. O servidor
+ *  conferiu as marcas ao gravar; o aviso de automação não foi escrito por ninguém da equipe e fica em texto. */
+export function teamContent(message) {
+  const source = String(message?.body ?? '');
+  // O mesmo critério de isAutomationNotice (authorization.mjs), que é do servidor.
+  if (message?.kind === 'automation' || message?.author === 'Automação') return messageContent(source);
+  let out = '', last = 0;
+  for (const m of parseMentions(source)) { out += messageContent(source.slice(last, m.start)) + pillHtml(m); last = m.end; }
+  return out + messageContent(source.slice(last));
+}
 
 const fileSize = bytes => bytes >= 1048576 ? `${(bytes / 1048576).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
 const mediaLabels = { image: 'Imagem', video: 'Vídeo', gif: 'GIF', audio: 'Áudio', document: 'Documento', sticker: 'Figurinha' };
@@ -198,7 +212,7 @@ function navPanel(c, st, all) {
     <button class="secondary" data-act="import">${i('upload',16)} Importar</button>
     ${search(c.query,'Buscar conversas…')}
     <h3>Minha caixa</h3><ul>${boxes.map(([box,label,ico]) => item(box,label,ico)).join('')}</ul>
-    <ul>${item('team','Caixa da equipe','inbox')}${item('internal','Chat interno','chat')}</ul>
+    <ul>${item('team','Caixa da equipe','inbox')}${chatScope(c.access?.modules).team ? item('internal','Chat interno','chat') : ''}</ul>
     <h3>Visões</h3><ul>${c.s.inboxViews.map(v => item(`view:${v.id}`, v.name, 'filter',
       `<button class="icon-btn view-delete" data-inbox-delete-view="${v.id}" aria-label="Excluir a visão ${h(v.name)}" title="Excluir visão">${i('trash',14)}</button>`)).join('')}</ul>
     <button class="text-link create-view" data-inbox-create-view>${i('plus',14)} Criar visão</button></aside>`;
@@ -273,13 +287,12 @@ function threadPanel(c, all) {
       <label class="thread-assign">${i('contacts',14)}<select data-inbox-assign aria-label="Atribuir conversa">${options([['','Sem atribuição'], ...teammates(c).map(n => [n,n])], t.assignee)}</select></label>
       <button class="icon-btn ${following ? 'active' : ''}" data-inbox-follow aria-pressed="${following}" aria-label="${following ? 'Deixar de seguir' : 'Seguir'} conversa" title="${following ? 'Deixar de seguir' : 'Seguir'}">${i('bell')}</button>
       <button class="icon-btn ${t.starred ? 'gold' : ''}" data-act="toggle-star" aria-label="Marcar ou desmarcar estrela">${i('star')}</button>
-      ${contact.phone && (c.s.phone?.numbers || []).length ? `<button class="icon-btn" data-act="phone-call" aria-label="${h(tr('Ligar pelo número do Graao'))}" title="${h(tr('Ligar pelo número do Graao'))}">${i('phone')}</button>` : ''}
       <button class="icon-btn" data-act="mark-unread" aria-label="Marcar como não lida">${i('mail')}</button></div>
     ${deadlines.length ? `<div class="thread-sla">${deadlines.map(item => `<span class="sla-clock-group">
       <span class="badge ${item.state === 'Overdue' ? 'red' : 'blue'}" data-sla-clock="${item.id}">${tr(item.channel)} · ${tr(item.state)}</span>
       <button class="icon-btn" aria-label="Dispensar SLA de ${tr(item.channel)}" title="Dispensar SLA" data-dismiss-sla="${item.id}">${i('close',13)}</button></span>`).join('')}</div>` : ''}
     <div class="thread-messages">${t.messages.map(m => `<div class="message ${m.direction === 'Outbound' ? 'outbound' : ''} ${origin(m) !== 'human' ? 'automated' : ''}">
-      <small>${channelBadge(m.channel)} · ${date(m.created,c,true)}${origin(m) === 'workflow' ? ' · Automação' : ''}${m.failed ? ` · <span class="badge red" title="${h(tr(deliveryFailures[m.failed] || deliveryFailures.provider_error))}">${tr('Não entregue')}</span>` : ''}</small>${m.subject ? `<b class="message-subject">${h(m.subject)}</b>` : ''}${messageBody(c, m)}${m.callId && m.recordingUrl ? `<audio class="call-recording" controls preload="none" src="/api/phone/recording?workspace=${encodeURIComponent(c.workspace)}&amp;call=${encodeURIComponent(m.callId)}" aria-label="${h(tr('Gravação da ligação'))}"></audio>` : ''}</div>`).join('')}</div>
+      <small>${channelBadge(m.channel)} · ${date(m.created,c,true)}${origin(m) === 'workflow' ? ' · Automação' : ''}${m.failed ? ` · <span class="badge red" title="${h(tr(deliveryFailures[m.failed] || deliveryFailures.provider_error))}">${tr('Não entregue')}</span>` : ''}</small>${m.subject ? `<b class="message-subject">${h(m.subject)}</b>` : ''}${messageBody(c, m)}${m.callId && m.recordingUrl ? `<small class="dim call-recording">${h(tr('Gravação não está mais disponível'))}</small>` : ''}</div>`).join('')}</div>
     ${conversationAiBar(c, contact.id)}
     <form class="message-compose" data-form="message"><p>As mensagens ficam registradas nesta caixa de entrada.</p>
       <div class="inline-gap"><select name="channel" aria-label="Canal">${composerChannels.map(([value, label]) => `<option value="${value}"${value === channel ? ' selected' : ''}>${label}</option>`).join('')}</select>
@@ -332,19 +345,73 @@ function contactPanel(c, st, all) {
     <nav class="contact-rail" aria-label="Seções do contato">${rail.map(([id,label,ico]) => `<button class="icon-btn ${st.panel === id ? 'selected' : ''}" data-inbox-panel="${id}" aria-pressed="${st.panel === id}" aria-label="${label}" title="${label}" ${t ? '' : 'disabled'}>${i(ico,17)}</button>`).join('')}</nav></aside>`;
 }
 
-function teamChat(c) {
+/** Enter envia a mensagem do Chat interno, como nos outros chats do graao: Shift+Enter quebra a linha, a composição de
+ *  acentos (IME) não envia e no toque (`touch`) o Enter do teclado virtual continua quebrando a linha. */
+export function teamEnterSends(event, touch = false) {
+  return event.key === 'Enter' && !event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey && !event.isComposing && !touch
+    && event.target?.matches?.('form[data-form="team-message"] textarea') === true;
+}
+
+let teamPushHost = null;
+/** Estado do sino: conferido uma vez por sessão da tela, na primeira vez que o chat aparece. */
+function teamPushButton(c) {
+  if (c.teamPush === undefined && teamPushHost) {
+    c.teamPush = '';
+    queueMicrotask(async () => { c.teamPush = await personPushState(teamPushHost.api); teamPushHost.render(); });
+  }
+  if (!c.teamPush || c.teamPush === 'unsupported') return '';
+  const on = c.teamPush === 'on', label = on ? 'Avisos de menção ligados neste aparelho. Clique para desligar' : 'Receber avisos de menção neste aparelho';
+  return `<span class="spacer"></span><button type="button" class="icon-btn ${on ? 'active' : ''}" data-team-push="${on ? 'off' : 'on'}" aria-pressed="${on}" aria-label="${label}" title="${label}">${i('bell',16)}</button>`;
+}
+
+/** Sugestões de @ e # no campo do Chat interno, ligadas no primeiro foco (o chat é redesenhado a cada render). A lista é
+ *  a de quem lê o chat da subconta (`for=chat`) e vale 1 minuto. Pílulas e cartões já valem na página toda (installMentions). */
+export function installTeamChat({ c, api, flash, render }) {
+  teamPushHost = { c, api, render };
+  // O sino do cabeçalho: os avisos de menção chegam no aparelho da pessoa (a mesma inscrição de Minhas demandas).
+  document.addEventListener('click', async event => {
+    const button = event.target instanceof Element ? event.target.closest('[data-team-push]') : null;
+    if (!button) return;
+    button.disabled = true;
+    try {
+      if (button.dataset.teamPush === 'off') { c.teamPush = await personPushOff(api); flash('Avisos desligados neste aparelho.'); }
+      else { c.teamPush = await personPushOn(api); flash('Avisos ligados neste aparelho: menções no Chat interno e na Produção.'); }
+    } catch (problem) { flash(problem.message || 'Não foi possível mudar os avisos.', true); }
+    render();
+  });
+  const directories = new Map();
+  const directoryOf = workspace => {
+    const hit = directories.get(workspace);
+    if (hit && Date.now() - hit.at < 60_000) return hit.data;
+    const data = api(`/api/mentions/directory?scope=${encodeURIComponent(workspace)}&for=chat`).catch(error => { directories.delete(workspace); throw error; });
+    directories.set(workspace, { at: Date.now(), data });
+    return data;
+  };
+  document.addEventListener('focusin', event => {
+    const field = event.target;
+    if (!(field instanceof HTMLTextAreaElement) || !field.matches('form[data-form="team-message"] textarea')) return;
+    const workspace = c.workspace;
+    attachMentionInput(field, { loadDirectory: () => directoryOf(workspace) });
+  });
+}
+
+/** `alone`: a página é só o chat (quem não tem as conversas com clientes), sem o painel de caixas para abrir. */
+function teamChat(c, alone = false) {
   const mine = me(c);
   return `<section class="team-chat" aria-label="Chat interno"><div class="thread-list-head">
-      <button class="icon-btn" data-inbox-nav aria-label="${inboxState(c).nav ? 'Recolher' : 'Expandir'} painel de caixas">${i(inboxState(c).nav ? 'left' : 'right',16)}</button>
-      <h2>Chat interno</h2><small>Visível só para a equipe deste workspace.</small></div>
+      ${alone ? '' : `<button class="icon-btn" data-inbox-nav aria-label="${inboxState(c).nav ? 'Recolher' : 'Expandir'} painel de caixas">${i(inboxState(c).nav ? 'left' : 'right',16)}</button>`}
+      <h2>Chat interno</h2><small>Visível só para a equipe deste workspace.</small>${teamPushButton(c)}</div>
     <div class="thread-messages">${c.s.teamMessages.map(m => `<div class="message ${m.author === mine ? 'outbound' : ''}">
-      <small><b>${h(m.author)}</b> · ${date(m.created,c,true)}</small><p>${messageContent(m.body)}</p></div>`).join('') || empty('Nenhuma mensagem da equipe','Combine retornos e passe contexto sem que o contato veja.','chat')}</div>
-    <form class="message-compose" data-form="team-message"><textarea name="body" maxlength="2000" placeholder="Escreva para a equipe…" aria-label="Mensagem para a equipe" required></textarea>
+      <small><b>${h(m.author)}</b> · ${date(m.created,c,true)}</small><p>${teamContent(m)}</p></div>`).join('') || empty('Nenhuma mensagem da equipe','Combine retornos e passe contexto sem que o contato veja.','chat')}</div>
+    <form class="message-compose" data-form="team-message"><textarea name="body" maxlength="2000" placeholder="Escreva para a equipe. Use @ para mencionar." aria-label="Mensagem para a equipe" required></textarea>
       <button class="primary">${i('send',15)} Enviar</button></form></section>`;
 }
 
 export function inboxPage(c) {
   const st = inboxState(c);
+  const scope = chatScope(c.access?.modules);
+  if (!scope.clients) return `<div class="conversation-page"><div class="inbox-shell internal">${teamChat(c, true)}</div></div>`;
+  if (!scope.team && st.box === 'internal') st.box = 'team';
   if (st.box.startsWith('view:') && !c.s.inboxViews.some(v => `view:${v.id}` === st.box)) st.box = 'team';
   const all = inboxThreads(c.s);
   const internal = st.box === 'internal';
@@ -369,9 +436,10 @@ export async function inboxClick(b, d, ctx) {
   if (d.inboxRuleRemove) { st.rules.splice(Number(d.inboxRuleRemove), 1); render(); return true; }
   if ('inboxRulesClear' in d) { st.rules = []; render(); return true; }
   if ('inboxNew' in d) {
-    dialog('Iniciar uma nova conversa', `<p>Converse com contatos ou alinhe o atendimento com a equipe.</p><div class="new-conversation">
+    const team = chatScope(c.access?.modules).team;
+    dialog('Iniciar uma nova conversa', `<p>${team ? 'Converse com contatos ou alinhe o atendimento com a equipe.' : 'Converse com um ou mais contatos.'}</p><div class="new-conversation">
       <button type="button" class="choice" data-act="new-thread">${i('contacts',22)}<strong>Mensagem para contatos</strong><span>Abra a conversa com um ou mais contatos.</span></button>
-      <button type="button" class="choice" data-inbox-box="internal">${i('users',22)}<strong>Mensagem para a equipe</strong><span>Fale com colegas no chat interno.</span></button></div>`);
+      ${team ? `<button type="button" class="choice" data-inbox-box="internal">${i('users',22)}<strong>Mensagem para a equipe</strong><span>Fale com colegas no chat interno.</span></button>` : ''}</div>`);
     return true;
   }
   if ('inboxFilter' in d) {

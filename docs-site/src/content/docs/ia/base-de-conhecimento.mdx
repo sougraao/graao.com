@@ -21,19 +21,19 @@ A base de conhecimento é o que a empresa sabe, escrito de um jeito que o agente
 
 1. No menu da subconta, abra **Agentes de IA** e vá para **Bases de conhecimento**. Clique em **Nova base**.
 
-   <Print src="docs/ia/base-de-conhecimento/01-bases.0890c370.webp" alt="Tela Bases de conhecimento vazia com o botão Nova base em destaque." />
+   <Print src="docs/ia/base-de-conhecimento/01-bases.d6127f18.webp" alt="Tela Bases de conhecimento vazia com o botão Nova base em destaque." />
 
 2. Dê um **Nome** e uma **Descrição** à base, que ajudam a equipe a saber o que está nela.
 
-   <Print src="docs/ia/base-de-conhecimento/02-nome-da-base.a731179e.webp" alt="Editor da base com o nome Atendimento da clínica e a descrição preenchidos." />
+   <Print src="docs/ia/base-de-conhecimento/02-nome-da-base.637c0eb4.webp" alt="Editor da base com o nome Atendimento da clínica e a descrição preenchidos." />
 
 3. Clique em **Adicionar fonte**. Escolha o **Tipo** (**Texto**, **Perguntas frequentes** ou **Página da web**, com o conteúdo colado), dê um **Título** e escreva ou cole o **Conteúdo**. Cada base aceita até 40 fontes. Clique em **Salvar base**.
 
-   <Print src="docs/ia/base-de-conhecimento/03-adicionar-fonte.95902e82.webp" alt="Fonte do tipo Texto com o título Preços, horários e pagamento e o conteúdo com preços e horários da clínica." />
+   <Print src="docs/ia/base-de-conhecimento/03-adicionar-fonte.ccdcd8b8.webp" alt="Fonte do tipo Texto com o título Preços, horários e pagamento e o conteúdo com preços e horários da clínica." />
 
 4. Em **Testar a busca**, escreva uma pergunta como um cliente faria e clique em **Buscar**. Aparecem os trechos que o agente receberia, primeiro os que têm palavras da pergunta. Numa base pequena aparecem todos, porque ela cabe inteira na resposta. Esse teste roda só no navegador, busca por palavras e não gasta IA: o agente, além dele, busca pelo significado.
 
-   <Print src="docs/ia/base-de-conhecimento/04-testar-a-busca.0c7d0119.webp" alt="Teste da busca com a pergunta Quanto custa a avaliação e o trecho da fonte de preços como resultado." />
+   <Print src="docs/ia/base-de-conhecimento/04-testar-a-busca.724904c8.webp" alt="Teste da busca com a pergunta Quanto custa a avaliação e o trecho da fonte de preços como resultado." />
 
 5. Para o agente usar a base, abra o agente no editor e conecte a base em **Bases da subconta**.
 
@@ -59,7 +59,7 @@ Cada cartão em **Bases de conhecimento**, e o editor da base, dizem como os age
 | **Indexando…** | A base acabou de ser salva e está sendo preparada. O cartão muda sozinho em poucos segundos. |
 | **Busca por palavras** e o motivo, com o botão **Indexar de novo** | A preparação não aconteceu. Os agentes continuam respondendo, mas buscam só pelas palavras da pergunta. |
 
-<Print src="docs/ia/base-de-conhecimento/05-base-indexada.33522189.webp" alt="Bases de conhecimento com duas bases, cada uma com o aviso Indexada, o número de trechos e busca por significado." />
+<Print src="docs/ia/base-de-conhecimento/05-base-indexada.192c0fb0.webp" alt="Bases de conhecimento com duas bases, cada uma com o aviso Indexada, o número de trechos e busca por significado." />
 
 ### Quando aparece "Busca por palavras"
 
@@ -71,7 +71,7 @@ Cada cartão em **Bases de conhecimento**, e o editor da base, dizem como os age
    - **migração do banco vetorial não aplicada**: o banco de dados da plataforma ainda não está pronto para a busca por significado. Avise o suporte do graao; até lá, os agentes buscam por palavras.
    - Outra mensagem: é a resposta da OpenAI, por exemplo uma chave recusada ou sem créditos. Resolva na conta da OpenAI.
 
-   <Print src="docs/ia/base-de-conhecimento/06-busca-por-palavras.e0d9e983.webp" alt="Cartão da base Políticas de atendimento com Busca por palavras, o motivo conecte a OpenAI de quem salvou a base e o botão Indexar de novo." />
+   <Print src="docs/ia/base-de-conhecimento/06-busca-por-palavras.4ac81ae2.webp" alt="Cartão da base Políticas de atendimento com Busca por palavras, o motivo conecte a OpenAI de quem salvou a base e o botão Indexar de novo." />
 
 2. Clique em **Indexar de novo**. A base é preparada com a sua chave da OpenAI e o cartão passa para **Indexando…** e depois para **Indexada**.
 
@@ -89,7 +89,7 @@ Depois de uma conversa de teste, abra a aba **Atividade** do agente e clique na 
 - **Busca por palavras**: os trechos vieram só da busca por palavras (a base não está indexada, a OpenAI não respondeu a tempo ou nenhum trecho chegou perto da pergunta pelo significado).
 - **Base inteira**: tudo o que o agente sabe coube no limite e foi inteiro.
 
-<Print src="docs/ia/base-de-conhecimento/07-atividade.166aedf6.webp" alt="Aba Atividade do agente Recepção da clínica com uma conversa aberta mostrando Fontes consultadas, Busca por significado com 1.707 caracteres e a resposta sobre o clareamento." />
+<Print src="docs/ia/base-de-conhecimento/07-atividade.549a9252.webp" alt="Aba Atividade do agente Recepção da clínica com uma conversa aberta mostrando Fontes consultadas, Busca por significado com 1.707 caracteres e a resposta sobre o clareamento." />
 
 ## Perguntas frequentes
 

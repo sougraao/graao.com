@@ -1,11 +1,10 @@
 // Rotas públicas dos apps da agência: o app móvel (/mobile/<agência>/: página de instalação, manifest, ícones,
-// service worker com push e config.json), o service worker de push do próprio app (/push/sw.js), o
-// /.well-known/assetlinks.json do domínio do app na loja e o app de computador (/desktop/<agência>/: tela de
+// service worker com push e config.json), o service worker de push do próprio app (/push/sw.js) e o app de computador (/desktop/<agência>/: tela de
 // entrada com a marca, manifest, ícones e service worker).
 // Extraído do server.mjs sem mudar comportamento (plano de melhoria P2.1). Recebe do servidor o que vive no
 // fechamento de makeServer (deps) e, a cada requisição, o contexto da rota (ctx).
 import { desktopCsp, desktopLaunchPage, desktopManifest, desktopOf, desktopWorker } from '../agency-desktop.mjs';
-import { assetLinksFor, mobileConfig, mobileCsp, mobileLaunchPage, mobileManifest, mobileOf, mobileWorker } from '../agency-mobile.mjs';
+import { mobileConfig, mobileCsp, mobileLaunchPage, mobileManifest, mobileOf, mobileWorker } from '../agency-mobile.mjs';
 import { assetBytes } from '../asset-store.mjs';
 import { NEXT_ROUTE } from './next-route.mjs';
 
@@ -44,15 +43,6 @@ export function createAgencyAppRoutes(deps) {
     if (p === '/push/sw.js' && (method === 'GET' || method === 'HEAD')) {
       res.writeHead(200, { 'Content-Type':'text/javascript; charset=utf-8', 'Cache-Control':'no-cache', 'X-Content-Type-Options':'nosniff' });
       return res.end(method === 'HEAD' ? undefined : mobileWorker('push').replaceAll('/mobile/push/icon-192.png', '/favicon.svg'));
-    }
-    if (p === '/.well-known/assetlinks.json' && (method === 'GET' || method === 'HEAD')) {
-      await ready;
-      const host = String(req.headers['x-forwarded-host'] || req.headers.host || '').toLowerCase().split(':')[0];
-      const found = await Promise.resolve().then(() => store.findAgency({ mobileApp: { store: { domain: host } } })).catch(() => null);
-      const links = found && assetLinksFor([found.state], host);
-      if (!links) throw error('Not found.',404);
-      res.writeHead(200, { 'Content-Type':'application/json; charset=utf-8', 'Cache-Control':'public, max-age=3600' });
-      return res.end(method === 'HEAD' ? undefined : JSON.stringify(links));
     }
     // The agency's installable desktop app: the branded sign-in screen, its manifest, icons and service worker.
     const desktop = p.match(desktopPath);

@@ -1,9 +1,18 @@
 import React, { useState } from 'react';
-import { Check, ChevronDown, ArrowRight } from 'lucide-react';
-import { PRICING_SCOPE_TIERS, FAQ_ITEMS } from '../data/graaoContent';
+import { Check, ChevronDown, ArrowRight, Users, Layers, Video, GraduationCap, type LucideIcon } from 'lucide-react';
+import { AGENCY_PLANS, COMMUNITY_PERKS, PLAN_MATRIX, FAQ_ITEMS } from '../data/graaoContent';
 import { useBrand } from '../context/BrandContext';
 import { trackEvent } from '../utils/analytics';
 import { EditorialReveal } from './ScrollMotion';
+
+const FEATURED_PLAN = 'unlimited';
+
+const PERK_ICONS: Record<string, LucideIcon> = {
+  comunidade: Users,
+  setups: Layers,
+  call: Video,
+  academy: GraduationCap,
+};
 
 export function PricingAndFAQ() {
   const { openModal } = useBrand();
@@ -22,126 +31,159 @@ export function PricingAndFAQ() {
       <section id="planos" className="bg-[#111111] text-[#F5F5F5] py-20 lg:py-28 border-b border-white/10">
         <div className="max-w-[1240px] mx-auto px-4 sm:px-6 lg:px-8">
           <EditorialReveal className="max-w-3xl mb-12">
+            <p className="font-mono text-xs text-[#FF8A4C] mb-3">Planos</p>
             <h2 className="font-display text-3xl sm:text-5xl font-extrabold tracking-[-0.035em] text-white leading-[1.06] mb-4">
-              Escolha como sua agência quer crescer.
+              Preço em reais. Todas as ferramentas em todos os planos.
             </h2>
             <p className="text-base sm:text-lg text-[#A6A6A6] leading-relaxed">
-              As condições comerciais são dimensionadas de acordo com o estágio da operação, número de subcontas, uso de inteligência artificial, volume de mensagens e nível de personalização white label.
+              O que muda de um plano para o outro é quantos clientes você atende e como você revende. Teste qualquer um
+              por 15 dias, sem fidelidade e sem susto com o dólar.
             </p>
           </EditorialReveal>
 
-          <div className="graao-pricing-grid mb-12">
-            {PRICING_SCOPE_TIERS.map((tier, idx) => (
-              <div
-                key={tier.id}
-                className={`graao-pricing-card ${
-                  idx === 1 ? 'graao-pricing-card-featured' : ''
-                }`}
-              >
-                <div>
-                  <div className="font-mono text-xs text-[#A6A6A6] mb-2">
-                    {idx === 1 ? 'Mais procurado por agências ativas' : `Faixa 0${idx + 1}`}
-                  </div>
-                  <h3 className="font-display text-2xl sm:text-[1.75rem] font-extrabold tracking-tight text-white mb-2">
-                    {tier.name}
-                  </h3>
-                  <p className="text-xs font-semibold text-[#FF8A4C] mb-3">{tier.audience}</p>
-                  <p className="text-sm text-[#A6A6A6] leading-relaxed mb-6">{tier.summary}</p>
-
-                  <div className="space-y-3 pt-5 border-t border-white/10 mb-6 text-xs">
-                    <div>
-                      <span className="text-[#A6A6A6]">White label:</span>{' '}
-                      <span className="text-white font-semibold">{tier.whiteLabelLevel}</span>
-                    </div>
-                    <div>
-                      <span className="text-[#A6A6A6]">Subcontas:</span>{' '}
-                      <span className="text-white font-semibold">{tier.subaccountsScope}</span>
-                    </div>
-                    <div>
-                      <span className="text-[#A6A6A6]">IA e mensageria:</span>{' '}
-                      <span className="text-white font-semibold">{tier.aiAndMessaging}</span>
-                    </div>
-                    <div>
-                      <span className="text-[#A6A6A6]">Suporte:</span>{' '}
-                      <span className="text-white font-semibold">{tier.supportLevel}</span>
-                    </div>
-                  </div>
-
-                  <ul className="space-y-3 mb-8">
-                    {tier.highlights.map((h) => (
-                      <li key={h} className="flex items-start gap-3 text-xs sm:text-sm text-[#E5E5E5]">
-                        <span className="graao-pricing-check mt-0.5">
-                          <Check className="w-3.5 h-3.5 text-[#FF6B1A]" />
-                        </span>
-                        <span className="leading-snug">{h}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    trackEvent('plan_selected', { tier: tier.id });
-                    openModal('contact', `Consulta de plano: ${tier.name}`);
-                  }}
-                  className={`w-full inline-flex items-center justify-center gap-2 py-3.5 px-6 rounded-full text-xs sm:text-sm font-bold transition-all cursor-pointer ${
-                    idx === 1
-                      ? 'bg-[#FF6B1A] text-[#1A1410] hover:bg-[#FF7F38] shadow-[0_8px_24px_-8px_rgba(255,107,26,0.65)]'
-                      : 'bg-white text-[#111111] hover:bg-[#FF6B1A] hover:text-[#1A1410]'
-                  }`}
+          <div className="graao-pricing-grid mb-6">
+            {AGENCY_PLANS.map((plan) => {
+              const featured = plan.id === FEATURED_PLAN;
+              return (
+                <div
+                  key={plan.id}
+                  className={`graao-pricing-card ${featured ? 'graao-pricing-card-featured' : ''}`}
                 >
-                  <span>{tier.ctaLabel}</span>
-                  <ArrowRight className="w-4 h-4" />
-                </button>
+                  <div>
+                    <div className={`font-mono text-xs mb-2 ${featured ? 'text-[#FF8A4C]' : 'text-[#A6A6A6]'}`}>
+                      {plan.kicker}
+                    </div>
+                    <h3 className="font-display text-2xl sm:text-[1.75rem] font-extrabold tracking-tight text-white mb-4">
+                      {plan.name}
+                    </h3>
+                    <p className="flex items-baseline gap-1.5 mb-3">
+                      <span className="text-sm font-semibold text-[#A6A6A6]">R$</span>
+                      <span className="font-display text-5xl font-extrabold tracking-[-0.04em] text-white tabular-nums">
+                        {plan.price}
+                      </span>
+                      <span className="text-sm text-[#A6A6A6]">/mês</span>
+                    </p>
+                    <p className="text-sm text-[#A6A6A6] leading-relaxed mb-5">{plan.tagline}</p>
+
+                    <p className="text-sm font-semibold text-[#1FE5F0] pt-5 border-t border-white/10 mb-4">
+                      {plan.subaccounts}
+                    </p>
+                    <ul className="space-y-3 mb-8">
+                      {plan.highlights.map((h) => (
+                        <li key={h} className="flex items-start gap-3 text-xs sm:text-sm text-[#E5E5E5]">
+                          <span className="graao-pricing-check mt-0.5">
+                            <Check className="w-3.5 h-3.5 text-[#FF6B1A]" />
+                          </span>
+                          <span className="leading-snug">{h}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+
+                  <a
+                    href={`/login?plano=${plan.id}`}
+                    onClick={() => trackEvent('plan_selected', { tier: plan.id, price: plan.price })}
+                    className={`w-full inline-flex items-center justify-center gap-2 py-3.5 px-6 rounded-full text-xs sm:text-sm font-bold transition-all ${
+                      featured
+                        ? 'bg-[#FF6B1A] text-[#1A1410] hover:bg-[#FF7F38] shadow-[0_8px_24px_-8px_rgba(255,107,26,0.65)]'
+                        : 'bg-white text-[#111111] hover:bg-[#FF6B1A] hover:text-[#1A1410]'
+                    }`}
+                  >
+                    <span>Começar 15 dias grátis</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </a>
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-16 text-xs sm:text-sm text-[#A6A6A6]">
+            <p>Cancele antes do 15º dia e não paga nada. Depois, cancele quando quiser, sem multa.</p>
+            <button
+              type="button"
+              onClick={() => {
+                trackEvent('plan_selected', { tier: 'rede' });
+                openModal('contact', 'Plano para mais de 50 subcontas ou rede de agências');
+              }}
+              className="inline-flex items-center gap-1.5 text-left text-white font-semibold hover:text-[#FF8A4C] transition-colors cursor-pointer"
+            >
+              Mais de 50 subcontas ou uma rede de agências? Fale com a gente
+              <ArrowRight className="w-4 h-4" />
+            </button>
+          </div>
+
+          <div className="rounded-3xl border border-[#FF6B1A]/40 bg-[linear-gradient(145deg,rgba(255,107,26,0.10),rgba(28,28,28,0.6))] p-6 sm:p-8 mb-16">
+            <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-3 mb-8">
+              <div>
+                <p className="font-mono text-xs text-[#FF8A4C] mb-2">Em todos os planos, sem custo a mais</p>
+                <h3 className="font-display text-2xl sm:text-3xl font-extrabold tracking-[-0.03em] text-white leading-tight">
+                  Você não aprende sozinho. Nem monta do zero.
+                </h3>
               </div>
-            ))}
+              <p className="text-sm text-[#A6A6A6] max-w-md">
+                A ferramenta é metade do caminho. A outra metade é gente que já fez, falando português, todo dia.
+              </p>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              {COMMUNITY_PERKS.map((perk) => {
+                const Icon = PERK_ICONS[perk.id] ?? Users;
+                return (
+                  <div key={perk.id} className="rounded-2xl bg-[#111111]/70 border border-white/10 p-5">
+                    <span className="inline-flex w-10 h-10 rounded-xl bg-[#FF6B1A]/15 text-[#FF8A4C] items-center justify-center mb-4">
+                      <Icon className="w-5 h-5" aria-hidden="true" />
+                    </span>
+                    <h4 className="font-display text-base font-bold text-white mb-1.5">{perk.title}</h4>
+                    <p className="text-sm text-[#A6A6A6] leading-relaxed">{perk.text}</p>
+                  </div>
+                );
+              })}
+            </div>
           </div>
 
           <div className="rounded-3xl bg-[#1C1C1C] border border-white/10 overflow-hidden">
             <div className="p-5 sm:p-6 border-b border-white/10">
-              <h3 className="font-display text-lg font-bold text-white">
-                Critérios transparentes de contratação e operação
-              </h3>
+              <h3 className="font-display text-lg font-bold text-white">O que muda de um plano para o outro</h3>
               <p className="text-xs text-[#A6A6A6] mt-1">
-                Consulte os valores vigentes diretamente no atendimento comercial de acordo com a sua necessidade.
+                As ferramentas de cada subconta são as mesmas nos três planos.
               </p>
             </div>
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse text-xs sm:text-sm">
+            <div className="overflow-x-auto" role="region" aria-label="Comparação entre os planos" tabIndex={0}>
+              <table className="w-full min-w-[560px] text-left border-collapse text-xs sm:text-sm">
                 <thead>
                   <tr className="border-b border-white/10 text-[#A6A6A6] font-mono text-xs">
-                    <th className="py-3.5 px-5">Dimensão</th>
-                    <th className="py-3.5 px-5">Estrutura Inicial</th>
-                    <th className="py-3.5 px-5">Agência em Escala</th>
-                    <th className="py-3.5 px-5">Operação Customizada</th>
+                    <th scope="col" className="py-3.5 px-5 font-medium">Recurso</th>
+                    {AGENCY_PLANS.map((plan) => (
+                      <th
+                        key={plan.id}
+                        scope="col"
+                        className={`py-3.5 px-5 font-medium ${plan.id === FEATURED_PLAN ? 'text-[#FF8A4C]' : ''}`}
+                      >
+                        {plan.name} · R$ {plan.price}
+                      </th>
+                    ))}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-white/8">
-                  <tr>
-                    <td className="py-3.5 px-5 font-semibold text-white">Subcontas de clientes</td>
-                    <td className="py-3.5 px-5 text-[#D9D9D9]">Pacote inicial</td>
-                    <td className="py-3.5 px-5 text-[#D9D9D9]">Capacidade ampliada</td>
-                    <td className="py-3.5 px-5 text-[#D9D9D9]">Sob medida</td>
-                  </tr>
-                  <tr>
-                    <td className="py-3.5 px-5 font-semibold text-white">Domínio próprio white label</td>
-                    <td className="py-3.5 px-5 text-[#D9D9D9]">Conforme condição</td>
-                    <td className="py-3.5 px-5 text-[#1FE5F0] font-semibold">Incluído</td>
-                    <td className="py-3.5 px-5 text-[#1FE5F0] font-semibold">Incluído + governança</td>
-                  </tr>
-                  <tr>
-                    <td className="py-3.5 px-5 font-semibold text-white">Custos variáveis (IA / Mensagens)</td>
-                    <td className="py-3.5 px-5 text-[#D9D9D9]">Por consumo</td>
-                    <td className="py-3.5 px-5 text-[#D9D9D9]">Por consumo</td>
-                    <td className="py-3.5 px-5 text-[#D9D9D9]">Negociável por volume</td>
-                  </tr>
-                  <tr>
-                    <td className="py-3.5 px-5 font-semibold text-white">Cancelamento e portabilidade</td>
-                    <td className="py-3.5 px-5 text-[#D9D9D9]">Conforme termos vigentes</td>
-                    <td className="py-3.5 px-5 text-[#D9D9D9]">Conforme termos vigentes</td>
-                    <td className="py-3.5 px-5 text-[#D9D9D9]">Contrato dedicado</td>
-                  </tr>
+                  {PLAN_MATRIX.map((row) => (
+                    <tr key={row.label}>
+                      <th scope="row" className="py-3.5 px-5 font-semibold text-white">
+                        {row.label}
+                      </th>
+                      {row.values.map((value, idx) => (
+                        <td key={AGENCY_PLANS[idx].id} className="py-3.5 px-5 text-[#D9D9D9]">
+                          {value === 'sim' ? (
+                            <span className="inline-flex items-center gap-1.5 text-[#1FE5F0] font-semibold">
+                              <Check className="w-4 h-4" aria-hidden="true" /> Incluído
+                            </span>
+                          ) : value === 'não' ? (
+                            <span className="text-[#6B6B6B]">—<span className="sr-only">Não incluído</span></span>
+                          ) : (
+                            value
+                          )}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
                 </tbody>
               </table>
             </div>

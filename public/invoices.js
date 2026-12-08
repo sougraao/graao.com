@@ -2,6 +2,7 @@
 // editors with a live preview, the schedule (frequency, start, end, next issue dates), the trail and the
 // invoices already issued. Also the "Usar modelo" and "Enviar" actions of the Faturas tab.
 import { icon } from './icons.js';
+import { clientOrigin } from './app-link.js';
 import { h, fmt, pageShell, search } from './screens.js';
 import { crmTabs } from './crm.js';
 import { lineItemAction, lineItemInput, lineItemsEditor, itemsTotal } from './line-items.js';
@@ -176,7 +177,7 @@ export function invoicesScreen(c) {
 /* ───────── Ações ───────── */
 
 const linkDialog = (path, sent) => `<div class="co-form"><p>${sent ? 'O cliente recebe a fatura por e-mail (se o e-mail da plataforma estiver configurado). ' : ''}Você também pode copiar o link e mandar por onde preferir:</p>
-  <div class="dc-link-row"><input readonly value="${h(location.origin + path)}" aria-label="Link da fatura"><button type="button" class="secondary" data-dc-copy="${h(location.origin + path)}">Copiar</button></div>
+  <div class="dc-link-row"><input readonly value="${h(clientOrigin(env.c) + path)}" aria-label="Link da fatura"><button type="button" class="secondary" data-dc-copy="${h(clientOrigin(env.c) + path)}">Copiar</button></div>
   <p class="dim">O link é pessoal e mostra só esta fatura. Gerar um novo desativa o anterior.</p><div class="co-form-actions"><button type="button" class="primary" data-act="close">Fechar</button></div></div>`;
 const common = d => ({ items: (d.items || []).map(item => ({ ...item, optional: false })), notes: d.notes, terms: d.terms, dueDays: d.dueDays ?? 7 });
 const payload = (kind, d) => kind === 'recurring-invoice'

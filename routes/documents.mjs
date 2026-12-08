@@ -13,7 +13,7 @@ import { NEXT_ROUTE } from './next-route.mjs';
 
 export function createDocumentRoutes(deps) {
   const {
-    store, ready, root, error, workspaceSegment, abacate, allowSign, change, flushLater, payload, publicAccountPolicy, publicBase
+    store, ready, root, error, workspaceSegment, abacate, allowSign, change, flushLater, payload, publicAccountPolicy, publicBase, clientBase = req => publicBase(req)
   } = deps;
   const signPagePath = new RegExp(`^/assinar/${workspaceSegment}/?$`);
   const signApiPath = new RegExp(`^/api/assinar/${workspaceSegment}$`);
@@ -48,7 +48,7 @@ export function createDocumentRoutes(deps) {
         const due = (await change(workspace, { type: 'document-payable', data: { tokenHash: digest } })).id;
         const current = await store.load(workspace), agencyId = current.agencyId || AGENCY_ID;
         if (!(await abacate.connected(agencyId, workspace))) throw error('O pagamento online ainda não está disponível. Fale com quem enviou o documento.',409);
-        const page = `${publicBase(req)}/assinar/${workspace}`;
+        const page = `${await clientBase(req, workspace, current)}/assinar/${workspace}`;
         const back = { returnUrl: `${page}?pagamento=voltou`, completionUrl: `${page}?pagamento=ok` };
         if (due.kind === 'invoice') return json({ url: (await abacate.chargeInvoice(agencyId, workspace, due.invoiceId, publicBase(req), back)).url });
         if (due.checkout) return json({ url: due.checkout.url });
@@ -56,7 +56,7 @@ export function createDocumentRoutes(deps) {
         await change(workspace, { type: 'document-subscription-checkout', data: { docId: due.docId, checkout } });
         return json({ url: checkout.url });
       }
-      const result = await change(workspace, { type: `document-${action}`, data: { tokenHash: digest, ip, userAgent: String(req.headers['user-agent'] || ''), origin: publicBase(req),
+      const result = await change(workspace, { type: `document-${action}`, data: { tokenHash: digest, ip, userAgent: String(req.headers['user-agent'] || ''), origin: await clientBase(req, workspace),
         values: input.values, items: input.items, accept: input.accept, reason: input.reason } });
       if (result.state.workflowOutbox?.length) flushLater(workspace);
       if (result.id?.payment) result.id.payment.online = await abacate.connected(result.state.agencyId || AGENCY_ID, workspace).catch(() => false);
@@ -88,10 +88,10 @@ export function createDocumentRoutes(deps) {
         const due = (await change(workspace, { type: 'estimate-payable', data: { tokenHash: digest } })).id;
         const current = await store.load(workspace), agencyId = current.agencyId || AGENCY_ID;
         if (!(await abacate.connected(agencyId, workspace))) throw error('O pagamento online ainda não está disponível. Fale com quem enviou o orçamento.',409);
-        const page = `${publicBase(req)}/orcamento/${workspace}`;
+        const page = `${await clientBase(req, workspace, current)}/orcamento/${workspace}`;
         return json({ url: (await abacate.chargeInvoice(agencyId, workspace, due.invoiceId, publicBase(req), { returnUrl: `${page}?pagamento=voltou`, completionUrl: `${page}?pagamento=ok` })).url });
       }
-      const result = await change(workspace, { type: `estimate-${action}`, data: { tokenHash: digest, ip, userAgent: String(req.headers['user-agent'] || ''), origin: publicBase(req),
+      const result = await change(workspace, { type: `estimate-${action}`, data: { tokenHash: digest, ip, userAgent: String(req.headers['user-agent'] || ''), origin: await clientBase(req, workspace),
         name: input.name, items: input.items, reason: input.reason } });
       if (result.state.workflowOutbox?.length) flushLater(workspace);
       if (result.id?.invoice) result.id.online = await abacate.connected(result.state.agencyId || AGENCY_ID, workspace).catch(() => false);
@@ -123,7 +123,7 @@ export function createDocumentRoutes(deps) {
         const due = (await change(workspace, { type: 'invoice-payable', data: { tokenHash: digest } })).id;
         const current = await store.load(workspace), agencyId = current.agencyId || AGENCY_ID;
         if (!(await abacate.connected(agencyId, workspace))) throw error('O pagamento online ainda não está disponível. Fale com quem enviou a fatura.',409);
-        const page = `${publicBase(req)}/fatura/${workspace}`;
+        const page = `${await clientBase(req, workspace, current)}/fatura/${workspace}`;
         return json({ url: (await abacate.chargeInvoice(agencyId, workspace, due.invoiceId, publicBase(req), { returnUrl: `${page}?pagamento=voltou`, completionUrl: `${page}?pagamento=ok` })).url });
       }
       const result = await change(workspace, { type: 'invoice-open', data: { tokenHash: digest } });

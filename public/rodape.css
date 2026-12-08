@@ -2,7 +2,9 @@
 .rodape-graao {
   display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 24px;
   margin-top: 40px; padding: 20px 0 4px; border-top: 1px solid var(--g-line, rgba(20, 22, 26, .09));
-  font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: .02em;
+  font-family: var(--font-ui, inherit);
+  font-size: 12px;
+  line-height: 1.5;
   color: var(--g-dim, #5c626d);
 }
 .rodape-build:empty { display: none; }

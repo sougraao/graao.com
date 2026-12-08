@@ -65,7 +65,7 @@ test('Root is the public home page, /login is the Google login and the platform 
     assert.equal(res.status, 200);
     const html = await res.text();
     assert.match(html, /<div id="app">/);
-    assert.match(html, /src="\/app\.js"/);
+    assert.match(html, /src="\/app\.js(\?v=[0-9a-f]+)?"/);
   }
 });
 
