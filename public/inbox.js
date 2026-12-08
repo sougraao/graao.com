@@ -331,6 +331,13 @@ function contactPanel(c, st, all) {
     <nav class="contact-rail" aria-label="Seções do contato">${rail.map(([id,label,ico]) => `<button class="icon-btn ${st.panel === id ? 'selected' : ''}" data-inbox-panel="${id}" aria-pressed="${st.panel === id}" aria-label="${label}" title="${label}" ${t ? '' : 'disabled'}>${i(ico,17)}</button>`).join('')}</nav></aside>`;
 }
 
+/** Enter envia a mensagem do Chat interno, como nos outros chats do graao: Shift+Enter quebra a linha, a composição de
+ *  acentos (IME) não envia e no toque (`touch`) o Enter do teclado virtual continua quebrando a linha. */
+export function teamEnterSends(event, touch = false) {
+  return event.key === 'Enter' && !event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey && !event.isComposing && !touch
+    && event.target?.matches?.('form[data-form="team-message"] textarea') === true;
+}
+
 /** `alone`: a página é só o chat (quem não tem as conversas com clientes), sem o painel de caixas para abrir. */
 function teamChat(c, alone = false) {
   const mine = me(c);

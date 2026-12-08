@@ -5,7 +5,7 @@ import {icon as i, logo, brandName, bootScreen, domainBrand, rememberBrand} from
 import {nav,h,avatar,screens,publicView,money,fitLogo,setTabGate} from './screens.js';
 import { chatScope, conversationSections, manualQueue, manualType, slaRecords, SLA_CHANNELS } from './conversations.js';
 import { createInboxFollower, patchInbox } from './inbox-live.js';
-import { deliveryFailures, inboxChange, inboxClick, inboxPage, inboxSubmit, mediaFailed, mediaLoaded, threadMoved } from './inbox.js';
+import { deliveryFailures, inboxChange, inboxClick, inboxPage, inboxSubmit, mediaFailed, mediaLoaded, teamEnterSends, threadMoved } from './inbox.js';
 import { dashboardPreferences, installDashboardControls, reportGrid } from './dashboard-controls.js';
 import { drawDashboardGauges } from './dashboard.js';
 import { launchpadGuide } from './launchpad.js';
@@ -1246,7 +1246,8 @@ for(const name of ['wheel','touchmove','pointerdown','keydown'])document.addEven
 document.addEventListener('dragstart',ev=>{const el=ev.target.closest('[data-drag]');if(el){ev.dataTransfer.effectAllowed='move';ev.dataTransfer.setData('text/plain',el.dataset.drag);}});
 document.addEventListener('dragover',ev=>{if(ev.target.closest('[data-drop]'))ev.preventDefault();});
 document.addEventListener('drop',async ev=>{const el=ev.target.closest('[data-drop]');if(!el)return;ev.preventDefault();try{await move(ev.dataTransfer.getData('text/plain'),el.dataset.drop);}catch(e){flash(e.message,true);}});
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&c.inbox?.sortOpen&&c.view==='conversations'){c.inbox.sortOpen=false;render();G('[data-inbox-sort]')?.focus();return;}if(!viewPath&&c.s&&c.mode!=='agency'&&(e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();G('[data-act="search"]').click();}});
+// Enter envia no Chat interno (Shift+Enter quebra a linha); campo vazio não envia nem quebra a linha.
+document.addEventListener('keydown',e=>{if(teamEnterSends(e,matchMedia('(pointer: coarse)').matches)){e.preventDefault();if(e.target.value.trim())e.target.form.requestSubmit();return;}if(e.key==='Escape'&&c.inbox?.sortOpen&&c.view==='conversations'){c.inbox.sortOpen=false;render();G('[data-inbox-sort]')?.focus();return;}if(!viewPath&&c.s&&c.mode!=='agency'&&(e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();G('[data-act="search"]').click();}});
 
 document.addEventListener('submit',async ev=>{
   const f=ev.target;if(!f.dataset.form || f.dataset.form.startsWith('report:'))return;ev.preventDefault();if(f.dataset.pending)return;f.dataset.pending='true';
