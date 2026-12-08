@@ -144,6 +144,19 @@ form:has(.ct-scope input[value="forever"]:checked) label.ct-rule { display: grid
 .ct-review-lessons { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .ct-review-lessons li { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
 
+/* Produção → Post para redes: a faixa da pesquisa do dia na coluna de entrada e o "Texto do post" no painel. */
+.cp-strip { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin: 8px 8px 0; padding: 8px 10px; border-radius: var(--r-control); background: var(--g-brand-surface); color: var(--g-brand-text); font-size: 12.5px; line-height: 1.35; }
+.cp-strip > span { flex: 1 1 140px; min-width: 0; overflow-wrap: anywhere; }
+.cp-strip .la-icon { flex: none; }
+.cp-strip.is-empty { background: var(--g-surface-2); color: var(--g-dim); }
+.cp-strip .text-link { background: none; border: 0; padding: 0; cursor: pointer; font: inherit; font-weight: 650; color: inherit; text-decoration: underline; }
+.cp-section { display: grid; gap: 10px; }
+.cp-section p { margin: 0; }
+.cp-section .pd-section-head { flex-wrap: wrap; gap: 6px; }
+.cp-section .ct-detail-meta { margin: 0; }
+.cp-research { display: grid; gap: 12px; }
+.cp-run { align-items: center; flex-wrap: wrap; }
+
 /* Marketing → Marca, na marca padrão: a seção Conteúdo automático, abaixo da voz da marca. */
 .br-main { display: grid; gap: 12px; min-width: 0; }
 .cb-content { display: grid; gap: 12px; }

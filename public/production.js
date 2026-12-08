@@ -8,6 +8,7 @@ import { attachMentionInput } from './mention-input.js';
 import { installMentions, mentionHtml } from './mentions.js';
 import { network, statusLabel, statusTone, zonedIso, zonedParts } from './social-data.js';
 import { planPreview, productionMarkers, productionPhases, stepDeadlines, stepOf, turnOf } from './production-data.js';
+import { contentBadge, contentSectionHtml, installContentProduction, researchStrip } from './content-production.js';
 
 export const productionTabs = ['board', 'list', 'team', 'plan'];
 const phaseName = Object.fromEntries(productionPhases);
@@ -68,12 +69,15 @@ function card(demand, flow, people, nowMs, zone) {
     <button type="button" class="pd-card-title" data-pd-open="${h(demand.id)}"><small>${h(demand.code)}</small><span>${h(demand.title)}</span></button>
     ${total ? `<div class="pd-card-check${done === total ? ' is-done' : ''}" title="Checklist: ${done} de ${total} feitos">${icon('check', 13)}<span>${done}/${total}</span><i aria-hidden="true"><b style="width:${Math.round(done / total * 100)}%"></b></i></div>` : ''}
     <div class="pd-card-meta"><span class="pd-who">${who ? h(nameOf(people, who)) : 'Ninguém'}</span><span class="pd-due">${icon('clock', 13)} ${dayMonth(stepDue(demand, flow, zone), zone)}</span></div>
-    ${late || demand.postFailed ? `<div class="pd-card-flags">${late ? badgeHtml('Atrasada', 'red') : ''}${demand.postFailed ? badgeHtml('Falhou ao publicar', 'red') : ''}</div>` : ''}
+    ${late || demand.postFailed || demand.content ? `<div class="pd-card-flags">${contentBadge(demand)}${late ? badgeHtml('Atrasada', 'red') : ''}${demand.postFailed ? badgeHtml('Falhou ao publicar', 'red') : ''}</div>` : ''}
   </article>`;
 }
 
-/** Uma coluna por etapa do fluxo. Colunas com marca levam ícone; Publicado não aceita soltar (só a publicação real fecha). */
-export function boardHtml(flow, demands, people, nowMs = Date.now(), zone = 'America/Sao_Paulo') {
+/**
+ * Uma coluna por etapa do fluxo. Colunas com marca levam ícone; Publicado não aceita soltar (só a publicação real fecha).
+ * `extras.columnTop(step)` põe algo no topo de uma coluna (a faixa da pesquisa do dia, no conteúdo automático).
+ */
+export function boardHtml(flow, demands, people, nowMs = Date.now(), zone = 'America/Sao_Paulo', extras = {}) {
   if (!flow) return '<div class="empty"><strong>Nenhum fluxo nesta subconta</strong><p>Os fluxos de produção vêm da agência.</p></div>';
   const mine = (demands || []).filter(d => d.flowId === flow.id);
   return `<div class="kanban pd-board">${flow.steps.map(step => {
@@ -81,6 +85,7 @@ export function boardHtml(flow, demands, people, nowMs = Date.now(), zone = 'Ame
     const marker = step.marker ? `<span class="pd-marker" data-pd-marker="${h(step.marker)}" title="${h(markerName[step.marker])}">${icon(markerIcon[step.marker], 14)}</span>` : '';
     return `<section class="kanban-col pd-col phase-${h(step.phase)}" data-pd-col="${h(step.id)}" data-pd-drop="${step.marker === 'published' ? 'no' : h(step.id)}">
       <div class="kanban-head"><h2>${marker}<strong class="pd-step-name" title="${h(step.name)}">${h(step.name)}</strong><span>${cards.length}</span></h2><b>${h(phaseName[step.phase] || '')}</b></div>
+      ${extras.columnTop ? extras.columnTop(step) : ''}
       <div class="kanban-cards">${cards.map(d => card(d, flow, people, nowMs, zone)).join('') || `<p class="kanban-empty">${step.marker === 'published' ? 'Entra aqui quando o post sai.' : 'Nada nesta etapa.'}</p>`}</div>
     </section>`;
   }).join('')}</div>`;
@@ -256,7 +261,8 @@ function propsHtml(demand, flow, people, zone, o) {
 }
 
 /**
- * O painel lateral da demanda (tela cheia no celular). `opts`: { admin, me, accounts, files, canEditPost, panel }.
+ * O painel lateral da demanda (tela cheia no celular). `opts`: { admin, me, accounts, files, canEditPost, panel, contentHtml }.
+ * `contentHtml` é o "Texto do post" do conteúdo automático, logo depois do briefing.
  * `panel` é o estado da tela enquanto o painel está aberto (rascunhos, edição do briefing, "Salvo"): ver view.panel.
  */
 export function demandPanelHtml(demand, flow, post, people, nowMs = Date.now(), zone = 'America/Sao_Paulo', opts = {}) {
@@ -274,6 +280,7 @@ export function demandPanelHtml(demand, flow, post, people, nowMs = Date.now(), 
     </header>
     <div class="pd-panel-body"><div class="pd-panel-grid"><div class="pd-work">
       ${briefingHtml(demand, o.panel)}
+      ${o.contentHtml || ''}
       ${flow?.kind === 'post' ? postSection(demand, post, o) : ''}
       ${checklistSection(demand, o.panel)}
       <section class="pd-section pd-files"><h3>Arquivos</h3>
@@ -445,14 +452,16 @@ export function productionScreen(c) {
     const usable = flows.filter(f => !f.archived || demands.some(d => d.flowId === f.id));
     const flow = flowOf(usable, view.flow) || usable[0];
     if (flow) keepBoardScroll(`${c.workspace}:${flow.id}`);
-    content = `<div class="pd-toolbar"><label>Fluxo<select data-pd-flow>${usable.map(f => option(f.id, f.archived ? `${f.name} (arquivado)` : f.name, f.id === flow?.id)).join('')}</select></label></div>${boardHtml(flow, demands, people, now, zone)}`;
+    content = `<div class="pd-toolbar"><label>Fluxo<select data-pd-flow>${usable.map(f => option(f.id, f.archived ? `${f.name} (arquivado)` : f.name, f.id === flow?.id)).join('')}</select></label></div>${boardHtml(flow, demands, people, now, zone, { columnTop: step => researchStrip(c, flow, step, now) })}`;
   }
   if (view.panel.id !== (c.demandId || '')) view.panel = freshPanel(c.demandId || '');
   let panel = '';
   if (c.demandId) {
     const demand = demands.find(d => d.id === c.demandId);
-    panel = demand ? demandPanelHtml(demand, flowOf(flows, demand.flowId), (c.s.socialPosts || []).find(p => p.id === demand.postId), people, now, zone,
-      { admin: setup.admin, me: setup.me, accounts: c.s.socialAccounts || [], files: c.s.files || [], canEditPost: !c.access?.modules || c.access.modules.includes('marketing'), panel: view.panel })
+    const flow = demand && flowOf(flows, demand.flowId), post = demand && (c.s.socialPosts || []).find(p => p.id === demand.postId);
+    panel = demand ? demandPanelHtml(demand, flow, post, people, now, zone,
+      { admin: setup.admin, me: setup.me, accounts: c.s.socialAccounts || [], files: c.s.files || [], canEditPost: !c.access?.modules || c.access.modules.includes('marketing'), panel: view.panel,
+        contentHtml: contentSectionHtml(c, demand, flow, post) })
       : missingDemandHtml(c.demandLoading === c.demandId);
   }
   return shell(c, tab, content) + panel;
@@ -475,6 +484,7 @@ function newDemandForm(c) {
 
 export function installProduction({ c, api, url, mutate, flash, dialog, close, render, ask = askUser }) {
   env = { api, url, render };
+  installContentProduction({ c, mutate, flash, dialog, close, render });
   const here = () => c.view === 'production';
   const closePanel = () => { location.hash = view.last && view.last !== 'board' ? `#production/${view.last}` : '#production'; };
   const reload = async () => { const fresh = await api(url('/api/state')); c.s = fresh.state; c.m = fresh.metrics; };
