@@ -35,7 +35,7 @@ Alguém comenta "QUERO" num post e recebe o link na mensagem privada, sem a equi
 
 3. Clique em **Adicionar ação** e escolha **Enviar Direct no Instagram** (ou **Enviar mensagem no Messenger**, para a página do Facebook). Escreva a mensagem com o link, por exemplo "Oi, `{{contact.first_name}}`! Aqui está o link: https://…". Essa primeira mensagem vai como resposta privada ao comentário.
 
-4. Se quiser responder também no post, adicione a ação **Responder comentário público**, por exemplo "Enviamos no seu Direct!". Em **Outras versões**, escreva mais frases, uma por linha: o graao sorteia uma a cada comentário, para a mesma resposta não se repetir embaixo de todos.
+4. Se quiser responder também no post, adicione a ação **Responder comentário público**, por exemplo "Enviamos no seu Direct!". Em **Outras versões**, escreva mais frases, uma por linha: o graao sorteia uma a cada comentário, para a mesma resposta não se repetir embaixo de todos. Para a conta também curtir o comentário logo depois de responder, mude o campo **Curtir o comentário** de **Não curtir** para **Curtir o comentário**.
 
 5. Clique em **Publicar**. Cada comentário com a palavra dispara o fluxo.
 
@@ -73,6 +73,9 @@ Entre os fluxos com palavra-chave, só o de regra mais específica roda (veja ac
 
 **O agente de IA responde comentários?**
 Só quando a automação do comentário chama o agente. Com o gatilho de comentário seguido do nó **Agente de IA**, a primeira resposta do agente vai no Direct, como resposta privada ao comentário, e a conversa segue por lá. Um agente que já conversa com o contato não responde os comentários dele, e uma DM que uma automação de palavra-chave pegou fica com essa automação. Veja [Colocar um agente de IA numa automação](/ia/agente-na-automacao/).
+
+**A curtida não apareceu no comentário. O que houve?**
+A curtida é uma tentativa: a Meta pode recusar, principalmente no Instagram. Quando recusa, o registro da execução mostra **curtida não aceita pela Meta**, e a resposta pública continua lá normalmente.
 
 **Os botões funcionam?**
 Não na resposta privada, que a Meta documenta só com texto. Nas mensagens depois que a pessoa responder, os botões viram respostas rápidas normalmente.
