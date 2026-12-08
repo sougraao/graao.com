@@ -68,7 +68,7 @@ test('Início: each block follows the permission, and nothing pending is one emp
   const s = state();
   s.tasks = [{ id: 'a', title: 'Hoje', due: '2026-11-25T00:00:00.000Z' }];
   s.opportunities = [{ status: 'Open', value: 10 }];
-  const only = homeData(s, { now, allowed: view => view === 'conversations' });
+  const only = homeData(s, { now, allowed: view => view === 'conversations' || view === 'client-chats' });
   assert.deepEqual([only.blocks, only.tasks, only.deals.count, only.empty], [['replies'], [], 0, true]);
   const html = homeView(only);
   assert.match(html, /Tudo em dia/);

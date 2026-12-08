@@ -2,7 +2,7 @@
 // The app re-renders whole regions with innerHTML, so every enhancement is re-applied
 // after each render. Indicators remember their last spot by key and slide from there,
 // which makes a full re-render read as one continuous motion.
-import { icon } from './icons.js';
+import { icon, logoFavicon } from './icons.js';
 
 const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const last = new Map();   // indicator key -> {x,y,w,h}
@@ -1053,7 +1053,8 @@ function enhanceSelect(select) {
   const sync = () => {
     const opt = select.options[select.selectedIndex] || select.options[0];
     const text = opt ? (opt.textContent.trim() || opt.label || '') : '';
-    valSpan.textContent = text || 'Selecione…';
+    // data-short: o texto curto da opção no botão fechado (o código do país no telefone); a lista mostra o texto inteiro.
+    valSpan.textContent = opt?.dataset.short || text || 'Selecione…';
     const isPlaceholder = !opt || (opt.value === '' && /^selecione|^escolh|^—$|^-$|^$/i.test(text));
     if (isPlaceholder) valSpan.dataset.placeholder = '';
     else delete valSpan.dataset.placeholder;
@@ -1178,13 +1179,13 @@ function enhanceIconSwapButton(btn) {
   if (!(btn instanceof HTMLElement) || btn.matches(ICON_SWAP_EXCLUDED) || btn.classList.contains('graao-icon-swap')) return;
   if (btn.dataset.graaoIconSwap === '1') return;
   const original = [...btn.childNodes];
-  if (!original.some(n => n.nodeType === Node.TEXT_NODE && n.textContent.trim()) && !btn.querySelector('svg, .sr-only')) return;
+  // Só o botão que já tem ícone troca o ícone pela seta; o botão só com texto fica como está, sem ícone inventado.
+  const existingIcon = original.find(n => n.nodeType === Node.ELEMENT_NODE && n.nodeName.toLowerCase() === 'svg');
+  if (!existingIcon) return;
 
   const iconWrap = document.createElement('span');
   iconWrap.className = 'graao-icon-swap-icon';
-  const existingIcon = original.find(n => n.nodeType === Node.ELEMENT_NODE && n.nodeName.toLowerCase() === 'svg');
-  if (existingIcon) iconWrap.append(existingIcon);
-  else iconWrap.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true"><path d="M12 2l2.4 7.2L22 12l-7.6 2.8L12 22l-2.4-7.2L2 12l7.6-2.8z"/></svg>';
+  iconWrap.append(existingIcon);
 
   const label = document.createElement('span');
   label.className = 'graao-icon-swap-label';
@@ -1292,17 +1293,34 @@ function relativeLuminance(hex) {
   return red * 0.2126 + green * 0.7152 + blue * 0.0722;
 }
 
-// O favicon acompanha a cor principal ativa: o gato sem fundo do /favicon.svg, repintado com ela. Um White Label
-// com logo próprio já troca o link no servidor (white-label.mjs) e fica como está.
+// O favicon acompanha a cor principal ativa: o gato sem fundo do /favicon.svg, repintado com ela. Com o White Label,
+// o logotipo da agência vira o ícone, inteiro num quadrado transparente (icons.js logoFavicon). No domínio da agência o
+// servidor já põe o logotipo no link (white-label.mjs); sem logotipo em uso, o link volta ao que o servidor mandou.
 let faviconSource = null;
 let faviconTurn = 0;
+let faviconColor = DEFAULT_BRAND_PRIMARY;
+let faviconLogo = '';
+let faviconIcon = { src: '', icon: null };
+const faviconLogoPattern = /^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/]+=*$|^\/asset\/[0-9a-f]{64}\.(png|jpg|webp|gif)$/;
+/** O logotipo da agência no ícone da aba; '' volta ao gato na cor ativa. */
+export function setFaviconLogo(src) {
+  faviconLogo = typeof src === 'string' && faviconLogoPattern.test(src) ? src : '';
+  paintFavicon(faviconColor);
+}
 async function paintFavicon(color) {
+  faviconColor = color;
   const link = document.querySelector?.('link[rel="icon"]');
   if (!link) return;
   const original = link.dataset.graaoFavicon || link.getAttribute('href');
-  if (original !== '/favicon.svg') return;
   link.dataset.graaoFavicon = original;
   const turn = ++faviconTurn;
+  if (faviconLogo) {
+    if (faviconIcon.src !== faviconLogo) faviconIcon = { src: faviconLogo, icon: logoFavicon(faviconLogo).catch(() => '') };
+    const square = await faviconIcon.icon;
+    if (turn !== faviconTurn) return;
+    if (square) { link.setAttribute('href', square); return; }
+  }
+  if (original !== '/favicon.svg') { link.setAttribute('href', original); return; }
   if (color === DEFAULT_BRAND_PRIMARY) { link.setAttribute('href', original); return; }
   try {
     faviconSource ??= fetch(original).then(response => response.ok ? response.text() : Promise.reject(new Error(String(response.status))));

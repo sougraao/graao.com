@@ -67,7 +67,8 @@ function person(doc, address) {
 
 export function makeClientPortal({
   store, mailKey = process.env.RESEND_API_KEY, from = process.env.PORTAL_EMAIL_FROM,
-  publicOrigin = process.env.PORTAL_PUBLIC_ORIGIN, request = fetch, onCourseActivity = null, loadState = null, onLogin = null, extraCourses = null
+  publicOrigin = process.env.PORTAL_PUBLIC_ORIGIN, request = fetch, onCourseActivity = null, loadState = null, onLogin = null, extraCourses = null,
+  linkOrigin = null
 }) {
   // Courses a member opens beyond their own grants (the Academia of the communities they have access to).
   // { courseId: day access began }; drip lessons of those courses count from that day.
@@ -81,6 +82,9 @@ export function makeClientPortal({
     if (url.protocol === 'https:' && url.origin === url.href.slice(0, -1)) mailOrigin = url.origin;
   } catch { /* The dashboard exposes when delivery needs configuration. */ }
   const emailConfigured = Boolean(mailKey && from && mailOrigin);
+  // The address in the links the clients get (the panel, the QR code, the access links and e-mails): the White Label
+  // domain of the sub-account's agency (`linkOrigin`, from the server) or, without one, PORTAL_PUBLIC_ORIGIN.
+  const originFor = async state => (linkOrigin && await linkOrigin(state).catch(() => '')) || mailOrigin;
 
   async function load(workspace) {
     try { return await store.load(portalId(workspace)); }
@@ -106,9 +110,9 @@ export function makeClientPortal({
     };
   }
 
-  function dashboard(workspace, doc, state) {
+  function dashboard(workspace, doc, state, origin = mailOrigin) {
     return {
-      ...view(workspace, doc, state), settings: doc.settings, emailConfigured, mailOrigin,
+      ...view(workspace, doc, state), settings: doc.settings, emailConfigured, mailOrigin: origin,
       stats: {
         invited: doc.members.filter(member => member.invitedAt).length,
         users: doc.members.filter(member => member.joinedAt && !member.revokedAt).length
@@ -137,14 +141,14 @@ export function makeClientPortal({
   }
 
   async function admin(workspace, state, input) {
-    if (!input) return dashboard(workspace, await load(workspace) || blankPortal(), state);
+    if (!input) return dashboard(workspace, await load(workspace) || blankPortal(), state, await originFor(state));
     const { action } = input;
     if (['magic', 'invite', 'login'].includes(action)) {
       const sendEmail = action === 'login' || input.sendEmail === true;
       if (sendEmail && !emailConfigured) fail('O envio por e-mail ainda não foi configurado.', 503);
       const address = action === 'login' && input.memberId ? null : recipient(state, input, action);
       const grants = input.courseIds === undefined ? undefined : courseIds(state, input.courseIds);
-      const token = secret(), fingerprint = digest(token);
+      const token = secret(), fingerprint = digest(token), origin = await originFor(state);
       const issued = await change(workspace, doc => {
         requireEnabled(doc);
         const now = Date.now(), created = new Date(now).toISOString();
@@ -166,11 +170,11 @@ export function makeClientPortal({
         }
         const expires = now + linkSeconds[action] * 1000;
         doc.links.push({ memberId: member.id, fingerprint, expires });
-        return { ...dashboard(workspace, doc, state), expires, email: member.email };
+        return { ...dashboard(workspace, doc, state, origin), expires, email: member.email };
       });
       const accessPath = `${portalPath(workspace)}#access=${token}`;
       if (sendEmail) {
-        await deliver(issued.email, mailOrigin + accessPath, action, issued.title, fingerprint);
+        await deliver(issued.email, origin + accessPath, action, issued.title, fingerprint);
         return { ...issued, sent: true };
       }
       return { ...issued, accessPath };
@@ -238,6 +242,7 @@ export function makeClientPortal({
       return result;
     }
 
+    const origin = await originFor(state);
     return change(workspace, doc => {
       if (action === 'settings') {
         const color = text(input.color, 8);
@@ -255,7 +260,7 @@ export function makeClientPortal({
           doc.sessions = doc.sessions.filter(session => session.memberId !== member.id);
         }
       } else fail('Ação do portal não encontrada.', 404);
-      return dashboard(workspace, doc, state);
+      return dashboard(workspace, doc, state, origin);
     });
   }
 

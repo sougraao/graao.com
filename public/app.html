@@ -7,6 +7,7 @@
     <title>graao</title>
     <meta name="theme-color" content="#111111">
     <script>try { if (localStorage.getItem('graao.theme') !== 'light') document.documentElement.setAttribute('data-theme', 'dark'); } catch { document.documentElement.setAttribute('data-theme', 'dark'); }</script>
+    <script>(function () { var d = document.documentElement; try { var m = JSON.parse(localStorage.getItem('graao.marca') || 'null'), n = m && typeof m.name === 'string' ? m.name.trim().slice(0, 120) : ''; if (n && !d.dataset.marca) { d.dataset.marca = 'conta'; d.dataset.marcaNome = n; if (/^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+\/]+=*$|^\/asset\/[0-9a-f]{64}\.(png|jpg|webp|gif)$/.test(typeof m.logo === 'string' ? m.logo : '')) d.dataset.marcaLogo = m.logo; document.title = n; } } catch (e) { /* sem marca guardada: carregamento do graao */ } try { var src = d.dataset.marcaLogo, img; if (!src) return; img = new Image(); img.onload = function () { var k = document.querySelector('link[rel="icon"]'), s = 64, w = img.naturalWidth, h = img.naturalHeight, r, c; if (!k || k.dataset.graaoFavicon || !w || !h) return; r = Math.min(s / w, s / h); w = Math.round(w * r); h = Math.round(h * r); c = document.createElement('canvas'); c.width = c.height = s; c.getContext('2d').drawImage(img, Math.round((s - w) / 2), Math.round((s - h) / 2), w, h); k.dataset.graaoFavicon = k.getAttribute('href'); k.setAttribute('href', c.toDataURL('image/png')); }; img.src = src; } catch (e) { /* o ícone fica o do link */ } })();</script>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg">
     <link rel="preload" href="/fonts/plus-jakarta-sans.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/tokens.css">
@@ -17,7 +18,7 @@
     <link rel="stylesheet" href="/deck.css">
     <link rel="stylesheet" href="/launchpad.css">
     <link rel="stylesheet" href="/studio.css">
-    <link rel="stylesheet" href="/sites.css"><link rel="stylesheet" href="/forms.css"><link rel="stylesheet" href="/chat-widgets.css"><link rel="stylesheet" href="/blogs.css"><link rel="stylesheet" href="/stores.css"><link rel="stylesheet" href="/marketing-sites.css">
+    <link rel="stylesheet" href="/sites.css"><link rel="stylesheet" href="/forms.css"><link rel="stylesheet" href="/chat-widgets.css"><link rel="stylesheet" href="/blogs.css"><link rel="stylesheet" href="/stores.css"><link rel="stylesheet" href="/marketing-sites.css"><link rel="stylesheet" href="/live.css">
     <link rel="stylesheet" href="/studio-builder.css">
     <link rel="stylesheet" href="/automation.css">
     <link rel="stylesheet" href="/client-portal.css">
@@ -35,9 +36,11 @@
     <link rel="stylesheet" href="/content-ai.css">
     <link rel="stylesheet" href="/reputation.css">
     <link rel="stylesheet" href="/production.css">
+    <link rel="stylesheet" href="/mentions.css">
     <link rel="stylesheet" href="/affiliates.css">
     <link rel="stylesheet" href="/ads.css">
     <link rel="stylesheet" href="/brand.css">
+    <link rel="stylesheet" href="/content-studio.css">
     <link rel="stylesheet" href="/tracking.css">
     <link rel="stylesheet" href="/scheduling.css">
     <link rel="stylesheet" href="/seo.css">
@@ -59,5 +62,5 @@
     <script type="module" src="/app.js"></script>
     <script type="module" src="/graao.js"></script>
   </head>
-  <body><div id="app"><div class="boot" role="status"><strong class="boot-title">Abrindo o graao…</strong><small class="boot-quip" aria-hidden="true">Acordando o gato… ele pediu mais cinco minutinhos.</small></div></div><div id="overlay"></div></body>
+  <body><div id="app"><div class="boot" role="status"><strong class="boot-title">Abrindo o graao…</strong><small class="boot-quip" aria-hidden="true">Acordando o gato… ele pediu mais cinco minutinhos.</small></div></div><script>(function () { var d = document.documentElement.dataset, b = document.querySelector('#app > .boot'), t, i; if (d.marca !== 'conta' || !b) return; t = document.createElement('strong'); t.className = 'boot-title'; t.textContent = 'Abrindo ' + d.marcaNome + '…'; if (d.marcaLogo) { i = document.createElement('img'); i.className = 'boot-logo'; i.src = d.marcaLogo; i.alt = ''; b.replaceChildren(i, t); } else b.replaceChildren(t); b.className = 'boot boot-live boot-marca'; })();</script><div id="overlay"></div></body>
 </html>

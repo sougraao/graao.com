@@ -512,72 +512,235 @@ export const INDUSTRY_PROFILES: IndustryProfile[] = [
   },
 ];
 
-export interface PricingScopeTier {
-  id: string;
+/**
+ * Planos da agência. Os valores e os limites são os mesmos de `agencyPlans` e da tabela de limites
+ * do app (`ui/agency-data.js`, desenho de 30/11/2026): mudou lá, muda aqui.
+ */
+export interface AgencyPlan {
+  id: 'starter' | 'unlimited' | 'agency-pro';
   name: string;
-  audience: string;
-  summary: string;
-  whiteLabelLevel: string;
-  subaccountsScope: string;
-  aiAndMessaging: string;
-  supportLevel: string;
+  price: number;
+  kicker: string;
+  tagline: string;
+  subaccounts: string;
   highlights: string[];
-  ctaLabel: string;
 }
 
-export const PRICING_SCOPE_TIERS: PricingScopeTier[] = [
+export const AGENCY_PLANS: AgencyPlan[] = [
   {
-    id: 'estrutura',
-    name: 'Estrutura Inicial',
-    audience: 'Para consultores e agências iniciando a oferta de plataforma própria',
-    summary: 'Ideal para organizar a operação interna e implantar os primeiros clientes em ambiente estruturado.',
-    whiteLabelLevel: 'Identidade visual da agência na interface',
-    subaccountsScope: 'Pacote inicial de subcontas isoladas por cliente',
-    aiAndMessaging: 'Consumo flexível conforme uso de mensagens e IA',
-    supportLevel: 'Suporte brasileiro em português e base de conhecimento',
+    id: 'starter',
+    name: 'Starter',
+    price: 97,
+    kicker: 'Para começar',
+    tagline: 'Para colocar os primeiros clientes dentro da sua plataforma.',
+    subaccounts: 'Até 3 subcontas de clientes',
     highlights: [
-      'CRM, funis comerciais e caixa de entrada unificada',
-      'Construtor de sites, landing pages e formulários',
-      'Workflows de automação e agenda integrada',
-      'Ambientes separados por empresa cliente',
+      'Todas as ferramentas em cada subconta',
+      'Sua marca, seu logotipo e o seu domínio',
+      'Contatos e usuários sem limite de plano',
+      'WhatsApp por QR Code, sem taxa por mensagem',
+      'API e servidor MCP para Claude e ChatGPT',
     ],
-    ctaLabel: 'Consultar condições iniciais',
   },
   {
-    id: 'escala',
-    name: 'Agência em Escala',
-    audience: 'Para agências que já comercializam recorrência e ampliam carteira',
-    summary: 'Expande capacidade de subcontas, domínio próprio completo e recursos avançados de IA aplicada.',
-    whiteLabelLevel: 'Domínio próprio, tela de login e marca integral',
-    subaccountsScope: 'Capacidade ampliada com criação ágil de subcontas',
-    aiAndMessaging: 'Agent Studio, bases de conhecimento e integrações',
-    supportLevel: 'Atendimento prioritário em português + acompanhamento de implantação',
+    id: 'unlimited',
+    name: 'Unlimited',
+    price: 297,
+    kicker: 'Recomendado para agências em crescimento',
+    tagline: 'Para a agência que está crescendo a carteira todo mês.',
+    subaccounts: 'Subcontas ilimitadas',
     highlights: [
-      'Tudo da Estrutura Inicial + domínio personalizado da agência',
-      'Padronização de modelos para implantação mais rápida',
-      'Agentes de IA especializados por subconta e base própria',
-      'Portal do cliente, cursos, comunidades e reputação',
+      'Tudo do Starter, sem limite de clientes',
+      'App desktop com a marca da agência',
+      'Repasse de IA e e-mail aos clientes com a sua margem',
+      'Setups de conta para abrir cada cliente novo pronto',
     ],
-    ctaLabel: 'Solicitar proposta para escala',
   },
   {
-    id: 'enterprise',
-    name: 'Operação Customizada',
-    audience: 'Para redes, assessorias consolidadas e operações de alto volume',
-    summary: 'Desenho comercial alinhado ao volume de subcontas, governança e necessidades de integração.',
-    whiteLabelLevel: 'White label integral com governança de marca',
-    subaccountsScope: 'Dimensionado sob medida para a carteira da operação',
-    aiAndMessaging: 'Políticas e limites ajustados ao volume operacional',
-    supportLevel: 'Canal dedicado de relacionamento e arquitetura',
+    id: 'agency-pro',
+    name: 'Agency Pro',
+    price: 497,
+    kicker: 'Para revender como software',
+    tagline: 'Para vender o graao como o software da sua agência.',
+    subaccounts: 'Subcontas ilimitadas',
     highlights: [
-      'Arquitetura multi-unidade para redes ou grupos de agências',
-      'Apoio estratégico na estruturação comercial da oferta',
-      'Condições transparentes para alto volume de clientes',
-      'Revisão técnica para integrações e migração assistida',
+      'Tudo do Unlimited',
+      'Modo SaaS: seus planos, assinatura e cobrança automática dos clientes',
+      'Suspensão e reativação automáticas de quem não paga',
+      'Criação de subcontas pela API e pelo MCP',
     ],
-    ctaLabel: 'Conversar com especialista',
   },
 ];
+
+/** O que vem em todos os planos e nenhuma das ferramentas comparadas oferece em português. */
+export const COMMUNITY_PERKS = [
+  {
+    id: 'comunidade',
+    title: 'Comunidade ativa',
+    text: 'Donos de agência trocando o que funciona de verdade: oferta, preço, nicho e operação.',
+  },
+  {
+    id: 'setups',
+    title: 'Setups compartilhados',
+    text: 'Funis, automações, formulários e agentes que outras agências já validaram, prontos para instalar.',
+  },
+  {
+    id: 'call',
+    title: 'Call diária de tira-dúvidas',
+    text: 'Ao vivo, todo dia. Traga a sua dúvida e a sua tela, e resolva a configuração junto com quem entende.',
+  },
+  {
+    id: 'academy',
+    title: 'Academy gratuita',
+    text: 'Cursos gratuitos para agências, do primeiro cliente na plataforma à operação vendendo recorrência.',
+  },
+];
+
+/** Linhas da tabela "o que muda de um plano para o outro". */
+export const PLAN_MATRIX: { label: string; values: [string, string, string] }[] = [
+  { label: 'Subcontas de clientes', values: ['Até 3', 'Ilimitadas', 'Ilimitadas'] },
+  { label: 'CRM, WhatsApp, agenda, sites, automações, IA e cobrança', values: ['sim', 'sim', 'sim'] },
+  { label: 'Sua marca e o seu domínio', values: ['sim', 'sim', 'sim'] },
+  { label: 'Contatos e usuários', values: ['Sem limite', 'Sem limite', 'Sem limite'] },
+  { label: 'API e servidor MCP', values: ['sim', 'sim', 'sim'] },
+  { label: 'Comunidade, call diária e Academy', values: ['sim', 'sim', 'sim'] },
+  { label: 'App desktop com a marca da agência', values: ['não', 'sim', 'sim'] },
+  { label: 'Repasse de consumo com margem', values: ['não', 'sim', 'sim'] },
+  { label: 'Modo SaaS: planos e cobrança dos clientes', values: ['não', 'não', 'sim'] },
+  { label: 'Criar subcontas pela API e pelo MCP', values: ['não', 'não', 'sim'] },
+];
+
+/**
+ * Comparativo com as ferramentas que as agências costumam juntar. Preços públicos consultados em
+ * 01/12/2026 nos sites oficiais, no plano mensal. Conversão: US$ 1 = R$ 5,30 e € 1 = R$ 6,15, mais
+ * IOF de 3,5% da compra internacional no cartão. Revisar a cada trimestre (COMPARISON_DATE).
+ */
+export const COMPARISON_DATE = '01/12/2026';
+
+export type Support = 'sim' | 'parcial' | 'não';
+
+export interface ComparedTool {
+  id: string;
+  name: string;
+  what: string;
+  entryPrice: string;
+  entryNote: string;
+  billedBy: string;
+  curve: 'Baixa' | 'Média' | 'Alta';
+  curveNote: string;
+  isGraao?: boolean;
+}
+
+export const COMPARED_TOOLS: ComparedTool[] = [
+  {
+    id: 'graao',
+    name: 'graao',
+    what: 'Plataforma completa da agência, com a sua marca',
+    entryPrice: 'R$ 97',
+    entryNote: 'por agência, em reais, no Pix ou no cartão',
+    billedBy: 'Por agência',
+    curve: 'Média',
+    curveNote: 'Em português, com Academy, call diária e setups prontos',
+    isGraao: true,
+  },
+  {
+    id: 'ghl',
+    name: 'GHL',
+    what: 'CRM e marketing white label para agências',
+    entryPrice: '≈ R$ 532',
+    entryNote: 'US$ 97, ou US$ 297 para subcontas ilimitadas (≈ R$ 1.629)',
+    billedBy: 'Por agência, em dólar, mais adicionais por subconta',
+    curve: 'Alta',
+    curveNote: 'Muito completo, com material e suporte em inglês',
+  },
+  {
+    id: 'clickup',
+    name: 'ClickUp',
+    what: 'Gestão de tarefas e projetos',
+    entryPrice: '≈ R$ 66',
+    entryNote: 'por usuário (US$ 12 no Core)',
+    billedBy: 'Por usuário, em dólar',
+    curve: 'Média',
+    curveNote: 'Flexível, mas pede tempo para montar a estrutura',
+  },
+  {
+    id: 'manychat',
+    name: 'ManyChat',
+    what: 'Chatbot para Instagram, Messenger e WhatsApp',
+    entryPrice: '≈ R$ 214',
+    entryNote: 'por conta de cliente (US$ 39 no Pro, 2.500 contatos ativos)',
+    billedBy: 'Por conta e por contatos ativos, em dólar',
+    curve: 'Baixa',
+    curveNote: 'Fluxos visuais simples, focados em conversa',
+  },
+  {
+    id: 'n8n',
+    name: 'n8n',
+    what: 'Automação entre sistemas',
+    entryPrice: '≈ R$ 153',
+    entryNote: '€ 24 no Starter, 2.500 execuções por mês',
+    billedBy: 'Por execução, em euro',
+    curve: 'Alta',
+    curveNote: 'Pede lógica de APIs e JSON; o gratuito exige servidor próprio',
+  },
+  {
+    id: 'trello',
+    name: 'Trello',
+    what: 'Quadros de tarefas',
+    entryPrice: '≈ R$ 33',
+    entryNote: 'por usuário (US$ 6 no Standard)',
+    billedBy: 'Por usuário, em dólar',
+    curve: 'Baixa',
+    curveNote: 'Aprende em uma tarde, mas faz só tarefas',
+  },
+];
+
+/** Capacidades. A ordem dos valores segue COMPARED_TOOLS: graao, GHL, ClickUp, ManyChat, n8n, Trello. */
+export const CAPABILITY_ROWS: { label: string; values: Support[]; note?: string }[] = [
+  { label: 'Subcontas por cliente com a marca da agência', values: ['sim', 'sim', 'não', 'não', 'não', 'não'] },
+  { label: 'CRM e pipeline de vendas', values: ['sim', 'sim', 'parcial', 'não', 'não', 'parcial'] },
+  {
+    label: 'WhatsApp, Instagram e e-mail numa caixa só',
+    values: ['sim', 'sim', 'não', 'parcial', 'não', 'não'],
+    note: 'No GHL, o WhatsApp é um adicional de US$ 10 por subconta. No ManyChat, a Meta cobra cada conversa de WhatsApp.',
+  },
+  { label: 'Automações visuais', values: ['sim', 'sim', 'parcial', 'parcial', 'sim', 'parcial'] },
+  {
+    label: 'Agentes de IA com base de conhecimento',
+    values: ['sim', 'sim', 'parcial', 'sim', 'sim', 'não'],
+    note: 'No GHL, o AI Employee ilimitado custa US$ 97 por subconta. No graao, a IA usa a chave da OpenAI da agência, sem taxa nossa.',
+  },
+  { label: 'Sites, funis e formulários', values: ['sim', 'sim', 'parcial', 'não', 'não', 'não'] },
+  { label: 'Agenda e página de agendamento', values: ['sim', 'sim', 'não', 'não', 'não', 'não'] },
+  { label: 'Cobrança por Pix e cartão, faturas e contratos', values: ['sim', 'parcial', 'não', 'não', 'não', 'não'] },
+  { label: 'Produção: demandas da equipe por etapa', values: ['sim', 'parcial', 'sim', 'não', 'não', 'sim'] },
+  { label: 'Cursos, comunidades e área de membros', values: ['sim', 'sim', 'não', 'não', 'não', 'não'] },
+  { label: 'Preço em reais, sem IOF nem variação do dólar', values: ['sim', 'não', 'não', 'não', 'não', 'não'] },
+  { label: 'Comunidade, call diária e Academy em português', values: ['sim', 'não', 'não', 'não', 'não', 'não'] },
+];
+
+/** Cenário de custo mensal: agência com 3 pessoas e 10 clientes. */
+export const COST_SCENARIO = {
+  title: 'Agência com 3 pessoas e 10 clientes',
+  rows: [
+    {
+      label: 'Juntando ferramentas',
+      detail: 'ClickUp Core para 3 pessoas, ManyChat Pro em 10 clientes e n8n Starter',
+      value: 2490,
+    },
+    {
+      label: 'GHL Unlimited',
+      detail: 'Plano de US$ 297 e WhatsApp em 10 subcontas',
+      value: 2178,
+    },
+    {
+      label: 'graao Unlimited',
+      detail: 'Tudo isso e mais sites, cobrança e cursos, com a sua marca',
+      value: 297,
+      isGraao: true,
+    },
+  ],
+};
 
 export interface FAQItem {
   id: string;
@@ -614,7 +777,7 @@ export const FAQ_ITEMS: FAQItem[] = [
     id: 'proprio-dominio',
     question: 'Posso utilizar meu próprio domínio?',
     answer:
-      'Sim, conforme as condições do plano contratado. Você aponta seu subdomínio ou domínio próprio (como app.suaagencia.com.br) para que o acesso à plataforma e à tela de login ocorra no seu endereço.',
+      'Sim, em todos os planos. Você aponta um endereço da agência, como app.suaagencia.com.br, e os seus clientes entram no graao por ele, com o seu logotipo na tela de entrada.',
   },
   {
     id: 'subcontas',
@@ -638,7 +801,7 @@ export const FAQ_ITEMS: FAQItem[] = [
     id: 'custos-adicionais',
     question: 'Existem custos adicionais?',
     answer:
-      'Além da assinatura base da plataforma conforme o plano escolhido, recursos ligados a consumo variável — como volume de disparos de mensagens, telefonia ou uso intensivo de modelos de inteligência artificial — podem ter cobrança proporcional transparente conforme utilização.',
+      'A mensalidade cobre a plataforma inteira. A IA usa a chave da OpenAI da própria agência, então você paga o consumo direto à OpenAI, sem taxa do graao. WhatsApp por QR Code não tem custo por mensagem. Envios de e-mail em volume são cobrados pelo uso, e nos planos Unlimited e Agency Pro você repassa esses custos aos clientes com a sua margem.',
   },
   {
     id: 'como-funciona-ia',
@@ -650,25 +813,37 @@ export const FAQ_ITEMS: FAQItem[] = [
     id: 'whatsapp',
     question: 'Como funciona a integração com WhatsApp?',
     answer:
-      'A plataforma contempla fluxos de conexão com WhatsApp respeitando os diferentes modelos disponíveis no mercado (API oficial via provedores compatíveis ou integrações suportadas), cada qual com suas regras, custos de mensageria e requisitos de aprovação pela Meta.',
+      'Cada subconta conecta o próprio número lendo um QR Code, sem aprovação da Meta e sem taxa por mensagem cobrada pelo graao. As conversas do WhatsApp caem na caixa unificada junto com Instagram, Facebook, e-mail e chat do site, e os agentes de IA podem responder sozinhos.',
   },
   {
     id: 'migrar',
     question: 'Posso migrar informações de outra plataforma?',
     answer:
-      'Sim. Contatos, históricos básicos e listas podem ser importados via planilhas estruturadas (CSV) ou integrações, permitindo trazer sua base e estruturar os novos pipelines de forma organizada.',
+      'Sim. Contatos entram por planilha (CSV), e quem vem do GHL traz o snapshot da agência com a extensão do Chrome: campos, automações, formulários e pipelines viram um setup pronto no graao.',
   },
   {
     id: 'suporte',
     question: 'Como funciona o suporte?',
     answer:
-      'O atendimento é realizado em português por equipe brasileira, combinado com documentação pública e materiais de orientação para apoiar a configuração da operação da agência.',
+      'Em português, por gente do time do graao: grupo de suporte no WhatsApp, call diária de tira-dúvidas ao vivo, a comunidade de agências e a central de ajuda em doc.graao.com, com um passo a passo para cada ferramenta.',
+  },
+  {
+    id: 'teste',
+    question: 'Como funciona o teste grátis?',
+    answer:
+      'São 15 dias com o plano que você escolher, com todas as ferramentas dele liberadas. Você entra com a conta Google, confirma o celular pelo WhatsApp e já cria as primeiras subcontas. Cancele antes do 15º dia e não paga nada.',
+  },
+  {
+    id: 'comunidade',
+    question: 'O que vem junto com a assinatura além da plataforma?',
+    answer:
+      'Em todos os planos: a comunidade de agências do graao, os setups de conta que outras agências compartilham, a call diária de tira-dúvidas ao vivo e a Academy, com cursos gratuitos para montar e vender a operação da agência.',
   },
   {
     id: 'cancelamento',
     question: 'Como funciona o cancelamento?',
     answer:
-      'As condições de vigência, aviso prévio e cancelamento seguem os termos do plano contratado no momento da adesão, sem letras miúdas escondidas e com transparência sobre exportação dos dados cadastrados.',
+      'Sem multa e sem fidelidade. Você cancela quando quiser e continua usando até o fim do mês já pago. Se cancelar durante os 15 dias de teste, não paga nada.',
   },
   {
     id: 'dados-separados',
@@ -680,6 +855,6 @@ export const FAQ_ITEMS: FAQItem[] = [
     id: 'recursos-por-plano',
     question: 'Quais recursos estão disponíveis em cada plano?',
     answer:
-      'Os recursos centrais de CRM, atendimento e automação compõem a base da plataforma, enquanto limites de subcontas, domínio white label completo e capacidades avançadas variam conforme a faixa contratada — consulte nossa equipe comercial para o detalhamento atualizado.',
+      'Todas as ferramentas da subconta estão em todos os planos: CRM, caixa unificada, agenda, sites e funis, automações, agentes de IA, cobrança, cursos e Produção. O que muda é o número de subcontas (até 3 no Starter, ilimitadas no Unlimited e no Agency Pro), o app desktop com a sua marca e o repasse com margem (a partir do Unlimited) e o modo SaaS para vender planos aos clientes (Agency Pro).',
   },
 ];

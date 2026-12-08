@@ -8,7 +8,7 @@ import { addTopup, disputeTopup, paidTopup, reverseTopup, walletLimits } from '.
 import { NEXT_ROUTE } from './next-route.mjs';
 
 export function createAbacatePayRoutes(deps) {
-  const { store, ready, error, abacate, access, payload, publicBase, listWorkspaces, loadAgency, changeAgency, agencyPayload, recordAudit, requireFiscal, retryPolicyOf, stamp, documentMail, mailSent, flushLater, grantOffer, grantEventTicket, community } = deps;
+  const { store, ready, error, abacate, access, payload, publicBase, listWorkspaces, loadAgency, changeAgency, agencyPayload, recordAudit, requireFiscal, retryPolicyOf, stamp, documentMail, mailSent, flushLater, grantOffer, grantEventTicket, grantLiveSuperchat, community } = deps;
   return async function abacatePayRoutes({ req, res, p, method, url, json }) {
     if (p.startsWith('/api/abacatepay/webhook/') && method === 'POST') {
       await ready;
@@ -40,6 +40,7 @@ export function createAbacatePayRoutes(deps) {
         onInvoicePaid: async (workspace, invoice) => {
           if (invoice.offerId && !invoice.offerGrantedAt) await grantOffer(workspace, invoice.offerId, invoice.contactId, invoice.id);
           if (invoice.eventTicket && !invoice.ticketGrantedAt) await grantEventTicket(workspace, invoice);
+          if (invoice.liveSuperchat && grantLiveSuperchat) await grantLiveSuperchat(workspace, invoice);
           if (invoice.communityPlan) await community.grantPlan(workspace, await store.load(workspace), invoice.communityPlan, invoice.id);
           flushLater(workspace);
         } });

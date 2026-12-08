@@ -1,6 +1,7 @@
 // Marketing → Afiliados: the business's own affiliate program (campaigns, affiliates, commissions,
 // payouts and the public sign-up). Commissions come from paid invoices of referred contacts.
 import { icon } from './icons.js';
+import { clientOrigin } from './app-link.js';
 import { h, pageShell } from './screens.js';
 import { ask } from './ask.js';
 
@@ -14,7 +15,7 @@ const dateFormat = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeZo
 const when = iso => (iso ? dateFormat.format(new Date(iso)) : '—');
 const pill = ([text, tone]) => `<span class="badge ${tone}">${h(text)}</span>`;
 const section = () => { const part = location.hash.split('/')[2] || 'dashboard'; return sections.some(([id]) => id === part) ? part : 'dashboard'; };
-const referralLink = (c, row, campaignId = '') => `${location.origin}/r/${c.workspace}/${row.code}${campaignId ? `/${campaignId}` : ''}`;
+const referralLink = (c, row, campaignId = '') => `${clientOrigin(c)}/r/${c.workspace}/${row.code}${campaignId ? `/${campaignId}` : ''}`;
 
 function stats(c, affiliateId) {
   const s = c.s;
@@ -121,7 +122,7 @@ function payouts(c) {
 
 function settings(c) {
   const st = c.s.affiliateSettings || {};
-  const link = `${location.origin}/afiliados/${c.workspace}`;
+  const link = `${clientOrigin(c)}/afiliados/${c.workspace}`;
   return shell(c, 'settings', `<form class="surface padded af-form" data-af-settings>
     <label class="rp-check"><input type="checkbox" name="signup" ${st.signup ? 'checked' : ''}> Aceitar inscrições pela página pública</label>
     <div class="af-copy"><input readonly value="${h(link)}" aria-label="Página de inscrição"><button type="button" class="secondary" data-af-act="copy" data-value="${h(link)}">${icon('copy', 14)} Copiar</button><a class="secondary" href="${h(link)}" target="_blank" rel="noopener">Abrir</a></div>
@@ -184,7 +185,7 @@ export function installAffiliates({ c, api, url, mutate, flash, dialog, close, r
         if (!await ask('Gerar um novo link do painel?', { text: 'O link anterior deixa de funcionar.', ok: 'Gerar novo link' })) return;
         const result = await api(url('/api/action'), { type: 'affiliate-portal-link', id });
         c.s = result.state; c.m = result.metrics;
-        portalLinks = { [id]: `${location.origin}/afiliados/${c.workspace}/${result.id.token}` };
+        portalLinks = { [id]: `${clientOrigin(c)}/afiliados/${c.workspace}/${result.id.token}` };
         render(); await navigator.clipboard.writeText(portalLinks[id]).then(() => flash('Link do painel copiado.'), () => {});
       }
       if (act === 'review') { await mutate({ type: 'commission-review', id, data: { status: el.dataset.status } }); render(); }
