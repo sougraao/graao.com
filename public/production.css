@@ -179,6 +179,8 @@
 .pd-check-item label { display: flex; align-items: flex-start; gap: 9px; flex: 1; min-width: 0; cursor: pointer; font-size: 13.5px; color: var(--g-ink); }
 .pd-check-item input { flex: none; width: 16px; height: 16px; margin: 2px 0 0; accent-color: #FF6B1A; cursor: pointer; }
 .pd-check-item.is-done label span { color: var(--g-dim); text-decoration: line-through; }
+/* Item que acabou de entrar e o servidor ainda não confirmou: já aparece, só não dá para marcar nem tirar. */
+.pd-check-item.is-pending label { opacity: .6; cursor: progress; }
 .pd-check-item .icon-btn { opacity: .55; }
 .pd-check-item:hover .icon-btn, .pd-check-item .icon-btn:focus-visible { opacity: 1; }
 .pd-check-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; }

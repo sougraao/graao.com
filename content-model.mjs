@@ -3,7 +3,7 @@
 // apagado (descartar vai para o arquivo) e toda correção pode virar lição. A IA nunca muda o estado direto: o
 // servidor chama content-studio-ai.mjs e grava o resultado pelo comando interno `content-apply`.
 import { brandVoicePrompt, defaultBoard } from './ui/brand-data.js';
-import { artDocument } from './content-art.mjs';
+import { artDocument, checkArt } from './content-art.mjs';
 import { pranchetaFileRecord } from './prancheta-model.mjs';
 import { mediaFile } from './media-model.mjs';
 import { CONTENT_ACTOR, contentPlan, contentRows, freshContent, openContentDemand, writeContentText } from './content-demands.mjs';
@@ -38,6 +38,18 @@ export function today(zone = 'America/Sao_Paulo', at = Date.now()) {
   return { day: `${parts.year}-${parts.month}-${parts.day}`, weekday };
 }
 const zoneOf = s => s.profile?.timezone || 'America/Sao_Paulo';
+
+/** A hora de agora no fuso da subconta, HH:MM. */
+export function clockAt(zone = 'America/Sao_Paulo', at = Date.now()) {
+  const make = timeZone => new Intl.DateTimeFormat('en-GB', { timeZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(at));
+  try { return make(zone); } catch { return make('America/Sao_Paulo'); }
+}
+const minutesOf = time => { const m = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(time || ''); return m ? Number(m[1]) * 60 + Number(m[2]) : null; };
+/** Como no kit: rodou mais de 3 h depois do horário marcado na automação é "rodou atrasado"; devolve a hora de agora. */
+export function lateAt(zone, scheduled, at = Date.now()) {
+  const planned = minutesOf(scheduled), clock = clockAt(zone, at), current = minutesOf(clock);
+  return planned !== null && current - planned > 180 ? clock : '';
+}
 const stamp = (now) => now();
 
 // ---- Perfil, fontes e arte ----------------------------------------------------------------------
@@ -50,7 +62,7 @@ export const studioDefaults = () => ({
   sources: { terms: [], sites: [], youtube: [], reddit: [], instagram: [], avoid: '' },
   // Imagem com IA é paga: nenhuma por padrão, e as automações só geram com `paidAuto` (o "pode" da pessoa).
   // `style`, `cover` e `never` são o estilo visual da conta (o estilo/visual.md do kit); `extras`, os enfeites permitidos.
-  art: { images: 'none', quality: 'medium', paidAuto: false, style: '', cover: '', never: [], extras: [], person: 'no', photos: [] },
+  art: { images: 'none', quality: 'medium', paidAuto: false, style: '', cover: '', never: [], extras: [], person: 'no', photos: [], references: [], styleTest: { fileId: '', at: '', confirmed: '' } },
   // As revisões da semana que a pessoa gravou (as decisões), da mais antiga para a mais nova.
   reviews: [],
   aiKey: null, seq: 0, runs: {}
@@ -120,7 +132,57 @@ function cleanArt(prior, d) {
   if (d.never !== undefined) out.never = lines(d.never, max.never, 200);
   if (d.extras !== undefined) out.extras = list(d.extras, artExtras.length, 20).filter(id => artExtras.some(([key]) => key === id));
   if (d.person !== undefined) out.person = one(d.person, personModes, 'no');
+  // O estilo mudou: o teste lado a lado confirmado antes não vale mais.
+  if (['style', 'cover', 'never', 'extras'].some(key => JSON.stringify(out[key]) !== JSON.stringify(prior[key]))) out.styleTest = { ...plain(prior.styleTest), confirmed: '' };
   return out;
+}
+
+// ---- Teste de estilo (verificação 0 do kit) -----------------------------------------------------
+
+const sampleSlides = [
+  { title: 'Assim fica a capa da sua marca', text: 'Um teste do estilo, com texto de exemplo no lugar do post de verdade.' },
+  { title: 'Um slide do meio', text: 'Título, texto, cores e fontes da marca, do jeito que a automação vai montar.' },
+  { title: 'O último slide', text: 'Compare com as referências ao lado antes de ligar a arte automática.' }
+];
+
+/**
+ * Monta na Prancheta a capa e dois slides de teste (o último card escrito, ou um texto de exemplo) ao lado das
+ * referências da marca, sem IA e sem custo. A pessoa compara e confirma o estilo.
+ */
+function styleTest(s, studio, { add, now, workspace }) {
+  const board = defaultBoard(s.brandBoards);
+  const written = [...s.contentCards].filter(card => card.slides?.length && card.column !== 'archived').sort((a, b) => String(b.writtenAt || '').localeCompare(String(a.writtenAt || '')))[0];
+  const slides = written ? [written.slides[0], ...written.slides.slice(1, -1).slice(0, 1), written.slides.at(-1)].filter((slide, index, rows) => rows.indexOf(slide) === index) : sampleSlides;
+  const card = { number: 0, title: 'Teste de estilo', format: 'carrossel', word: written?.word || '', slides };
+  const files = new Set((s.files || []).map(row => row.id));
+  const photo = studio.art.person !== 'no' ? studio.art.photos.find(id => files.has(id)) : '';
+  const art = artDocument(card, { board, handle: studio.profile.handle, images: photo ? [{ slide: 0, src: `/m/${workspace}/${photo}` }] : [], logo: board?.logo || '', extras: studio.art.extras });
+  const { document } = art;
+  const frame = Object.values(document.nodes).find(node => node.type === 'FRAME');
+  frame.name = 'Teste de estilo';
+  // As referências num quadro ao lado, cada uma no tamanho de um slide.
+  const references = studio.art.references.filter(id => files.has(id));
+  if (references.length) {
+    const id = 'referencias', children = [];
+    references.forEach((ref, index) => {
+      const key = `referencia-${index + 1}`;
+      document.images[key] = `/m/${workspace}/${ref}`;
+      // Coordenadas do filho são relativas ao quadro das referências.
+      const node = { ...frame, id: `${id}-${index + 1}`, type: 'RECTANGLE', name: `Referência ${index + 1}`, parentId: id, x: index * 1080, y: 0, width: 1080, height: frame.height,
+        fills: [{ type: 'IMAGE', imageId: key, scaleMode: 'FIT', opacity: 1, visible: true }] };
+      for (const field of ['children', 'isCarousel', 'carouselPages', 'guides', 'clipsContent']) delete node[field];
+      document.nodes[node.id] = node;
+      children.push(node.id);
+    });
+    document.nodes[id] = { ...frame, id, name: 'Referências da marca', x: frame.width + 160, width: references.length * 1080, children, fills: [] };
+    for (const field of ['isCarousel', 'carouselPages', 'guides']) delete document.nodes[id][field];
+    document.pages[0].children.push(id);
+  }
+  document.name = 'Teste de estilo · conteúdo automático';
+  const record = pranchetaFileRecord(s, { name: document.name, format: art.format, width: art.width, height: art.height, document, tags: ['Conteúdo automático', 'Teste de estilo'] });
+  const file = add(s, 'pranchetaFiles', { ...record, updated: stamp(now), source: 'content-style' });
+  studio.art.styleTest = { fileId: file.id, at: stamp(now), confirmed: '' };
+  return file.id;
 }
 
 /** O que falta para a IA escrever: sem quem é a marca e o público, ela inventaria. */
@@ -186,7 +248,7 @@ function newCard(s, data, { now, uid }) {
   const card = {
     id: uid(), number: studio.seq, column: 'ideas', title: '', format: studio.profile.formats[0] || 'carrossel', goal: 'alcance', heat: null,
     word: '', material: '', priority: false, thesis: '', hook: '', hooks: [], slides: [], caption: '', sources: [], origin: 'ideia da equipe',
-    radarId: '', topic: '', adjustments: [], history: [], checks: [], pranchetaId: '', postAt: '', postedAt: '', link: '', writtenAt: '',
+    radarId: '', topic: '', adjustments: [], history: [], checks: [], pranchetaId: '', postAt: '', postedAt: '', link: '', writtenAt: '', late: '', artCheck: null,
     personCover: null, results: null, movedAt: stamp(now),
     created: stamp(now), updated: stamp(now), ...data
   };
@@ -197,15 +259,27 @@ function newCard(s, data, { now, uid }) {
 const moveRules = {
   review: card => hasText(card) || fail('Este card ainda não tem texto. Peça para a IA escrever ou escreva o texto antes.', 409),
   approved: card => hasText(card) || fail('Só dá para aprovar um card com texto.', 409),
-  posted: card => ['ready', 'approved', 'posted'].includes(card.column) || fail('Marque como postado um card aprovado ou pronto para postar.', 409)
+  posted: card => ['ready', 'approved', 'posted'].includes(card.column) || fail('Marque como postado um card aprovado ou pronto para postar.', 409),
+  // Como no kit: só vai para Pronto para postar a arte que passou na conferência, sem erro.
+  ready: (card, s) => {
+    const verdict = artVerdict(s, card);
+    if (verdict?.errors.length) fail(`A conferência da arte achou ${verdict.errors.length} erro(s). ${verdict.errors[0].text} Corrija na Prancheta e clique em "Conferir de novo".`, 409);
+  }
 };
+
+/** A conferência da arte do card, lendo o documento salvo na Prancheta (null sem arte). */
+export function artVerdict(s, card) {
+  const file = card.pranchetaId ? (s.pranchetaFiles || []).find(row => row.id === card.pranchetaId) : null;
+  return file?.document ? checkArt(file.document, { files: (s.files || []).map(row => row.id) }) : null;
+}
+const keepVerdict = (card, verdict, now) => { card.artCheck = { at: stamp(now), errors: verdict.errors, warnings: verdict.warnings }; };
 
 /** Move o card e avisa as automações ("Card de conteúdo mudou de coluna"). */
 function moveCard(s, card, to, { why = '', now, run }) {
   if (!contentColumns.some(([id]) => id === to)) fail('Coluna desconhecida.');
   const from = card.column;
   if (from === to) return false;
-  moveRules[to]?.(card);
+  moveRules[to]?.(card, s);
   card.column = to;
   card.movedAt = stamp(now);
   if (to === 'archived') card.restoreTo = from;
@@ -333,20 +407,38 @@ export function contentCommand(s, command, { add, now, uid, run, save, workspace
       return 'ok';
     }
     case 'content-photo': {
-      // Foto real da pessoa para as capas (até 5). Fica em Arquivos como pública: a Prancheta lê pelo endereço /m/.
-      if (studio.art.photos.length >= max.photos) fail(`Guarde até ${max.photos} fotos. Tire uma antes de mandar outra.`, 409);
+      // Foto real da pessoa para as capas (até 5) ou arte de referência da marca para o teste de estilo (até 3). Fica em
+      // Arquivos como pública: a Prancheta lê pelo endereço /m/.
+      const reference = d.kind === 'reference';
+      const key = reference ? 'references' : 'photos', limit = reference ? max.references : max.photos;
+      if (studio.art[key].length >= limit) fail(reference ? `Guarde até ${limit} referências. Tire uma antes de mandar outra.` : `Guarde até ${limit} fotos. Tire uma antes de mandar outra.`, 409);
       const data = mediaFile(d.data);
       if (!/^data:image\/(png|jpe?g|webp);/.test(data)) fail('Mande uma foto em JPG, PNG ou WebP.');
-      const file = add(s, 'files', { name: line(d.name, 120) || 'foto.webp', data, folder: '', public: true, source: 'content-person' });
-      studio.art.photos = [...studio.art.photos, file.id];
+      const file = add(s, 'files', { name: line(d.name, 120) || 'foto.webp', data, folder: '', public: true, source: reference ? 'content-reference' : 'content-person' });
+      studio.art[key] = [...studio.art[key], file.id];
       return file.id;
     }
     case 'content-photo-remove': {
       const photo = String(id || d.id || '');
-      if (!studio.art.photos.includes(photo)) fail('Foto não encontrada.', 404);
-      studio.art.photos = studio.art.photos.filter(item => item !== photo);
-      s.files = (s.files || []).filter(row => !(row.id === photo && row.source === 'content-person'));
+      const key = studio.art.photos.includes(photo) ? 'photos' : studio.art.references.includes(photo) ? 'references' : fail('Foto não encontrada.', 404);
+      studio.art[key] = studio.art[key].filter(item => item !== photo);
+      s.files = (s.files || []).filter(row => !(row.id === photo && ['content-person', 'content-reference'].includes(row.source)));
       return 'ok';
+    }
+    case 'content-style-test': return styleTest(s, studio, { add, now, workspace });
+    case 'content-style-confirm': {
+      if (!studio.art.styleTest?.fileId) fail('Monte o teste de estilo antes de confirmar.', 409);
+      studio.art.styleTest = { ...studio.art.styleTest, confirmed: stamp(now) };
+      return 'ok';
+    }
+    case 'content-check': {
+      // Conferir de novo depois de corrigir na Prancheta: sem erro, o card aprovado vai para Pronto para postar.
+      const card = cardOf(s, id || d.id || d.number);
+      const verdict = artVerdict(s, card) || fail('Este card ainda não tem arte na Prancheta.', 409);
+      keepVerdict(card, verdict, now);
+      remember(card, verdict.errors.length ? `conferência da arte: ${verdict.errors.length} erro(s)` : `conferência da arte sem erro${verdict.warnings.length ? `, ${verdict.warnings.length} aviso(s) para olhar` : ''}`, now);
+      if (!verdict.errors.length && card.column === 'approved') moveCard(s, card, 'ready', { why: 'arte conferida, sem erro', now, run });
+      return { errors: verdict.errors.length, warnings: verdict.warnings.length, column: card.column };
     }
     case 'content-results': {
       // Os números de um post publicado, anotados pela pessoa: curtidas e comentários (o engajamento do kit) e, se ela
@@ -424,11 +516,13 @@ function queue(s, studio, item, key, now) {
 // ---- As três automações -------------------------------------------------------------------------
 
 /** Os fluxos prontos de conteúdo, com a hora da pesquisa. Religar não duplica: cada um guarda `contentFlow`. */
-export function flowDrafts({ time = '07:00', weekdays = false } = {}) {
+export function flowDrafts({ time = '07:00', weekdays = false, writeTime = '' } = {}) {
+  const frequency = weekdays ? 'weekdays' : 'daily';
   return {
-    research: { triggers: [{ type: 'daily_schedule', config: { frequency: weekdays ? 'weekdays' : 'daily', time } }],
+    research: { triggers: [{ type: 'daily_schedule', config: { frequency, time } }],
       steps: [{ type: 'content_research', config: { topics: 7, ideaHeat: 70, maxIdeas: 3, stopOnError: true } }] },
-    write: { triggers: [{ type: 'content_radar_ready', config: {} }],
+    // A copy roda logo depois da pesquisa (padrão) ou num horário fixo, como no kit (pesquisa 9h, copy 9h30).
+    write: { triggers: [writeTime ? { type: 'daily_schedule', config: { frequency, time: writeTime } } : { type: 'content_radar_ready', config: {} }],
       steps: [{ type: 'content_write', config: { count: 0, minHeat: 60, stopOnError: true } },
         { type: 'internal_notification', config: { body: 'Posts do dia para aprovar: {{vars.cards_escritos}}. Abra Marketing → Conteúdo automático ou diga no chat "aprovo o card N".' } }] },
     art: { triggers: [{ type: 'content_card_moved', config: { to: 'approved' } }],
@@ -442,7 +536,11 @@ export function flowDrafts({ time = '07:00', weekdays = false } = {}) {
 function setupFlows(s, studio, d, { save, key }) {
   if (!save) fail('Não foi possível criar as automações agora.', 500);
   const time = /^([01]\d|2[0-3]):[0-5]\d$/.test(String(d.time || '')) ? d.time : '07:00';
-  const drafts = flowDrafts({ time, weekdays: d.weekdays === true });
+  // Sem dizer o horário da copy, fica como está; vazio volta para "logo depois da pesquisa".
+  const priorWrite = s.workflows.find(row => row.contentFlow === 'write')?.triggers?.find(row => row.type === 'daily_schedule')?.config?.time || '';
+  const writeTime = d.writeTime === undefined ? priorWrite : /^([01]\d|2[0-3]):[0-5]\d$/.test(String(d.writeTime || '')) ? d.writeTime : d.writeTime ? fail('Horário da copy no formato HH:MM, como 09:30.') : '';
+  if (writeTime && minutesOf(writeTime) <= minutesOf(time)) fail(`A copy precisa rodar depois da pesquisa (${time}).`);
+  const drafts = flowDrafts({ time, weekdays: d.weekdays === true, writeTime });
   const wanted = Array.isArray(d.flows) && d.flows.length ? contentFlows.filter(flow => d.flows.includes(flow.key)) : [...contentFlows];
   // O lembrete da revisão é opcional: entra com `review: true`; com `review: false`, o que existir fica desligado.
   const reviewRow = s.workflows.find(row => row.contentFlow === 'review');
@@ -595,7 +693,7 @@ export function artRequest(s, cardId, options = {}) {
 export const postView = card => ({
   number: card.number, title: card.title, column: card.column, format: card.format, goal: card.goal, heat: card.heat, word: card.word, material: card.material,
   priority: card.priority, thesis: card.thesis, hook: card.hook, hooks: card.hooks, slides: card.slides, caption: card.caption, sources: card.sources,
-  postAt: card.postAt, postedAt: card.postedAt, link: card.link, adjustments: (card.adjustments || []).filter(item => !item.done).map(item => item.note), checks: card.checks || []
+  postAt: card.postAt, postedAt: card.postedAt, link: card.link, ...(card.late ? { writtenLate: card.late } : {}), ...(card.artCheck ? { artCheck: card.artCheck } : {}), adjustments: (card.adjustments || []).filter(item => !item.done).map(item => item.note), checks: card.checks || []
 });
 
 // ---- O resultado da IA no estado ----------------------------------------------------------------
@@ -620,7 +718,12 @@ export function applyContent(s, d, ctx) {
       const raw = plain(d.radar);
       const topics = (Array.isArray(raw.topics) ? raw.topics : []).map(cleanTopic).filter(topic => topic.title && topic.sources.length).sort((a, b) => b.heat - a.heat).slice(0, max.topics);
       const { day } = today(zoneOf(s), Date.now());
-      const radar = add(s, 'contentRadars', { date: day, topics, origin: line(d.origin, 40) || 'automação',
+      // O relatório das fontes (lidas, total e as que falharam) e o atraso ficam na pesquisa, para a tela e o chat avisarem.
+      const report = plain(raw.sources_report);
+      const count = value => Number.isInteger(value) && value >= 0 ? Math.min(value, 500) : null;
+      const failed = (Array.isArray(report.failed) ? report.failed : []).map(item => ({ source: line(item?.source, 200), reason: line(item?.reason, 300) })).filter(item => item.source).slice(0, 20);
+      const late = lateAt(zoneOf(s), d.scheduled, Date.now());
+      const radar = add(s, 'contentRadars', { date: day, topics, origin: line(d.origin, 40) || 'automação', late, failed, sourcesRead: count(report.read), sourcesTotal: count(report.total),
         skipped: (Array.isArray(raw.skipped) ? raw.skipped : []).map(item => ({ title: line(item?.title, 200), reason: line(item?.reason, 300) })).filter(item => item.title).slice(0, 12),
         notes: str(raw.notes, 1200) });
       if (s.contentRadars.length > max.radars) s.contentRadars.splice(0, s.contentRadars.length - max.radars);
@@ -634,8 +737,9 @@ export function applyContent(s, d, ctx) {
         try { made.push(topicDemand(s, studio, radar, topic, plain(d.config), ctx).code); taken.add(topicKey(topic.title)); }
         catch (error) { blocked = error.message; break; }
       }
+      const warnings = [late ? `rodou atrasada, às ${late}` : '', failed.length ? `${failed.length} fonte(s) falharam` : ''].filter(Boolean).join(' · ');
       done('research', blocked ? 'error' : 'ok', [topics.length ? `${topics.length} pauta(s); a mais quente com calor ${topics[0].heat}` : 'nenhuma pauta com fonte',
-        made.length ? `${made.length} demanda(s) em Pauta` : '', blocked].filter(Boolean).join('; '));
+        made.length ? `${made.length} demanda(s) em Pauta` : '', warnings, blocked].filter(Boolean).join('; '));
       run?.(s, 'content_radar_ready', { contactId: '', radarId: radar.id, date: day, topics: String(topics.length), best: topics[0]?.title || '', heat: String(topics[0]?.heat ?? 0), demands: made.join(', ') });
       return { radarId: radar.id, topics: topics.length, demands: made, best: topics[0]?.title || '', heat: topics[0]?.heat ?? 0 };
     }
@@ -645,6 +749,11 @@ export function applyContent(s, d, ctx) {
       if (plan.problem) { done('write', 'error', plan.problem); return { demands: [], problem: plan.problem }; }
       const steps = plan.flow.steps, at = stepId => steps.findIndex(step => step.id === stepId);
       const made = [];
+      // Escrito atrasado: a automação rodou mais de 3 h depois do horário dela, ou veio de uma pesquisa de hoje atrasada.
+      const { day: writeDay } = today(zoneOf(s), Date.now());
+      const lateRadar = d.auto && s.contentRadars.some(row => row.date === writeDay && row.late);
+      const late = lateAt(zoneOf(s), d.scheduled, Date.now()) || (lateRadar ? clockAt(zoneOf(s), Date.now()) : '');
+      const written = late ? `texto escrito pela copy do dia, atrasado, às ${late}` : 'texto escrito pela copy do dia';
       for (const raw of (Array.isArray(d.posts) ? d.posts : []).slice(0, max.postsPerDay)) {
         const fields = plain(raw);
         const body = (Array.isArray(fields.slides) && fields.slides.some(slide => slide?.title || slide?.text)) || str(fields.caption, 10);
@@ -659,11 +768,10 @@ export function applyContent(s, d, ctx) {
         }
         if (!demand) continue;
         writeContentText(s, demand, fields, ctx);
-        if (!demand.content.sources?.length && Array.isArray(fields.sources)) demand.content.sources = [];
-        Object.assign(demand.content, { textStep: plan.text.id, writtenAt: stamp(now) });
+        Object.assign(demand.content, { textStep: plan.text.id, writtenAt: stamp(now), late });
         if (raw?.word && !demand.content.word) noteDemand(s, demand, `a palavra "${line(raw.word, 30)}" não tem material cadastrado: criar o material antes de postar`, ctx);
-        if (demand.flowId === plan.flow.id && at(demand.stepId) < at(plan.text.id)) moveDemandTo(s, demand, plan.text.id, 'texto escrito pela copy do dia', ctx);
-        else noteDemand(s, demand, 'texto escrito pela copy do dia', ctx);
+        if (demand.flowId === plan.flow.id && at(demand.stepId) < at(plan.text.id)) moveDemandTo(s, demand, plan.text.id, written, ctx);
+        else noteDemand(s, demand, written, ctx);
         made.push(demand.code);
       }
       done('write', made.length ? 'ok' : 'error', made.length ? `${made.length} post(s) em ${plan.text.name}` : 'a IA não devolveu post com texto');
@@ -692,10 +800,13 @@ export function applyContent(s, d, ctx) {
       const file = add(s, 'pranchetaFiles', { ...record, updated: stamp(now), source: 'content', contentCardId: card.id });
       card.pranchetaId = file.id;
       remember(card, `arte montada na Prancheta: ${art.slides} slide(s), ${images.length} imagem(ns) com IA`, now);
+      const verdict = checkArt(art.document, { files: (s.files || []).map(row => row.id) });
+      keepVerdict(card, verdict, now);
+      if (verdict.errors.length) remember(card, `conferência da arte: ${verdict.errors.length} erro(s); corrija na Prancheta e clique em "Conferir de novo"`, now);
       if (d.blocked) remember(card, 'sem imagem com IA: as automações não têm permissão para gerar imagem paga (Marketing → Conteúdo automático → Arte). Peça "Montar arte agora" para gerar com a sua OpenAI', now);
-      if (card.column === 'approved') moveCard(s, card, 'ready', { why: 'arte pronta na Prancheta', now, run });
+      if (card.column === 'approved' && !verdict.errors.length) moveCard(s, card, 'ready', { why: 'arte pronta na Prancheta e conferida', now, run });
       done('art', 'ok', `card #${card.number}: arte na Prancheta`);
-      return { pranchetaId: file.id, number: card.number, slides: art.slides, images: images.length };
+      return { pranchetaId: file.id, number: card.number, slides: art.slides, images: images.length, errors: verdict.errors.length };
     }
     case 'skip': { done(one(d.step, [['research'], ['write'], ['art']], 'write'), 'ok', d.message); return 'ok'; }
     case 'error': {

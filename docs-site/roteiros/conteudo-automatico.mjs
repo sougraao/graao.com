@@ -82,10 +82,18 @@ async function retrato() {
   return sharp(Buffer.from(svg)).png().toBuffer();
 }
 
+/** Uma arte de referência da marca (inventada): fundo quente, título grande embaixo, como um post que a clínica já fez. */
+async function referencia(cor, titulo) {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1350"><rect width="1080" height="1350" fill="${cor}"/><circle cx="540" cy="520" r="300" fill="#fff" opacity=".22"/>
+    <text x="80" y="1120" font-family="Arial" font-weight="800" font-size="88" fill="#fff">${titulo}</text><text x="80" y="1250" font-family="Arial" font-size="30" fill="#fff" opacity=".8">@sorrisoleve</text></svg>`;
+  return sharp(Buffer.from(svg)).png().toBuffer();
+}
+
 export const servidorConteudo = {
   contentStudio: {
     research: async (_conexao, pedido) => ({ radar: { topics: PAUTAS.slice(0, pedido.topics || 5), skipped: [{ title: 'Promoção de clareamento de outra clínica', reason: 'Fala de concorrente.' }],
-      notes: 'Semana puxada por vídeos de clareamento caseiro.' } }),
+      notes: 'Semana puxada por vídeos de clareamento caseiro.',
+      sources_report: { read: 5, total: 6, failed: [{ source: 'reddit.com/r/odontologia', reason: 'a página não abriu nas duas tentativas' }] } } }),
     write: async (_conexao, pedido) => ({ posts: pedido.candidates.slice(0, pedido.count).map(post) }),
     rewrite: async (_conexao, pedido) => ({ post: { ...pedido.card, caption: `${pedido.card.caption.split('\n\n')[0]}\n\nAgende pelo direct.` } }),
     artPlan: async (_conexao, pedido) => ({ prompts: pedido.slides.map(slide => ({ slide, prompt: 'Soft natural light on a bright smile, warm tones, no text' })) })
@@ -137,13 +145,22 @@ export default {
       await page.locator('form[data-ct-form="settings"] select[name="artPerson"]').selectOption('yes');
       await page.locator('form[data-ct-form="settings"] button.primary').click();
       await page.waitForTimeout(800);
-      await page.locator('[data-ct-photo]').setInputFiles({ name: 'retrato.png', mimeType: 'image/png', buffer: await retrato() });
+      await page.locator('[data-ct-photo="photos"]').setInputFiles({ name: 'retrato.png', mimeType: 'image/png', buffer: await retrato() });
       await page.locator('.ct-photo').first().waitFor();
       await page.locator('.ct-photos').scrollIntoViewIfNeeded();
     }, destacar: 'form[data-ct-form="settings"] .field-grid:has(.ct-photos)', espera: 800 },
+    { nome: 'teste-de-estilo', acao: async page => {
+      await page.locator('[data-ct-photo="references"]').setInputFiles({ name: 'referencia-1.png', mimeType: 'image/png', buffer: await referencia('#C2410C', 'Fio dental todo dia') });
+      await page.locator('.ct-ref').first().waitFor();
+      await page.locator('[data-ct-photo="references"]').setInputFiles({ name: 'referencia-2.png', mimeType: 'image/png', buffer: await referencia('#9A3412', 'Sorriso sem mito') });
+      await page.locator('.ct-ref').nth(1).waitFor();
+      await page.locator('[data-ct="style-test"]').click();
+      await page.locator('.ct-style-actions a[href^="#prancheta"]').waitFor();
+      await page.locator('.ct-style-test').scrollIntoViewIfNeeded();
+    }, destacar: '.ct-style-test', espera: 800 },
     { nome: 'ligar-automacao', acao: async page => {
       await page.locator('main [data-ct="automation"]').click();
-      await page.locator('dialog[open] input[name="time"]').fill('07:00');
+      await page.locator('dialog[open] [data-ct="kit-times"]').click();
       await page.locator('dialog[open] input[name="review"]').check();
     }, destacar: 'dialog[open] form' },
     { nome: 'pesquisa-do-dia', acao: async page => {
@@ -154,8 +171,12 @@ export default {
       await page.locator('main [data-ct="section"][data-id="research"]').first().click();
       await esperar(page, '.ct-topic');
       await page.locator('main [data-ct="section"][data-id="research"]').first().click();
-    }, destacar: '.ct-topic >> nth=0', espera: 800 },
+    }, destacar: '.ct-radar-warn', espera: 800 },
     { nome: 'quadro', acao: async page => {
+      // Com os horários do kit, a copy roda às 9h30: aqui ela é pedida na hora, pelo Escrever agora.
+      await page.locator('main [data-ct="section"][data-id="board"]').first().click();
+      await page.locator('main [data-ct="run"][data-step="write"]').first().click();
+      await page.waitForTimeout(1500);
       await esperar(page, '.ct-col:nth-child(2) .ct-card');
       await page.locator('main [data-ct="section"][data-id="board"]').first().click();
     }, destacar: '.ct-col >> nth=1' },
@@ -177,8 +198,11 @@ export default {
       await esperar(page, '.ct-col:nth-child(4) .ct-card');
       await page.locator('main [data-ct="section"][data-id="board"]').first().click();
       await page.locator('.ct-col').nth(3).locator('.ct-card').first().click();
+      await page.locator('dialog[open] .ct-art-ok').evaluate(el => el.scrollIntoView({ block: 'center' }));
+    }, destacar: 'dialog[open] .ct-art-ok', espera: 800 },
+    { nome: 'postar', acao: async page => {
       await page.locator('dialog[open] .ct-actions').evaluate(el => el.scrollIntoView({ block: 'end' }));
-    }, destacar: 'dialog[open] .ct-actions', espera: 800 },
+    }, destacar: 'dialog[open] .ct-actions', espera: 600 },
     { nome: 'anotar-numeros', acao: async page => {
       await page.locator('dialog[open] [data-ct="posted"]').click();
       await page.locator('dialog[open] input[name="link"]').fill('https://www.instagram.com/p/exemplo/');

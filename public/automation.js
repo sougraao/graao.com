@@ -1,6 +1,6 @@
 import { icon } from './icons.js';
 import { fmt, h, pageShell, utabs } from './screens.js';
-import { asTree, blankWorkflow, builderCanvas, builderClick, builderInput, nodeExists, pickerHtml, testReport, workflowTriggerText } from './workflow-builder.js';
+import { asTree, blankWorkflow, builderCanvas, builderClick, builderInput, canMoveStep, moveStep, nodeExists, pickerHtml, testReport, workflowTriggerText } from './workflow-builder.js';
 
 const triggers = [
   ['', 'Selecione um gatilho'],
@@ -645,6 +645,115 @@ export function installAutomation({ c, mutate, render, flash, dialog, close }) {
     });
   }
 
+  // Arrastar um cartão de etapa até um "+" do canvas move a etapa (com os ramos) para aquele ponto do fluxo.
+  // Enquanto arrasta, só aparecem os "+" que aceitam a etapa; perto da borda, o canvas anda sozinho.
+  let move = null, suppressNodeClick = false;
+  const placeTrack = editor => {
+    const { track, stage } = move;
+    track.style.transform = `translate3d(${editor.panX || 0}px, ${editor.panY || 0}px, 0) scale(${editor.zoom || 1})`;
+    track.style.setProperty('--wf-pan-x', `${editor.panX || 0}px`);
+    track.style.setProperty('--wf-pan-y', `${editor.panY || 0}px`);
+    if (stage) stage.style.backgroundPosition = `calc(50% + ${editor.panX || 0}px) calc(50% + ${editor.panY || 0}px)`;
+  };
+  const endMove = () => {
+    if (!move) return;
+    const { canvas, source, frame, pointer } = move;
+    move = null;
+    cancelAnimationFrame(frame);
+    source.style.removeProperty('transform');
+    delete source.dataset.wfDragging;
+    delete canvas.dataset.wfDragging;
+    for (const spot of canvas.querySelectorAll('[data-wf-drop]')) delete spot.dataset.wfDrop;
+    if (canvas.hasPointerCapture(pointer)) canvas.releasePointerCapture(pointer);
+  };
+  // The "+" that takes the step: the closest one to the pointer, up to 56px away.
+  const nearestSpot = (x, y) => {
+    let over = null, nearest = 56;
+    for (const spot of move.spots) {
+      const r = spot.getBoundingClientRect(), distance = Math.hypot(x - (r.left + r.width / 2), y - (r.top + r.height / 2));
+      if (distance < nearest) { nearest = distance; over = spot; }
+    }
+    return over;
+  };
+  const moveFrame = () => {
+    const editor = c.workflowDraft;
+    if (!move || !editor || !move.source.isConnected) { endMove(); return; }
+    const { canvas, source, x, y } = move, box = canvas.getBoundingClientRect(), flow = move.graph.getBoundingClientRect(), edge = 48;
+    // Near an edge the canvas pans by itself, but only while there is still flow to show on that side.
+    const push = (value, min, max, first, last) => value < min + edge && first < min + edge ? Math.min(16, Math.ceil((min + edge - value) / 3))
+      : value > max - edge && last > max - edge ? -Math.min(16, Math.ceil((value - max + edge) / 3)) : 0;
+    const dx = push(x, box.left, box.right, flow.left, flow.right), dy = push(y, box.top, box.bottom, flow.top, flow.bottom);
+    if (dx || dy) {
+      editor.panX = Math.round((editor.panX || 0) + dx);
+      editor.panY = Math.round((editor.panY || 0) + dy);
+      placeTrack(editor);
+    }
+    // The card rides just below and to the right of the pointer, smaller, so the "+" under the pointer stays visible.
+    // Screen pixels → card pixels: the canvas zoom times the page zoom (the app shrinks <html> on smaller screens).
+    const shiftX = ((editor.panX || 0) - move.panX) * move.page, shiftY = ((editor.panY || 0) - move.panY) * move.page;
+    source.style.transform = `translate(${(x + 18 - move.left - shiftX) / move.scale}px, ${(y + 18 - move.top - shiftY) / move.scale}px) scale(.8)`;
+    const over = nearestSpot(x, y);
+    if (move.over !== over) {
+      if (move.over) move.over.dataset.wfDrop = 'ok';
+      if (over) over.dataset.wfDrop = 'over';
+      move.over = over;
+    }
+    move.frame = requestAnimationFrame(moveFrame);
+  };
+  document.addEventListener('pointerdown', event => {
+    endMove();
+    suppressNodeClick = false;
+    if (!event.isPrimary || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    const source = event.target.closest('.wf-canvas [data-wf-move]'), editor = c.workflowDraft;
+    if (!source || !editor || pendingSave) return;
+    const canvas = source.closest('.wf-canvas');
+    move = { canvas, source, key: source.dataset.wfId, pointer: event.pointerId, startX: event.clientX, startY: event.clientY, x: event.clientX, y: event.clientY,
+      panX: editor.panX || 0, panY: editor.panY || 0, frame: 0, over: null, spots: [], track: canvas.querySelector('.wf-track'), stage: canvas.closest('.wf-stage') };
+  });
+  document.addEventListener('pointermove', event => {
+    if (move?.pointer !== event.pointerId) return;
+    move.x = event.clientX;
+    move.y = event.clientY;
+    if (move.frame || Math.hypot(move.x - move.startX, move.y - move.startY) < 6) return;
+    const editor = c.workflowDraft;
+    if (!editor || !move.source.isConnected) { endMove(); return; }
+    move.canvas.setPointerCapture(event.pointerId);
+    ({ left: move.left, top: move.top } = move.source.getBoundingClientRect());
+    move.graph = move.canvas.querySelector('.wfb-graph');
+    move.scale = move.graph.getBoundingClientRect().width / move.graph.offsetWidth || 1;
+    move.page = move.scale / (editor.zoom || 1);
+    for (const spot of move.canvas.querySelectorAll('button[data-wf="node-add"][data-wf-list]')) {
+      const ok = canMoveStep(editor.row, move.key, spot.dataset.wfList, spot.dataset.wfIndex);
+      spot.dataset.wfDrop = ok ? 'ok' : 'off';
+      if (ok) move.spots.push(spot);
+    }
+    move.source.dataset.wfDragging = '';
+    move.canvas.dataset.wfDragging = '';
+    suppressNodeClick = true;
+    moveFrame();
+  });
+  document.addEventListener('pointerup', event => {
+    if (move?.pointer !== event.pointerId) return;
+    const { key, frame } = move, editor = c.workflowDraft;
+    const over = frame && move.source.isConnected ? nearestSpot(event.clientX, event.clientY) : null;
+    const target = over?.isConnected ? { list: over.dataset.wfList, index: over.dataset.wfIndex } : null;
+    endMove();
+    if (!target || !editor || !moveStep(editor.row, key, target.list, target.index)) return;
+    markDirty();
+    pushHistory(editor);
+    renderCanvas(`.wfb-node[data-wf-id="${CSS.escape(key)}"]`, true);
+  });
+  document.addEventListener('pointercancel', event => { if (move?.pointer === event.pointerId) endMove(); });
+  addEventListener('blur', endMove);
+  document.addEventListener('keydown', event => { if (event.key === 'Escape' && move?.frame) { event.stopImmediatePropagation(); endMove(); } }, true);
+  // The click that ends a drag must not open the step.
+  document.addEventListener('click', event => {
+    if (!suppressNodeClick || event.detail === 0) return;
+    suppressNodeClick = false;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  }, true);
+
   document.addEventListener('wheel', event => {
     const canvas = event.target.closest('.wf-canvas');
     if (!canvas) return;
@@ -829,7 +938,7 @@ export function installAutomation({ c, mutate, render, flash, dialog, close }) {
       } else if (editor && (built = builderClick(op, btn, editor, { pick: picker }))) {
         if (built.closePicker) close();
         if (built.changed) { markDirty(); pushHistory(editor); renderCanvas(built.focus, built.reveal); }
-        else if (built.render) renderCanvas(built.focus);
+        else if (built.render) renderCanvas(built.focus, built.reveal);
       } else if (op === 'test-run') {
         if (!c.s.contacts.length) throw Error('Cadastre um contato para testar o fluxo.');
         const choices = c.s.contacts.slice(0, 500).map(contact => [contact.id, contact.email ? `${contact.name} · ${contact.email}` : contact.name]);

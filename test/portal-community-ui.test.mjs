@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { communityPage } from '../ui/portal-community.js';
+import { communityPage, visitorPage } from '../ui/portal-community.js';
 import { defaultLayout, defaultTabs } from '../ui/community-data.js';
 import { feedTab, filterFeed, relativeTime } from '../ui/portal-community-feed.js';
 import { academyTab } from '../ui/portal-community-academy.js';
@@ -136,4 +136,26 @@ test('composer uses the owner prompt', () => {
   assert.match(feedTab(makeView({ layout }), {}), /placeholder="Conte sua vitória"/);
   assert.match(feedTab(makeView(), {}), /placeholder="Compartilhe algo com a comunidade…"/);
   assert.doesNotMatch(feedTab(makeView({ membership: null }), {}), /data-cm-public-form="post"/);
+});
+
+test('Visitante sem sessão: a comunidade, o formulário de e-mail e, depois de enviar, para onde foi o link', () => {
+  const group = { id: 'g1', name: 'GraaoClub <b>', description: 'Tecnologia', cover: '', visibility: 'public', access: 'free', trialDays: 0, theme: null, memberCount: 1, postCount: 0 };
+  const open = visitorPage({ community: group, emailReady: true }, { mode: '' });
+  assert.match(open, /GraaoClub &lt;b&gt;/);
+  assert.match(open, /1 membro · 0 publicações/);
+  assert.match(open, /data-cm-visit-form/);
+  assert.match(open, /name="email" type="email"/);
+  assert.match(open, /Entrar na comunidade/);
+  assert.match(open, /data-portal-public="admin-enter"/);
+  const asked = visitorPage({ community: { ...group, visibility: 'private' }, emailReady: true }, { mode: '' });
+  assert.match(asked, /Pedir para entrar/);
+  assert.match(asked, /A equipe aprova cada pedido/);
+  assert.match(visitorPage({ community: { ...group, access: 'paid', trialDays: 7 }, emailReady: true }, { mode: '' }), /7 dias de teste grátis/);
+  const sent = visitorPage({ community: group, emailReady: true }, { mode: '' }, 'bia@example.test');
+  assert.doesNotMatch(sent, /data-cm-visit-form/);
+  assert.match(sent, /Confira seu e-mail/);
+  assert.match(sent, /<strong>bia@example\.test<\/strong>/);
+  const closed = visitorPage({ community: group, emailReady: false }, { mode: '' });
+  assert.doesNotMatch(closed, /data-cm-visit-form/);
+  assert.match(closed, /Peça o acesso à equipe/);
 });

@@ -17,7 +17,8 @@ import { adFormLead, leadFormCollections, newGoogleLeadKey } from './lead-forms.
 import { applyScoring, changeScore, scoringCollections, scoringFields } from './scoring-model.mjs';
 import { adCollections, adDefaults, adSettingsOf, attributionSnapshot, recordAttribution, saveAdSettings } from './ads-model.mjs';
 import { socialBeforeDelete, socialCollections, socialCommand, socialFields, workflowPost } from './social-model.mjs';
-import { demandMarks, productionBeforeDelete, productionCollections, productionCommand, productionDefaults, reconcileDemands } from './production-model.mjs';
+import { MENTION_NOTICES, demandMarks, productionBeforeDelete, productionCollections, productionCommand, productionDefaults, reconcileDemands } from './production-model.mjs';
+import { plainText } from './ui/mention-format.js';
 import { chatBeforeDelete, chatCollections, chatCommand, chatFields } from './chat-model.mjs';
 import { blogBeforeDelete, blogCollections, blogFields, blogView } from './blog-model.mjs';
 import { expiredOrders, orderPaidLate, storeAfterSave, storeBeforeDelete, storeCheckout, storeCollections, storeFields } from './store-model.mjs';
@@ -1057,6 +1058,16 @@ function other(s, command, type, key, id, d, workspace) {
   if (type === 'team-message') {
     const row = add(s, 'teamMessages', { author: str(command.actor, 80) || 'Owner', body: req(d.body, 'Message', 2000) });
     if (s.teamMessages.length > 500) s.teamMessages.splice(0, s.teamMessages.length - 500);
+    // Menções: `mentions` e `person` vêm só do servidor (routes/action.mjs), já conferidos; quem escreveu não se avisa.
+    // O servidor confere de novo, na hora de mandar, se a pessoa ainda lê o Chat interno.
+    const person = command.person;
+    if (person?.id) {
+      const mentioned = [...new Set((Array.isArray(d.mentions) ? d.mentions : []).filter(personId => typeof personId === 'string' && personId && personId !== person.id))];
+      for (const personId of mentioned.slice(0, MENTION_NOTICES)) {
+        queue(s, { kind: 'chat-push', personId, title: str(`${person.name || 'Alguém'} mencionou você no Chat interno`, 160), body: str(plainText(row.body), 240),
+          url: `/app?workspace=${encodeURIComponent(workspace)}#conversations`, tag: `chat-${row.id}` });
+      }
+    }
     return row.id;
   }
   if (type === 'submit') {

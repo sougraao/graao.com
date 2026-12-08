@@ -1,6 +1,6 @@
 // Menções (spec 5.6): o diretório de quem escreve e a conferência do texto antes de salvar.
 // O diretório sai só do documento da agência (e, no comentário, do estado da subconta que já está aberto).
-import { accountLifecycle, inTrash } from './agency-model.mjs';
+import { accountLifecycle, inTrash, userAccess } from './agency-model.mjs';
 import { effectiveAccess, hasModule } from './authorization.mjs';
 import { productionPeople, productionWorkspaceIds } from './production-access.mjs';
 import { mentionScreens, mentionToken, parseMentions, refParts, shortMentions } from './ui/mention-format.js';
@@ -31,7 +31,27 @@ export function openClients(agency, who, workspaces) {
   return (workspaces || []).filter(w => !inTrash(agency, w.id) && (!who.accounts || who.accounts.includes(w.id)));
 }
 
-export function mentionDirectory({ agency, who, workspaces = [], scope, state = null }) {
+/** Chat interno (08/12): a pessoa (`owner` ou o id de um usuário) lê o Chat interno desta subconta? Mesma regra de
+ *  `canProduce`, com o módulo team-chat. Serve para quem é citado e para quem recebe o aviso. */
+export function canChat(agency, personId, workspaceId) {
+  if (!agency || typeof personId !== 'string' || !personId || typeof workspaceId !== 'string' || !workspaceId) return false;
+  if (inTrash(agency, workspaceId)) return false;
+  const actor = userAccess(agency, personId === 'owner' ? '' : personId);
+  return Boolean(actor) && hasModule(effectiveAccess(agency, actor, workspaceId), 'team-chat');
+}
+
+/** Quem pode ser citado no Chat interno da subconta, o dono primeiro: só quem lê o chat ali. */
+export function chatPeople(agency, workspaceId) {
+  const people = canChat(agency, 'owner', workspaceId) ? [ownerPerson(agency)] : [];
+  for (const user of agency.users || []) if (user?.id && canChat(agency, user.id, workspaceId)) people.push(personById(agency, user.id));
+  return people;
+}
+
+/**
+ * `chat`: o diretório do Chat interno da subconta (pessoas que leem o chat), não o dos comentários da Produção.
+ * Em ambos, as demandas só entram para quem abre a Produção ali.
+ */
+export function mentionDirectory({ agency, who, workspaces = [], scope, state = null, chat = false }) {
   const handleOf = id => id === 'owner' ? agency.profile?.handle || '' : agency.users?.find(u => u.id === id)?.handle || '';
   if (scope === 'agency') {
     const people = [{ id: 'owner', handle: handleOf('owner'), name: agency.profile?.name || personName(agency.profile) || 'Dono da agência', role: 'Agency Owner' },
@@ -42,11 +62,12 @@ export function mentionDirectory({ agency, who, workspaces = [], scope, state = 
     return { scope, people, clients, screens: mentionScreens.filter(s => s.scope === 'account' || who.agency).map(screenView) };
   }
   const allowed = new Set(screensIn(agency, who, scope));
-  const people = productionPeople(agency, scope).map(p => ({ id: p.id, handle: handleOf(p.id), name: p.name, role: p.role }));
+  const people = chat ? chatPeople(agency, scope)
+    : productionPeople(agency, scope).map(p => ({ id: p.id, handle: handleOf(p.id), name: p.name, role: p.role }));
   return {
     scope, people, clients: [],
     screens: accountScreens.filter(s => allowed.has(s.key)).map(screenView),
-    demands: (state?.demands || []).map(d => ({ id: d.id, code: d.code, title: d.title }))
+    demands: allowed.has(recordScreen.demanda) ? (state?.demands || []).map(d => ({ id: d.id, code: d.code, title: d.title })) : []
   };
 }
 

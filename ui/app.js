@@ -3,9 +3,10 @@ import {askLabels, askTitle} from './account-ask-data.js';
 import {rodapeHtml} from './rodape.js';
 import {icon as i, logo, brandName, bootScreen, domainBrand, rememberBrand} from './icons.js';
 import {nav,h,avatar,screens,publicView,money,fitLogo,setTabGate} from './screens.js';
+import { mergeState, stateMarks } from './state-diff.js';
 import { chatScope, conversationSections, manualQueue, manualType, slaRecords, SLA_CHANNELS } from './conversations.js';
 import { createInboxFollower, patchInbox } from './inbox-live.js';
-import { deliveryFailures, inboxChange, inboxClick, inboxPage, inboxSubmit, mediaFailed, mediaLoaded, threadMoved } from './inbox.js';
+import { deliveryFailures, inboxChange, inboxClick, inboxPage, inboxSubmit, installTeamChat, mediaFailed, mediaLoaded, teamEnterSends, threadMoved } from './inbox.js';
 import { dashboardPreferences, installDashboardControls, reportGrid } from './dashboard-controls.js';
 import { drawDashboardGauges } from './dashboard.js';
 import { launchpadGuide } from './launchpad.js';
@@ -266,7 +267,8 @@ async function mountAccountChat(host) {
 }
 const sessionDismissed=new Set();
 const inboxContext=()=>({c,mutate,render,flash,dialog,close});
-async function mutate(command){ const workspace=c.workspace;const d=await api(url('/api/action'),command);if(workspace===c.workspace){c.s=d.state;c.m=d.metrics;}return d.id; }
+// A resposta traz só as partes do estado que mudaram (ui/state-diff.js): as impressões vão com o comando.
+async function mutate(command){ const workspace=c.workspace;const d=await api(url('/api/action'),{...command,stateMarks:stateMarks(c.s)});if(workspace===c.workspace){c.s=d.changes?mergeState(c.s,d.changes,d.drop):d.state;c.m=d.metrics;}return d.id; }
 const go=(view,tab='')=>{const next=`#${view}${tab?`/${tab}`:''}`; if(location.hash===next) route(); else location.hash=next;};
 const validTabs={media:['trash','folder'],launchpad:['initial','marketing','sales','website','commerce'],contacts:crmTabs.contacts.map(t=>t[0]),conversations:['all','unread','recent','starred',...conversationSections],calendars:['calendar','appointments','services','resources','field','booking','meetings'],opportunities:crmTabs.opportunities.map(t=>t[0]),automation:['workflows','folder','smart','review','deleted','overview','builder','settings','enrollments','logs'],payments:[...crmTabs.payments.map(t=>t[0]),'document','estimate',...invoiceTabs],sites:['funnels','websites','forms','submissions','funnel','form','form-analytics','surveys','survey-analytics','survey-submissions','quizzes','quiz-analytics','quiz-submissions','chat-widget','chat-insights','chat','blogs','blog','post','blog-settings','stores','store','webinars','webinar','lives','live','qr-codes','qr','analytics','editor','build'],marketing:['social','content','events',...emailTabs,'countdown','affiliates','ads','loyalty','brand','prancheta'],prancheta:['files','editor','templates'],memberships:['portal','portal-members','portal-settings','courses','course','communities','community','offers','certificates'],reporting:['reports','attribution','google-ads','meta-ads','overview','calls','snapshots','new','editor'],studio:['recent','projects','starred','templates','project','build'],reputation:reputationTabs,production:productionTabs,'ai-agents':['agent','edit','knowledge','base','templates','logs','usage'],settings:crmTabs.settings.map(t=>t[0])};
 function leaveAgentEditor() {
@@ -651,22 +653,45 @@ function workspaces(){
   const ini = s => String(s || '').trim().split(/\s+/).slice(0, 2).map(w => w[0]?.toUpperCase() || '').join('') || '·';
   const agencyTile = c.agency?.logo ? `<span class="ws-tile ws-tile-logo" aria-hidden="true"><img src="${h(c.agency.logo)}" alt="" decoding="async"></span>` : `<span class="ws-tile" aria-hidden="true">${i('users',18)}</span>`;
   const agency = c.access?.agency ? `<p class="ws-label">${tr('Agência')}</p><button class="choice ws-choice ws-agency" data-act="agency-view">${agencyTile}<span class="ws-text"><strong>${tr('Visão da agência')}</strong><span>${tr('Painel da agência com todas as subcontas')}</span></span>${i('right',16)}</button>` : '';
-  const choices = c.workspaces.map(w => { const here = w.id === c.workspace; return `<button class="choice ws-choice${here ? ' ws-here' : ''}" data-workspace="${w.id}"${here ? ' aria-current="true"' : ''}><span class="ws-tile" aria-hidden="true">${h(ini(w.name))}</span><span class="ws-text"><strong>${h(w.name)}</strong><span>${tr('Subconta')}</span></span>${here ? `<span class="ws-current">${i('check',13)} ${tr('Atual')}</span>` : ''}</button>`; }).join('');
+  const choices = c.workspaces.map(w => { const here = w.id === c.workspace; return `<button class="choice ws-choice${here ? ' ws-here' : ''}" data-workspace="${w.id}"${here ? ' aria-current="true"' : ''}><span class="ws-tile" aria-hidden="true" data-initials="${h(ini(w.name))}">${h(ini(w.name))}</span><span class="ws-text"><strong>${h(w.name)}</strong><span>${tr('Subconta')}</span></span>${here ? `<span class="ws-current">${i('check',13)} ${tr('Atual')}</span>` : ''}</button>`; }).join('');
   const create = c.access?.agency ? `<button class="secondary" data-act="new-workspace">${i('plus',16)} Novo workspace</button>` : '';
   dialog('Trocar de workspace', `<div class="ws-switch">${agency}${choices ? `<p class="ws-label">${tr('Subcontas')}</p>${choices}` : ''}${create}</div>`);
   for (const img of document.querySelectorAll('#dialog .ws-agency .ws-tile-logo img')) fitLogo(img);
-  // As iniciais aparecem na hora; os logos entram quando chegam. Se uma imagem falhar, as iniciais voltam.
-  if (c.workspaces.length) api('/api/agency/account-logos').then(({ logos = {} }) => {
-    for (const button of document.querySelectorAll('#dialog .ws-choice[data-workspace]')) {
-      const version = logos[button.dataset.workspace], box = button.querySelector('.ws-tile');
-      if (!version || !box) continue;
-      const initials = box.textContent, img = new Image();
-      img.alt = ''; img.decoding = 'async';
-      img.addEventListener('error', () => { box.classList.remove('ws-tile-logo'); box.textContent = initials; }, { once: true });
-      img.src = `/api/agency/account-logo?id=${encodeURIComponent(button.dataset.workspace)}&v=${encodeURIComponent(version)}`;
-      box.classList.add('ws-tile-logo'); box.replaceChildren(img); fitLogo(img);
-    }
-  }).catch(() => {});
+  if (!c.workspaces.length) return;
+  // Os logos da última vez entram junto com o diálogo; a lista nova chega depois e troca só o que mudou.
+  paintLogos(savedLogos());
+  fetchLogos().then(paintLogos, () => {});
+}
+// Versões dos logos das subcontas (Trocar de workspace). A lista é cara no servidor (abre o estado de cada subconta),
+// então fica guardada entre aberturas e visitas: com ela os logos aparecem na hora (a imagem, com a versão no
+// endereço, vem do cache do navegador) e a lista é conferida em segundo plano.
+const logoKey = 'go.workspaceLogos';
+let logoRequest = null;
+function savedLogos() {
+  try { const saved = JSON.parse(localStorage.getItem(logoKey) || '{}'); return saved && typeof saved === 'object' ? saved : {}; }
+  catch { return {}; }
+}
+function fetchLogos() {
+  logoRequest ||= api('/api/agency/account-logos').then(({ logos = {} }) => {
+    try { localStorage.setItem(logoKey, JSON.stringify(logos)); } catch { /* sem espaço: só não fica guardado */ }
+    return logos;
+  }).finally(() => { logoRequest = null; });
+  return logoRequest;
+}
+/** Sem versão, as iniciais; com versão, o logo. Se a imagem falhar, as iniciais voltam. */
+function paintLogos(logos) {
+  for (const button of document.querySelectorAll('#dialog .ws-choice[data-workspace]')) {
+    const box = button.querySelector('.ws-tile[data-initials]'), version = String(logos[button.dataset.workspace] || '');
+    if (!box || (box.dataset.logo || '') === version) continue;
+    const initials = () => { box.classList.remove('ws-tile-logo'); box.textContent = box.dataset.initials; };
+    box.dataset.logo = version;
+    if (!version) { initials(); continue; }
+    const img = new Image();
+    img.alt = ''; img.decoding = 'async';
+    img.addEventListener('error', () => { if (box.dataset.logo === version) initials(); }, { once: true });
+    img.src = `/api/agency/account-logo?id=${encodeURIComponent(button.dataset.workspace)}&v=${encodeURIComponent(version)}`;
+    box.classList.add('ws-tile-logo'); box.replaceChildren(img); fitLogo(img);
+  }
 }
 function switchingCover(name){
   const cover=document.createElement('div');
@@ -695,10 +720,20 @@ function parseCSV(csv){
   return rows.map(row=>Object.fromEntries(keys.map((k,n)=>[k,row[n]||''])));
 }
 async function thread(id){ c.thread=id;await mutate({type:'thread',data:{contactId:id,read:true}});close();go('conversations',c.view==='conversations' && !conversationSections.includes(c.tab) ? c.tab : ''); }
+// O cartão muda de coluna na hora e o servidor confirma depois; recusado, ele volta e a mensagem aparece.
 async function move(id,stage){
   const record=c.s.opportunities.find(item=>item.id===id);
   if(!record || record.stage===stage)return;
-  await mutate({type:'opportunity-move',id,data:{stage}});
+  const before=record.stage;
+  record.stage=stage;
+  render();
+  try { await mutate({type:'opportunity-move',id,data:{stage}}); }
+  catch(problem){
+    const now=c.s.opportunities.find(item=>item.id===id);
+    if(now?.stage===stage) now.stage=before;
+    render();
+    throw problem;
+  }
   render();
   flash('Oportunidade movida.');
 }
@@ -988,6 +1023,8 @@ document.addEventListener('click',async ev=>{
       }
       case 'workspaces':
         if (c.account && !c.account.support) {
+          // A lista dos logos sai junto com a das subcontas, não depois que o diálogo abre.
+          fetchLogos().catch(() => {});
           const available = await api('/api/workspaces');
           c.workspaces = available.workspaces;
         }
@@ -1246,7 +1283,8 @@ for(const name of ['wheel','touchmove','pointerdown','keydown'])document.addEven
 document.addEventListener('dragstart',ev=>{const el=ev.target.closest('[data-drag]');if(el){ev.dataTransfer.effectAllowed='move';ev.dataTransfer.setData('text/plain',el.dataset.drag);}});
 document.addEventListener('dragover',ev=>{if(ev.target.closest('[data-drop]'))ev.preventDefault();});
 document.addEventListener('drop',async ev=>{const el=ev.target.closest('[data-drop]');if(!el)return;ev.preventDefault();try{await move(ev.dataTransfer.getData('text/plain'),el.dataset.drop);}catch(e){flash(e.message,true);}});
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&c.inbox?.sortOpen&&c.view==='conversations'){c.inbox.sortOpen=false;render();G('[data-inbox-sort]')?.focus();return;}if(!viewPath&&c.s&&c.mode!=='agency'&&(e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();G('[data-act="search"]').click();}});
+// Enter envia no Chat interno (Shift+Enter quebra a linha); campo vazio não envia nem quebra a linha.
+document.addEventListener('keydown',e=>{if(teamEnterSends(e,matchMedia('(pointer: coarse)').matches)){e.preventDefault();if(e.target.value.trim())e.target.form.requestSubmit();return;}if(e.key==='Escape'&&c.inbox?.sortOpen&&c.view==='conversations'){c.inbox.sortOpen=false;render();G('[data-inbox-sort]')?.focus();return;}if(!viewPath&&c.s&&c.mode!=='agency'&&(e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();G('[data-act="search"]').click();}});
 
 document.addEventListener('submit',async ev=>{
   const f=ev.target;if(!f.dataset.form || f.dataset.form.startsWith('report:'))return;ev.preventDefault();if(f.dataset.pending)return;f.dataset.pending='true';
@@ -1431,6 +1469,7 @@ if(viewPath){
   installEmailMarketing({ c, mutate, flash, dialog, close, render, api, url, load });
   installReputation({ c, api, url, mutate, flash, dialog, close, render });
   installProduction({ c, api, url, mutate, flash, dialog, close, render });
+  installTeamChat({ c, api, flash, render });
   bindMyDemands({ api, flash, rerender: () => { if (c.mode !== 'agency' && c.view === 'my-demands') render(); } });
   installSeo({ c, api, url, mutate, flash, dialog, close, render });
   installLedger('account', { api, render });

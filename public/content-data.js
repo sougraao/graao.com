@@ -23,7 +23,7 @@ export const contentSteps = [['research', 'Pesquisa do dia'], ['write', 'Copy do
 
 export const contentLimits = {
   cards: 600, radars: 60, topics: 10, slides: 10, lessons: 60, freebies: 12, list: 12, history: 60, adjustments: 20,
-  title: 200, hook: 200, style: 600, never: 12, photos: 5, reviews: 26, answer: 1000, slideTitle: 160, slideText: 700, art: 600, caption: 3000, thesis: 400, text: 1500, note: 1000,
+  title: 200, hook: 200, style: 600, never: 12, photos: 5, references: 3, reviews: 26, answer: 1000, slideTitle: 160, slideText: 700, art: 600, caption: 3000, thesis: 400, text: 1500, note: 1000,
   postsPerDay: 5, contentFiles: 240
 };
 
