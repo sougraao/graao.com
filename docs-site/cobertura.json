@@ -369,5 +369,12 @@
     "titulo": "Juntar várias subcontas num relatório de grupo de marcas",
     "fase": "extra",
     "status": "escrito"
+  },
+  {
+    "grupo": "cursos",
+    "artigo": "entrada-pelo-link-da-comunidade",
+    "titulo": "Divulgar o link da comunidade para quem ainda não é membro",
+    "fase": "extra",
+    "status": "escrito"
   }
 ]

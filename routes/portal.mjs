@@ -12,7 +12,8 @@ import { NEXT_ROUTE } from './next-route.mjs';
 
 export function createPortalRoutes(deps) {
   const {
-    store, auth, ready, root, error, portalApi, portalPage, abacate, change, clientPortal, community, flushLater, grantOffer, payload, publicAccountPolicy, publicBase, clientBase = req => publicBase(req), requireActiveAccount, workspaceAccess
+    store, auth, ready, root, error, portalApi, portalPage, abacate, change, clientPortal, community, flushLater, grantOffer, payload, publicAccountPolicy, publicBase, clientBase = req => publicBase(req), requireActiveAccount, workspaceAccess,
+    allowVisit = () => true
   } = deps;
   return async function portalRoute({ req, res, p, method, url, id, json, send, proto }) {
     const portalMatch = p.match(portalApi);
@@ -26,7 +27,17 @@ export function createPortalRoutes(deps) {
         if (!invoice) throw error('Venda não encontrada.',404);
         return json(await grantOffer(workspace, invoice.offerId, invoice.contactId, invoice.id));
       }
-      if (operation !== 'community-admin' && Boolean(courseId) !== ['course','progress','community'].includes(operation)) throw error('Página do portal não encontrada.',404);
+      if (operation !== 'community-admin' && Boolean(courseId) !== ['course','progress','community','community-visit'].includes(operation)) throw error('Página do portal não encontrada.',404);
+      // A community link opened without a portal session: who the group is (GET) and the access link by e-mail (POST).
+      if (operation === 'community-visit') {
+        await publicAccountPolicy(workspace, method === 'POST', 'memberships');
+        const state = await store.load(workspace);
+        const group = await community.preview(workspace, state, courseId);
+        if (method === 'GET') return json({ community: group, emailReady: clientPortal.emailConfigured });
+        if (method !== 'POST') throw error('Método indisponível.',405);
+        if (!allowVisit(String(req.headers['x-forwarded-for'] || req.socket?.remoteAddress || '').split(',')[0].trim().slice(0, 64))) throw error('Muitas tentativas a partir desta conexão. Aguarde alguns minutos.',429);
+        return json(await clientPortal.visit(workspace, state, await payload(req), group));
+      }
       if (operation === 'community-admin') {
         const who = await workspaceAccess(req, res, workspace, { modules: ['memberships'] });
         const input = method === 'POST' ? await payload(req) : null;

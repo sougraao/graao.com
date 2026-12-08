@@ -235,6 +235,13 @@ export function makeCommunity({ store, onEventJoin = null, onMemberJoin = null, 
     }).filter(Boolean);
   }
 
+  // What anyone with the community link sees before entering the portal: who the group is, never its posts or members.
+  async function preview(workspace, state, groupId) {
+    const group = groupOf(state, groupId), doc = await load(workspace);
+    const { id, name, description, cover, visibility, access, trialDays, theme, memberCount, postCount } = groupHeader(state, group, doc.groups[groupId] || { members: {}, posts: [] });
+    return { id, name, description, cover, visibility, access, trialDays, theme, memberCount, postCount };
+  }
+
   async function read(workspace, state, portal, member, groupId, options) {
     const group = groupOf(state, groupId), doc = await load(workspace);
     return memberView(state, portal, group, doc.groups[groupId] || { members: {}, posts: [] }, member, { ...options, workspace });
@@ -684,5 +691,5 @@ export function makeCommunity({ store, onEventJoin = null, onMemberJoin = null, 
     return outcome;
   }
 
-  return { home, read, includedCourses, act, admin, enroll, unenroll, grantPoints, channelAccess, registerEvent, reserve, markPending, grantTicket, dueReminders, reservePlan, markPlanPending, grantPlan, dueNewsletters };
+  return { home, preview, read, includedCourses, act, admin, enroll, unenroll, grantPoints, channelAccess, registerEvent, reserve, markPending, grantTicket, dueReminders, reservePlan, markPlanPending, grantPlan, dueNewsletters };
 }

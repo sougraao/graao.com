@@ -246,13 +246,28 @@ html.cp-cm-on::-webkit-scrollbar-corner{background:var(--cm-scroll-track)}
 @keyframes cm-reveal-dark{0%{clip-path:polygon(50% -71%,-50% 71%,-50% 71%,50% -71%)}to{clip-path:polygon(50% -71%,-50% 71%,50% 171%,171% 50%)}}
 @keyframes cm-reveal-light{0%{clip-path:polygon(171% 50%,50% 171%,50% 171%,171% 50%)}to{clip-path:polygon(171% 50%,50% 171%,-50% 71%,50% -71%)}}
 
+/* Community link opened without a portal session: one centred column, the group and the e-mail form. */
+.cp-cm.cp-cm-visit,.cp-cm.cp-cm-visit.cp-cm-no-aside{grid-template-columns:minmax(0,620px);justify-content:center}
+.cp-cm-visit-card{display:grid;gap:10px}
+.cp-cm-visit-card h2,.cp-cm-visit-card p{margin:0}
+.cp-cm-visit-card h2{font-size:20px;outline:none}
+.cp-cm-visit-form{display:grid;gap:12px;margin-top:6px}
+.cp-cm-visit-form label{display:grid;gap:5px;font-weight:600;font-size:14px}
+.cp-cm-visit-form .cp-public-primary{justify-self:start}
+.cp-cm-visit-form small{font-size:13px}
+.cp-cm-visit-sent{display:flex;gap:14px;align-items:flex-start}
+.cp-cm-visit-sent .cp-course-icon{flex:none}
+.cp-cm-visit-sent div{display:grid;gap:6px;justify-items:start}
+.cp-cm-visit-staff{margin:0;text-align:center;font-size:13px}
+.cp-cm-visit-staff .cp-public-link{font-size:13px}
 @media (prefers-reduced-motion:reduce){.cp-cm *{transition:none!important;animation:none!important}}
 @media (max-width:1099px){
   .cp-cm,.cp-cm.cp-cm-no-aside{grid-template-columns:220px minmax(0,1fr)}
+  .cp-cm.cp-cm-visit{grid-template-columns:minmax(0,620px)}
   .cp-cm-aside{grid-column:2;position:static;grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}
 }
 @media (max-width:759px){
-  .cp-cm,.cp-cm.cp-cm-no-aside{grid-template-columns:minmax(0,1fr);gap:14px;padding-top:14px}
+  .cp-cm,.cp-cm.cp-cm-no-aside,.cp-cm.cp-cm-visit{grid-template-columns:minmax(0,1fr);gap:14px;padding-top:14px}
   .cp-cm-side{position:static;padding:10px;border-radius:18px;gap:10px}
   .cp-cm-id{padding-bottom:10px}
   .cp-cm-nav,.cp-cm-channels{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin:0 -10px;padding:0 10px}
