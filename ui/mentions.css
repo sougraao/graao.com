@@ -1,0 +1,199 @@
+/* Pílulas de menção e o cartão que abre ao passar o mouse ou focar (spec 5.3).
+   @ pessoa: neon. @ cliente: laranja. # telas e registros: cinza neutro. Cores dos tokens (AA nos dois temas
+   e no alto contraste): neon #00727c sobre #e3fbfc e #1fe5f0 sobre #0b2729; laranja #b8460b sobre #fff0e6 e
+   #ff8a4c sobre #2e1a0e. */
+
+.mention {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  max-width: 100%;
+  margin: 0 1px;
+  padding: 0 6px 0 5px;
+  border: 1px solid var(--g-line);
+  border-radius: 7px;
+  background: var(--g-fill);
+  color: var(--g-ink-2);
+  font: inherit;
+  font-size: .94em;
+  font-weight: 600;
+  line-height: 1.5;
+  vertical-align: baseline;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color .15s var(--ease-std), border-color .15s var(--ease-std);
+}
+.mention:hover { background: var(--g-fill-hover); }
+.mention:focus-visible { outline: none; box-shadow: var(--g-focus); }
+.mention[aria-expanded="true"] { border-color: var(--g-line-strong); }
+
+.mention-pessoa {
+  border-color: var(--g-brand-accent-line);
+  background: var(--g-brand-accent-surface);
+  color: var(--g-brand-accent-text);
+}
+.mention-pessoa:hover { background: color-mix(in srgb, var(--g-brand-accent-surface) 82%, var(--g-brand-accent-line)); }
+.mention-cliente {
+  border-color: var(--g-brand-line);
+  background: var(--g-brand-surface);
+  color: var(--g-brand-text);
+}
+.mention-cliente:hover { background: color-mix(in srgb, var(--g-brand-surface) 82%, var(--g-brand-line)); }
+
+.mention-icon { flex: none; width: 13px; height: 13px; opacity: .85; }
+.mention-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mention-sigil { opacity: .7; margin-right: 1px; }
+.mention-code {
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-size: .92em;
+  font-weight: 600;
+  margin-right: .35em;
+}
+.mention.is-deleted { opacity: .72; }
+.mention.is-deleted .mention-text { text-decoration: line-through; }
+
+/* O cartão. Fica num popover (camada de cima) e é posicionado pelo script junto da pílula. */
+.mention-pop {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  overflow: visible;
+  z-index: 1000;
+}
+.mention-pop[hidden] { display: none; }
+.mention-card {
+  box-sizing: border-box;
+  width: max-content;
+  min-width: 220px;
+  max-width: min(320px, 100vw - 32px);
+  padding: 12px 14px;
+  border: 1px solid var(--g-line-2);
+  border-radius: var(--r-control);
+  background: var(--g-surface);
+  box-shadow: var(--lg-shadow-float);
+  color: var(--g-ink);
+  font-size: 13px;
+  line-height: 1.45;
+}
+.mention-card p { margin: 0; }
+.mention-card .dim { color: var(--g-dim); }
+.mention-card-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.mention-card-title.is-deleted { text-decoration: line-through; }
+.mention-card-title + .dim, .mention-card-sub { margin-top: 2px; color: var(--g-dim); }
+.mention-card-desc {
+  margin-top: 8px !important;
+  color: var(--g-ink-2);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.mention-card dl { display: grid; gap: 4px; margin: 10px 0 0; }
+.mention-card dl > div { display: flex; justify-content: space-between; gap: 14px; }
+.mention-card dt { color: var(--g-dim); }
+.mention-card dd { margin: 0; font-weight: 600; text-align: right; overflow-wrap: anywhere; }
+.mention-card-link {
+  display: inline-flex;
+  margin-top: 10px;
+  color: var(--g-brand-text);
+  font-weight: 650;
+  text-decoration: none;
+}
+.mention-card-link:hover { text-decoration: underline; }
+.mention-card-link:focus-visible { outline: none; border-radius: 4px; box-shadow: var(--g-focus); }
+
+/* A demanda que o Graao criou, embaixo da resposta. */
+.mention-action {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--g-line-2);
+  border-radius: var(--r-control);
+  background: var(--g-surface);
+  color: var(--g-ink);
+}
+.mention-action > .mention-icon { width: 16px; height: 16px; color: var(--g-brand-accent-text); opacity: 1; }
+.mention-action-main { flex: 1; min-width: 0; }
+.mention-action-main p { margin: 0; overflow-wrap: anywhere; }
+.mention-action-main .dim { margin-top: 2px; color: var(--g-dim); font-size: 12.5px; }
+.mention-action .mention-card-link { margin-top: 0; flex: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .mention { transition: none; }
+}
+
+/* Sugestões ao digitar (spec 5.2). A camada espelhada fica sobre o campo, sem receber clique: o texto dela é
+   transparente e só o fundo das menções reconhecidas aparece, translúcido, por cima do texto do campo. */
+.mention-mirror {
+  position: absolute;
+  box-sizing: border-box;
+  margin: 0;
+  border-style: solid;
+  border-color: transparent;
+  background: transparent;
+  color: transparent;
+  overflow: hidden;
+  pointer-events: none;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+.mention-mark {
+  margin: 0;
+  padding: 0;
+  border-radius: 4px;
+  color: transparent;
+  background: color-mix(in srgb, var(--g-ink) 9%, transparent);
+}
+.mention-mark.mention-pessoa { background: color-mix(in srgb, var(--g-brand-accent) 26%, transparent); }
+.mention-mark.mention-cliente { background: color-mix(in srgb, var(--g-brand-fill) 22%, transparent); }
+
+.mention-list {
+  position: fixed;
+  inset: auto;
+  box-sizing: border-box;
+  width: min(340px, calc(100vw - 32px));
+  max-height: 264px;
+  margin: 0;
+  padding: 4px;
+  overflow-y: auto;
+  list-style: none;
+  border: 1px solid var(--g-line-2);
+  border-radius: var(--r-control);
+  background: var(--g-surface);
+  box-shadow: var(--lg-shadow-float);
+  color: var(--g-ink);
+  font-size: 13px;
+  z-index: 1000;
+}
+.mention-option {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 8px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.mention-option[aria-selected="true"] { background: var(--g-fill-hover); }
+.mention-option:hover { background: var(--g-fill); }
+.mention-option[aria-selected="true"]:hover { background: var(--g-fill-hover); }
+.mention-option .mention-icon { width: 16px; height: 16px; color: var(--g-dim); opacity: 1; }
+.mention-option-pessoa .mention-icon { color: var(--g-brand-accent-text); }
+.mention-option-cliente .mention-icon { color: var(--g-brand-text); }
+.mention-option-main { display: flex; flex: 1; flex-direction: column; min-width: 0; }
+.mention-option-label { overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.mention-option-insert, .mention-option-hint { color: var(--g-dim); font-size: 12px; }
+.mention-option-insert { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mention-option-hint { flex: none; }

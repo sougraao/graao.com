@@ -1,4 +1,5 @@
 import { icon } from './icons.js';
+import { appOrigin } from './app-link.js';
 import { pageShell } from './screens.js';
 import { auditAreas } from './agency-data.js';
 import { auditReport, escapeProspect as h, isGooglePlace, mapsAddress, offlineReportHtml, safeWebsite, withPlace } from './prospect-report.js';
@@ -503,7 +504,7 @@ export function createProspecting({data,accounts,call,render,dialog,close,flash,
         case 'share': {
           const token = row.shareId || await act('share',id);
           render();
-          const url = new URL(`/prospecting/report/${token}`,location.origin).href;
+          const url = new URL(`/prospecting/report/${token}`,appOrigin(data().agency?.company?.domain,location.origin)).href;
           dialog('Compartilhar relatório',`<div class="pr-copy"><label>Link público<input readonly data-pr-copy-value value="${h(url)}"></label>
             ${btn('Copiar','copy-field',{name:'link'})}</div><p>${external(url,'Abrir relatório público')}</p>`,{wide:true});
           break;
@@ -524,7 +525,7 @@ export function createProspecting({data,accounts,call,render,dialog,close,flash,
         case 'widget': widgetDialog(id); break;
         case 'embed': {
           const item = config().widgets.find(row => row.id === id);
-          const url = new URL(`/prospecting/widget/${id}`,location.origin);
+          const url = new URL(`/prospecting/widget/${id}`,appOrigin(data().agency?.company?.domain,location.origin));
           copyBox('Incorporar widget',`<iframe src="${url.href}" title="${h(item.headline)}" width="100%" height="560" style="border:0" loading="lazy"></iframe>`,'Código de incorporação'); break;
         }
         case 'section-step': moveSection(id,Number(step)); break;

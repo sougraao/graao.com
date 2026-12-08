@@ -35,7 +35,7 @@ test('/p e /course abrem o app para itens publicados e respondem 404 sem erro pa
     const opened = await local.page(path);
     assert.equal(opened.status, 200, path);
     assert.match(opened.type, /text\/html/);
-    assert.match(opened.text, /<script type="module" src="\/app\.js"><\/script>/, `${path} abre o app`);
+    assert.match(opened.text, /<script type="module" src="\/app\.js(\?v=[0-9a-f]+)?"><\/script>/, `${path} abre o app`);
     assert.equal((await local.page(path, 'HEAD')).status, 200, `HEAD ${path}`);
   }
   // O app busca os dados por /api/view com o mesmo caminho.

@@ -1,5 +1,6 @@
 // Offers admin: list with filters, create/edit, public link, and the sales that came from each offer.
 import { icon } from './icons.js';
+import { clientOrigin } from './app-link.js';
 import { h, fmt, pageShell, search } from './screens.js';
 import { portalTabs } from './client-portal.js';
 
@@ -7,7 +8,7 @@ const list = { status: 'all' };
 const money = value => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(value || 0);
 const typeLabel = { free: 'Gratuita', one_time: 'Pagamento único' };
 const priceOf = offer => offer.priceLabel || (offer.type === 'free' ? 'Gratuito' : money(offer.price));
-const linkOf = (c, offer) => `${location.origin}/oferta/${encodeURIComponent(c.workspace)}/${encodeURIComponent(offer.id)}`;
+const linkOf = (c, offer) => `${clientOrigin(c)}/oferta/${encodeURIComponent(c.workspace)}/${encodeURIComponent(offer.id)}`;
 const products = (c, offer) => [...offer.courseIds.map(id => c.s.courses.find(row => row.id === id)?.name),
   ...offer.communityIds.map(id => c.s.communities?.find(row => row.id === id)?.name)].filter(Boolean);
 
@@ -77,7 +78,7 @@ export function installOffers({ c, api, mutate, flash, dialog, close, render }) 
     try {
       if (action === 'status') { list.status = id; render(); document.querySelector(`[data-of="status"][data-id="${id}"]`)?.focus(); }
       if (action === 'edit') dialog(offer ? 'Editar oferta' : 'Criar oferta', editor(c, offer));
-      if (action === 'copy') await copy(`${location.origin}/oferta/${encodeURIComponent(c.workspace)}/${encodeURIComponent(id)}`);
+      if (action === 'copy') await copy(`${clientOrigin(c)}/oferta/${encodeURIComponent(c.workspace)}/${encodeURIComponent(id)}`);
       if (action === 'delete') dialog('Excluir oferta', `<form class="co-form" data-of-form="delete" data-id="${h(id)}"><p>A página de “${h(offer.title)}” deixa de funcionar. Quem já comprou continua com acesso.</p>
         <p class="form-status" role="alert" data-of-error></p><div class="co-form-actions"><button type="button" class="secondary" data-act="close">Cancelar</button><button class="danger" type="submit">Excluir oferta</button></div></form>`);
       if (action === 'grant') {

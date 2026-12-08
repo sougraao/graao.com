@@ -5,6 +5,7 @@ import { createSqliteStore, createSupabaseStore, isDocument } from '../storage.m
 
 test('a linha platform-usage é um documento, não um workspace', () => {
   assert.equal(isDocument('platform-usage'), true);
+  assert.equal(isDocument('ask-demo'), true, 'conversas do Chat com IA da subconta');
 });
 
 test('SQLite: platformUsage mede o arquivo do banco e não tem storage nem usuários ativos', async () => {

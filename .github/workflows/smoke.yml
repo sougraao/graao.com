@@ -1,11 +1,15 @@
 name: Smoke pós-deploy
 
-# A Vercel avisa o GitHub com um commit status (não com Deployments). O contexto era "Vercel"; desde que o
-# projeto graao-docs foi ligado ao repositório, cada projeto tem o seu ("Vercel – graao-app-br", "Vercel – graao-docs")
-# e só o do app conta. Aceita os dois nomes do app.
+# A Vercel avisa o GitHub com um commit status (não com Deployments), um contexto por projeto ligado ao
+# repositório: hoje "Vercel – graao.com" (o app) e "Vercel – docs-site" (a central de ajuda). Só o do app conta.
+# O contexto leva o nome do projeto na Vercel: se o projeto for renomeado, troque o nome aqui. Com um projeto só,
+# o contexto é "Vercel", que também é aceito. Até 12/2026 esperava "Vercel – graao-app-br", nome antigo do
+# projeto, e o smoke era pulado em todo deploy sem ninguém perceber.
 # Quando esse status fica "success" num commit da main, o deploy de produção está pronto:
-# o smoke confere https://graao.com. Também dá para rodar à mão (Actions → Run workflow),
-# inclusive contra um preview protegido, com o segredo VERCEL_AUTOMATION_BYPASS_SECRET.
+# o smoke confere https://www.graao.com, o endereço principal (graao.com redireciona para ele com 308,
+# e o smoke não segue redirecionamentos: apontar para graao.com reprova todos os endereços).
+# Também dá para rodar à mão (Actions → Run workflow), inclusive contra um preview protegido,
+# com o segredo VERCEL_AUTOMATION_BYPASS_SECRET.
 on:
   status:
   workflow_dispatch:
@@ -13,7 +17,7 @@ on:
       url:
         description: Endereço a testar
         required: true
-        default: https://graao.com
+        default: https://www.graao.com
 
 permissions:
   contents: read
@@ -22,7 +26,7 @@ jobs:
   smoke:
     if: >-
       github.event_name == 'workflow_dispatch' ||
-      ((github.event.context == 'Vercel' || github.event.context == 'Vercel – graao-app-br') && github.event.state == 'success' &&
+      ((github.event.context == 'Vercel' || github.event.context == 'Vercel – graao.com') && github.event.state == 'success' &&
        contains(github.event.branches.*.name, 'main'))
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -35,5 +39,5 @@ jobs:
           node-version: 26
       - run: npm run smoke -- "$SMOKE_URL"
         env:
-          SMOKE_URL: ${{ inputs.url || 'https://graao.com' }}
+          SMOKE_URL: ${{ inputs.url || 'https://www.graao.com' }}
           VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}

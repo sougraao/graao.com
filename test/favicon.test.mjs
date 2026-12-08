@@ -17,5 +17,5 @@ test('aplicar a cor da marca repinta o favicon com a cor principal ativa', () =>
   const graao = ler('ui/graao.js');
   assert.match(graao, /paintFavicon\(custom \? primary : DEFAULT_BRAND_PRIMARY\)/);
   assert.match(graao, /replaceAll\(DEFAULT_BRAND_PRIMARY, color\)/);
-  assert.match(graao, /if \(original !== '\/favicon\.svg'\) return;/, 'logo de White Label fica como está');
+  assert.match(graao, /if \(original !== '\/favicon\.svg'\) \{ link\.setAttribute\('href', original\); return; \}/, 'sem logotipo em uso, o ícone do domínio da agência volta ao que o servidor mandou');
 });

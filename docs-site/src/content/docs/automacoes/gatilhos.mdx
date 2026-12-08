@@ -5,9 +5,38 @@ sidebar:
   order: 2
 ---
 
-{/* Gerado por docs-site/scripts/catalogo-automacoes.mjs a partir de ui/workflow-data.js. Não edite à mão. */}
+import { Steps } from '@astrojs/starlight/components';
+import Print from '../../../components/Print.astro';
+
+{/* Gerado por docs-site/scripts/catalogo-automacoes.mjs a partir de ui/workflow-data.js. Não edite à mão fora do trecho marcado. */}
 
 O gatilho é o evento que inicia o workflow. A lista abaixo segue os grupos do editor de workflows. Os grupos que começam com "Apps" vêm dos conectores e só aparecem depois que o app é conectado.
+
+{/* Início do trecho escrito à mão: o gerador mantém tudo até o fim do trecho. */}
+
+## Como escolher o gatilho
+
+<Steps>
+
+1. Em **Automações**, crie um fluxo ou abra um existente e clique em **Adicionar gatilho**.
+
+   <Print src="docs/automacoes/gatilhos/01-adicionar-gatilho.8d1fffc1.webp" alt="Editor de um fluxo novo com o botão Adicionar gatilho em destaque." />
+
+2. Os gatilhos aparecem nos mesmos grupos desta página. Os marcados como **Agendado** são verificados a cada minuto.
+
+   <Print src="docs/automacoes/gatilhos/02-lista-de-gatilhos.9c79ac96.webp" alt="Janela Adicionar gatilho com a busca no topo e o grupo Contato em destaque." />
+
+3. Digite parte do nome para filtrar. Com "live", por exemplo, sobram os três gatilhos das lives.
+
+   <Print src="docs/automacoes/gatilhos/03-buscar-gatilho.f9038e1e.webp" alt="Busca por live mostrando SuperChat recebido na live em destaque, Meta da live atingida e Live começou ou terminou." />
+
+4. Escolha o gatilho e preencha os filtros. Filtro vazio aceita qualquer valor. Em **Saída**, veja os dados que o gatilho entrega para usar nas etapas seguintes, como `{{trigger.amount}}`.
+
+   <Print src="docs/automacoes/gatilhos/04-configurar-gatilho.fa179add.webp" alt="Configuração do gatilho SuperChat recebido na live com a live escolhida, valor mínimo de 20 reais e a lista de dados em Saída." />
+
+</Steps>
+
+{/* Fim do trecho escrito à mão. */}
 
 ## Contato
 
@@ -49,6 +78,9 @@ O gatilho é o evento que inicia o workflow. A lista abaixo segue os grupos do e
 | **Página do site ou funil visitada** | Quando um contato conhecido abre uma página de um site ou funil publicado no Graao. O navegador passa a ser reconhecido depois que a pessoa envia um formulário do site ou funil; visitas anônimas não disparam. Recarregar a mesma página em 30 minutos não conta de novo. Use `{{trigger.page}}` e `{{trigger.site}}`. |
 | **Chat do site iniciado** |  |
 | **Inscrição em webinar** |  |
+| **SuperChat recebido na live** | Quando um SuperChat de uma live é pago pelo PIX ou lançado à mão no estúdio. SuperChats de teste e alertas de automação não contam. Quem enviou com e-mail vira o contato do fluxo. Use `{{trigger.name}}`, `{{trigger.amount}}`, `{{trigger.message}}` e `{{trigger.live}}`. |
+| **Meta da live atingida** | Uma vez, quando a meta de uma live chega ao alvo (se o alvo mudar, vale de novo para o novo alvo). O contato é quem mandou o SuperChat que completou a meta, quando houver. Use `{{trigger.live}}`, `{{trigger.target}}` e `{{trigger.current}}`. |
+| **Live começou ou terminou** | Quando uma live passa a Ao vivo ou a Encerrada no estúdio. Não tem contato: use ações internas, como Mostrar alerta na live, Notificação interna ou Disparar evento. Use `{{trigger.live}}` e `{{trigger.status}}`. |
 | **Preferências de comunicação mudaram** | Quando o contato muda canais ou assuntos na central de preferências. |
 | **Recompensa de fidelidade resgatada** | Quando um contato troca pontos por uma recompensa. Use `{{trigger.code}}` para o código. |
 | **Nível de fidelidade mudou** | Quando o contato sobe de nível no programa de fidelidade. Use `{{trigger.tier}}`. |
@@ -90,16 +122,6 @@ O gatilho é o evento que inicia o workflow. A lista abaixo segue os grupos do e
 | **Afiliado entrou em campanha** | Quando um afiliado passa a participar de uma campanha (na tela de afiliados ou por automação). Dispara no contato do afiliado; use `{{trigger.campaign}}` para o nome da campanha. |
 | **Depoimento em vídeo recebido** |  |
 
-## Telefonia
-
-| Gatilho | Para que serve |
-| --- | --- |
-| **Ligação terminou** | Quando termina uma ligação feita ou recebida por um número do Graao (Configurações → Telefonia). Use `{{trigger.status}}`, `{{trigger.direction}}`, `{{trigger.duration}}` (segundos) e `{{trigger.recording}}`. |
-| **Resultado do discador** | Quando a equipe marca o resultado de uma ligação do discador (Conversas → Discador). Use `{{trigger.disposition}}` e `{{trigger.note}}`. |
-| **Ligação do Voice AI terminou** | Quando termina uma ligação atendida ou feita pelo Voice AI. Use `{{trigger.transcript}}` (a conversa inteira), `{{trigger.outcome}}` (end, transfer, book, timeout) e `{{trigger.duration}}`: por exemplo, resuma com IA, extraia dados para o contato ou avise a equipe. |
-| **Telefone validado** | Quando a ação Validar telefone consulta o número do contato. Use `{{trigger.valid}}` (sim ou não), `{{trigger.lineType}}` e `{{trigger.carrier}}`. |
-| **Início da URA** | Quando chega uma ligação num número com a URA ligada (Configurações → Telefonia). O fluxo atende com as etapas URA: falar ou tocar, coletar dígitos, transferir, gravar recado e desligar. Se nenhum fluxo atender, a ligação segue o encaminhamento do número. |
-
 ## Redes Sociais
 
 | Gatilho | Para que serve |
@@ -115,6 +137,14 @@ O gatilho é o evento que inicia o workflow. A lista abaixo segue os grupos do e
 | **Evento do rastreamento externo** | Quando um contato conhecido visita uma página ou envia um formulário no seu site com o script de rastreamento instalado. |
 | **Pontuação do lead mudou** | Quando a pontuação do contato muda. Com um mínimo, dispara só quando a pontuação chega a esse valor. |
 | **Post social publicado** | Quando o Social Planner termina de publicar um post (agendado, recorrente, da fila evergreen ou do RSS). Use `{{trigger.url}}`, `{{trigger.summary}}` e `{{trigger.networks}}`. |
+
+## Conteúdo
+
+| Gatilho | Para que serve |
+| --- | --- |
+| **Horário do dia** | Uma vez por dia (ou só nos dias úteis, ou num dia da semana), no horário escolhido, no fuso da subconta. Não tem contato: use ações que não precisam de contato, como Pesquisar pautas do dia. `{{trigger.date}}` traz a data. |
+| **Pesquisa do dia pronta** | Quando a pesquisa do dia termina e grava as pautas em Marketing → Conteúdo automático (pela automação, pela tela ou pelo chat). Não tem contato. Use `{{trigger.topics}}` (quantas pautas), `{{trigger.best}}` (a mais quente) e `{{trigger.heat}}` (o calor dela, de 0 a 100). |
+| **Card de conteúdo mudou de coluna** | Quando um card do quadro de Conteúdo automático muda de coluna, pela tela, pelo chat ou pela IA. Não tem contato. Use `{{trigger.number}}`, `{{trigger.title}}`, `{{trigger.from}}` e `{{trigger.to}}`; `{{trigger.cardId}}` vai para Montar arte na Prancheta. |
 
 ## Agendamentos
 

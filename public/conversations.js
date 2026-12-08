@@ -3,18 +3,31 @@ import { tr } from './i18n.js';
 import { badge, date, empty, h, name, pageShell, primary, row, search, table, utabs } from './screens.js';
 import { conversationStats, duration, volumeChart } from './conversation-analytics.js';
 import { ticketsPanel } from './tickets.js';
-import { dialerPanel } from './dialer.js';
 
 import { SLA_CHANNELS, slaRecords } from './conversation-sla.js';
 
 export { SLA_CHANNELS, slaRecords };
-export const conversationSections = ['tickets', 'dialer', 'manual-actions', 'snippets', 'folders', 'trigger-links', 'link-analysis', 'analytics', 'analytics-sla', 'settings'];
+export const conversationSections = ['tickets', 'manual-actions', 'snippets', 'folders', 'trigger-links', 'link-analysis', 'analytics', 'analytics-sla', 'settings'];
 const sections = [
-  ['','Conversas'], ['tickets','Tickets'], ['dialer','Discador'], ['manual-actions','Ações manuais'], ['snippets','Respostas rápidas'],
+  ['','Conversas'], ['tickets','Tickets'], ['manual-actions','Ações manuais'], ['snippets','Respostas rápidas'],
   ['trigger-links','Links de rastreamento'], ['analytics','Análises'], ['settings','Configurações']
 ];
 
+/** O que a pessoa vê em Conversas: as conversas com clientes (`conversations`), o Chat interno (`team-chat`) ou os dois.
+ * `modules` que não é lista é acesso total. */
+export const chatScope = modules => ({
+  clients: !Array.isArray(modules) || modules.includes('conversations'),
+  team: !Array.isArray(modules) || modules.includes('team-chat')
+});
+
 export function conversationPage(c, inbox) {
+  // Quem tem só o Chat interno (um designer, por exemplo): a página é o chat, sem as abas do atendimento.
+  if (!chatScope(c.access?.modules).clients) return pageShell({
+    title: 'Chat interno',
+    desc: 'Converse com a equipe desta subconta. Os clientes não veem estas mensagens.',
+    className: 'conversations-page is-inbox',
+    content: inbox(c)
+  });
   const selected = { folders: 'snippets', 'link-analysis': 'trigger-links', 'analytics-sla': 'analytics' }[c.tab] || c.tab;
   const activeKey = conversationSections.includes(c.tab) ? selected : '';
   const panel = panels[c.tab];
@@ -230,5 +243,5 @@ function slaSettings(c) {
     </form>`;
 }
 
-const panels = { tickets: ticketsPanel, dialer: dialerPanel, 'manual-actions': manualActions, snippets, folders: snippets, 'trigger-links': triggerLinks,
+const panels = { tickets: ticketsPanel, 'manual-actions': manualActions, snippets, folders: snippets, 'trigger-links': triggerLinks,
   'link-analysis': triggerLinks, analytics, 'analytics-sla': analytics, settings: slaSettings };

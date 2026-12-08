@@ -12,17 +12,17 @@ import { saveFiscal } from './helpers/fiscal.mjs';
 const agencyWith = () => {
   const agency = blankAgency();
   executeAgency(agency, { type: 'saas-rebilling', data: { ...agency.saas.rebilling, ai: 2, email: 3, whatsapp: 1.5, cost_ai: 6, cost_email: 1, cost_whatsapp: 0.1, lowBalance: 10 } }, { accountIds: ['demo'] });
-  executeAgency(agency, { type: 'rebill-account', id: 'demo', data: { products: ['ai', 'email', 'whatsapp', 'phone'] } }, { accountIds: ['demo'] });
+  executeAgency(agency, { type: 'rebill-account', id: 'demo', data: { products: ['ai', 'email', 'whatsapp'] } }, { accountIds: ['demo'] });
   return agency;
 };
 
 test('Agency prices: unit cost and markup per product, rebilled sub-accounts only', () => {
   const agency = agencyWith();
-  assert.deepEqual(agency.saas.rebill.demo, ['ai', 'email', 'whatsapp', 'phone'], 'only products with metered usage (calls are metered by minute)');
+  assert.deepEqual(agency.saas.rebill.demo, ['ai', 'email', 'whatsapp'], 'only products with metered usage');
   assert.throws(() => executeAgency(agency, { type: 'rebill-account', id: 'other', data: { products: ['ai'] } }, { accountIds: ['demo'] }), /Sub-account/);
   assert.throws(() => executeAgency(agency, { type: 'saas-rebilling', data: { ...agency.saas.rebilling, cost_ai: -1 } }, { accountIds: ['demo'] }), /custo/i);
   const { pricing, lowAt } = pricingFor(agency, 'demo');
-  assert.deepEqual(pricing, { ai: { unit: 6, markup: 2 }, email: { unit: 0.001, markup: 3 }, whatsapp: { unit: 0.1, markup: 1.5 }, phone: { unit: 0.12, markup: 1 } });
+  assert.deepEqual(pricing, { ai: { unit: 6, markup: 2 }, email: { unit: 0.001, markup: 3 }, whatsapp: { unit: 0.1, markup: 1.5 } });
   assert.equal(lowAt, 10);
   assert.deepEqual(pricingFor(agency, 'nobody').pricing, {});
 });

@@ -250,9 +250,9 @@ function localWorkflows(prefix) {
       triggers: [t(1, 'contact_tag', { change: 'added', tag: 'cliente' })],
       steps: [w('wait', { mode: 'delay', amount: 10, unit: 'days' }), w('send_whatsapp', { body: `Oi, {{contact.first_name}}! Já faz 10 dias do nosso serviço. Conta pra gente como ficou? Se puder, responda nosso formulário rápido: ${cv('Site da Empresa')}\n\n${owner}` })] },
     { id: `${prefix}-wf-ligacao`, folderId: `${prefix}-f-leads`, name: 'Automação de ligação perdida', active: false,
-      triggers: [t(2, 'call_details', { direction: 'inbound', status: 'missed' }), t(3, 'call_details', { direction: 'inbound', status: 'busy' })],
+      // A telefonia saiu do graao: a equipe marca a etiqueta ligacao-perdida no contato e o fluxo segue pelo WhatsApp.
+      triggers: [t(2, 'contact_tag', { change: 'added', tag: 'ligacao-perdida' })],
       steps: [
-        w('add_tag', { tag: 'ligacao-perdida' }),
         w('wait', { mode: 'delay', amount: 1, unit: 'minutes' }),
         w('send_whatsapp', { body: `Oi, desculpa ter perdido seu contato! Vou te retornar o mais rápido possível!\n\nSe quiser me passar alguns detalhes sobre o serviço, vai ser ótimo. Você pode clicar neste link para solicitar um orçamento gratuito:\n\n${cv('Site da Empresa')}\n\n${owner}` }),
         w('create_opportunity', { title: '{{contact.name}} — Ligação perdida', stageId: `${prefix}-st-nova`, value: 0 }),

@@ -5,8 +5,8 @@
 // (sai em 730 dias) e os arquivos media-asset-<hash>, que podem ser de outras subcontas.
 
 // Linhas `<tipo>-<subconta>` em go_workspaces: tokens de anúncios, Google e redes sociais, domínio de e-mail,
-// portal do cliente e comunidade.
-export const SATELLITE_KINDS = ['ads', 'google', 'social', 'email', 'portal', 'community'];
+// portal do cliente, comunidade e as conversas do Chat com IA (Pergunte à subconta).
+export const SATELLITE_KINDS = ['ads', 'google', 'social', 'email', 'portal', 'community', 'ask'];
 
 // Quanto esperar entre tentativas quando o R2 ou o WuzAPI falham, e quando desistir deles.
 export const PURGE_RETRY_MS = 60 * 60 * 1000;

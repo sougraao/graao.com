@@ -127,6 +127,39 @@ test('Falha ao gravar a agência num aviso não perde os outros itens do lote', 
   assert.deepEqual((await got(phone)).map(row => row.title), ['Sua vez: Post de Natal']);
 });
 
+test('Menção no Chat interno chega ao aparelho de quem foi citado e lê o chat', async t => {
+  const { call, user, subscribe, got, pushed } = await setup(t);
+  await call('/api/agency/action', { type: 'profile', data: { first: 'Dona', last: 'Ana', email: 'ana@example.test', handle: 'ana' } });
+  const diana = await user('Account User', { accounts: ['demo'], permissionMode: 'restricted', permissions: ['team-chat'], handle: 'diana' });
+  const caio = await user('Account User', { accounts: ['demo'], permissionMode: 'restricted', permissions: ['conversations'], handle: 'caio' });
+  const dianaPhone = device(), caioPhone = device();
+  await subscribe(dianaPhone, diana);
+  await subscribe(caioPhone, caio);
+  // A marca para o Caio é forjada: ele não lê o Chat interno, então a menção vira texto e o aviso não sai.
+  const sent = await call('/api/action?workspace=demo', { type: 'team-message', data: { body: `@diana confere? @[caio](pessoa:${caio}) também` } });
+  assert.equal(sent.status, 200, JSON.stringify(sent.body));
+  assert.deepEqual((await got(dianaPhone)).map(row => [row.title, row.url]), [['Dona Ana mencionou você no Chat interno', '/app?workspace=demo#conversations']]);
+  await pause(150);
+  assert.equal(pushed.filter(row => row.endpoint === caioPhone.subscription.endpoint).length, 0);
+});
+
+test('Aviso de menção do chat na fila só sai para quem ainda lê o Chat interno', async t => {
+  const raw = createSqliteStore(':memory:');
+  const { call, user, subscribe, got, pushed } = await setup(t, { store: raw });
+  const bia = await user('Agency User');
+  const lia = await user('Account User', { accounts: ['demo'], permissionMode: 'restricted', permissions: ['conversations', 'production'] }); // Produção sim, Chat interno não
+  const biaPhone = device(), liaPhone = device();
+  await subscribe(biaPhone, bia);
+  await subscribe(liaPhone, lia);
+  // Avisos gravados antes de o dono tirar o Chat interno da Lia: o servidor confere de novo na hora de mandar.
+  const item = personId => ({ kind: 'chat-push', personId, title: 'Dona mencionou você no Chat interno', body: 'oi', url: '/app?workspace=demo#conversations', tag: `chat-${personId}` });
+  await raw.change('demo', s => { s.workflowOutbox = [...(s.workflowOutbox || []), item(lia), item(bia)]; });
+  assert.equal((await call('/api/action?workspace=demo', { type: 'team-message', data: { body: 'bom dia' } })).status, 200);
+  assert.deepEqual((await got(biaPhone)).map(row => row.body), ['oi']);
+  await pause(150);
+  assert.equal(pushed.filter(row => row.endpoint === liaPhone.subscription.endpoint).length, 0);
+});
+
 test('Inscrição de mensagens da subconta não recebe production-push', async t => {
   const { call, user, subscribe, demand, got, pushed } = await setup(t);
   const bia = await user('Agency User');

@@ -2,6 +2,7 @@
 // filters, actions with their fields, condition subjects and operators, and template variables.
 import { tr } from './i18n.js';
 import { connectorActionGroups, connectorTriggerGroups } from './connectors-data.js';
+import { artImageModes, artQualities, contentColumns, contentFormats } from './content-data.js';
 
 // Field kinds: text, textarea, number, select (static options), ref (options from workspace records), tags, time, datetime, conditions.
 const f = (key, label, kind = 'text', extra = {}) => ({ key, label, kind, ...extra });
@@ -24,6 +25,7 @@ export const refSources = {
   workflows: s => s.workflows.map(row => [row.id, row.name]),
   chats: s => (s.chatWidgets || []).map(row => [row.id, row.name]),
   webinars: s => (s.webinars || []).map(row => [row.id, row.name]),
+  lives: s => (s.liveSessions || []).map(row => [row.id, row.title]),
   communities: s => (s.communities || []).map(row => [row.id, row.name]),
   privateChannels: s => (s.communities || []).flatMap(group => (group.channels || []).filter(channel => channel.private).map(channel => [`${group.id}:${channel.id}`, `${group.name} · #${channel.name}`])),
   courses: s => (s.courses || []).map(row => [row.id, row.name]),
@@ -130,6 +132,18 @@ export const triggerCatalog = [
     ] },
     { type: 'chat_started', label: 'Chat do site iniciado', icon: 'chat', fields: [f('widgetId', 'Chat', 'ref', { source: 'chats', empty: 'Qualquer chat' })] },
     { type: 'webinar_registered', label: 'Inscrição em webinar', icon: 'play', fields: [f('webinarId', 'Webinar', 'ref', { source: 'webinars', empty: 'Qualquer webinar' })] },
+    { type: 'live_superchat_received', label: 'SuperChat recebido na live', icon: 'pay', description: 'Quando um SuperChat de uma live é pago pelo PIX ou lançado à mão no estúdio. SuperChats de teste e alertas de automação não contam. Quem enviou com e-mail vira o contato do fluxo. Use {{trigger.name}}, {{trigger.amount}}, {{trigger.message}} e {{trigger.live}}.', fields: [
+      f('liveId', 'Live', 'ref', { source: 'lives', empty: 'Qualquer live' }),
+      f('minAmount', 'Valor mínimo (R$)', 'number', { placeholder: 'Qualquer valor' }),
+      f('source', 'Origem', 'select', { options: [any('Qualquer origem'), ['pix', 'PIX'], ['manual', 'Lançado à mão'], ['youtube', 'YouTube']] })
+    ] },
+    { type: 'live_goal_reached', label: 'Meta da live atingida', icon: 'award', description: 'Uma vez, quando a meta de uma live chega ao alvo (se o alvo mudar, vale de novo para o novo alvo). O contato é quem mandou o SuperChat que completou a meta, quando houver. Use {{trigger.live}}, {{trigger.target}} e {{trigger.current}}.', fields: [
+      f('liveId', 'Live', 'ref', { source: 'lives', empty: 'Qualquer live' })
+    ] },
+    { type: 'live_status_changed', label: 'Live começou ou terminou', icon: 'play', description: 'Quando uma live passa a Ao vivo ou a Encerrada no estúdio. Não tem contato: use ações internas, como Mostrar alerta na live, Notificação interna ou Disparar evento. Use {{trigger.live}} e {{trigger.status}}.', fields: [
+      f('liveId', 'Live', 'ref', { source: 'lives', empty: 'Qualquer live' }),
+      f('status', 'Quando a live', 'select', { options: [any('Começar ou terminar'), ['live', 'Começar (Ao vivo)'], ['ended', 'Terminar (Encerrada)']] })
+    ] },
     { type: 'preferences_changed', label: 'Preferências de comunicação mudaram', icon: 'lock', description: 'Quando o contato muda canais ou assuntos na central de preferências.', fields: [f('all', 'Saiu de tudo?', 'select', { options: [any('Qualquer mudança'), ['yes', 'Saiu de todas as comunicações'], ['no', 'Ajustou canais ou assuntos']] })] },
     { type: 'loyalty_reward_redeemed', label: 'Recompensa de fidelidade resgatada', icon: 'gift', description: 'Quando um contato troca pontos por uma recompensa. Use {{trigger.code}} para o código.', fields: [f('rewardId', 'Recompensa', 'ref', { source: 'rewards', empty: 'Qualquer recompensa' })] },
     { type: 'loyalty_tier_changed', label: 'Nível de fidelidade mudou', icon: 'gift', description: 'Quando o contato sobe de nível no programa de fidelidade. Use {{trigger.tier}}.', fields: [f('tier', 'Novo nível', 'text', { placeholder: 'Qualquer nível' })] },
@@ -213,28 +227,6 @@ export const triggerCatalog = [
     { type: 'affiliate_campaign_enrolled', label: 'Afiliado entrou em campanha', icon: 'users', description: 'Quando um afiliado passa a participar de uma campanha (na tela de afiliados ou por automação). Dispara no contato do afiliado; use {{trigger.campaign}} para o nome da campanha.', fields: [f('campaignId', 'Campanha', 'ref', { source: 'affiliateCampaigns', empty: 'Qualquer campanha' })] },
     { type: 'video_testimonial', label: 'Depoimento em vídeo recebido', icon: 'play', fields: [f('collectorId', 'Coletor', 'ref', { source: 'videoCollectors', empty: 'Qualquer coletor' })] }
   ] },
-  { group: 'Telefonia', items: [
-    { type: 'call_details', label: 'Ligação terminou', icon: 'phone', description: 'Quando termina uma ligação feita ou recebida por um número do Graao (Configurações → Telefonia). Use {{trigger.status}}, {{trigger.direction}}, {{trigger.duration}} (segundos) e {{trigger.recording}}.', fields: [
-      f('direction', 'Direção', 'select', { options: [any('Recebida ou feita'), ['inbound', 'Recebida'], ['outbound', 'Feita']] }),
-      f('status', 'Resultado', 'select', { options: [any('Qualquer resultado'), ['answered', 'Atendida'], ['missed', 'Não atendida'], ['voicemail', 'Caixa postal (recado)'], ['busy', 'Ocupado'], ['failed', 'Falhou']] }),
-      f('numberId', 'Número', 'ref', { source: 'phoneNumbers', empty: 'Qualquer número' })
-    ] },
-    { type: 'dialer_disposition', label: 'Resultado do discador', icon: 'phone', description: 'Quando a equipe marca o resultado de uma ligação do discador (Conversas → Discador). Use {{trigger.disposition}} e {{trigger.note}}.', fields: [
-      f('disposition', 'Resultado', 'select', { options: [any('Qualquer resultado'), ['interested', 'Interessado'], ['callback', 'Retornar depois'], ['not_interested', 'Sem interesse'], ['no_answer', 'Não atendeu'], ['voicemail', 'Caixa postal'], ['wrong_number', 'Número errado']] })
-    ] },
-    { type: 'voice_ai_ended', label: 'Ligação do Voice AI terminou', icon: 'spark', description: 'Quando termina uma ligação atendida ou feita pelo Voice AI. Use {{trigger.transcript}} (a conversa inteira), {{trigger.outcome}} (end, transfer, book, timeout) e {{trigger.duration}}: por exemplo, resuma com IA, extraia dados para o contato ou avise a equipe.', fields: [
-      f('outcome', 'Como terminou', 'select', { options: [any('De qualquer jeito'), ['end', 'Encerrou a conversa'], ['transfer', 'Transferiu para a equipe'], ['book', 'Marcou um horário'], ['timeout', 'Tempo ou silêncio']] }),
-      f('direction', 'Direção', 'select', { options: [any('Recebida ou feita'), ['inbound', 'Recebida'], ['outbound', 'Feita']] }),
-      f('agentId', 'Agente', 'ref', { source: 'agents', empty: 'Qualquer agente' })
-    ] },
-    { type: 'phone_validated', label: 'Telefone validado', icon: 'phone', description: 'Quando a ação Validar telefone consulta o número do contato. Use {{trigger.valid}} (sim ou não), {{trigger.lineType}} e {{trigger.carrier}}.', fields: [
-      f('result', 'Resultado', 'select', { options: [any('Válido ou inválido'), ['valid', 'Válido'], ['invalid', 'Inválido']] }),
-      f('lineType', 'Tipo de linha', 'select', { options: [any('Qualquer tipo'), ['mobile', 'Celular'], ['landline', 'Fixo'], ['voip', 'VoIP']] })
-    ] },
-    { type: 'ivr_call', label: 'Início da URA', icon: 'phone', description: 'Quando chega uma ligação num número com a URA ligada (Configurações → Telefonia). O fluxo atende com as etapas URA: falar ou tocar, coletar dígitos, transferir, gravar recado e desligar. Se nenhum fluxo atender, a ligação segue o encaminhamento do número.', fields: [
-      f('numberId', 'Número', 'ref', { source: 'phoneNumbers', empty: 'Qualquer número com URA' })
-    ] }
-  ] },
   { group: 'Redes Sociais', items: [
     { type: 'social_comment_received', label: 'Comentário em post social (ManyChat)', icon: 'chat', description: `Quando alguém comenta num post do Instagram ou da página do Facebook conectada no Social Planner. ${keywordHelp} Use {{trigger.body}} para o comentário.`, fields: [
       f('network', 'Rede', 'select', { options: [['', 'Qualquer rede'], ['instagram', 'Instagram'], ['facebook', 'Facebook'], ['tiktok', 'TikTok']] }),
@@ -287,6 +279,21 @@ export const triggerCatalog = [
       f('status', 'Resultado', 'select', { options: [['published', 'Publicado'], ['failed', 'Falhou'], any('Publicado ou falhou')] }),
       f('network', 'Rede', 'select', { options: [any('Qualquer rede'), ...socialNetworks] }),
       f('categoryId', 'Categoria', 'ref', { source: 'socialCategories', empty: 'Qualquer categoria' })
+    ] }
+  ] },
+  // Conteúdo automático (Marketing → Conteúdo automático): o horário que abre o dia, a pesquisa pronta e o card que mudou de coluna. Sem contato.
+  { group: 'Conteúdo', items: [
+    { type: 'daily_schedule', label: 'Horário do dia', icon: 'clock', scheduled: true, description: 'Uma vez por dia (ou só nos dias úteis, ou num dia da semana), no horário escolhido, no fuso da subconta. Não tem contato: use ações que não precisam de contato, como Pesquisar pautas do dia. {{trigger.date}} traz a data.', fields: [
+      f('frequency', 'Frequência', 'select', { options: [['daily', 'Todo dia'], ['weekdays', 'Dias úteis (segunda a sexta)'], ['weekly', 'Toda semana']] }),
+      f('weekday', 'Dia da semana', 'select', { options: weekdays, when: { frequency: 'weekly' } }),
+      f('time', 'Horário', 'time', { value: '07:00' })
+    ] },
+    { type: 'content_radar_ready', label: 'Pesquisa do dia pronta', icon: 'spark', description: 'Quando a pesquisa do dia termina e grava as pautas em Marketing → Conteúdo automático (pela automação, pela tela ou pelo chat). Não tem contato. Use {{trigger.topics}} (quantas pautas), {{trigger.best}} (a mais quente) e {{trigger.heat}} (o calor dela, de 0 a 100).', fields: [
+      f('minHeat', 'Só se a pauta mais quente tiver calor de pelo menos', 'number', { min: 0, max: 100, value: 0 })
+    ] },
+    { type: 'content_card_moved', label: 'Card de conteúdo mudou de coluna', icon: 'flow', description: 'Quando um card do quadro de Conteúdo automático muda de coluna, pela tela, pelo chat ou pela IA. Não tem contato. Use {{trigger.number}}, {{trigger.title}}, {{trigger.from}} e {{trigger.to}}; {{trigger.cardId}} vai para Montar arte na Prancheta.', fields: [
+      f('to', 'Foi para a coluna', 'select', { options: [any('Qualquer coluna'), ...contentColumns] }),
+      f('format', 'Formato', 'select', { options: [any('Qualquer formato'), ...contentFormats] })
     ] }
   ] },
   { group: 'Agendamentos', items: [
@@ -528,55 +535,6 @@ export const actionCatalog = [
     { type: 'manual_whatsapp', label: 'Ação manual: WhatsApp', icon: 'whatsapp', fields: [f('body', 'Mensagem sugerida', 'textarea', { required: true, placeholder: 'Oi {{contact.first_name}}, …' }), f('assignee', 'Responsável', 'text')] },
     { type: 'manual_call', label: 'Ação manual: ligação', icon: 'phone', fields: [f('body', 'Instruções', 'textarea', { required: true }), f('assignee', 'Responsável', 'text')] }
   ] },
-  { group: 'Telefonia', items: [
-    { type: 'call', label: 'Ligar para o contato', icon: 'phone', description: 'Liga primeiro para o telefone da equipe e, quando alguém atende, completa a ligação com o contato, mostrando o número do Graao. A ligação aparece em Conversas e no relatório de ligações e dispara Ligação terminou.', fields: [
-      f('numberId', 'Ligar pelo número', 'ref', { source: 'phoneNumbers', required: true, empty: 'Escolha o número' }),
-      f('agentPhone', 'Telefone da equipe (vazio: o encaminhamento do número)', 'text', { placeholder: '(11) 99999-0000' })
-    ] },
-    { type: 'voicemail_drop', label: 'Deixar recado por ligação', icon: 'phone', description: 'Liga para o contato e, quando cai na caixa postal (ou alguém atende), fala o texto ou toca o áudio e desliga.', fields: [
-      f('numberId', 'Ligar pelo número', 'ref', { source: 'phoneNumbers', required: true, empty: 'Escolha o número' }),
-      f('kind', 'Recado', 'select', { options: [['say', 'Texto falado'], ['play', 'Arquivo de áudio (MP3)']] }),
-      f('message', 'Texto do recado (aceita variáveis)', 'textarea', { when: { kind: 'say' }, placeholder: 'Oi, {{contact.first_name}}! Aqui é da {{workspace.name}}…' }),
-      f('url', 'Endereço do áudio (https)', 'text', { when: { kind: 'play' }, placeholder: 'https://…/recado.mp3' })
-    ] },
-    { type: 'dialer_add', label: 'Adicionar ao discador', icon: 'phone', description: 'Coloca o contato na fila do discador (Conversas → Discador), para a equipe ligar em sequência. Contatos sem telefone ou em não perturbe ficam de fora.', fields: [] },
-    { type: 'voice_ai_call', label: 'Ligação do Voice AI', icon: 'spark', description: 'Um agente de IA publicado liga para o contato e conversa por voz, com a base de conhecimento dele e o objetivo desta etapa. Pode transferir para a equipe, encerrar ou marcar um horário do serviço escolhido. A transcrição vai para Conversas e dispara Ligação do Voice AI terminou. Usa a OpenAI de quem salvou o fluxo.', fields: [
-      f('numberId', 'Ligar pelo número', 'ref', { source: 'phoneNumbers', required: true, empty: 'Escolha o número' }),
-      f('agentId', 'Agente (publicado)', 'ref', { source: 'agents', required: true, empty: 'Escolha o agente' }),
-      f('goal', 'Objetivo da ligação (aceita variáveis)', 'textarea', { placeholder: 'Confirme a consulta de {{contact.first_name}} amanhã e ofereça remarcar se precisar.' }),
-      f('welcome', 'Primeira fala (vazio: o agente começa sozinho)', 'text', { placeholder: 'Oi, {{contact.first_name}}! Aqui é da {{workspace.name}}.' }),
-      f('voice', 'Voz', 'select', { options: [['Polly.Camila', 'Camila (pt-BR)'], ['Polly.Vitoria', 'Vitória (pt-BR)'], ['Polly.Thiago', 'Thiago (pt-BR)'], ['Polly.Lupe', 'Lupe (es)'], ['Polly.Joanna', 'Joanna (en)']] }),
-      f('transfer', 'Transferir para (telefone da equipe, opcional)', 'text', { placeholder: '(11) 99999-0000' }),
-      f('serviceId', 'Marcar horários do serviço (opcional)', 'ref', { source: 'services', empty: 'Não marcar horários' }),
-      f('maxMinutes', 'Duração máxima (minutos)', 'number', { value: 10, min: 1, max: 15 })
-    ] },
-    { type: 'phone_validate', label: 'Validar telefone', icon: 'check', description: 'Consulta o telefone do contato (Twilio Lookup): se o número existe e o tipo de linha. Guarda em {{vars.telefone_status}} (valid ou invalid) e {{vars.telefone_tipo}} e dispara Telefone validado.', fields: [
-      f('invalidTag', 'Etiqueta para número inválido (opcional)', 'text', { placeholder: 'Telefone inválido' })
-    ] },
-    { type: 'ivr_say', label: 'URA: falar ou tocar', icon: 'phone', description: `Fala um texto ou toca um áudio para quem ligou e segue para a próxima etapa. Só funciona em fluxos que começam por Início da URA, durante a ligação.`, fields: [
-      f('kind', 'O quê', 'select', { options: [['say', 'Texto falado'], ['play', 'Arquivo de áudio (MP3)']] }),
-      f('message', 'Texto (aceita variáveis)', 'textarea', { when: { kind: 'say' }, placeholder: 'Olá! Você ligou para a {{workspace.name}}.' }),
-      f('url', 'Endereço do áudio (https)', 'text', { when: { kind: 'play' } })
-    ] },
-    { type: 'ivr_gather', label: 'URA: coletar dígitos', icon: 'phone', description: `Fala o menu e espera a pessoa digitar no teclado. Os dígitos ficam em {{vars.nome}}: use Se / Senão para cada opção. Sem resposta, a variável fica vazia. Só funciona em fluxos que começam por Início da URA, durante a ligação.`, fields: [
-      f('message', 'Menu falado', 'textarea', { required: true, placeholder: 'Digite 1 para vendas, 2 para suporte.' }),
-      f('digits', 'Quantos dígitos', 'number', { value: 1, min: 1, max: 10 }),
-      f('timeout', 'Esperar até (segundos)', 'number', { value: 6, min: 3, max: 30 }),
-      f('variable', 'Guardar os dígitos na variável', 'text', { required: true, value: 'ivr_digitos' })
-    ] },
-    { type: 'ivr_connect', label: 'URA: transferir ligação', icon: 'phone', description: `Toca nos telefones da equipe (um por linha, todos ao mesmo tempo) e conecta quem atender. O resultado fica em {{vars.ivr_transferencia}} (completed, no-answer, busy). Só funciona em fluxos que começam por Início da URA, durante a ligação.`, fields: [
-      f('to', 'Telefones (um por linha)', 'textarea', { required: true, placeholder: '(11) 99999-0000' }),
-      f('timeout', 'Tocar por (segundos)', 'number', { value: 20, min: 5, max: 60 }),
-      f('record', 'Gravar a conversa', 'select', { options: [['no', 'Não'], ['yes', 'Sim']] })
-    ] },
-    { type: 'ivr_record', label: 'URA: gravar recado', icon: 'phone', description: `Fala o aviso e grava o recado depois do bipe. O recado vai para Conversas e o link fica em {{vars.ivr_gravacao}}. Só funciona em fluxos que começam por Início da URA, durante a ligação.`, fields: [
-      f('message', 'Aviso antes do bipe', 'textarea', { placeholder: 'Deixe seu recado após o sinal.' }),
-      f('maxLength', 'Duração máxima (segundos)', 'number', { value: 120, min: 10, max: 600 })
-    ] },
-    { type: 'ivr_hangup', label: 'URA: desligar', icon: 'phone', description: `Fala uma despedida (opcional) e encerra a ligação. As etapas seguintes que não são de URA continuam. Só funciona em fluxos que começam por Início da URA, durante a ligação.`, fields: [
-      f('message', 'Despedida (opcional)', 'textarea', { placeholder: 'Obrigado pela ligação!' })
-    ] }
-  ] },
   { group: 'CRM e pagamentos', items: [
     { type: 'create_task', label: 'Criar tarefa', icon: 'check', fields: [f('title', 'Título', 'text', { required: true }), f('dueDays', 'Prazo em dias', 'number', { min: 0, max: 365, value: 1 }), f('owner', 'Responsável', 'text')] },
     { type: 'create_opportunity', label: 'Criar ou atualizar oportunidade', icon: 'leads', fields: [f('title', 'Nome', 'text', { required: true, value: '{{contact.name}}' }), f('stageId', 'Etapa', 'ref', { source: 'stages', required: true }), f('value', 'Valor (R$)', 'number', { min: 0, value: 0 })] },
@@ -646,6 +604,29 @@ export const actionCatalog = [
     { type: 'meta_audience', label: 'Público personalizado da Meta', icon: 'users', description: 'Inclui ou tira o contato (e-mail e telefone com hash SHA-256) de um público personalizado da Meta, para anunciar para ele ou excluí-lo dos anúncios. O ID do público fica no Gerenciador de Públicos. Precisa do Meta Ads conectado em Marketing → Anúncios.', fields: [
       f('op', 'O que fazer', 'select', { options: [['add', 'Incluir no público'], ['remove', 'Tirar do público']] }),
       f('audienceId', 'ID do público personalizado', 'text', { required: true, placeholder: 'ex.: 23851234567890123' })
+    ] },
+    { type: 'live_show_alert', label: 'Mostrar alerta na live', icon: 'play', description: 'Coloca uma mensagem na tela do OBS de uma live ao vivo, como um SuperChat sem valor (não entra na arrecadação, na meta nem no ranking). Aceita variáveis, como "{{contact.first_name}} acabou de se inscrever!". Não precisa de contato.', fields: [
+      f('liveId', 'Live', 'ref', { source: 'lives', required: true, empty: 'Escolha a live' }),
+      f('name', 'Título do alerta', 'text', { placeholder: 'ex.: Novo inscrito (vazio = nome da live)' }),
+      f('message', 'Mensagem', 'textarea', { required: true, placeholder: 'ex.: {{contact.first_name}} acabou de comprar o curso!' }),
+      f('pin', 'Fixar na tela', 'select', { options: [['no', 'Não, só o alerta'], ['yes', 'Sim, fixar até trocar']] })
+    ] }
+  ] },
+  // Conteúdo automático: as três etapas do kit (pesquisa, copy e arte). Gravam no quadro de conteúdo; nada é postado.
+  { group: 'Conteúdo', items: [
+    { type: 'content_research', label: 'Pesquisar pautas do dia', icon: 'spark', ai: true, fixedVars: true, description: 'A IA pesquisa na web as notícias e discussões do dia para o perfil de conteúdo da subconta (Marketing → Conteúdo automático), dá a cada pauta uma nota de calor de 0 a 100, sempre com fonte e data, e grava a pesquisa. As pautas mais quentes viram ideias no quadro. Nada é postado. Guarda {{vars.pesquisa_pautas}}, {{vars.pesquisa_melhor}}, {{vars.pesquisa_calor}} e {{vars.ideias_criadas}}. Usa a OpenAI de quem salvou o fluxo.', fields: [
+      f('topics', 'Quantas pautas pesquisar', 'number', { min: 3, max: 10, value: 7 }),
+      f('ideaHeat', 'Virar ideia no quadro a partir do calor', 'number', { min: 0, max: 100, value: 70 }),
+      f('maxIdeas', 'No máximo quantas ideias novas', 'number', { min: 0, max: 5, value: 3 })
+    ] },
+    { type: 'content_write', label: 'Escrever posts do dia', icon: 'spark', ai: true, fixedVars: true, description: 'A IA escolhe as melhores pautas (primeiro as ideias priorizadas do quadro, depois a pesquisa do dia) e escreve os posts no tom do perfil de conteúdo e das lições: gancho, slides, legenda e fontes. Os cards vão para Texto para aprovar; nada é postado. Respeita a meta de posts por dia. Guarda {{vars.cards_escritos}} (os números dos cards). Usa a OpenAI de quem salvou o fluxo.', fields: [
+      f('count', 'Quantos posts (0 = a meta do perfil)', 'number', { min: 0, max: 5, value: 0 }),
+      f('minHeat', 'Só pautas da pesquisa com calor de pelo menos', 'number', { min: 0, max: 100, value: 60 })
+    ] },
+    { type: 'content_art', label: 'Montar arte na Prancheta', icon: 'spark', ai: true, fixedVars: true, description: 'Monta o carrossel de um card aprovado na Prancheta, num frame de carrossel com um slide de 1080 × 1350 para cada parte: texto em camadas editáveis, cores, fontes e estilo visual da marca. Imagens geradas por IA são pagas: a automação só gera com a permissão ligada no perfil de conteúdo (Arte → As automações podem gerar imagens pagas); sem ela, monta sem imagem e avisa no card. O card vai para Pronto para postar e a pessoa confere antes de mandar ao Planejador social. Guarda {{vars.arte_link}} e {{vars.arte_id}}. Usa a OpenAI de quem salvou o fluxo.', fields: [
+      f('card', 'Card (número ou id, aceita variáveis)', 'text', { required: true, value: '{{trigger.cardId}}' }),
+      f('images', 'Imagens com IA', 'select', { options: [any('Como no perfil de conteúdo'), ...artImageModes] }),
+      f('quality', 'Qualidade das imagens', 'select', { options: [any('Como no perfil de conteúdo'), ...artQualities] })
     ] }
   ] },
   { group: 'IA', items: [
@@ -793,7 +774,19 @@ actionCatalog.push(...connectorActionGroups());
 export const allTriggers = triggerCatalog.flatMap(group => group.items.map(item => ({ ...item, group: group.group })));
 export const allActions = actionCatalog.flatMap(group => group.items.map(item => ({ ...item, group: group.group })));
 export const triggerSpec = type => allTriggers.find(item => item.type === type);
+// A telefonia saiu do graao (ligações, URA, discador, Voice AI e consulta de número). Os fluxos antigos guardam
+// essas etapas e gatilhos: o editor mostra cada um com o selo "Removida", a etapa responde erro e o gatilho não dispara.
+export const removedSteps = {
+  call_details: 'Ligação terminou', dialer_disposition: 'Resultado do discador', voice_ai_ended: 'Ligação do Voice AI terminou',
+  phone_validated: 'Telefone validado', ivr_call: 'Início da URA',
+  call: 'Ligar para o contato', voicemail_drop: 'Deixar recado por ligação', dialer_add: 'Adicionar ao discador', voice_ai_call: 'Ligação do Voice AI',
+  phone_validate: 'Validar telefone', ivr_say: 'URA: falar ou tocar', ivr_gather: 'URA: coletar dígitos', ivr_connect: 'URA: transferir ligação',
+  ivr_record: 'URA: gravar recado', ivr_hangup: 'URA: desligar'
+};
 export const actionSpec = type => allActions.find(item => item.type === type);
+// Nome para mostrar: a etapa ou o gatilho de telefonia removido continua com o nome antigo, nunca o código.
+export const stepLabel = type => actionSpec(type)?.label || removedSteps[type] || type;
+export const triggerLabel = type => triggerSpec(type)?.label || removedSteps[type] || type;
 
 // "nome = descrição" lines of the extract action, as variable names the engine can store.
 export const aiVariableName = value => String(value || '').trim().toLowerCase().normalize('NFD').replace(/\p{Diacritic}/gu, '').replace(/[^\w]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40);
@@ -874,6 +867,7 @@ export function stepSummary(step, s) {
     case 'loop': return c.mode === 'count' ? `${c.times || 0} vez(es)` : `Cada item de ${String(c.items || '').slice(0, 40) || '…'}`;
     case 'drip': return `${c.batch || 0} a cada ${c.amount || 1} ${({ minutes: 'min', hours: 'h', days: 'dia(s)' })[c.unit || 'hours']}`;
     case 'register_event': return ref('communityEvents', c.eventId);
+    case 'live_show_alert': return [ref('lives', c.liveId), c.pin === 'yes' ? 'fixado' : ''].filter(Boolean).join(' · ');
     case 'grant_channel_access': case 'revoke_channel_access': return ref('privateChannels', c.channel);
     case 'grant_offer': case 'revoke_offer': return ref('offers', c.offerId);
     case 'community_points': return [ref('communities', c.communityId), c.points ? `${c.points > 0 ? '+' : ''}${c.points} pts` : ''].filter(Boolean).join(' · ');
@@ -885,6 +879,9 @@ export function stepSummary(step, s) {
     case 'company_clear': return ({ all: 'Todos os campos', contact: 'Telefone, e-mail e site', address: 'Endereço completo' })[c.field] || c.field || '';
     case 'email_verify': return c.invalidTag ? `Inválido → tag ${c.invalidTag}` : '→ vars.email_status';
     case 'marketing_audit': return `→ vars.${c.variable || 'auditoria'}`;
+    case 'content_research': return `${c.topics || 7} pautas · ideia a partir de ${c.ideaHeat ?? 70}`;
+    case 'content_write': return Number(c.count) ? `${c.count} post(s)` : 'meta do perfil';
+    case 'content_art': return [String(c.card || '').startsWith('{{') ? 'card do gatilho' : `card ${c.card || '…'}`, (artImageModes.find(([key]) => key === c.images) || [])[1]].filter(Boolean).join(' · ');
     case 'merge_contact': return `${({ email: 'Mesmo e-mail', phone: 'Mesmo telefone' })[c.by] || 'Mesmo e-mail ou telefone'} · ${c.keep === 'oldest' ? 'mantém o mais antigo' : 'mantém este'}`;
     case 'list_format': return c.variable ? `→ vars.${c.variable}` : '';
     case 'whatsapp_window': return `→ vars.${c.variable || 'janela_whatsapp'}`;
@@ -907,11 +904,6 @@ export function stepSummary(step, s) {
     case 'webhook': return c.url;
     case 'custom_webhook': return [`${c.method || 'POST'} ${c.url || ''}`.trim(), `→ vars.${c.variable || 'resposta'}`].join(' ');
     case 'math': return `${ref('numberFields', c.field)} ${({ add: '+', subtract: '−', multiply: '×', divide: '÷', set: '=' })[c.op] || ''} ${c.number ?? ''}`;
-    case 'voice_ai_call': return [ref('agents', c.agentId), ref('phoneNumbers', c.numberId)].filter(Boolean).join(' · ');
-    case 'call': case 'voicemail_drop': return ref('phoneNumbers', c.numberId);
-    case 'ivr_say': return String(c.kind === 'play' ? c.url : c.message || '').slice(0, 80);
-    case 'ivr_gather': return `${String(c.message || '').slice(0, 50)} → vars.${c.variable || 'ivr_digitos'}`;
-    case 'ivr_connect': return String(c.to || '').split('\n').filter(Boolean).join(', ').slice(0, 80);
     default: return String(c.body || c.user || c.status || '').slice(0, 80);
   }
 }

@@ -5,11 +5,11 @@ import { blank, execute } from '../model.mjs';
 import { makeServer } from '../server.mjs';
 import { encryptPayload, pushSubscription, vapidHeader, vapidKeys } from '../web-push.mjs';
 import { blankAgency, hydrateAgency } from '../agency-model.mjs';
-import { mobileConfig, mobileOf, storePackage } from '../agency-mobile.mjs';
+import { mobileConfig, mobileOf } from '../agency-mobile.mjs';
 import { defaultTheme } from '../ui/community-data.js';
 import { actionSpec } from '../ui/workflow-data.js';
 
-// App mobile white-label (6.6) and push notifications: the installable app, its app mode, the store package and
+// App mobile white-label (6.6) and push notifications: the installable app, its app mode, and
 // Web Push (RFC 8291 encryption, RFC 8292 VAPID), checked by decrypting and verifying as a browser would.
 const b64u = buffer => Buffer.from(buffer).toString('base64url');
 const PNG = `data:image/png;base64,${Buffer.from('\x89PNG\r\n\x1a\nicone').toString('base64')}`;
@@ -73,16 +73,9 @@ test('Push in the sub-account: subscriptions, new-message alerts for the team an
   assert.equal(s.pushSubscriptions.length, 0);
 });
 
-test('Store package: what is missing, the Bubblewrap manifest and the Digital Asset Links', () => {
-  const agency = { mobileApp: { appName: 'Agência Sol', primary: '#ff6600', accent: '#222222', loginTitle: 'Bem-vindo', hidden: [], order: ['conversations'], custom: [] } };
-  const draft = storePackage(mobileOf(agency), 'agency', 'https://app.graao.test');
-  assert.equal(draft.ready, false);
-  assert.ok(draft.missing.includes('publicar o app'));
-  Object.assign(agency.mobileApp, { icon: PNG, status: 'published', version: 3, store: { developer: 'Sol Ltda', supportEmail: 'oi@sol.test', supportUrl: '', privacyUrl: 'https://sol.test/privacidade',
-    androidPackage: 'br.com.sol.app', iosBundle: 'br.com.sol.app', fingerprints: ['AA:'.repeat(31) + 'AA'], domain: 'app.sol.test' } });
-  const pack = storePackage(mobileOf(agency), 'agency', 'https://app.graao.test');
-  assert.deepEqual([pack.ready, pack.host, pack.twaManifest.packageId, pack.twaManifest.appVersionCode, pack.twaManifest.startUrl], [true, 'app.sol.test', 'br.com.sol.app', 3, '/mobile/agency/?source=app']);
-  assert.deepEqual(pack.assetlinks[0].target.sha256_cert_fingerprints, ['AA:'.repeat(31) + 'AA']);
+test('An app saved with store data drops it: the app is installed only from the browser', () => {
+  const state = { mobileApp: { appName: 'Agência Sol', store: { developer: 'Sol Ltda', androidPackage: 'br.com.sol.app', fingerprints: [] } } };
+  assert.equal('store' in mobileOf(state), false);
 });
 
 test('An app saved before themes, Início and cover keeps its color, order, hidden modules and links', () => {
@@ -114,8 +107,8 @@ test('Server: the agency publishes the app; install page, manifest, worker and a
   assert.equal((await fetch(`${base}/mobile/agency/`)).status, 404, 'not before publishing');
   await agencyAct({ type: 'mobile-app', data: { appName: 'Agência Sol', loginTitle: 'Bem-vindo', primary: '#ff6600', accent: '#222222', order: ['conversations', 'contacts', 'calendars', 'payments', 'dashboard', 'opportunities', 'reputation'], hidden: ['reputation'], custom: [{ label: 'Ajuda', url: 'https://ajuda.sol.test' }] } });
   assert.match((await agencyAct({ type: 'mobile-app-publish' })).body.error, /ícone/);
-  assert.match((await agencyAct({ type: 'mobile-app-store', data: { androidPackage: 'pacote inválido' } })).body.error, /br\.com\.agencia\.app/);
-  assert.equal((await agencyAct({ type: 'mobile-app-store', data: { icon: PNG, icon192: PNG, icon512: PNG, developer: 'Sol', androidPackage: 'br.com.sol.app', fingerprints: `${'BB:'.repeat(31)}BB`, domain: 'https://app.sol.test/' } })).status, 200);
+  assert.match((await agencyAct({ type: 'mobile-app-icon', data: { icon: 'data:text/html;base64,AAAA' } })).body.error, /PNG/);
+  assert.equal((await agencyAct({ type: 'mobile-app-icon', data: { icon: PNG, icon192: PNG, icon512: PNG } })).status, 200);
   assert.equal((await agencyAct({ type: 'mobile-app-publish' })).status, 200);
 
   const page = await fetch(`${base}/mobile/agency/`);
@@ -156,10 +149,7 @@ test('Server: the agency publishes the app; install page, manifest, worker and a
   assert.equal(worker.headers.get('service-worker-allowed'), '/mobile/agency/');
   assert.match(await worker.text(), /showNotification/);
   assert.equal((await fetch(`${base}/mobile/agency/icon-192.png`)).headers.get('content-type'), 'image/png');
-  const pack = (await call('/api/mobile-app/package')).body;
-  assert.deepEqual([pack.host, pack.twaManifest.packageId], ['app.sol.test', 'br.com.sol.app']);
-  const links = await fetch(`${base}/.well-known/assetlinks.json`, { headers: { 'X-Forwarded-Host': 'app.sol.test' } });
-  assert.equal((await links.json())[0].target.package_name, 'br.com.sol.app');
+  assert.equal((await fetch(`${base}/.well-known/assetlinks.json`)).status, 404, 'no store links');
 
   // The member turns notifications on in app mode; a workflow notifies the team; a dead device is removed.
   assert.equal((await call('/api/push/key')).body.key, keys.publicKey);

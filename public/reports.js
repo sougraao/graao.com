@@ -1,4 +1,5 @@
 import { icon } from './icons.js';
+import { clientOrigin } from './app-link.js';
 import { h, fmt, tabs } from './screens.js';
 import { tr } from './i18n.js';
 import { reportWidget } from './dashboard.js';
@@ -116,7 +117,7 @@ const shareActive = report => Boolean(report?.share?.id && (!report.share.expire
 // Share link + e-mail schedule of one saved report. Both act on the saved record, not the draft.
 function shareMarkup(c, report) {
   const zone = c.s.profile.timezone, active = shareActive(report), s = report.schedule;
-  const link = active ? `${location.origin}/relatorio/${c.workspace}/${report.share.id}` : '';
+  const link = active ? `${clientOrigin(c)}/relatorio/${c.workspace}/${report.share.id}` : '';
   const message = `Segue o relatório “${report.name}”${c.s.profile.name ? ` de ${c.s.profile.name}` : ''}, com os dados atualizados: ${link}`;
   const shareForm = `<form data-form="report:share" data-id="${h(report.id)}" class="report-share-form">
     <h3>Link público</h3>
