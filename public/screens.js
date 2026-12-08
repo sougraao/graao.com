@@ -44,7 +44,6 @@ import { affiliatesScreen } from './affiliates.js';
 import { adsReportScreen, adsScreen, reportingAdsTabs } from './ads.js';
 import { brandScreen } from './brand.js';
 import { loyaltyScreen } from './loyalty.js';
-import { contentStudioScreen } from './content-studio.js';
 import { preferencesScreen } from './preferences.js';
 import { walletScreen } from './wallet.js';
 import { labsScreen } from './labs.js';
@@ -287,14 +286,18 @@ function payments(c){
     content: `<div class="metrics three"><div class="surface metric"><span>Saldo em aberto</span><b>${mt(s.invoices.filter(x=>x.status==='Open').reduce((a,r)=>a+r.value,0),c)}</b></div><div class="surface metric"><span>Pagamentos registrados</span><b>${mt(c.m.invoicesPaid,c)}</b></div><div class="surface metric"><span>Total de faturas</span><b>${s.invoices.length}</b></div></div>${gatewayStrip(c)}<div class="toolbar">${search(c.query,'Buscar faturas…')}</div>`+table(['Fatura','Contato','Valor','Vencimento','Status','Cobrança',''],records.map(r=>row([`<b>${h(r.title)}</b>`,h(name(r.contactId,c)),mt(r.value,c),date(r.due,c),badge(...invoiceStateLabels[invoicePaymentState(r)]),invoicePayCell(r,c)],'invoices',r.id)),empty('Nenhuma fatura registrada','Crie uma fatura e cobre por Pix ou cartão com o AbacatePay, ou marque o pagamento manualmente.','pay'))
   });
 }
+/**
+ * Endereços que mudaram de lugar: o conteúdo automático saiu de Marketing e mora na Produção (Post para redes), nas
+ * Automações e em Marketing → Marca. Devolve para onde ir, ou '' quando o endereço continua valendo.
+ */
+export const movedRoute = (key, tab) => key === 'marketing' && tab === 'content' ? '#production' : '';
 function marketing(c){
   const t=c.tab||'social';
-  const marketingTabs = [['social','Planejador social'],['content','Conteúdo automático'],['events','Eventos'],['email','E-mails'],['countdown','Contadores'],['affiliates','Afiliados'],['ads','Anúncios'],['loyalty','Fidelidade'],['brand','Marca']];
+  const marketingTabs = [['social','Planejador social'],['events','Eventos'],['email','E-mails'],['countdown','Contadores'],['affiliates','Afiliados'],['ads','Anúncios'],['loyalty','Fidelidade'],['brand','Marca']];
   if(t==='affiliates') return affiliatesScreen(c,{ marketingTabs });
   if(t==='ads') return adsScreen(c,{ marketingTabs });
   if(t==='brand') return brandScreen(c,{ marketingTabs });
   if(t==='loyalty') return loyaltyScreen(c,{ marketingTabs });
-  if(t==='content') return contentStudioScreen(c,{ marketingTabs });
   if(t==='social') return socialPlanner(c,{ pageShell, utabs, marketingTabs });
   if(t==='events') return eventPlanner(c,{ pageShell, utabs, marketingTabs });
   if(t==='countdown') return countdownScreen(c,{ marketingTabs });

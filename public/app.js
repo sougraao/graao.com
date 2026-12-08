@@ -2,7 +2,7 @@ import {tabAccountId} from './account-guard.js';
 import {askLabels, askTitle} from './account-ask-data.js';
 import {rodapeHtml} from './rodape.js';
 import {icon as i, logo, brandName, bootScreen, domainBrand, rememberBrand} from './icons.js';
-import {nav,h,avatar,screens,publicView,money,fitLogo,setTabGate} from './screens.js';
+import {nav,h,avatar,screens,publicView,money,fitLogo,setTabGate,movedRoute} from './screens.js';
 import { mergeState, stateMarks } from './state-diff.js';
 import { chatScope, conversationSections, manualQueue, manualType, slaRecords, SLA_CHANNELS } from './conversations.js';
 import { createInboxFollower, patchInbox } from './inbox-live.js';
@@ -55,7 +55,6 @@ import { installCertificates } from './certificates.js';
 import { installTickets } from './tickets.js';
 import { installSequences } from './sequences.js';
 import { installLoyalty } from './loyalty.js';
-import { installContentStudio } from './content-studio.js';
 import { installScheduling } from './scheduling.js';
 import { installMeetings } from './meetings.js';
 import { installSeo } from './seo.js';
@@ -271,7 +270,7 @@ const inboxContext=()=>({c,mutate,render,flash,dialog,close});
 // A resposta traz só as partes do estado que mudaram (ui/state-diff.js): as impressões vão com o comando.
 async function mutate(command){ const workspace=c.workspace;const d=await api(url('/api/action'),{...command,stateMarks:stateMarks(c.s)});if(workspace===c.workspace){c.s=d.changes?mergeState(c.s,d.changes,d.drop):d.state;c.m=d.metrics;}return d.id; }
 const go=(view,tab='')=>{const next=`#${view}${tab?`/${tab}`:''}`; if(location.hash===next) route(); else location.hash=next;};
-const validTabs={media:['trash','folder'],launchpad:['initial','marketing','sales','website','commerce'],contacts:crmTabs.contacts.map(t=>t[0]),conversations:['all','unread','recent','starred',...conversationSections],calendars:['calendar','appointments','services','resources','field','booking','meetings'],opportunities:crmTabs.opportunities.map(t=>t[0]),automation:['workflows','folder','smart','review','deleted','overview','builder','settings','enrollments','logs'],payments:[...crmTabs.payments.map(t=>t[0]),'document','estimate',...invoiceTabs],sites:['funnels','websites','forms','submissions','funnel','form','form-analytics','surveys','survey-analytics','survey-submissions','quizzes','quiz-analytics','quiz-submissions','chat-widget','chat-insights','chat','blogs','blog','post','blog-settings','stores','store','webinars','webinar','lives','live','qr-codes','qr','analytics','editor','build'],marketing:['social','content','events',...emailTabs,'countdown','affiliates','ads','loyalty','brand','prancheta'],prancheta:['files','editor','templates'],memberships:['portal','portal-members','portal-settings','courses','course','communities','community','offers','certificates'],reporting:['reports','attribution','google-ads','meta-ads','overview','calls','snapshots','new','editor'],studio:['recent','projects','starred','templates','project','build'],reputation:reputationTabs,production:productionTabs,'ai-agents':['agent','edit','knowledge','base','templates','logs','usage'],settings:crmTabs.settings.map(t=>t[0])};
+const validTabs={media:['trash','folder'],launchpad:['initial','marketing','sales','website','commerce'],contacts:crmTabs.contacts.map(t=>t[0]),conversations:['all','unread','recent','starred',...conversationSections],calendars:['calendar','appointments','services','resources','field','booking','meetings'],opportunities:crmTabs.opportunities.map(t=>t[0]),automation:['workflows','folder','smart','review','deleted','overview','builder','settings','enrollments','logs'],payments:[...crmTabs.payments.map(t=>t[0]),'document','estimate',...invoiceTabs],sites:['funnels','websites','forms','submissions','funnel','form','form-analytics','surveys','survey-analytics','survey-submissions','quizzes','quiz-analytics','quiz-submissions','chat-widget','chat-insights','chat','blogs','blog','post','blog-settings','stores','store','webinars','webinar','lives','live','qr-codes','qr','analytics','editor','build'],marketing:['social','events',...emailTabs,'countdown','affiliates','ads','loyalty','brand','prancheta'],prancheta:['files','editor','templates'],memberships:['portal','portal-members','portal-settings','courses','course','communities','community','offers','certificates'],reporting:['reports','attribution','google-ads','meta-ads','overview','calls','snapshots','new','editor'],studio:['recent','projects','starred','templates','project','build'],reputation:reputationTabs,production:productionTabs,'ai-agents':['agent','edit','knowledge','base','templates','logs','usage'],settings:crmTabs.settings.map(t=>t[0])};
 function leaveAgentEditor() {
   if (editor) void editor.flush();
   editor = null;
@@ -327,6 +326,7 @@ function route(){ const [key,tab,project]=location.hash.slice(1).split('/');
     if (initial) { location.replace(initial); return; }
   }
   if (key === 'ask-ai' || key === 'marketplace') { location.hash = '#dashboard'; return; }
+  if (movedRoute(key, tab)) { location.replace(movedRoute(key, tab)); return; }
   // Quem tem só o Chat interno não tem as abas do atendimento: um link antigo (#conversations/tickets) volta para o chat.
   if (key === 'conversations' && tab && !allowedView('client-chats') && allowedView('team-chat')) { location.replace('#conversations'); return; }
   // Minhas demandas de quem abre a agência fica no painel da agência (spec 11.3).
@@ -1458,7 +1458,6 @@ if(viewPath){
   installTickets({ c, mutate, flash, dialog, close, render });
   installSequences({ c, mutate, flash, dialog, close, render });
   installLoyalty({ c, mutate, flash, dialog, close, render });
-  installContentStudio({ c, mutate, flash, dialog, close, render, load });
   installScheduling({ c, mutate, flash, dialog, close, render });
   installMeetings({ c, mutate, flash, dialog, close, render });
   installPreferences({ c, mutate, flash, render });

@@ -135,3 +135,13 @@ test('O painel da pesquisa roda agora e não oferece de novo a pauta que já vir
   assert.match(items[1], /06\/12\/2026/);
   assert.match(researchPanelHtml(c, null), /Pesquisar agora/);
 });
+
+test('Marketing não tem mais a aba Conteúdo automático', async () => {
+  const { movedRoute, screens } = await import('../ui/screens.js');
+  const html = screens.marketing({ s: blank('Clínica'), tab: 'countdown', access: { modules: null }, features: {} });
+  assert.match(html, /Planejador social/);
+  assert.doesNotMatch(html, /Conteúdo automático/);
+  assert.equal(movedRoute('marketing', 'content'), '#production', 'o endereço antigo leva à Produção');
+  assert.equal(movedRoute('marketing', 'brand'), '');
+  assert.equal(movedRoute('production', ''), '');
+});
