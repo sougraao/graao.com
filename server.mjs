@@ -97,6 +97,7 @@ import { MARKETPLACE_DOC_ID, emptyMarketplace, findMarketplaceSetup, hydrateMark
 import { runProspectingAction } from './prospecting-model.mjs';
 import { collectProspectAudit, fetchPage, marketingAuditVars } from './prospect-audit.mjs';
 import { r2FromEnv } from './r2-storage.mjs';
+import { makeMemberAccounts } from './member-accounts.mjs';
 import { mapsEmbedKey, placeSummaries, placesConfigured, placesSearch } from './prospecting-places.mjs';
 import { isGooglePlace } from './ui/prospect-report.js';
 import { osmLookup, osmSearch } from './prospecting-osm.mjs';
@@ -388,7 +389,12 @@ export function makeServer({
     if (privateSpace.test(workspace)) return '';
     try { return await clientOrigin(state || await store.load(workspace)); } catch { return ''; }
   };
-  const clientPortal = makeClientPortal({ ...portalOptions, store, onCourseActivity, onLogin: onPortalLogin, loadState: workspace => store.load(workspace),
+  // A member who signs in gets their account (one per e-mail across the platform); `accounts` is set up below.
+  const onPortalSignIn = async (workspace, memberId) => {
+    const member = (await clientPortal.directory(workspace)).members?.find(row => row.id === memberId);
+    if (member) await accounts.link(workspace, member);
+  };
+  const clientPortal = makeClientPortal({ ...portalOptions, store, onCourseActivity, onLogin: onPortalLogin, onSignIn: onPortalSignIn, loadState: workspace => store.load(workspace),
     extraCourses: (workspace, state, memberId) => community.includedCourses(workspace, state, memberId), linkOrigin: clientOrigin });
   // A member confirmed or paid an event: find or create the contact and fire "Inscrição em evento da comunidade".
   const onEventJoin = async (workspace, { eventId, memberId, paid }) => {
@@ -413,7 +419,8 @@ export function makeServer({
     await change(workspace, { type: 'community-activity', id: groupId, data: { ...data, email: member.email, name: member.name, contactId: member.contactId || '' } });
     flushLater(workspace);
   };
-  const community = makeCommunity({ store, onEventJoin, onMemberJoin, onActivity: onCommunityActivity });
+  const community = makeCommunity({ store, onEventJoin, onMemberJoin, onActivity: onCommunityActivity, onMembership: (workspace, memberId) => accounts.sync(workspace, memberId) });
+  const accounts = makeMemberAccounts({ store, clientPortal, community });
   const liveBus = new EventEmitter();
   liveBus.setMaxListeners(0);
   // A paid SuperChat invoice: unlocks the SuperChat message into the live queue + OBS alert stream.
@@ -2754,7 +2761,7 @@ if (window.opener) { window.opener.postMessage(m, ${JSON.stringify(base)}); wind
   const storePageRoute = createStorePageRoutes({ store, ready, error, publicAccountPolicy, publicPreview, storePath, withPixels });
   const storeApiRoute = createStoreApiRoutes({ store, ready, error, abacate, allowSign, allowTracking, allowPurchase, allowQuote, change, flushLater, payload, publicAccountPolicy, publicBase, clientBase, storeApi });
   const pranchetaRoute = createPranchetaRoutes({ store, error, access, change, changeAgency, loadAgency, payload, requireActiveAccount, workspaceAccess });
-  const portalRoute = createPortalRoutes({ store, auth, ready, root, error, portalApi, portalPage, abacate, change, clientPortal, community, flushLater, grantOffer, payload, publicAccountPolicy, publicBase, clientBase, requireActiveAccount, workspaceAccess, allowVisit });
+  const portalRoute = createPortalRoutes({ store, auth, ready, root, error, portalApi, portalPage, abacate, change, clientPortal, community, accounts, flushLater, grantOffer, payload, publicAccountPolicy, publicBase, clientBase, requireActiveAccount, workspaceAccess, allowVisit });
   const documentRoute = createDocumentRoutes({ store, ready, root, error, workspaceSegment, abacate, allowSign, change, flushLater, payload, publicAccountPolicy, publicBase, clientBase });
   const affiliateRoute = createAffiliateRoutes({ store, ready, error, workspaceSegment, allowSign, change, flushLater, payload, publicAccountPolicy, publicBase, clientBase, referralsOf });
   const offerPageRoute = createOfferPageRoutes({ store, ready, error, workspaceSegment, clientPortal, publicAccountPolicy, withPixels });

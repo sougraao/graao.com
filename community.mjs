@@ -107,9 +107,15 @@ const ranked = (group, groupId, activity, mutate) => doc => {
   return result;
 };
 
-export function makeCommunity({ store, onEventJoin = null, onMemberJoin = null, onActivity = null }) {
+export function makeCommunity({ store, onEventJoin = null, onMemberJoin = null, onActivity = null, onMembership = null }) {
   // Workflows (T.1): posts, comments, join requests and lost access, after the change is saved.
   const announce = async (workspace, groupId, rows) => { for (const row of rows) await onActivity?.(workspace, { groupId, ...row }); };
+  // A member joined, asked, left, paid or was moved by the team: the index of their account follows (never blocks the action).
+  const membershipChanged = async (workspace, memberIds) => {
+    for (const memberId of new Set(memberIds)) {
+      if (memberId) await Promise.resolve(onMembership?.(workspace, memberId)).catch(problem => console.error(`Community membership index (${workspace}): ${problem.message}`));
+    }
+  };
   const docId = workspace => `community-${workspace}`;
   async function load(workspace) {
     try { return await store.load(docId(workspace)); }
@@ -126,10 +132,11 @@ export function makeCommunity({ store, onEventJoin = null, onMemberJoin = null, 
   }
   const groupOf = (state, id) => state.communities.find(row => row.id === id && row.active !== false) || fail('Comunidade não encontrada.', 404);
   const people = portal => new Map((portal?.members || []).map(member => [member.id, member]));
-  // Display names of the portal members, plus their photo (the team account photo, when there is one).
+  // Display names of the portal members, plus their photo: the member account copy (`display`) when there is one, else the
+  // registration name and the team account photo.
   const nameBook = portal => {
     const rows = people(portal);
-    return Object.assign(new Map([...rows].map(([id, row]) => [id, displayName(row)])), { photoOf: id => rows.get(id)?.photo || '' });
+    return Object.assign(new Map([...rows].map(([id, row]) => [id, row.display?.name || displayName(row)])), { photoOf: id => rows.get(id)?.display?.photo || rows.get(id)?.photo || '' });
   };
 
   function postView(state, group, data, post, viewer, names, levels, badges = new Map()) {
@@ -256,6 +263,17 @@ export function makeCommunity({ store, onEventJoin = null, onMemberJoin = null, 
     const { id, name, description, cover, visibility, access, trialDays, theme, memberCount, postCount, style, pattern, category, testimonialCount: quotes } = groupHeader(state, group, data);
     const testimonials = quotes && directory ? visitorTestimonials(data, nameBook(await directory())) : [];
     return { id, name, description, cover, visibility, access, trialDays, theme, memberCount, postCount, style, pattern, category, testimonials };
+  }
+
+  // The member's rows for the account index: each active community where they are in, asked to enter or have a plan
+  // invoice waiting.
+  async function membershipRows(workspace, state, memberId) {
+    const doc = await load(workspace);
+    return state.communities.filter(group => group.active !== false).flatMap(group => {
+      const row = doc.groups[group.id]?.members?.[memberId];
+      const status = row?.status === 'active' || row?.status === 'requested' ? row.status : row && row.status !== 'banned' && (row.status === 'pending' || row.pendingInvoiceId) ? 'pending' : '';
+      return status ? [{ workspaceId: workspace, communityId: group.id, memberId, status, communityName: group.name, workspaceName: state.profile?.name || '', joinedAt: row.joinedAt || '' }] : [];
+    });
   }
 
   async function read(workspace, state, portal, member, groupId, options) {
@@ -397,6 +415,7 @@ export function makeCommunity({ store, onEventJoin = null, onMemberJoin = null, 
     if (joined) await onEventJoin?.(workspace, joined);
     if (welcomed) await onMemberJoin?.(workspace, { groupId, memberId: member.id });
     await announce(workspace, groupId, activity);
+    if (action === 'join' || action === 'leave') await membershipChanged(workspace, [member.id]);
     return result;
   }
 
@@ -419,6 +438,7 @@ export function makeCommunity({ store, onEventJoin = null, onMemberJoin = null, 
       if (!row) data.members[memberId] = { role: 'member', status: 'pending', joinedAt: new Date().toISOString(), answers, pendingInvoiceId: invoiceId };
       else row.pendingInvoiceId = invoiceId;
     });
+    await membershipChanged(workspace, [memberId]);
   }
   async function grantPlan(workspace, state, { communityId, planId, memberId }, invoiceId = '') {
     const group = state.communities.find(row => row.id === communityId), plan = group?.plans?.find(row => row.id === planId);
@@ -432,6 +452,7 @@ export function makeCommunity({ store, onEventJoin = null, onMemberJoin = null, 
       data.members[memberId] = row;
     });
     if (opened) await onMemberJoin?.(workspace, { groupId: communityId, memberId });
+    await membershipChanged(workspace, [memberId]);
     return true;
   }
 
@@ -624,6 +645,7 @@ export function makeCommunity({ store, onEventJoin = null, onMemberJoin = null, 
     for (const row of added) await onEventJoin?.(workspace, row);
     for (const memberId of welcome) await onMemberJoin?.(workspace, { groupId, memberId });
     await announce(workspace, groupId, activity);
+    if (typeof input.memberId === 'string') await membershipChanged(workspace, [input.memberId]);
     return result;
   }
 
@@ -639,6 +661,7 @@ export function makeCommunity({ store, onEventJoin = null, onMemberJoin = null, 
       }
     });
     for (const groupId of opened) await onMemberJoin?.(workspace, { groupId, memberId });
+    if (opened.length) await membershipChanged(workspace, [memberId]);
     return opened;
   }
 
@@ -654,6 +677,7 @@ export function makeCommunity({ store, onEventJoin = null, onMemberJoin = null, 
       }
     });
     for (const id of revoked) await announce(workspace, id, [{ event: 'revoked', memberId, reason: 'workflow' }]);
+    if (removed.length) await membershipChanged(workspace, [memberId]);
     return removed;
   }
 
@@ -713,5 +737,5 @@ export function makeCommunity({ store, onEventJoin = null, onMemberJoin = null, 
     return outcome;
   }
 
-  return { home, preview, read, includedCourses, act, admin, enroll, unenroll, grantPoints, channelAccess, registerEvent, reserve, markPending, grantTicket, dueReminders, reservePlan, markPlanPending, grantPlan, dueNewsletters };
+  return { home, preview, read, includedCourses, act, admin, enroll, unenroll, grantPoints, channelAccess, registerEvent, reserve, markPending, grantTicket, dueReminders, reservePlan, markPlanPending, grantPlan, dueNewsletters, membershipRows };
 }

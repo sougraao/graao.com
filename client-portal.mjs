@@ -68,7 +68,7 @@ function person(doc, address) {
 export function makeClientPortal({
   store, mailKey = process.env.RESEND_API_KEY, from = process.env.PORTAL_EMAIL_FROM,
   publicOrigin = process.env.PORTAL_PUBLIC_ORIGIN, request = fetch, onCourseActivity = null, loadState = null, onLogin = null, extraCourses = null,
-  linkOrigin = null
+  linkOrigin = null, onSignIn = null
 }) {
   // Courses a member opens beyond their own grants (the Academia of the communities they have access to).
   // { courseId: day access began }; drip lessons of those courses count from that day.
@@ -307,7 +307,7 @@ export function makeClientPortal({
         const link = doc.links.find(row => row.fingerprint === fingerprint && row.expires > now);
         const member = link && doc.members.find(row => row.id === link.memberId && !row.revokedAt);
         if (!member) fail('Este link é inválido, expirou ou já foi usado.', 401);
-        login = { email: member.email, name: member.name || '', contactId: member.contactId || '', first: !member.joinedAt };
+        login = { email: member.email, name: member.name || '', contactId: member.contactId || '', first: !member.joinedAt, memberId: member.id };
         member.joinedAt ||= new Date(now).toISOString();
         doc.links = doc.links.filter(row => row !== link && row.expires > now);
         doc.sessions = doc.sessions.filter(row => row.expires > now);
@@ -315,7 +315,12 @@ export function makeClientPortal({
         return sessionToken;
       });
       // A workflow problem never blocks the sign-in.
-      if (login && !staff) await Promise.resolve(onLogin?.(workspace, login)).catch(problem => console.error(`Portal login trigger (${workspace}): ${problem.message}`));
+      if (login && !staff) {
+        const { memberId, ...trigger } = login;
+        await Promise.resolve(onLogin?.(workspace, trigger)).catch(problem => console.error(`Portal login trigger (${workspace}): ${problem.message}`));
+        // The member account (one per e-mail across the platform): a problem there never blocks the sign-in either.
+        await Promise.resolve(onSignIn?.(workspace, memberId)).catch(problem => console.error(`Portal member account (${workspace}): ${problem.message}`));
+      }
       return result;
     } catch (error) {
       if (error.status === 404 && error.message === 'Workspace not found.') fail('Este link é inválido, expirou ou já foi usado.', 401);
@@ -330,9 +335,12 @@ export function makeClientPortal({
     catch (error) { if (error.status !== 404) throw error; }
   }
 
-  function signedMember(doc, token) {
+  function signedSession(doc, token) {
     const fingerprint = validToken(token) && digest(token);
-    const session = fingerprint && doc.sessions.find(row => row.fingerprint === fingerprint && row.expires > Date.now());
+    return fingerprint && doc.sessions.find(row => row.fingerprint === fingerprint && row.expires > Date.now());
+  }
+  function signedMember(doc, token) {
+    const session = signedSession(doc, token);
     return session && doc.members.find(row => row.id === session.memberId && !row.revokedAt);
   }
 
@@ -529,11 +537,27 @@ export function makeClientPortal({
     requireEnabled(doc);
     const member = signedMember(doc, token);
     if (!member) fail('Entre no portal para acessar a comunidade.', 401);
-    return { doc, member };
+    return { doc, member, staff: Boolean(signedSession(doc, token).staff) };
+  }
+
+  // The member account link and the copy of its name and photo the communities show (never the registration name).
+  // Only these two keys change; `null` removes one.
+  async function updateMember(workspace, memberId, patch = {}) {
+    return change(workspace, doc => {
+      const member = doc.members.find(row => row.id === memberId) || fail('Cliente não encontrado.', 404);
+      if (Object.hasOwn(patch, 'profileId')) {
+        if (patch.profileId) member.profileId = text(patch.profileId, 60); else delete member.profileId;
+      }
+      if (Object.hasOwn(patch, 'display')) {
+        if (patch.display) member.display = { name: text(patch.display.name, 80), photo: text(patch.display.photo, 300) };
+        else delete member.display;
+      }
+      return member;
+    });
   }
 
   // The portal document for staff screens (empty when the portal was never used).
   const directory = async workspace => await load(workspace) || blankPortal();
 
-  return { admin, visit, emailConfigured, exchange, signOut, content, progress, session, directory, enroll, memberOf, revokeCourses };
+  return { admin, visit, emailConfigured, exchange, signOut, content, progress, session, directory, enroll, memberOf, revokeCourses, updateMember };
 }
