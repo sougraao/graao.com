@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { eventView, nextOccurrence, occurrences, REMINDER_BEFORE } from './community-events.mjs';
 import { badgeLabels, badgesOf, communityAnalytics, communityConfig, digestPosts, extendAccess, hasAccess, heldReason, newsletterDue } from './community-config.mjs';
 import { academyView, includedCourseGrants } from './community-academy.mjs';
+import { adminTestimonials, removeTestimonial, reviewTestimonial, testimonialCount, testimonialsView, visitorTestimonials, writeTestimonial } from './community-testimonials.mjs';
 import { defaultLayout, layoutOf, localDay, luckOf, withAcademyTab, withTestimonialsTab } from './ui/community-data.js';
 
 export const communityCollections = ['communities'];
@@ -191,7 +192,7 @@ export function makeCommunity({ store, onEventJoin = null, onMemberJoin = null, 
       // Personality: groups saved before it read as today's look; related groups show only while active.
       style: group.style === 'nostalgic' ? 'nostalgic' : 'modern', pattern: group.pattern || 'none', discussionLayout: layoutOf(group), category: group.category || '',
       related: (group.related || []).map(id => state.communities.find(row => row.id === id && row.active !== false)).filter(Boolean).map(row => ({ id: row.id, name: row.name })),
-      createdAt: group.created || '', createdBy: state.profile?.name || '',
+      createdAt: group.created || '', createdBy: state.profile?.name || '', testimonialCount: testimonialCount(data),
       // Groups saved before the Academia get its tab; it only shows while the academy has courses.
       // Groups saved before the Depoimentos get theirs hidden.
       tabs: withAcademyTab(withTestimonialsTab(group.tabs)).map(tab => tab.key === 'academy' && !group.academy?.courses?.length ? { ...tab, visible: false } : tab),
@@ -228,7 +229,8 @@ export function makeCommunity({ store, onEventJoin = null, onMemberJoin = null, 
     // The luck of the day: one phrase per member per day of the workspace's time zone, for who has access.
     const luck = group.luck?.enabled && allowed ? luckOf({ groupId: group.id, memberId: member.id, day: localDay(Date.now(), state.profile?.timezone || 'America/Sao_Paulo'), phrases: group.luck.phrases }) : '';
     const moderators = Object.entries(data.members).filter(([, row]) => row.status === 'active' && row.role === 'moderator').map(([id]) => names.get(id) || 'Membro').sort((a, b) => a.localeCompare(b));
-    return { ...view, luck, moderators, posts: feed(state, group, data, member.id, names, channelId), events: eventsOf(state, group, data, member.id, names), live: liveBanner(state, data),
+    const testimonials = testimonialsView(data, names, member.id, { moderator: membership?.status === 'active' && membership.role === 'moderator' });
+    return { ...view, luck, moderators, testimonials, posts: feed(state, group, data, member.id, names, channelId), events: eventsOf(state, group, data, member.id, names), live: liveBanner(state, data),
       members: Object.entries(data.members).filter(([, row]) => row.status === 'active')
         .map(([id, row]) => ({ name: names.get(id) || 'Membro', photo: names.photoOf?.(id) || '', role: row.role, joinedAt: row.joinedAt, level: levelOf(scores(group, data).get(id) || 0), badges: badgeLabels(badges.get(id)) }))
         .sort((a, b) => a.name.localeCompare(b.name)),
@@ -248,10 +250,12 @@ export function makeCommunity({ store, onEventJoin = null, onMemberJoin = null, 
   }
 
   // What anyone with the community link sees before entering the portal: who the group is, never its posts or members.
-  async function preview(workspace, state, groupId) {
-    const group = groupOf(state, groupId), doc = await load(workspace);
-    const { id, name, description, cover, visibility, access, trialDays, theme, memberCount, postCount, style, pattern, category } = groupHeader(state, group, doc.groups[groupId] || { members: {}, posts: [] });
-    return { id, name, description, cover, visibility, access, trialDays, theme, memberCount, postCount, style, pattern, category };
+  // Approved testimonials come with the first name only; the portal directory is read just when there are some.
+  async function preview(workspace, state, groupId, directory = null) {
+    const group = groupOf(state, groupId), doc = await load(workspace), data = doc.groups[groupId] || { members: {}, posts: [] };
+    const { id, name, description, cover, visibility, access, trialDays, theme, memberCount, postCount, style, pattern, category, testimonialCount: quotes } = groupHeader(state, group, data);
+    const testimonials = quotes && directory ? visitorTestimonials(data, nameBook(await directory())) : [];
+    return { id, name, description, cover, visibility, access, trialDays, theme, memberCount, postCount, style, pattern, category, testimonials };
   }
 
   async function read(workspace, state, portal, member, groupId, options) {
@@ -381,6 +385,11 @@ export function makeCommunity({ store, onEventJoin = null, onMemberJoin = null, 
             if (post.authorId !== member.id && !moderator) fail('Você só pode excluir suas publicações.', 403);
             data.posts = data.posts.filter(row => row !== post);
           }
+        } else if (action === 'testimonial') writeTestimonial(data, member.id, input.body);
+        else if (action === 'testimonial-delete') removeTestimonial(data, member.id);
+        else if (action === 'testimonial-review') {
+          if (!moderator) fail('Somente moderadores aprovam depoimentos.', 403);
+          reviewTestimonial(data, input.testimonialId, input.decision);
         } else fail('Ação da comunidade não encontrada.', 404);
       }
       return memberView(state, portal, group, data, member, { channelId: input.channelFilter || '', workspace });
@@ -522,7 +531,7 @@ export function makeCommunity({ store, onEventJoin = null, onMemberJoin = null, 
       events: eventsOf(state, group, data, 'staff', names, { staff: true }).map(view => ({ ...view,
         people: Object.entries(data.events?.[view.id]?.attendees || {}).map(([id, row]) => ({ id, name: names.get(id) || 'Membro', email: directory.get(id)?.email || '', status: row.status, paid: Boolean(row.paid), guest: Boolean(row.guest), at: row.at, checkedInAt: row.checkedInAt || '' }))
           .sort((a, b) => a.status.localeCompare(b.status) || a.name.localeCompare(b.name)) })),
-      queue: queue.sort((a, b) => b.created.localeCompare(a.created)),
+      queue: queue.sort((a, b) => b.created.localeCompare(a.created)), testimonials: adminTestimonials(data, names),
       analytics: communityAnalytics(state, group, data, { days, zone: state.profile?.timezone || 'America/Sao_Paulo' }),
       members: Object.entries(data.members).map(([id, row]) => ({ id, name: names.get(id) || 'Membro', email: contacts.get(id)?.email || '',
         status: row.status, role: row.role, joinedAt: row.joinedAt, points: totals.get(id) || 0, level: levelOf(totals.get(id) || 0),
@@ -608,7 +617,8 @@ export function makeCommunity({ store, onEventJoin = null, onMemberJoin = null, 
         if (row?.status !== 'going') fail('Só participantes confirmados fazem check-in.');
         if (input.undo) delete row.checkedInAt;
         else if (!row.checkedInAt) { row.checkedInAt = new Date().toISOString(); activity.push({ event: 'checkin', memberId: input.memberId, eventId: event.id }); }
-      } else fail('Ação da comunidade não encontrada.', 404);
+      } else if (action === 'testimonial-approve' || action === 'testimonial-reject') reviewTestimonial(data, input.testimonialId, action === 'testimonial-reject' ? 'reject' : 'approve');
+      else fail('Ação da comunidade não encontrada.', 404);
       return adminView(state, portal, doc, groupId);
     }));
     for (const row of added) await onEventJoin?.(workspace, row);

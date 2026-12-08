@@ -32,7 +32,7 @@ export function createPortalRoutes(deps) {
       if (operation === 'community-visit') {
         await publicAccountPolicy(workspace, method === 'POST', 'memberships');
         const state = await store.load(workspace);
-        const group = await community.preview(workspace, state, courseId);
+        const group = await community.preview(workspace, state, courseId, method === 'GET' ? () => clientPortal.directory(workspace) : null);
         if (method === 'GET') return json({ community: group, emailReady: clientPortal.emailConfigured });
         if (method !== 'POST') throw error('Método indisponível.',405);
         if (!allowVisit(String(req.headers['x-forwarded-for'] || req.socket?.remoteAddress || '').split(',')[0].trim().slice(0, 64))) throw error('Muitas tentativas a partir desta conexão. Aguarde alguns minutos.',429);

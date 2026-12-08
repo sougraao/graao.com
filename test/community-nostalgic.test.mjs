@@ -15,8 +15,8 @@ async function setup(t) {
     return { status: response.status, cookie: response.headers.get('set-cookie'), body: await response.json() };
   };
   const portal = '/api/client-portal/demo';
-  const signIn = async email => {
-    const { body } = await call(`${portal}/admin`, { action: 'invite', email });
+  const signIn = async (email, name = '') => {
+    const { body } = await call(`${portal}/admin`, { action: 'invite', email, name });
     const token = body.accessPath.split('#access=')[1];
     return (await call(`${portal}/exchange`, { token })).cookie.split(';')[0];
   };
@@ -91,4 +91,59 @@ test('A modern group keeps the feed order and no luck', async t => {
   assert.equal(community.luck, '');
   assert.equal(community.group.discussionLayout, 'feed');
   assert.equal(community.group.style, 'modern');
+});
+
+test('Testimonials: one per member, editing goes back to pending, only approved show', async t => {
+  const { save, signIn, act, view, admin } = await setup(t);
+  const g = (await save({ name: 'Clube' })).body.id;
+  const ana = await signIn('ana@example.test'), bia = await signIn('bia@example.test'), caio = await signIn('caio@example.test');
+  for (const who of [ana, bia]) await act(g, { action: 'join' }, who);
+  assert.equal((await act(g, { action: 'testimonial', body: 'Quero escrever' }, caio)).status, 403, 'only members write');
+  assert.equal((await act(g, { action: 'testimonial', body: '' }, ana)).status, 400);
+  await act(g, { action: 'testimonial', body: 'Texto' }, ana);
+  await act(g, { action: 'testimonial', body: 'Texto novo' }, ana);
+  let staff = (await admin(undefined, g)).body;
+  assert.deepEqual(staff.testimonials.map(row => [row.name, row.body, row.status]), [['ana', 'Texto novo', 'pending']]);
+  assert.equal((await view(g, bia)).testimonials.count, 0);
+  assert.equal((await admin({ action: 'testimonial-approve', testimonialId: staff.testimonials[0].id }, g)).status, 200);
+  assert.deepEqual((await view(g, bia)).testimonials.approved.map(row => [row.name, row.body]), [['ana', 'Texto novo']]);
+  assert.equal((await view(g, bia)).group.testimonialCount, 1);
+  await act(g, { action: 'testimonial', body: 'Mudei' }, ana);
+  assert.equal((await view(g, bia)).testimonials.count, 0, 'editing goes back to pending');
+  assert.deepEqual((await view(g, ana)).testimonials.mine, { body: 'Mudei', status: 'pending' });
+  assert.deepEqual((await view(g, bia)).testimonials.pending, [], 'a plain member sees no queue');
+  const review = await act(g, { action: 'testimonial-review', testimonialId: staff.testimonials[0].id, decision: 'approve' }, bia);
+  assert.equal(review.status, 403);
+  assert.match(review.body.error, /Somente moderadores/);
+  const biaId = (await admin(undefined, g)).body.members.find(row => row.name === 'bia').id;
+  await admin({ action: 'member', memberId: biaId, status: 'active', role: 'moderator' }, g);
+  const queue = (await view(g, bia)).testimonials.pending;
+  assert.deepEqual(queue.map(row => row.body), ['Mudei']);
+  assert.equal((await act(g, { action: 'testimonial-review', testimonialId: queue[0].id, decision: 'approve' }, bia)).status, 200);
+  assert.equal((await view(g, ana)).testimonials.count, 1);
+  await act(g, { action: 'testimonial', body: 'x'.repeat(601) }, bia);
+  staff = (await admin(undefined, g)).body;
+  assert.equal(staff.testimonials.find(row => row.name === 'bia').body.length, 600);
+  assert.equal(staff.testimonials[0].status, 'pending', 'pending first');
+  await admin({ action: 'testimonial-reject', testimonialId: staff.testimonials[0].id }, g);
+  assert.equal((await admin(undefined, g)).body.testimonials.find(row => row.name === 'bia').status, 'rejected');
+  await act(g, { action: 'testimonial-delete' }, ana);
+  assert.equal((await view(g, ana)).testimonials.mine, null);
+  assert.equal((await admin({ action: 'testimonial-approve', testimonialId: 'nada' }, g)).status, 404);
+});
+
+test('Visitors see up to 3 approved testimonials, first name only', async t => {
+  const { save, signIn, act, admin, visit } = await setup(t);
+  const g = (await save({ name: 'Clube' })).body.id;
+  for (const [email, name] of [['ana@example.test', 'Ana Maria Souza'], ['bia@example.test', 'Bia Lima'], ['carla@example.test', 'Carla'], ['dora@example.test', 'Dora Reis']]) {
+    const who = await signIn(email, name);
+    await act(g, { action: 'join' }, who);
+    await act(g, { action: 'testimonial', body: `Gosto muito, ${name}` }, who);
+    await pause(5);
+  }
+  for (const row of (await admin(undefined, g)).body.testimonials) await admin({ action: 'testimonial-approve', testimonialId: row.id }, g);
+  const preview = await visit(g);
+  assert.equal(preview.testimonials.length, 3);
+  assert.deepEqual(preview.testimonials.map(row => row.name), ['Dora', 'Carla', 'Bia']);
+  assert.ok(preview.testimonials.every(row => !('photo' in row) && !row.name.includes(' ')));
 });
