@@ -143,7 +143,7 @@ import { applyFlows, demandMarks, dropFlowDemands, enqueueDemand, reconcileDeman
 import { confirmFlowDelete } from './production-flows.mjs';
 import { canProduce } from './production-access.mjs';
 import { authUrl, createOAuthVerifier, publish as socialPublish, seal, unseal } from './social-providers.mjs';
-import { quickReplies, sendMetaCommentReply, sendMetaMessage, subscribeMetaPage } from './meta-messaging.mjs';
+import { likeMetaComment, quickReplies, sendMetaCommentReply, sendMetaMessage, subscribeMetaPage } from './meta-messaging.mjs';
 import { generateImage, startVideo, videoContent, videoStatus } from './openai-media.mjs';
 import { inboundAddress } from './email-inbound.mjs';
 import { createPhoneHandler } from './phone-server.mjs';
@@ -2079,7 +2079,9 @@ export function makeServer({
         const sent = await deliverMetaCommentReply(workspace, state, item).catch(() => ({ sent: false, reason: 'provider_error' }));
         const channel = item.network === 'facebook' ? 'Facebook' : 'Instagram';
         const why = { not_connected: 'conta não conectada no Social Planner', suspended: 'subconta suspensa' }[sent.reason] || 'erro da Meta';
-        results.push({ runId: item.runId, kind: 'meta', text: sent.sent ? `Comentário do ${channel}: respondido` : `Comentário do ${channel}: não respondido (${why})`, ...(sent.sent ? {} : { failed: sent.reason, messageId: item.messageId || '' }) });
+        // A refused like shows in the run's log, but the reply was sent: it never becomes a failed message.
+        const like = sent.sent && item.like ? (sent.liked ? '' : ' · curtida não aceita pela Meta') : '';
+        results.push({ runId: item.runId, kind: 'meta', text: sent.sent ? `Comentário do ${channel}: respondido${like}` : `Comentário do ${channel}: não respondido (${why})`, ...(sent.sent ? {} : { failed: sent.reason, messageId: item.messageId || '' }) });
       }
       if (item.kind === 'meta-message') {
         const sent = await deliverMetaMessage(workspace, state, item).catch(() => ({ sent: false, reason: 'provider_error' }));
@@ -2457,12 +2459,16 @@ if (window.opener) { window.opener.postMessage(m, ${JSON.stringify(base)}); wind
     return { token: secret.token, pageId: network === 'instagram' ? secret.pageId : externalId };
   }
   // One public reply on the exact Facebook or Instagram comment that triggered the workflow.
-  async function deliverMetaCommentReply(workspace, state, { network, accountId, commentId, body }) {
+  // With `like`, the comment is liked too, once the reply went out.
+  async function deliverMetaCommentReply(workspace, state, { network, accountId, commentId, body, like = false }) {
     if (privateSpace.test(workspace)) return { sent: false, reason: 'not_connected' };
     if (!await accountIsActive(state.agencyId || AGENCY_ID, workspace, 'conversations')) return { sent: false, reason: 'suspended' };
     const sender = await metaSender(workspace, state, network + ':' + accountId);
     if (!sender) return { sent: false, reason: 'not_connected' };
-    return sendMetaCommentReply({ token: sender.token, commentId, network, text: body }, metaFetch);
+    const sent = await sendMetaCommentReply({ token: sender.token, commentId, network, text: body }, metaFetch);
+    if (!sent.sent || !like) return sent;
+    const liked = await likeMetaComment({ token: sender.token, network, accountId, commentId }, metaFetch).catch(() => ({ liked: false }));
+    return { ...sent, liked: liked.liked };
   }
   // One message to a contact on Messenger or Direct, trying each connected account the contact has written to.
   // With `commentId` it first goes as the private reply to that comment; if Meta refuses it, it goes on in the conversation.

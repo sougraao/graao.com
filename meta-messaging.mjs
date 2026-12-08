@@ -150,6 +150,25 @@ export async function sendMetaCommentReply({ token, commentId, network, text }, 
   return { sent: false, reason: metaFailure(data.error), detail: str(data.error?.message, 300) };
 }
 
+/**
+ * Likes a public comment as the connected business: on Facebook the comment's own likes, on Instagram the account's likes
+ * with the comment. It is an attempt: Meta may refuse it (on Instagram the app can lack the permission).
+ */
+export async function likeMetaComment({ token, network, accountId, commentId }, request = fetch) {
+  if (!token || !commentId || network === 'instagram' && !accountId) return { liked: false, reason: 'not_connected' };
+  const instagram = network === 'instagram';
+  const target = instagram ? `${encodeURIComponent(accountId)}/likes` : `${encodeURIComponent(commentId)}/likes`;
+  let response;
+  try {
+    response = await request(`https://graph.facebook.com/${graphVersion()}/${target}?access_token=${encodeURIComponent(token)}`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(instagram ? { comment_id: String(commentId) } : {}), signal: AbortSignal.timeout(15000)
+    });
+  } catch { return { liked: false, reason: 'provider_error' }; }
+  const data = await response.json().catch(() => ({}));
+  if (response.ok && data.success !== false && !data.error) return { liked: true };
+  return { liked: false, reason: metaFailure(data.error) === 'not_connected' ? 'not_connected' : 'provider_error' };
+}
+
 /** The sender's name, for a new contact (best effort; the profile may be private). */
 export async function metaSenderName({ token, senderId, network }, request = fetch) {
   if (!token || !senderId) return '';

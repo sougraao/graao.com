@@ -10253,5 +10253,9 @@ export default {
   "A IA usa a chave da OpenAI de quem salvar o fluxo, não é chamada no teste e conta no limite mensal de IA da subconta.": "La IA usa la clave de OpenAI de quien guarde el flujo, no se llama en la prueba y cuenta en el límite mensual de IA de la subcuenta.",
   "Sem uma chave da OpenAI conectada, o agente registra erro e o fluxo segue. Conecte em Visão da agência → Configurações → OpenAI.": "Sin una clave de OpenAI conectada, el agente registra un error y el flujo sigue. Conéctela en Vista de la agencia → Configuración → OpenAI.",
   "Este nó foi substituído por Agente de IA. Ele continua funcionando neste fluxo.": "Este nodo fue reemplazado por Agente de IA. Sigue funcionando en este flujo.",
-  "Cumpriu o objetivo": "Cumplió el objetivo"
+  "Cumpriu o objetivo": "Cumplió el objetivo",
+  "Responde no post, embaixo do comentário que começou o fluxo, e pode curtir o comentário. Com outras versões, o graao sorteia uma a cada comentário, para a mesma frase não se repetir em todos.": "Responde en la publicación, debajo del comentario que inició el flujo, y puede darle me gusta al comentario. Con otras versiones, graao sortea una en cada comentario, para que la misma frase no se repita en todos.",
+  "Outras versões (uma por linha; opcional)": "Otras versiones (una por línea; opcional)",
+  "Curtir o comentário": "Dar me gusta al comentario",
+  "Não curtir": "No dar me gusta"
 };

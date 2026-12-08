@@ -282,6 +282,19 @@ test('Social engagement automation: comment trigger with keyword executes Instag
     'the public reply waits in the outbox to be sent to Meta');
 });
 
+test('The public reply asks to like the comment only when chosen', () => {
+  const s = blank('W');
+  const liked = flow(s, { triggers: [{ type: 'social_comment_received', config: { network: 'instagram', keyword: 'QUERO' } }], steps: [{ type: 'reply_social_comment', config: { body: 'Te mandei no Direct!', like: 'yes' } }] });
+  const plain = flow(s, { triggers: [{ type: 'social_comment_received', config: { network: 'instagram', keyword: 'preço' } }], steps: [{ type: 'reply_social_comment', config: { body: 'Te mandei no Direct!' } }] });
+  const comment = (body, commentId) => execute(s, { type: 'social-interaction-trigger', data: { kind: 'comment', network: 'instagram', body, comment: body,
+    senderId: `1784140000000${commentId}`, accountId: '17841400000000002', commentId: `1790000000000${commentId}`, mid: `1790000000000${commentId}` } });
+  comment('QUERO', '2001');
+  comment('preço?', '2002');
+  const item = id => s.workflowOutbox.find(row => row.kind === 'meta-comment-reply' && row.runId === runsOf(s, id)[0]?.id);
+  assert.equal(item(liked).like, true, 'the like goes in the queue with the reply');
+  assert.equal(item(plain).like, undefined, 'no like unless chosen');
+});
+
 test('Social engagement automation: the first Direct of a run started by a comment is the private reply to it', () => {
   const s = blank('W');
   const id = flow(s, {
