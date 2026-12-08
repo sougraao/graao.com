@@ -204,6 +204,13 @@
   },
   {
     "grupo": "ia",
+    "artigo": "agente-na-automacao",
+    "titulo": "Colocar um agente de IA numa automação",
+    "fase": "extra",
+    "status": "escrito"
+  },
+  {
+    "grupo": "ia",
     "artigo": "base-de-conhecimento",
     "titulo": "Base de conhecimento",
     "fase": "F2",
