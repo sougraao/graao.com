@@ -1,5 +1,5 @@
 import { openAIResponse, openAIModel } from './openai.mjs';
-import { agentIcons, agentLimits, agentResources, memoryKinds, triggerLabel, triggerTypes } from './ui/agents-data.js';
+import { agentIcons, agentLimits, agentResources, memoryKinds } from './ui/agents-data.js';
 
 export const configuredAgentModel = openAIModel;
 
@@ -9,7 +9,7 @@ export function agentInstructions({ draft, memory = [], retrieved = [] }) {
   const parts = [
     `Seu nome é ${draft.name}.${draft.description ? ` ${draft.description}` : ''}`,
     draft.instructions,
-    `Este agente é acionado por: ${draft.triggers.map(triggerLabel).join('; ') || 'mensagem no chat'}. Nesta conversa você está no chat do Estúdio de agentes.`
+    'Nesta conversa você está no chat do Estúdio de agentes.'
   ];
   if (draft.subagents.length) {
     parts.push(`Você coordena estes especialistas. Quando um pedido se encaixar no momento de um deles, faça essa etapa seguindo as instruções dele e diga qual especialista a executou.\n${
@@ -51,7 +51,6 @@ const designSchema = object({
   icon: { type: 'string', enum: agentIcons },
   description: string,
   instructions: string,
-  triggers: { type: 'array', items: object({ type: { type: 'string', enum: triggerTypes.map(type => type.id) }, value: string }) },
   subagents: { type: 'array', items: object({ name: string, when: string, instructions: string }) },
   resources: object(Object.fromEntries(agentResources.map(([key]) => [key, { type: 'boolean' }])))
 });
@@ -64,8 +63,7 @@ Regras:
 - name: até ${agentLimits.name} caracteres. description: uma ou duas frases, até ${agentLimits.description} caracteres, dizendo o que o agente faz.
 - instructions: até ${agentLimits.instructions} caracteres. Use seções curtas com títulos simples e passos numerados. Comece com uma seção "Configurações (edite para o seu negócio)" quando o agente depender de dados do negócio.
 - Nunca invente dados do negócio (preços, links, nomes, números). Use marcadores entre colchetes duplos, como [[link de avaliação]].
-- triggers: até ${agentLimits.triggers} itens. value fica vazio, exceto em "tag" (nome da tag) e "schedule" (uma de: Diariamente, Semanalmente, A cada 2 semanas, Mensalmente).
-- Gatilhos disponíveis: ${triggerTypes.map(type => `${type.id} (${type.label})`).join(', ')}.
+- O agente não tem gatilhos: quem decide quando ele age é uma automação, com o nó Agente de IA. Se o pedido falar em quando o agente deve agir, ajuste as instruções e diga no summary que isso se configura numa automação.
 - subagents: até ${agentLimits.subagents}. Use apenas quando o trabalho tiver uma etapa especializada clara. when começa com "Quando".
 - resources: webSearch para fatos atuais da internet, memory para lembrar pessoas entre conversas, approval quando o agente envia, publica ou altera algo.`;
 
@@ -81,6 +79,5 @@ export async function designAgent({ current, request }, connection) {
   let design;
   try { design = JSON.parse(content.text); } catch { throw fail(problem, 502); }
   const { summary, ...draft } = design;
-  draft.triggers = draft.triggers.map(({ type, value }) => (value ? { type, value } : { type }));
   return { summary: String(summary || 'Agente atualizado.').slice(0, 400), draft };
 }

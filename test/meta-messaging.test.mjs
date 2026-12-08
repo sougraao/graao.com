@@ -5,7 +5,7 @@ import { makeServer } from '../server.mjs';
 import { createSqliteStore } from '../storage.mjs';
 import { blank, execute } from '../model.mjs';
 import { seal } from '../social-providers.mjs';
-import { metaComments, metaFailure, metaInbound, metaSignatureValid, quickReplies, sendMetaCommentReply, sendMetaMessage, subscribeMetaPage } from '../meta-messaging.mjs';
+import { metaComments, metaFailure, metaInbound, metaSignatureValid, likeMetaComment, quickReplies, sendMetaCommentReply, sendMetaMessage, subscribeMetaPage } from '../meta-messaging.mjs';
 import { actionSpec, triggerSpec } from '../ui/workflow-data.js';
 
 const save = (s, key, data, id) => execute(s, { type: 'save', key, id, data });
@@ -111,6 +111,74 @@ test('The Messenger and Direct actions need a contact who wrote on that channel 
   assert.deepEqual({ kind: item.kind, network: item.network, recipients: item.recipients, body: item.body, buttons: item.buttons },
     { kind: 'meta-message', network: 'facebook', recipients: { 'facebook:111': '4242' }, body: 'Olá, Ana!', buttons: ['Ver preços', 'Falar com atendente'] });
   assert.equal(s.messages.find(row => row.id === item.messageId).channel, 'Facebook');
+});
+
+test('likeMetaComment calls the right endpoint on each network', async () => {
+  const calls = [];
+  const request = async (url, init) => { calls.push({ url, method: init.method, body: init.body ? JSON.parse(init.body) : null }); return new Response(JSON.stringify({ success: true })); };
+  assert.deepEqual(await likeMetaComment({ token: 'T', network: 'facebook', accountId: '111', commentId: '111_3003' }, request), { liked: true });
+  assert.match(calls[0].url, /\/111_3003\/likes\?access_token=T$/);
+  assert.equal(calls[0].method, 'POST');
+  assert.deepEqual(await likeMetaComment({ token: 'T', network: 'instagram', accountId: '17841400000000002', commentId: '3003' }, request), { liked: true });
+  assert.match(calls[1].url, /\/17841400000000002\/likes\?access_token=T$/);
+  assert.deepEqual(calls[1].body, { comment_id: '3003' });
+  const refused = async () => new Response(JSON.stringify({ error: { code: 10, message: 'Application does not have permission' } }), { status: 403 });
+  assert.deepEqual(await likeMetaComment({ token: 'T', network: 'instagram', accountId: '17841400000000002', commentId: '3003' }, refused), { liked: false, reason: 'provider_error' });
+  assert.deepEqual(await likeMetaComment({ token: '', network: 'facebook', accountId: '111', commentId: '111_3003' }, request), { liked: false, reason: 'not_connected' });
+  assert.equal(calls.length, 2, 'no token, no call');
+  const down = async () => { throw new Error('offline'); };
+  assert.deepEqual(await likeMetaComment({ token: 'T', network: 'facebook', accountId: '111', commentId: '111_3003' }, down), { liked: false, reason: 'provider_error' });
+});
+
+test('A refused like does not fail the public reply', async t => {
+  const env = { secret: process.env.META_APP_SECRET };
+  process.env.META_APP_SECRET = 'segredo-app';
+  t.after(() => { process.env.META_APP_SECRET = env.secret || ''; });
+  const calls = [];
+  const metaFetch = async (url, init = {}) => {
+    if (url.includes('/replies?')) { calls.push({ url, body: JSON.parse(init.body) }); return new Response(JSON.stringify({ id: `reply.${calls.length}` })); }
+    if (url.includes('/likes?')) {
+      const body = JSON.parse(init.body);
+      calls.push({ url, body });
+      // The app may not have the permission to like on Instagram yet: Meta refuses the second like.
+      return body.comment_id === '3004' ? new Response(JSON.stringify({ error: { code: 10, message: 'Application does not have permission' } }), { status: 403 }) : new Response(JSON.stringify({ success: true }));
+    }
+    return new Response('{}');
+  };
+  const store = createSqliteStore(':memory:');
+  const { server, host } = makeServer({ store, auth: null, allowLocalAccess: true, port: 0, socialScheduler: false, metaFetch });
+  await new Promise(resolve => server.listen(0, host, resolve));
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const base = `http://${host}:${server.address().port}`;
+  const call = async (path, body) => (await fetch(base + path, body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: base }, body: JSON.stringify(body) })).text();
+  const state = async () => JSON.parse(await call('/api/state?workspace=demo')).state;
+  await state();
+  store.change('demo', s => { s.socialAccounts.push({ id: 'acc-ig', provider: 'instagram', externalId: '222', name: 'Clínica', handle: 'clinica', status: 'connected' }); });
+  store.insert('social-demo', { profile: { name: 'Social Planner' }, tokens: { 'acc-ig': seal({ token: 'PAGE-TOKEN', pageId: '111' }) }, pending: {}, states: {} });
+  store.insert('social-meta-routes', { profile: { name: 'Meta routes' }, routes: { 222: { workspace: 'demo', accountId: 'acc-ig', network: 'instagram' } } });
+  const flow = JSON.parse(await call('/api/action?workspace=demo', { type: 'save', key: 'workflows', data: { name: 'Curtir e responder', active: true,
+    triggers: [{ type: 'social_comment_received', config: { network: 'instagram', keyword: 'QUERO' } }], steps: [{ type: 'reply_social_comment', config: { body: 'Te mandei no Direct!', like: 'yes' } }] } })).id;
+  const comment = async (id, from) => {
+    const body = JSON.stringify({ object: 'instagram', entry: [{ id: '222', changes: [{ field: 'comments', value: { id, text: 'QUERO', from: { id: from, username: 'bia' }, media: { id: '444' } } }] }] });
+    const r = await fetch(`${base}/api/meta/webhook`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Hub-Signature-256': `sha256=${createHmac('sha256', 'segredo-app').update(body).digest('hex')}` }, body });
+    assert.equal(r.status, 200);
+  };
+  const delivered = async count => {
+    let s;
+    for (let i = 0; i < 100; i++) { s = await state(); if (s.runs.filter(run => run.workflowId === flow && run.results.some(line => /^Meta: Comentário do Instagram: /.test(line))).length >= count) break; await new Promise(resolve => setTimeout(resolve, 20)); }
+    return s;
+  };
+
+  await comment('3003', '7007');
+  await comment('3004', '7008');
+  const s = await delivered(2);
+  const lines = s.runs.filter(run => run.workflowId === flow).flatMap(run => run.results.filter(line => /^Meta: /.test(line)));
+  assert.deepEqual(lines.sort(), ['Meta: Comentário do Instagram: respondido', 'Meta: Comentário do Instagram: respondido · curtida não aceita pela Meta']);
+  assert.deepEqual(calls.filter(row => row.url.includes('/likes?')).map(row => [row.url.replace(/\?.*/, '').split('/').slice(-2).join('/'), row.body.comment_id]).sort(),
+    [['222/likes', '3003'], ['222/likes', '3004']], 'the like goes to the Instagram account, with the comment');
+  const replies = s.messages.filter(row => row.publicComment);
+  assert.equal(replies.length, 2);
+  assert.ok(replies.every(row => !row.failed), 'a refused like never turns the reply into a failure');
 });
 
 test('An Instagram comment is answered in the Direct as a private reply, or in the conversation when that reply is refused', async t => {

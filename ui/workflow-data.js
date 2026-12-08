@@ -66,6 +66,10 @@ const qualifiedField = f('qualified', 'Qualificação do lead', 'select', { opti
 const socialNetworks = [['facebook', 'Facebook'], ['instagram', 'Instagram'], ['linkedin', 'LinkedIn'], ['tiktok', 'TikTok'], ['youtube', 'YouTube'], ['pinterest', 'Pinterest'], ['threads', 'Threads'], ['x', 'X (Twitter)'], ['gbp', 'Google Business']];
 export const channels = [['', 'Qualquer canal'], ['WhatsApp', 'WhatsApp'], ['SMS', 'SMS'], ['Email', 'E-mail'], ['Live chat', 'Chat ao vivo']];
 const weekdays = [['1', 'Segunda'], ['2', 'Terça'], ['3', 'Quarta'], ['4', 'Quinta'], ['5', 'Sexta'], ['6', 'Sábado'], ['0', 'Domingo']];
+// Keyword triggers (Direct, Messenger, comments): how the words are compared, from the most specific to the least (keyword-match.mjs).
+const keywordMatchOptions = [['word', 'Palavra inteira'], ['equals', 'É igual a'], ['starts', 'Começa com'], ['contains', 'Contém em qualquer parte']];
+const keywordHelp = 'Maiúsculas, acentos e a pontuação em volta não fazem diferença, e "Palavra inteira" não confunde "oi" com "boi". Se outra automação de palavra-chave também casar, só a de regra mais específica responde.';
+const KEYWORD_TRIGGERS = ['social_dm_received', 'social_comment_received'];
 
 export const triggerCatalog = [
   { group: 'Contato', items: [
@@ -85,8 +89,8 @@ export const triggerCatalog = [
     { type: 'task_reminder', label: 'Lembrete de tarefa', icon: 'clock', scheduled: true, description: 'Uma vez por dia, para as tarefas em aberto que vencem no dia escolhido.', fields: [f('days', 'Quantos dias antes do prazo', 'number', { value: 0, min: 0, max: 30 }), f('time', 'Horário', 'time', { value: '09:00' })] }
   ] },
   { group: 'Eventos', items: [
-    { type: 'conversation_ai_event', label: 'Evento do bot de IA', icon: 'spark', description: 'Quando o bot de IA das conversas responde, sugere uma resposta, marca um horário, passa a conversa para a equipe ou encerra o atendimento. Use {{trigger.event}}, {{trigger.body}} e {{trigger.channel}}.', fields: [
-      f('event', 'Evento', 'select', { options: [any('Qualquer evento'), ['replied', 'Respondeu'], ['suggested', 'Sugeriu uma resposta'], ['booked', 'Marcou um horário'], ['handoff', 'Passou para a equipe'], ['ended', 'Encerrou o atendimento']] }),
+    { type: 'conversation_ai_event', label: 'Evento do bot de IA', icon: 'spark', description: 'Quando o bot de IA das conversas responde, sugere uma resposta, marca um horário, cumpre o objetivo da etapa Agente de IA, passa a conversa para a equipe ou encerra o atendimento. Use {{trigger.event}}, {{trigger.body}} e {{trigger.channel}}.', fields: [
+      f('event', 'Evento', 'select', { options: [any('Qualquer evento'), ['replied', 'Respondeu'], ['suggested', 'Sugeriu uma resposta'], ['booked', 'Marcou um horário'], ['goal', 'Cumpriu o objetivo'], ['handoff', 'Passou para a equipe'], ['ended', 'Encerrou o atendimento']] }),
       f('agentId', 'Agente', 'ref', { source: 'agents', empty: 'Qualquer agente' })
     ] },
     { type: 'inbound_webhook', label: 'Webhook de entrada', icon: 'link', fields: [] },
@@ -224,16 +228,22 @@ export const triggerCatalog = [
     { type: 'video_testimonial', label: 'Depoimento em vídeo recebido', icon: 'play', fields: [f('collectorId', 'Coletor', 'ref', { source: 'videoCollectors', empty: 'Qualquer coletor' })] }
   ] },
   { group: 'Redes Sociais', items: [
-    { type: 'social_comment_received', label: 'Comentário em post social (ManyChat)', icon: 'chat', description: 'Quando alguém comenta num post do Instagram ou da página do Facebook conectada no Social Planner. Maiúsculas não fazem diferença e cada palavra vale em qualquer parte do comentário. Use {{trigger.body}} para o comentário.', fields: [
+    { type: 'social_comment_received', label: 'Comentário em post social (ManyChat)', icon: 'chat', description: `Quando alguém comenta num post do Instagram ou da página do Facebook conectada no Social Planner. ${keywordHelp} Use {{trigger.body}} para o comentário.`, fields: [
       f('network', 'Rede', 'select', { options: [['', 'Qualquer rede'], ['instagram', 'Instagram'], ['facebook', 'Facebook'], ['tiktok', 'TikTok']] }),
       f('post', 'Post', 'ref', { source: 'socialPosts', empty: 'Qualquer post' }),
       f('keyword', 'Palavras-chave (separe por vírgula; vale qualquer uma)', 'text', { placeholder: 'Ex.: QUERO, PREÇO, LINK' }),
+      f('match', 'Como comparar', 'select', { options: keywordMatchOptions }),
       f('exclude', 'Ignorar comentários com (separe por vírgula)', 'text', { placeholder: 'Ex.: golpe, spam' }),
       f('replies', 'Quais comentários', 'select', { options: [['', 'Comentários e respostas'], ['root', 'Só comentários principais']] })
     ] },
-    { type: 'social_dm_received', label: 'Mensagem direta / DM recebida', icon: 'send', fields: [
+    { type: 'social_dm_received', label: 'Mensagem direta / DM recebida', icon: 'send', description: `Quando chega uma mensagem no Instagram Direct ou no Messenger da página conectada no Social Planner. ${keywordHelp} Use {{trigger.body}} para a mensagem.`, fields: [
       f('network', 'Rede', 'select', { options: [['', 'Qualquer rede'], ['instagram', 'Instagram Direct'], ['facebook', 'Messenger']] }),
-      f('keyword', 'Contém a palavra', 'text', { placeholder: 'Ex.: INFO, QUERO' })
+      f('keyword', 'Palavras-chave (separe por vírgula; vale qualquer uma)', 'text', { placeholder: 'Ex.: INFO, QUERO' }),
+      f('match', 'Como comparar', 'select', { options: keywordMatchOptions }),
+      f('exclude', 'Ignorar mensagens com (separe por vírgula)', 'text', { placeholder: 'Ex.: cancelar, spam' })
+    ] },
+    { type: 'social_default_reply', label: 'Resposta padrão no Direct e no Messenger', icon: 'send', description: 'Quando chega uma DM no Instagram ou no Messenger e nenhuma automação de palavra-chave pegou. Use para responder com um agente de IA ou avisar a equipe.', fields: [
+      f('network', 'Rede', 'select', { options: [['', 'Qualquer rede'], ['instagram', 'Instagram Direct'], ['facebook', 'Messenger']] })
     ] },
     { type: 'whatsapp_ad_click', label: 'Mensagem de anúncio no WhatsApp', icon: 'meg', description: 'Quando alguém manda mensagem pelo botão de um anúncio "Clique para o WhatsApp" do Facebook ou do Instagram. O anúncio vai para a atribuição do contato. Use {{trigger.title}} (título do anúncio), {{trigger.adId}} e {{trigger.body}}.', fields: [
       f('adId', 'ID do anúncio', 'text', { placeholder: 'Vazio = qualquer anúncio' }),
@@ -348,6 +358,11 @@ export const conditionSubjects = [
 ];
 
 const conditions = f('conditions', 'Condições', 'conditions');
+// The channels an AI agent answers on in a workflow step.
+const CHANNELS = [['last', 'Canal da última mensagem do cliente'], ['WhatsApp', 'WhatsApp'], ['Email', 'E-mail'], ['Live chat', 'Chat ao vivo'], ['Instagram', 'Instagram'], ['Facebook', 'Messenger'], ['SMS', 'SMS']];
+// "Agente de IA" in "Assumir a conversa": the flow waits and goes on by the path of how the conversation ended.
+export const AGENT_OUTCOMES = [['goal', 'Objetivo cumprido'], ['handoff', 'Passou para a equipe'], ['end', 'Encerrou'], ['book', 'Agendou'], ['timeout', 'Sem resposta']];
+
 export const actionCatalog = [
   { group: 'Contato', items: [
     { type: 'add_tag', label: 'Adicionar tag', icon: 'tag', fields: [f('tag', 'Tag', 'text', { required: true })] },
@@ -499,9 +514,10 @@ export const actionCatalog = [
       f('image', 'URL da imagem (opcional)', 'text'),
       f('approval', 'Aprovação', 'select', { options: [['', 'Sem aprovação'], ['yes', 'Pedir aprovação antes de publicar']] })
     ] },
-    { type: 'reply_social_comment', label: 'Responder comentário público', icon: 'chat', description: 'Responde no post, embaixo do comentário que começou o fluxo. Com outras versões, o graao sorteia uma a cada comentário, para a mesma frase não se repetir em todos.', fields: [
+    { type: 'reply_social_comment', label: 'Responder comentário público', icon: 'chat', description: 'Responde no post, embaixo do comentário que começou o fluxo, e pode curtir o comentário. Com outras versões, o graao sorteia uma a cada comentário, para a mesma frase não se repetir em todos.', fields: [
       f('body', 'Resposta pública no post', 'textarea', { required: true }),
-      f('variants', 'Outras versões (uma por linha; opcional)', 'textarea', { placeholder: 'Te mandei no Direct 📩\nConfere sua caixa de mensagens!' })
+      f('variants', 'Outras versões (uma por linha; opcional)', 'textarea', { placeholder: 'Te mandei no Direct 📩\nConfere sua caixa de mensagens!' }),
+      f('like', 'Curtir o comentário', 'select', { options: [['', 'Não curtir'], ['yes', 'Curtir o comentário']] })
     ] },
     { type: 'send_live_chat', label: 'Enviar mensagem no chat do site', icon: 'chat', description: 'Responde no chat do site em que o contato está conversando. Os botões aparecem embaixo da mensagem e, quando o visitante toca num, ele vai como resposta dele.', fields: [
       f('body', 'Mensagem', 'textarea', { required: true }),
@@ -620,18 +636,28 @@ export const actionCatalog = [
     ] }
   ] },
   { group: 'IA', items: [
-    { type: 'conversation_ai', label: 'Bot de IA na conversa', icon: 'chat', ai: true, description: 'Um agente de IA publicado lê a conversa com o contato e responde à última mensagem dele, com a base de conhecimento do agente. Ele passa a conversa para a equipe quando o cliente pede uma pessoa ou quando não sabe responder, encerra quando o cliente se despede e, com um serviço escolhido, oferece horários livres e marca o escolhido. A resposta fica em {{vars.nome}}.', fields: [
+    { type: 'ai_agent_step', label: 'Agente de IA', icon: 'spark', ai: true, description: 'Um agente de IA publicado conversa com o contato, com a base de conhecimento dele. Responder uma vez: responde à última mensagem e o fluxo segue. Assumir a conversa: responde cada mensagem nova e o fluxo espera; quando a conversa termina, segue pelo caminho do resultado. Usa a OpenAI de quem salvou o fluxo.', fields: [
+      f('agentId', 'Agente (publicado)', 'ref', { source: 'agents', required: true, empty: 'Escolha o agente' }),
+      f('takeover', 'O que o agente faz', 'select', { options: [['once', 'Responder uma vez'], ['conversation', 'Assumir a conversa']] }),
+      f('mode', 'Modo', 'select', { options: [['auto', 'Responder sozinho'], ['suggest', 'Sugerir à equipe (nota em Conversas)']] }),
+      f('channel', 'Canal', 'select', { options: CHANNELS }),
+      f('serviceId', 'Marcar horários do serviço (opcional)', 'ref', { source: 'services', empty: 'Não marcar horários' }),
+      f('goal', 'Objetivo desta etapa (opcional, aceita variáveis)', 'textarea', { placeholder: 'Descobrir o orçamento e marcar uma conversa com a equipe.' }),
+      f('variable', 'Guardar a resposta na variável', 'text', { required: true, value: 'resposta_agente' }),
+      f('timeoutHours', 'Encerrar se o cliente não responder em (horas)', 'number', { min: 1, max: 720, value: 24, blank: true, placeholder: 'Vazio: sem limite', when: { takeover: 'conversation' } })
+    ] },
+    { type: 'conversation_ai', label: 'Bot de IA na conversa', icon: 'chat', ai: true, replacedBy: 'ai_agent_step', description: 'Um agente de IA publicado lê a conversa com o contato e responde à última mensagem dele, com a base de conhecimento do agente. Ele passa a conversa para a equipe quando o cliente pede uma pessoa ou quando não sabe responder, encerra quando o cliente se despede e, com um serviço escolhido, oferece horários livres e marca o escolhido. A resposta fica em {{vars.nome}}.', fields: [
       f('agentId', 'Agente (publicado)', 'ref', { source: 'agents', required: true, empty: 'Escolha o agente' }),
       f('mode', 'Modo', 'select', { options: [['auto', 'Responder sozinho'], ['suggest', 'Sugerir à equipe (nota em Conversas)']] }),
-      f('channel', 'Canal', 'select', { options: [['last', 'Canal da última mensagem do cliente'], ['WhatsApp', 'WhatsApp'], ['Email', 'E-mail'], ['Live chat', 'Chat ao vivo'], ['Instagram', 'Instagram'], ['Facebook', 'Messenger'], ['SMS', 'SMS']] }),
+      f('channel', 'Canal', 'select', { options: CHANNELS }),
       f('serviceId', 'Marcar horários do serviço (opcional)', 'ref', { source: 'services', empty: 'Não marcar horários' }),
       f('variable', 'Guardar a resposta na variável', 'text', { required: true, value: 'resposta_bot' })
     ] },
-    { type: 'conversation_ai_status', label: 'Ligar ou desligar o bot de IA', icon: 'spark', description: 'Liga o bot de IA na conversa do contato: cada mensagem nova do cliente recebe a resposta do agente, até ele passar a conversa para a equipe, encerrar o atendimento ou ser desligado. As respostas usam a OpenAI de quem salvou este fluxo. Desligar também tira o bot da conversa.', fields: [
+    { type: 'conversation_ai_status', label: 'Ligar ou desligar o bot de IA', icon: 'spark', replacedBy: 'ai_agent_step', description: 'Liga o bot de IA na conversa do contato: cada mensagem nova do cliente recebe a resposta do agente, até ele passar a conversa para a equipe, encerrar o atendimento ou ser desligado. As respostas usam a OpenAI de quem salvou este fluxo. Desligar também tira o bot da conversa.', fields: [
       f('state', 'Bot', 'select', { options: [['on', 'Ligar'], ['off', 'Desligar']] }),
       f('agentId', 'Agente (publicado)', 'ref', { source: 'agents', empty: 'Escolha o agente', when: { state: 'on' } }),
       f('mode', 'Modo', 'select', { options: [['auto', 'Responder sozinho'], ['suggest', 'Sugerir à equipe (nota em Conversas)']], when: { state: 'on' } }),
-      f('channel', 'Canal', 'select', { options: [['last', 'Canal da última mensagem do cliente'], ['WhatsApp', 'WhatsApp'], ['Email', 'E-mail'], ['Live chat', 'Chat ao vivo'], ['Instagram', 'Instagram'], ['Facebook', 'Messenger'], ['SMS', 'SMS']], when: { state: 'on' } }),
+      f('channel', 'Canal', 'select', { options: CHANNELS, when: { state: 'on' } }),
       f('serviceId', 'Marcar horários do serviço (opcional)', 'ref', { source: 'services', empty: 'Não marcar horários', when: { state: 'on' } })
     ] },
     { type: 'ai_agent', label: 'Rodar agente de IA', icon: 'spark', ai: true, description: 'Manda uma mensagem para a versão publicada de um agente de IA desta subconta (com a base de conhecimento e a memória dele) e guarda a resposta em {{vars.nome}}. A execução aparece no histórico do agente.', fields: [
@@ -801,9 +827,15 @@ export const legacyTriggerType = name => legacyTrigger[name] || '';
 let seq = 0;
 export const stepId = () => `n${Date.now().toString(36)}${(seq++).toString(36)}${Math.random().toString(36).slice(2, 5)}`;
 
+// A keyword trigger saved before "Como comparar" existed keeps comparing by "contains"; new ones start with the editor's default.
+const keepsContains = trigger => KEYWORD_TRIGGERS.includes(trigger?.type) && !trigger.config?.match;
+
 export function upgradeWorkflow(row) {
   // A row in the new shape, unless an old client sent the legacy trigger/actions fields on top of it.
-  if (Array.isArray(row?.triggers) && Array.isArray(row?.steps) && !row.trigger && !Array.isArray(row.actions)) return row;
+  if (Array.isArray(row?.triggers) && Array.isArray(row?.steps) && !row.trigger && !Array.isArray(row.actions)) {
+    if (!row.triggers.some(keepsContains)) return row;
+    return { ...row, triggers: row.triggers.map(trigger => keepsContains(trigger) ? { ...trigger, config: { ...trigger.config, match: 'contains' } } : trigger) };
+  }
   const type = legacyTrigger[row?.trigger];
   const config = type === 'form_submitted' ? { formId: row.formId || '' } : type === 'pipeline_stage_changed' ? { stageId: row.stageId || '' }
     : type === 'trigger_link_clicked' ? { linkId: row.linkId || '' } : type === 'customer_replied' ? { channel: row.channel || '', keyword: row.keyword || '' } : {};
@@ -820,7 +852,7 @@ export function eachStep(steps, visit, path = []) {
   for (const step of steps || []) {
     visit(step, path);
     if (step.type === 'if_else') { eachStep(step.yes, visit, [...path, step.id, 'yes']); eachStep(step.no, visit, [...path, step.id, 'no']); }
-    if (step.type === 'router' || step.type === 'split') (step.routes || []).forEach(route => eachStep(route.steps, visit, [...path, step.id, route.id]));
+    if (step.type === 'router' || step.type === 'split' || step.type === 'ai_agent_step') (step.routes || []).forEach(route => eachStep(route.steps, visit, [...path, step.id, route.id]));
     if (step.type === 'router') eachStep(step.otherwise, visit, [...path, step.id, 'otherwise']);
     if (step.type === 'loop') eachStep(step.body, visit, [...path, step.id, 'body']);
   }
@@ -842,6 +874,7 @@ export function stepSummary(step, s) {
     case 'ai_decision': return `${String(c.options || '').slice(0, 50)} → vars.${c.variable || 'decisao'}`;
     case 'ai_intent': return `${String(c.intents || '').slice(0, 50)} → vars.${c.variable || 'intencao'}`;
     case 'ai_agent': return [ref('agents', c.agentId), c.variable ? `→ vars.${c.variable}` : ''].filter(Boolean).join(' ');
+    case 'ai_agent_step': return [ref('agents', c.agentId), c.takeover === 'conversation' ? 'assume a conversa' : 'responde uma vez', c.mode === 'suggest' ? '(sugere)' : ''].filter(Boolean).join(' · ');
     case 'conversation_ai': return [ref('agents', c.agentId), c.mode === 'suggest' ? 'sugere' : 'responde', c.variable ? `→ vars.${c.variable}` : ''].filter(Boolean).join(' ');
     case 'conversation_ai_status': return c.state === 'off' ? 'desligar' : ['ligar', ref('agents', c.agentId)].filter(Boolean).join(' ');
     case 'ai_prompt': case 'ai_summarize': case 'ai_translate': case 'ai_image': case 'ai_image_generate': case 'ai_video_generate': return c.variable ? `→ vars.${c.variable}` : '';
