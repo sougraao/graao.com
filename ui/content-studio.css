@@ -55,6 +55,19 @@
 .ct-topic footer { display: flex; justify-content: flex-end; }
 .ct-care { display: flex; gap: 6px; align-items: flex-start; margin: 0; padding: 8px 10px; border-radius: var(--r-control); background: var(--g-orange-100); color: var(--g-orange-ink); font-size: 12.5px; }
 .ct-care .la-icon { flex: none; margin-top: 2px; }
+.ct-radar-warn { margin: 12px 0 0; }
+.ct-write-time:has(select[name="writeMode"] option[value="after"]:checked) .ct-write-at { display: none; }
+.ct-kit-times { margin: 0; font-size: 12.5px; }
+.ct-style-test { display: grid; gap: 8px; margin-top: 4px; }
+.ct-photo.ct-ref img { aspect-ratio: 4 / 5; }
+.ct-style-status { margin: 0; font-size: 13px; display: flex; gap: 6px; align-items: center; }
+.ct-style-status.ok { color: var(--g-mint-ink, inherit); font-weight: 600; }
+.ct-style-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.ct-art-check ul, .ct-art-ok ul { margin: 6px 0; padding-left: 18px; }
+.ct-art-ok { display: flex; gap: 6px; align-items: flex-start; padding: 8px 10px; border-radius: var(--r-control); background: var(--g-mint-100); font-size: 12.5px; }
+.ct-art-ok .la-icon { flex: none; margin-top: 2px; }
+.ct-radar-warn ul { margin: 6px 0 0; padding-left: 18px; }
+.ct-radar-read { margin: 12px 0 0; font-size: 12.5px; }
 .ct-sources { display: grid; gap: 4px; margin: 4px 0 0; padding-left: 18px; font-size: 12.5px; }
 .ct-sources a { color: var(--g-brand-text); overflow-wrap: anywhere; }
 .ct-skipped summary, .ct-history summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--g-dim); }

@@ -2022,6 +2022,8 @@ export function makeServer({
     if (item.kind === 'ai') return workflowConnection(workspace, state, item.workflowId);
     return keyConnection(workspace, state, item.aiKey, 'conecte a OpenAI (Visão da agência → Configurações → OpenAI) e peça de novo', 'quem pediu não tem mais acesso a esta subconta; peça de novo', 'conecte a OpenAI de quem pediu (Visão da agência → Configurações → OpenAI)');
   }
+  // O horário marcado no gatilho da automação que rodou a etapa (vazio quando foi pedido na tela ou no chat).
+  const scheduledOf = (state, item) => item.kind !== 'ai' ? '' : (state.workflows || []).find(row => row.id === item.workflowId)?.triggers?.find(row => row.type === 'daily_schedule')?.config?.time || '';
   async function contentStep(workspace, item) {
     const fromRun = item.kind === 'ai', action = fromRun ? contentSteps[item.action] : item.action;
     const step = action === 'rewrite' ? 'write' : action;
@@ -2044,11 +2046,11 @@ export function makeServer({
         const request = built.request;
         if (action === 'research') {
           const { radar } = await studioAI.research(metered, request);
-          const out = await apply({ action: 'research', radar, ideaHeat: item.ideaHeat ?? 70, maxIdeas: item.maxIdeas ?? 3, origin: fromRun ? 'automação' : 'pedido' });
+          const out = await apply({ action: 'research', radar, ideaHeat: item.ideaHeat ?? 70, maxIdeas: item.maxIdeas ?? 3, origin: fromRun ? 'automação' : 'pedido', scheduled: scheduledOf(state, item) });
           vars = { pesquisa_pautas: String(out.topics), pesquisa_melhor: out.best, pesquisa_calor: String(out.heat), ideias_criadas: out.ideas.map(n => `#${n}`).join(', ') };
         } else if (action === 'write') {
           const { posts } = await studioAI.write(metered, request);
-          const out = await apply({ action: 'write', posts });
+          const out = await apply({ action: 'write', posts, auto: fromRun, scheduled: scheduledOf(state, item) });
           if (!out.cards.length) throw new Error('a IA não devolveu post com texto');
           vars = { cards_escritos: out.cards.map(n => `#${n}`).join(', ') };
         } else if (action === 'rewrite') {
