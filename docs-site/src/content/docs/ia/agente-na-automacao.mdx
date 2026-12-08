@@ -10,6 +10,7 @@ sidebar:
 import { Steps, Aside, CardGrid, LinkCard } from '@astrojs/starlight/components';
 import Requisitos from '../../../components/Requisitos.astro';
 import Automacao from '../../../components/Automacao.astro';
+import Print from '../../../components/Print.astro';
 
 O agente de IA não tem gatilhos: ele age dentro de uma automação, no nó **Agente de IA**. A automação decide quando o agente entra (uma DM, um comentário, uma mensagem no WhatsApp) e o que acontece quando a conversa termina: marcar uma tag, avisar a equipe, mandar uma confirmação.
 
@@ -23,7 +24,11 @@ O agente de IA não tem gatilhos: ele age dentro de uma automação, no nó **Ag
 
 2. No menu da subconta, abra **Automações**, clique em **Criar fluxo de trabalho** e escolha **Iniciar do zero**. Adicione o gatilho que dá a vez ao agente, por exemplo **Cliente respondeu** ou **Resposta padrão no Direct e no Messenger**.
 
-3. Clique em **Adicionar ação** e escolha **Agente de IA**, no grupo **IA**. Configure:
+3. Clique em **Adicionar ação** e escolha **Agente de IA**, no grupo **IA**.
+
+   <Print src="docs/ia/agente-na-automacao/01-escolher-agente-de-ia.118a4bcd.webp" alt="Janela Adicionar ação ao fluxo com a busca Agente de IA e a ação Agente de IA em destaque, depois do gatilho Cliente respondeu." />
+
+4. Configure o nó:
    - **Agente (publicado)**: o agente que vai conversar.
    - **O que o agente faz**:
      - **Responder uma vez**: o agente responde à última mensagem do contato e o fluxo segue para a próxima etapa.
@@ -35,9 +40,13 @@ O agente de IA não tem gatilhos: ele age dentro de uma automação, no nó **Ag
    - **Guardar a resposta na variável**: a última resposta do agente fica em `{{vars.resposta_agente}}`.
    - **Encerrar se o cliente não responder em (horas)**: só em **Assumir a conversa**. O padrão é 24 horas; deixe vazio para o agente esperar sem limite.
 
-4. Em **Assumir a conversa**, o nó ganha uma saída para cada resultado. Clique no **+** de cada saída e coloque o que deve acontecer, por exemplo **Adicionar tag** em **Passou para a equipe**. Uma saída vazia segue direto para a etapa depois do nó.
+   <Print src="docs/ia/agente-na-automacao/02-configurar-agente.72584e51.webp" alt="Painel do nó Agente de IA com o agente Atendimento ao cliente, Assumir a conversa, Responder sozinho e o canal WhatsApp." />
 
-5. Clique em **Publicar**.
+5. Em **Assumir a conversa**, o nó ganha uma saída para cada resultado. Clique no **+** de cada saída e coloque o que deve acontecer, por exemplo **Adicionar tag** em **Passou para a equipe**. Uma saída vazia segue direto para a etapa depois do nó.
+
+   <Print src="docs/ia/agente-na-automacao/03-saidas.2e1ffabb.webp" alt="Fluxo com o gatilho Cliente respondeu e o nó Agente de IA, com as saídas Objetivo cumprido, Passou para a equipe, Encerrou e Sem resposta." />
+
+6. Clique em **Publicar**.
 
 </Steps>
 
