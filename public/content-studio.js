@@ -91,6 +91,25 @@ function board(c) {
   ${archived ? `<p class="ct-archive-link"><button type="button" class="text-link" data-ct="archive">${icon('box', 14)} Arquivo (${archived})</button></p>` : ''}`;
 }
 
+// Como no kit: a pesquisa diz se rodou atrasada, quantas fontes leu e quais falharam.
+// A conferência da arte (como a do kit): erro segura o card em Aprovado; aviso é para olhar.
+function artCheckView(card) {
+  const check = card.artCheck;
+  if (!card.pranchetaId || !check) return '';
+  const list = rows => `<ul>${rows.map(row => `<li>${h(row.text)}</li>`).join('')}</ul>`;
+  if (check.errors?.length) return `<div class="ct-care ct-art-check">${icon('alert', 14)}<div><b>A conferência da arte achou ${check.errors.length} erro(s)</b>${list(check.errors)}<small>Corrija na Prancheta e clique em <b>Conferir de novo</b>. Sem erro, o card vai para Pronto para postar.</small></div></div>`;
+  return `<div class="ct-art-ok">${icon('check', 14)}<div><b>Arte conferida, sem erro</b>${check.warnings?.length ? `<small class="dim">Para olhar:</small>${list(check.warnings)}` : ''}</div></div>`;
+}
+
+function radarWarnings(radar) {
+  const read = radar.sourcesTotal ? `Fontes lidas: ${radar.sourcesRead ?? 0} de ${radar.sourcesTotal}.` : '';
+  const late = radar.late ? `Rodou atrasada, às ${h(radar.late)}.` : '';
+  const failed = radar.failed || [];
+  if (!late && !failed.length) return read ? `<p class="dim ct-radar-read">${read}</p>` : '';
+  return `<div class="ct-care ct-radar-warn">${icon('alert', 14)}<div>${[late, read, failed.length ? `${failed.length} fonte(s) falharam:` : ''].filter(Boolean).join(' ')}
+    ${failed.length ? `<ul>${failed.map(item => `<li><b>${h(item.source)}</b> · ${h(item.reason)}</li>`).join('')}</ul>` : ''}</div></div>`;
+}
+
 function research(c) {
   const radars = [...(c.s.contentRadars || [])].reverse();
   if (!radars.length) return `<div class="surface empty">${icon('search', 26)}<strong>Ainda não houve pesquisa</strong><p>A pesquisa do dia busca na web o que o público da marca está falando, dá uma nota de calor de 0 a 100 para cada assunto e guarda o link e a data de cada fonte.</p><button type="button" class="primary" data-ct="run" data-step="research">${icon('search', 15)} Pesquisar agora</button></div>`;
@@ -98,6 +117,7 @@ function research(c) {
   const taken = new Set(cardsOf(c).map(card => card.radarId && card.topic ? `${card.radarId}|${card.topic}` : '').filter(Boolean));
   return `<div class="ct-radar-head"><label>Dia<select data-ct-set="radar">${radars.slice(0, 30).map(row => `<option value="${h(row.id)}"${row.id === radar.id ? ' selected' : ''}>${h(row.date.split('-').reverse().join('/'))} · ${row.topics.length} assuntos</option>`).join('')}</select></label>
       ${radar.notes ? `<p class="dim">${h(radar.notes)}</p>` : ''}</div>
+    ${radarWarnings(radar)}
     <ol class="ct-topics">${radar.topics.map(topic => `<li class="surface ct-topic">
       <header>${badge(`calor ${topic.heat}`, heatTone(topic.heat))}<b>${h(topic.title)}</b>${badge(formatName(topic.format))}</header>
       ${topic.what ? `<p>${h(topic.what)}</p>` : ''}
@@ -112,13 +132,33 @@ function research(c) {
 /** Quantas imagens pagas a arte de um card gera agora, pela escolha do perfil. */
 const paidImages = (card, mode) => slidesWithImages(card, mode || 'none').length;
 
-// A fileira das fotos da capa: mandar ou tirar uma foto troca só ela, sem apagar o que está digitado no perfil.
-const photoRow = c => {
+// A fileira das fotos da capa (ou das referências do teste de estilo): mandar ou tirar uma foto troca só ela, sem
+// apagar o que está digitado no perfil.
+const photoRow = (c, kind = 'photos') => {
   const { art } = studioOf(c);
-  return `<div class="ct-photo-row">${(art.photos || []).map(photo => `<figure class="ct-photo"><img src="/m/${encodeURIComponent(c.workspace || '')}/${encodeURIComponent(photo)}" alt="Foto para a capa"><button type="button" class="icon-btn" data-ct="photo-remove" data-id="${h(photo)}" aria-label="Tirar a foto">${icon('close', 12)}</button></figure>`).join('')}
-    ${(art.photos || []).length < max.photos ? `<label class="ct-photo-add">${icon('upload', 16)}<span>Mandar foto</span><input type="file" accept="image/jpeg,image/png,image/webp" data-ct-photo hidden></label>` : ''}</div>`;
+  const rows = art[kind] || [], limit = kind === 'references' ? max.references : max.photos;
+  const alt = kind === 'references' ? 'Arte de referência da marca' : 'Foto para a capa';
+  return `<div class="ct-photo-row" data-kind="${kind}">${rows.map(photo => `<figure class="ct-photo${kind === 'references' ? ' ct-ref' : ''}"><img src="/m/${encodeURIComponent(c.workspace || '')}/${encodeURIComponent(photo)}" alt="${alt}"><button type="button" class="icon-btn" data-ct="photo-remove" data-id="${h(photo)}" aria-label="Tirar">${icon('close', 12)}</button></figure>`).join('')}
+    ${rows.length < limit ? `<label class="ct-photo-add">${icon('upload', 16)}<span>${kind === 'references' ? 'Mandar referência' : 'Mandar foto'}</span><input type="file" accept="image/jpeg,image/png,image/webp" data-ct-photo="${kind}" hidden></label>` : ''}</div>`;
 };
-const refreshPhotos = c => { const row = document.querySelector('.ct-photo-row'); if (row) row.outerHTML = photoRow(c); };
+const refreshPhotos = c => {
+  for (const row of document.querySelectorAll('.ct-photo-row')) row.outerHTML = photoRow(c, row.dataset.kind);
+  const test = document.querySelector('.ct-style-test');
+  if (test) test.outerHTML = styleTestBlock(c);
+};
+
+// Teste de estilo (verificação 0 do kit): a capa e dois slides no estilo salvo, ao lado das referências, na Prancheta.
+function styleTestBlock(c) {
+  const { art } = studioOf(c);
+  const test = art.styleTest || {};
+  const file = test.fileId && (c.s.pranchetaFiles || []).some(row => row.id === test.fileId) ? test.fileId : '';
+  const when = at => h(fmt(at, c.s.profile.timezone));
+  const status = test.confirmed && file ? `${icon('check', 13)} Estilo confirmado em ${when(test.confirmed)}.` : file ? `Teste montado em ${when(test.at)}. Abra, compare com as referências e confirme.` : 'Ainda não testado.';
+  return `<div class="ct-style-test"><span class="ct-photos-label">Teste de estilo<small class="dim">Mande até ${max.references} artes que a marca já postou e de que gosta. O graao monta uma capa e dois slides no estilo salvo, ao lado delas, na Prancheta. Sem IA e sem custo. Salve o perfil antes de montar.</small></span>
+    ${photoRow(c, 'references')}
+    <p class="ct-style-status${test.confirmed && file ? ' ok' : ''}">${status}</p>
+    <div class="ct-style-actions"><button type="button" class="secondary" data-ct="style-test">${icon('palette', 14)} ${file ? 'Montar de novo' : 'Montar o teste'}</button>${file ? `<a class="secondary" href="#prancheta/editor/${encodeURIComponent(file)}">${icon('external', 14)} Abrir na Prancheta</a>${test.confirmed ? '' : `<button type="button" class="primary" data-ct="style-confirm">${icon('check', 14)} Está no estilo da marca</button>`}` : ''}</div></div>`;
+}
 
 function profileForm(c) {
   const { profile, sources, art } = studioOf(c);
@@ -165,6 +205,7 @@ function profileForm(c) {
       <div class="field-grid"><label>Você aparece nas capas?<select name="artPerson">${personModes.map(([id, name]) => `<option value="${id}"${(art.person || 'no') === id ? ' selected' : ''}>${h(name)}</option>`).join('')}</select><small class="dim">Com "sim", a capa usa uma foto real sua, sem edição por IA e sem custo.</small></label>
         <div class="ct-photos"><span class="ct-photos-label">Suas fotos (até ${max.photos})<small class="dim">Nítidas: de frente, três quartos, sorrindo, meio corpo e a pose que você mais usa.</small></span>
           ${photoRow(c)}</div></div>
+      ${styleTestBlock(c)}
       <label class="switch-row"><span><b>As automações podem gerar imagens pagas</b><br><small class="dim">Cada imagem é cobrada na OpenAI de quem salvou a automação. Desligado, a automação monta a arte sem imagem e você gera depois em "Montar arte agora".</small></span><input type="checkbox" name="paidAuto"${art.paidAuto ? ' checked' : ''}></label>
     </div></section>
     <footer class="set-foot"><p class="form-status" role="alert"></p><button class="primary">Salvar perfil</button></footer>
@@ -278,7 +319,7 @@ function cardView(c, card) {
   const actions = {
     ideas: `<button type="button" class="secondary" data-ct="priority" data-id="${h(card.id)}">${icon('star', 14)} ${card.priority ? 'Tirar prioridade' : 'Priorizar'}</button><button type="button" class="secondary" data-ct="edit" data-id="${h(card.id)}">${icon('edit', 14)} Escrever o texto</button>${hasText(card) ? `<button type="button" class="primary" data-ct="move" data-to="review" data-id="${h(card.id)}">Mandar para aprovar</button>` : ''}`,
     review: `<button type="button" class="secondary" data-ct="adjust" data-id="${h(card.id)}">${icon('chat', 14)} Pedir ajuste</button><button type="button" class="secondary" data-ct="edit" data-id="${h(card.id)}">${icon('edit', 14)} Editar</button><button type="button" class="primary" data-ct="move" data-to="approved" data-id="${h(card.id)}">${icon('check', 14)} Aprovar texto</button>`,
-    approved: `<button type="button" class="secondary" data-ct="move" data-to="review" data-id="${h(card.id)}">Voltar para aprovação</button><button type="button" class="primary" data-ct="art" data-id="${h(card.id)}">${icon('palette', 14)} Montar arte agora</button>`,
+    approved: `<button type="button" class="secondary" data-ct="move" data-to="review" data-id="${h(card.id)}">Voltar para aprovação</button>${card.pranchetaId ? `<a class="secondary" href="#prancheta/editor/${encodeURIComponent(card.pranchetaId)}" data-ct="prancheta" data-id="${h(card.id)}">${icon('palette', 14)} Abrir na Prancheta</a><button type="button" class="primary" data-ct="check" data-id="${h(card.id)}">${icon('check', 14)} Conferir de novo</button>` : `<button type="button" class="primary" data-ct="art" data-id="${h(card.id)}">${icon('palette', 14)} Montar arte agora</button>`}`,
     ready: `${card.pranchetaId ? `<a class="secondary" href="#prancheta/editor/${encodeURIComponent(card.pranchetaId)}" data-ct="prancheta" data-id="${h(card.id)}">${icon('palette', 14)} Abrir na Prancheta</a>` : ''}<button type="button" class="secondary" data-ct="art" data-id="${h(card.id)}">${icon('refresh', 14)} Refazer arte</button>
       ${post ? `<a class="secondary" href="#marketing/social" data-ct="social-open" data-id="${h(post.id)}">${icon('send', 14)} Abrir no Planejador</a>` : `<button type="button" class="secondary" data-ct="social" data-id="${h(card.id)}">${icon('send', 14)} Criar rascunho no Planejador</button>`}
       <button type="button" class="primary" data-ct="posted" data-id="${h(card.id)}">${icon('check', 14)} Marcar como postado</button>`,
@@ -289,6 +330,7 @@ function cardView(c, card) {
   return `<div class="ct-detail">
     <p class="ct-detail-meta">${badge(columnName(card.column), card.column === 'review' ? 'pink' : card.column === 'ready' ? 'green' : '')}${badge(formatName(card.format))}${badge(goalName(card.goal))}${card.heat !== null && card.heat !== undefined ? badge(`calor ${card.heat}`, heatTone(card.heat)) : ''}${card.postAt ? badge(`postar ${card.postAt.split('-').reverse().slice(0, 2).join('/')}`, 'blue') : ''}${card.priority ? badge('Prioridade', 'pink') : ''}</p>
     ${card.checks?.length ? `<p class="ct-care">${icon('alert', 14)} Conferir a voz: ${h(card.checks.join(', '))}</p>` : ''}
+    ${artCheckView(card)}
     ${pending.length ? `<div class="ct-pending"><b>Ajuste pedido</b>${pending.map(item => `<p>"${h(item.note)}"${item.by ? ` <small class="dim">· ${h(item.by)}</small>` : ''}</p>`).join('')}<small class="dim">A IA está reescrevendo.</small></div>` : ''}
     ${card.hook ? `<p class="ct-hook">${h(card.hook)}</p>` : ''}
     ${card.thesis && !hasText(card) ? `<p>${h(card.thesis)}</p>` : ''}
@@ -297,7 +339,7 @@ function cardView(c, card) {
     ${card.word ? `<p><span class="dim">Comenta</span> <b>${h(card.word)}</b> → ${h(card.material)}</p>` : ''}
     ${card.sources?.length ? `<div><span class="dim">Fontes</span><ul class="ct-sources">${card.sources.map(source => `<li><a href="${h(source.url)}" target="_blank" rel="noopener noreferrer">${h(source.title || source.url)}</a>${source.date ? ` <small class="dim">${h(source.date)}</small>` : ''}</li>`).join('')}</ul></div>` : ''}
     ${resultsLine}
-    ${card.origin ? `<p><small class="dim">Origem: ${h(card.origin)}</small></p>` : ''}
+    ${card.origin ? `<p><small class="dim">Origem: ${h(card.origin)}${card.late ? ` · escrito atrasado, às ${h(card.late)}` : ''}</small></p>` : ''}
     ${history(c, card)}
     <div class="tx-actions ct-actions">${discard}<span class="ct-spacer"></span>${personButton}${actions}</div>
   </div>`;
@@ -331,10 +373,14 @@ const simpleForm = (name, id, field, button) => `<form class="settings-form" dat
 function automationForm(c) {
   const row = (c.s.workflows || []).find(item => item.contentFlow === 'research');
   const config = row?.triggers?.[0]?.config || {};
+  const writeTime = (c.s.workflows || []).find(item => item.contentFlow === 'write')?.triggers?.find(item => item.type === 'daily_schedule')?.config?.time || '';
   return `<form class="settings-form" data-ct-form="automation">
-    <p class="dim">Cria (ou atualiza) três automações em Automações: a pesquisa do dia no horário abaixo, a copy logo depois e a arte quando você aprova um card. Elas usam a sua OpenAI.</p>
+    <p class="dim">Cria (ou atualiza) três automações em Automações: a pesquisa do dia no horário abaixo, a copy depois dela e a arte quando você aprova um card. Elas usam a sua OpenAI.</p>
     <div class="field-grid"><label>Horário da pesquisa<input type="time" name="time" required value="${h(config.time || '07:00')}"></label>
       <label>Dias<select name="days"><option value="daily"${config.frequency !== 'weekdays' ? ' selected' : ''}>Todo dia</option><option value="weekdays"${config.frequency === 'weekdays' ? ' selected' : ''}>De segunda a sexta</option></select></label></div>
+    <div class="field-grid ct-write-time"><label>Copy do dia<select name="writeMode"><option value="after"${writeTime ? '' : ' selected'}>Logo depois da pesquisa</option><option value="fixed"${writeTime ? ' selected' : ''}>Num horário fixo</option></select></label>
+      <label class="ct-write-at">Horário da copy<input type="time" name="writeTime" value="${h(writeTime || '09:30')}"></label></div>
+    <p class="dim ct-kit-times"><button type="button" class="text-link" data-ct="kit-times">Usar os horários do kit</button>: pesquisa às 9h e copy às 9h30. A arte continua saindo quando você aprova o texto.</p>
     <label class="switch-row"><span><b>Automações ligadas</b><br><small class="dim">Desligadas, nada roda sozinho; os botões "agora" continuam valendo.</small></span><input type="checkbox" name="active"${!row || row.active ? ' checked' : ''}></label>
     <label class="switch-row"><span><b>Lembrar da revisão da semana</b><br><small class="dim">Todo domingo às 18h, um aviso no chat interno para anotar os números e gravar as decisões. Não usa IA.</small></span><input type="checkbox" name="review"${(c.s.workflows || []).some(item => item.contentFlow === 'review' && item.active) ? ' checked' : ''}></label>
     <div class="tx-actions"><button type="button" class="secondary" data-act="close">Cancelar</button><button class="primary">${row ? 'Salvar automação' : 'Ligar automação'}</button></div><p class="form-status" role="alert"></p></form>`;
@@ -374,12 +420,13 @@ export function installContentStudio({ c, mutate, flash, dialog, close, render, 
     }
     if (event.target.matches?.('[data-ct-photo]')) {
       const file = event.target.files?.[0];
+      const reference = event.target.dataset.ctPhoto === 'references';
       event.target.value = '';
       if (!file) return;
       try {
         const data = await photoData(file);
-        await mutate({ type: 'content-photo', data: { name: file.name.replace(/\.[^.]+$/, '') + '.webp', data } });
-        refreshPhotos(c); flash('Foto guardada para as capas.');
+        await mutate({ type: 'content-photo', data: { name: file.name.replace(/\.[^.]+$/, '') + '.webp', data, ...(reference ? { kind: 'reference' } : {}) } });
+        refreshPhotos(c); flash(reference ? 'Referência guardada para o teste de estilo.' : 'Foto guardada para as capas.');
       } catch (error) { flash(error.message, true); }
       return;
     }
@@ -442,8 +489,18 @@ export function installContentStudio({ c, mutate, flash, dialog, close, render, 
         return;
       }
       if (act === 'interview-done') { close(); ui.section = 'profile'; render(); flash('Perfil de conteúdo pronto.'); return; }
+      if (act === 'kit-times') {
+        const form = el.closest('form');
+        form.elements.time.value = '09:00'; form.elements.writeMode.value = 'fixed'; form.elements.writeTime.value = '09:30';
+        return;
+      }
+      if (act === 'style-test') {
+        await mutate({ type: 'content-style-test' }); refreshPhotos(c); flash('Teste de estilo montado. Abra na Prancheta para comparar.');
+        return;
+      }
+      if (act === 'style-confirm') { await mutate({ type: 'content-style-confirm' }); refreshPhotos(c); flash('Estilo confirmado.'); return; }
       if (act === 'photo-remove') {
-        if (!await ask('Tirar esta foto?', { text: 'Ela sai das capas e de Arquivos.', ok: 'Tirar' })) return;
+        if (!await ask('Tirar esta imagem?', { text: 'Ela sai do conteúdo automático e de Arquivos.', ok: 'Tirar' })) return;
         await mutate({ type: 'content-photo-remove', id }); refreshPhotos(c); flash('Foto tirada.');
         return;
       }
@@ -469,6 +526,12 @@ export function installContentStudio({ c, mutate, flash, dialog, close, render, 
         return;
       }
       if (act === 'results') { dialog(`Números do card #${card.number}`, simpleForm('results', id, resultsFields(card), 'Salvar números')); return; }
+      if (act === 'check') {
+        const result = await mutate({ type: 'content-check', id }) || {};
+        reopen(id);
+        flash(result.errors ? `A arte ainda tem ${result.errors} erro(s). Corrija na Prancheta.` : 'Arte conferida, sem erro. O card foi para Pronto para postar.');
+        return;
+      }
       if (act === 'person-cover') {
         const usesPhoto = card.personCover ?? studioOf(c).art.person === 'yes';
         await mutate({ type: 'content-card', id, data: { personCover: !usesPhoto } });
@@ -526,7 +589,7 @@ export function installContentStudio({ c, mutate, flash, dialog, close, render, 
       if (kind === 'lesson') { await mutate({ type: 'content-lesson', data: { rule: f.get('rule') } }); render(); flash('Lição guardada.'); }
       if (kind === 'idea') { await mutate({ type: 'content-idea', data: { title: f.get('title'), notes: f.get('notes'), format: f.get('format'), priority: f.has('priority') } }); close(); render(); flash('Ideia anotada.'); }
       if (kind === 'automation') {
-        await mutate({ type: 'content-setup', data: { time: f.get('time'), weekdays: f.get('days') === 'weekdays', active: f.has('active'), review: f.has('review') } });
+        await mutate({ type: 'content-setup', data: { time: f.get('time'), weekdays: f.get('days') === 'weekdays', active: f.has('active'), review: f.has('review'), writeTime: f.get('writeMode') === 'fixed' ? f.get('writeTime') : '' } });
         close(); render(); flash(f.has('active') ? 'Automação ligada. Os três fluxos estão em Automações.' : 'Automação salva, desligada.');
       }
       if (kind === 'edit') {

@@ -33,9 +33,11 @@ export function createMentionRoutes(deps) {
         return json(mentionDirectory({ agency, who, workspaces, scope }));
       }
       if (!spaceId.test(scope)) throw error('Subconta não encontrada.', 404);
-      const who = await workspaceAccess(req, res, scope, { modules: ['production'] });
+      // `for=chat`: a lista do Chat interno (quem lê o chat da subconta); sem ele, a dos comentários da Produção.
+      const chat = url.searchParams.get('for') === 'chat';
+      const who = await workspaceAccess(req, res, scope, { modules: [chat ? 'team-chat' : 'production'] });
       const { agency, workspaces } = await agencyOf(who);
-      return json(mentionDirectory({ agency, who, workspaces, scope, state: await store.load(scope) }));
+      return json(mentionDirectory({ agency, who, workspaces, scope, state: await store.load(scope), chat }));
     }
     if (p === '/api/mentions/cards') {
       const refs = readRefs(url.searchParams.get('refs'));
