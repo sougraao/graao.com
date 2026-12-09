@@ -43,11 +43,11 @@ export default {
       await page.locator('dialog[open]').waitFor({ state: 'hidden' }).catch(() => {});
       await page.locator('main tr', { hasText: 'Rafael Costa' }).getByRole('button', { name: 'Agir como' }).click();
       await page.waitForLoadState('networkidle');
-      // Com as permissões do Rafael, a Academia Pulso Forte abre em Sites só com a aba Lives.
+      // Com as permissões do Rafael, o menu da Academia Pulso Forte tem Lives e não tem Sites.
       const id = await page.evaluate(async () => (await (await fetch('/api/workspaces')).json()).workspaces.find(w => w.name === 'Academia Pulso Forte').id);
-      await page.goto(page.url().replace(/workspace=[^&#]+/, `workspace=${id}`).replace(/#.*$/, '#sites'), { waitUntil: 'networkidle' });
+      await page.goto(page.url().replace(/workspace=[^&#]+/, `workspace=${id}`).replace(/#.*$/, '#lives'), { waitUntil: 'networkidle' });
       await page.locator('[data-lv-new]').first().waitFor();
-    }, espera: 1200, destacar: 'main [role="tablist"], main .utabs, main nav' },
+    }, espera: 1200, destacar: 'a[href="#lives"]' },
     { nome: 'so-chat-interno-na-subconta', acao: async page => {
       // De volta como dono da agência: uma mensagem da equipe na Clínica e a designer Diana só com o Chat interno.
       await page.evaluate(() => localStorage.removeItem('go.user'));
