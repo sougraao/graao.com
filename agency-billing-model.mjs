@@ -84,7 +84,12 @@ export function usageOf(agency) {
     desktop: agency?.desktopApp?.status === 'published', mobile: agency?.mobileApp?.status === 'published' };
 }
 
-/** O que a tela da agência pode ver da própria cobrança (sem hash do código, sem celular inteiro). */
+/**
+ * O que a tela da agência pode ver da própria cobrança (sem hash do código, sem celular inteiro).
+ * @param {object} billing
+ * @param {Date|number} now
+ * @param {{ usage?: object }} [options]
+ */
 export function publicBilling(billing, now, { usage } = {}) {
   const { status, daysLeft, plan } = agencyAccess(billing, now);
   const sub = billing?.subscription;

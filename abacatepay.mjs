@@ -114,6 +114,7 @@ export function createAbacatePayHandler({ store, secret = process.env.GO_STORAGE
     return updated;
   }
 
+  /** @param {string} apiKey @param {string} path @param {{ method?: string, body?: object, query?: object }} [options] */
   async function call(apiKey, path, { method = 'GET', body, query } = {}) {
     const qs = query ? `?${new URLSearchParams(query)}` : '';
     const init = { method, headers: { Accept: 'application/json', Authorization: `Bearer ${apiKey}` }, signal: AbortSignal.timeout(15000) };
@@ -398,6 +399,7 @@ export function createAbacatePayHandler({ store, secret = process.env.GO_STORAGE
     return { slug: planSlugs[plan], price, product: { externalId: `graao-agency-${planSlugs[plan]}${trialDays > 0 ? `-t${trialDays}` : ''}`,
       name: trialDays > 0 ? `graao ${name} (teste de ${trialDays} dias)` : `graao ${name}`, price: cents(price), cycle: 'MONTHLY', ...(trialDays > 0 && { trialDays }) } };
   };
+  /** @param {string} targetAgencyId @param {string} plan @param {{ trialDays?: number, publicOrigin?: string, attempt?: number }} [options] */
   async function subscribeAgency(targetAgencyId, plan, { trialDays = 0, publicOrigin, attempt = 0 } = {}) {
     if (!targetAgencyId || targetAgencyId === AGENCY_ID) throw fail('A raiz do graao não é cobrada.');
     if (!Number.isInteger(trialDays) || trialDays < 0 || trialDays > 15) throw fail('Os dias de teste vão de 0 a 15.');

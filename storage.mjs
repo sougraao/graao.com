@@ -205,7 +205,7 @@ export function createSqliteStore(path) {
     // A varredura da cobrança e a página Plataforma: só as agências, com a cobrança, a empresa e o responsável.
     listAgencyBilling() {
       return [...agencies.iterate()].map(row => {
-        const state = JSON.parse(row.state);
+        const state = JSON.parse(String(row.state));
         return { id: row.id, billing: state.billing ?? null, company: state.company ?? null, profile: state.profile ?? null };
       });
     },
