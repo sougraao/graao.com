@@ -71,15 +71,19 @@ export function fakeAbacate({ devMode = false } = {}) {
   return { request, calls, products, productIds, checkouts, subscriptions, setSubscription, webhooks, state };
 }
 
-/** A local server with the fake gateway. `rows(layer)` sends what is waiting and reads the ledger. */
-export async function startBilling(t, { devMode = false, documentMail, store = createSqliteStore(':memory:') } = {}) {
+/**
+ * A local server with the fake gateway. `rows(layer)` sends what is waiting and reads the ledger. `server` adds options
+ * to makeServer (a login, the phone line) and `headers` goes with every `send` (who is asking); `sweep` is the hourly sweep.
+ */
+export async function startBilling(t, { devMode = false, documentMail, store = createSqliteStore(':memory:'), server: options = {}, headers: fixed = {} } = {}) {
   const gateway = fakeAbacate({ devMode });
-  const { server, host } = makeServer({ allowLocalAccess: true, auth: null, store, port: 0, socialScheduler: false,
-    openAISecret: 'abacate-seal-secret-for-the-tests-32', abacatePayRequest: gateway.request, ...(documentMail && { documentMail }) });
+  const { server, host, agencyBillingSweep } = makeServer({ allowLocalAccess: true, auth: null, store, port: 0, socialScheduler: false,
+    openAISecret: 'abacate-seal-secret-for-the-tests-32', abacatePayRequest: gateway.request, ...(documentMail && { documentMail }), ...options });
   await new Promise((resolve, reject) => { server.on('error', reject); server.listen(0, host, resolve); });
   t.after(() => new Promise(resolve => { server.close(resolve); server.closeAllConnections?.(); }));
   const base = `http://${host}:${server.address().port}`;
-  const send = async (path, body, headers = {}) => {
+  const send = async (path, body, extra = {}) => {
+    const headers = { ...fixed, ...extra };
     const r = await fetch(base + path, body === undefined ? { headers } : { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: base, ...headers }, body: JSON.stringify(body) });
     return { status: r.status, body: await r.json().catch(() => null) };
   };
@@ -106,7 +110,7 @@ export async function startBilling(t, { devMode = false, documentMail, store = c
     return (await store.ledgerList({ layer, agencyId, from: '2000-01-01T00:00:00.000Z', to: '2100-01-01T00:00:00.000Z', limit: 1000 })).rows;
   }
   const sum = async (layer, agencyId) => (await rows(layer, agencyId)).reduce((total, row) => total + row.amount_cents, 0);
-  return { base, store, gateway, send, save, state, connect, deliver, rows, sum };
+  return { base, store, gateway, send, save, state, connect, deliver, rows, sum, sweep: agencyBillingSweep };
 }
 
 /** A sub-account with a SaaS plan and its subscription created (not paid yet). */

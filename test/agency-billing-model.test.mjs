@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { TRIAL_DAYS, agencyAccess, confirmPhone, effectivePlan, hydrateBilling, legacyFloor, legacyTrial, planFit, platformEvent, platformRefund, publicBilling, startTrial, sweepDue, usageOf } from '../agency-billing-model.mjs';
+import { TRIAL_DAYS, agencyAccess, applyGatewayRead, blockAgency, confirmPhone, effectivePlan, hydrateBilling, legacyFloor, legacyTrial, planFit, planPaymentOf, platformEvent, platformRefund, publicBilling, startTrial, sweepDue, usageOf } from '../agency-billing-model.mjs';
 import { AGENCY_ID, blankAgency, hydrateAgency } from '../agency-model.mjs';
 
 const now = new Date('2026-12-10T12:00:00Z');
@@ -351,4 +351,77 @@ test('sweepDue: teste cancelado não recebe aviso e a varredura não altera a co
 test('sweepDue: trialEndsAt vazio ou inválido não dispara ação por data', () => {
   assert.deepEqual(sweepDue(trialOf({ trialEndsAt: '' }), sweepNow), { action: '' });
   assert.deepEqual(sweepDue(trialOf({ trialEndsAt: 'x' }, null), sweepNow), { action: '' });
+});
+
+test('sweepDue: um teste novo (outra data de fim) recebe o próprio aviso', () => {
+  const b = trialOf({ trialEndsAt: iso(2 * DAYMS), warned: { trial: 'agency-trial-' + iso(5 * DAYMS) } });
+  assert.deepEqual(sweepDue(b, sweepNow), { action: 'warn_trial', key: 'agency-trial-' + iso(2 * DAYMS) });
+});
+
+// ---- Pagamento, teste com os dias que faltam e leitura do gateway ----
+test('planPaymentOf: só completed e renewed com valor; o recibo fica guardado no pagamento', () => {
+  assert.deepEqual(planPaymentOf('subscription.renewed', payload()), { id: 'pay_1', cents: 9700, feeCents: 80, method: 'Card', receiptUrl: 'https://r/1' });
+  assert.equal(planPaymentOf('subscription.trial_started', payload()), null);
+  assert.equal(planPaymentOf('completed', payload({ amount: 0 })), null);
+  const b = mk();
+  platformEvent(b, 'renewed', payload(), now);
+  assert.equal(b.payments[0].receiptUrl, 'https://r/1');
+});
+
+test('trial_started de assinatura com os dias que faltam (teste antigo) usa esses dias', () => {
+  const b = mk('Trial', { sub: { trialDays: 4 } });
+  platformEvent(b, 'trial_started', payload({ amount: 0 }), now);
+  assert.equal(b.trialEndsAt, new Date(now.getTime() + 4 * DAYMS).toISOString());
+});
+
+test('applyGatewayRead: TRIAL começa o teste com a data lida', () => {
+  const b = mk();
+  const out = applyGatewayRead(b, { status: 'TRIAL', trialEndsAt: '2026-12-25T12:00:00.000Z', nextChargeAt: null, subscriptionId: 'subs_9' }, now);
+  assert.equal(out.effect, 'trial');
+  assert.deepEqual([b.status, b.trialEndsAt, b.subscription.status, b.subscription.subscriptionId], ['Trial', '2026-12-25T12:00:00.000Z', 'Trial', 'subs_9']);
+});
+
+test('applyGatewayRead: ACTIVE numa assinatura sem teste ainda pendente ativa, sem lançar pagamento', () => {
+  const b = mk('Blocked', { sub: { trial: false }, blockedReason: 'payment_failed', blockedAt: '2026-12-01T00:00:00.000Z' });
+  assert.deepEqual(applyGatewayRead(b, { status: 'ACTIVE', subscriptionId: 'subs_2', nextChargeAt: '2027-01-10T12:00:00.000Z', trialEndsAt: null }, now), { effect: 'active' });
+  assert.deepEqual([b.status, b.everPaid, b.blockedReason, b.blockedAt, b.subscription.status, b.subscription.subscriptionId, b.subscription.nextChargeAt, b.payments || []],
+    ['Active', true, '', '', 'Active', 'subs_2', '2027-01-10T12:00:00.000Z', []]);
+});
+
+test('applyGatewayRead: ACTIVE no teste com cartão vencido não muda nada (pode estar nas tentativas)', () => {
+  const b = mk('Trial', { sub: { status: 'Trial', subscriptionId: 'subs_1' }, trialEndsAt: new Date(now.getTime() - 2 * DAYMS).toISOString() });
+  const before = JSON.stringify(b);
+  assert.deepEqual(applyGatewayRead(b, { status: 'ACTIVE', subscriptionId: 'subs_1', nextChargeAt: null, trialEndsAt: null }, now), { effect: '' });
+  assert.equal(JSON.stringify(b), before);
+});
+
+test('applyGatewayRead: CANCELLED decide como o aviso de cancelamento; esperando o plano só marca a assinatura', () => {
+  const trial = mk('Trial', { sub: { status: 'Trial', subscriptionId: 'subs_1' }, trialEndsAt: new Date(now.getTime() + 5 * DAYMS).toISOString() });
+  assert.equal(applyGatewayRead(trial, { status: 'CANCELLED', subscriptionId: 'subs_1' }, now).effect, 'scheduled_end');
+  assert.equal(trial.cancelAt, trial.trialEndsAt);
+  const ended = mk('Trial', { sub: { status: 'Trial' }, trialEndsAt: new Date(now.getTime() - DAYMS).toISOString() });
+  assert.equal(applyGatewayRead(ended, { status: 'CANCELLED', subscriptionId: 'subs_1' }, now).effect, 'blocked');
+  assert.deepEqual([ended.status, ended.blockedReason], ['Blocked', 'cancelled']);
+  const waiting = mk();
+  assert.deepEqual(applyGatewayRead(waiting, { status: 'CANCELLED', subscriptionId: 'subs_1' }, now), { effect: '' });
+  assert.deepEqual([waiting.status, waiting.subscription.status, waiting.cancelAt], ['PlanRequired', 'Cancelled', '']);
+});
+
+test('applyGatewayRead: PENDING não muda nada; raiz, cortesia e agência sem assinatura ficam de fora', () => {
+  const b = mk();
+  assert.deepEqual(applyGatewayRead(b, { status: 'PENDING', subscriptionId: '' }, now), { effect: '' });
+  assert.equal(b.status, 'PlanRequired');
+  assert.equal(applyGatewayRead(hydrateBilling({ subscription: sub() }, { root: true }), { status: 'TRIAL', subscriptionId: 's' }, now).effect, 'ignored');
+  assert.equal(applyGatewayRead(mk('Courtesy'), { status: 'TRIAL', subscriptionId: 's' }, now).effect, 'ignored');
+  assert.equal(applyGatewayRead(hydrateBilling({ status: 'Trial' }, { root: false }), { status: 'TRIAL', subscriptionId: 's' }, now).effect, 'ignored');
+});
+
+test('blockAgency: bloqueia e apaga o cancelamento agendado; um link nunca pago continua valendo', () => {
+  const live = mk('Trial', { sub: { status: 'Trial' }, cancelAt: '2026-12-09T10:00:00.000Z' });
+  assert.deepEqual(blockAgency(live, 'cancelled', now), { effect: 'blocked' });
+  assert.deepEqual([live.status, live.blockedReason, live.blockedAt, live.cancelAt, live.subscription.status], ['Blocked', 'cancelled', now.toISOString(), '', 'Cancelled']);
+  const legacy = mk('Trial');
+  blockAgency(legacy, 'trial_ended', now);
+  assert.deepEqual([legacy.status, legacy.blockedReason, legacy.subscription.status], ['Blocked', 'trial_ended', 'Pending']);
+  assert.equal(platformEvent(legacy, 'trial_started', payload({ amount: 0 }), now).effect, 'trial', 'o link pago depois vale');
 });
