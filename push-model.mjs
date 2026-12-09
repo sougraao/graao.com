@@ -16,6 +16,15 @@ export function pushCommand(s, type, d, { now }) {
     if (s.pushSubscriptions.length > LIMIT) s.pushSubscriptions.splice(0, s.pushSubscriptions.length - LIMIT);
     return row.id;
   }
+  if (type === 'push-contact') {
+    // Server only: one contact's devices in the sub-account (a new scrap or testimonial on their wall). Nothing when the
+    // contact never turned notifications on.
+    const contactId = str(d.contactId, 80);
+    if (!contactId || !pushTargets(s, { target: 'contact', contactId }).length) return 0;
+    s.workflowOutbox ||= [];
+    s.workflowOutbox.push({ kind: 'push', target: 'contact', contactId, title: str(d.title, 120), body: str(d.body, 200), url: str(d.url, 300), tag: str(d.tag, 80) });
+    return 1;
+  }
   if (type === 'push-unsubscribe' || type === 'push-gone') {
     const gone = new Set([].concat(d.endpoints || d.endpoint || []).map(String));
     const before = (s.pushSubscriptions || []).length;

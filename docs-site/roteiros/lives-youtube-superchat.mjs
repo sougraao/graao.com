@@ -9,7 +9,7 @@ const acao = (page, corpo) => page.evaluate(async corpo => {
   if (!resposta.ok) throw new Error(`${corpo.type}: ${resposta.status} ${dados.error || ''}`);
   return dados;
 }, corpo);
-const liveId = page => page.url().match(/#sites\/live\/([^/?]+)/)?.[1];
+const liveId = page => page.url().match(/#lives\/live\/([^/?]+)/)?.[1];
 const secao = async (page, id) => {
   await page.locator(`[data-lv-section="${id}"]`).click();
   await page.locator(`[data-lv-section="${id}"].selected`).waitFor();
@@ -22,7 +22,7 @@ export default {
   grupo: 'sites',
   artigo: 'lives-youtube-superchat',
   subconta: 'Academia Pulso Forte',
-  rota: '#sites/lives',
+  rota: '#lives',
   passos: [
     { nome: 'lives', acao: async page => {
       await page.route(/youtube(-nocookie)?\.com|ytimg\.com/, rota => rota.fulfill({ status: 200, contentType: 'text/html', body: PLAYER }));
@@ -37,7 +37,7 @@ export default {
     }, destacar: 'dialog[open]' },
     { nome: 'youtube-e-transmissao', acao: async page => {
       await page.locator('dialog[open] button.primary').click();
-      await page.waitForURL(/#sites\/live\//);
+      await page.waitForURL(/#lives\/live\//);
       await page.locator('.lv-url-box').waitFor();
     }, espera: 1200, destacar: '.lv-url-box' },
     { nome: 'qr-code-na-tela', acao: async page => {

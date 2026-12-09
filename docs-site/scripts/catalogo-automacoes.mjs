@@ -37,7 +37,12 @@ export function paginaCatalogo({ titulo, descricao, intro, coluna, grupos, manua
   for (const grupo of grupos) {
     if (!grupo.items.length) continue;
     linhas.push(`## ${textoMdx(grupo.group)}`, '', `| ${coluna} | Para que serve |`, '| --- | --- |');
-    for (const item of grupo.items) linhas.push(`| **${textoMdx(item.label)}** | ${textoMdx(item.description || item.help || '')} |`);
+    for (const item of grupo.items) {
+      // Um nó substituído sai do menu de adicionar, mas segue funcionando nos fluxos que já o usam.
+      const novo = item.replacedBy && grupos.flatMap(g => g.items).find(outro => outro.type === item.replacedBy);
+      const aviso = novo ? ` Substituída por **${textoMdx(novo.label)}**: não aparece mais em Adicionar ação e continua funcionando nos fluxos que já a usam.` : '';
+      linhas.push(`| **${textoMdx(item.label)}** | ${textoMdx(item.description || item.help || '')}${aviso} |`);
+    }
     linhas.push('');
   }
   return linhas.join('\n');

@@ -6,12 +6,13 @@ import { isDeepStrictEqual } from 'node:util';
 import { hydrateWorkspace, uid } from './model.mjs';
 import { auditOptions, auditPage, storedEntry } from './agency-audit.mjs';
 import { listedEvent, pageOf, pageOptions, storedEvent } from './tracking-events.mjs';
+import { sqliteProfiles, supabaseProfiles } from './member-profiles-store.mjs';
 
 export function workspaceMissing() {
   return Object.assign(new Error('Workspace not found.'), { status: 404 });
 }
 
-export const isDocument = id => id === 'agency' || /^(agency|studio|setup|ghl|social|openai|chat|ask|portal|community|waha|whatsapp|abacatepay|marketplace|google|ads|email|media|platform|phone)-/.test(id);
+export const isDocument = id => id === 'agency' || /^(agency|studio|setup|ghl|social|openai|chat|ask|portal|community|waha|whatsapp|abacatepay|marketplace|google|ads|email|media|platform|phone|mural)-/.test(id);
 
 // Livro da cobrança: só inclusão, com chave única por fato (ledger-model.mjs monta as linhas).
 const ledgerLayers = ['platform', 'agency', 'account'];
@@ -190,6 +191,7 @@ export function createSqliteStore(path) {
     tracking: sqliteTracking(db),
     knowledge: sqliteKnowledge(db),
     audit: sqliteAudit(db),
+    profiles: sqliteProfiles(db),
     load,
     list: agencyId => agencyId === undefined ? list.all() : listByAgency.all(agencyId),
     belongsToAgency: (id, agencyId) => Boolean(owned.get(id, agencyId)),
@@ -199,6 +201,13 @@ export function createSqliteStore(path) {
         if (containsJson(state, filter)) return { id: row.id, state };
       }
       return null;
+    },
+    // A varredura da cobrança e a página Plataforma: só as agências, com a cobrança, a empresa e o responsável.
+    listAgencyBilling() {
+      return [...agencies.iterate()].map(row => {
+        const state = JSON.parse(String(row.state));
+        return { id: row.id, billing: state.billing ?? null, company: state.company ?? null, profile: state.profile ?? null };
+      });
     },
     insert: (id, state) => Boolean(insert.run(id, JSON.stringify(state)).changes),
     /** Apaga o documento de vez (subconta que venceu a lixeira). */
@@ -500,6 +509,7 @@ export function createSupabaseStore({ projectUrl, publishableKey, storageKey, re
     tracking,
     knowledge,
     audit,
+    profiles: supabaseProfiles(optionalTable('member profiles', 'profiles_unavailable')),
     load: async id => (await read(id)).state,
     unchanged,
     list: agencyId => {
@@ -526,6 +536,16 @@ export function createSupabaseStore({ projectUrl, publishableKey, storageKey, re
       const [row] = await table({ select: 'id,state', id: 'like.agency*', or: '(id.eq.agency,id.like.agency-*)',
         ...contains, order: 'created_at.asc,id.asc', limit: 1 });
       return row || null;
+    },
+    // Só os pedaços do documento que a cobrança usa, de 500 em 500: o state inteiro de cada agência não vem.
+    async listAgencyBilling() {
+      const out = [], size = 500;
+      for (let offset = 0; ; offset += size) {
+        const rows = await table({ select: 'id,billing:state->billing,company:state->company,profile:state->profile', id: 'like.agency*',
+          or: '(id.eq.agency,id.like.agency-*)', order: 'created_at.asc,id.asc', limit: size, offset });
+        out.push(...rows);
+        if (rows.length < size) return out;
+      }
     },
     async insert(id, state) {
       const rows = await table({ on_conflict: 'id', select: 'id' }, {

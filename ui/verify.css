@@ -20,3 +20,34 @@
 .vf-wait { font-size: 14px; opacity: .75; }
 .vf-logout { background: none; border: 0; color: inherit; opacity: .7; cursor: pointer; text-decoration: underline; }
 @media (max-width: 480px) { .vf-card { padding: 20px; } .vf-qr { display: none; } }
+/* Escolha do plano (ui/agency-plan.js): o portão "Escolha seu plano" e Configurações → Plano e cobrança. */
+.vf-card.pl-card { width: min(820px, 100%); }
+.pl-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; }
+.pl-choice, .vf-card .pl-choice { position: relative; display: grid; align-content: start; gap: 6px; padding: 16px; border: 1px solid var(--g-line); border-radius: var(--g-r-lg); background: var(--g-surface); cursor: pointer; font-weight: 400; }
+.pl-choice:has(input:checked) { border-color: var(--g-brand); box-shadow: 0 0 0 1px var(--g-brand); }
+.pl-choice input, .vf-card .pl-choice input { position: absolute; top: 16px; right: 16px; width: 18px; height: 18px; margin: 0; padding: 0; accent-color: var(--g-brand); }
+.pl-choice.is-off, .pl-choice.is-current { cursor: default; }
+.pl-choice.is-off > :not(.pl-why) { opacity: .6; }
+.pl-name { font-weight: 700; font-size: 16px; padding-right: 26px; }
+.pl-name small { font-weight: 500; font-size: 12px; color: var(--g-dim); }
+.pl-price { font-size: 13px; color: var(--g-dim); }
+.pl-price b { font-size: 22px; color: var(--g-ink); }
+.pl-choice ul { margin: 4px 0 0; padding-left: 18px; font-size: 13px; line-height: 1.55; }
+.pl-why { font-size: 12px; line-height: 1.4; color: var(--g-red); }
+.pl-when { font-size: 14px; }
+.pl-status { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.pl-badge { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; background: color-mix(in srgb, var(--g-brand) 14%, var(--g-surface)); }
+.pl-badge.bad { background: color-mix(in srgb, var(--g-red) 16%, var(--g-surface)); color: var(--g-red); }
+.pl-badge.trial { background: color-mix(in srgb, var(--g-amber) 18%, var(--g-surface)); }
+.pl-late { color: var(--g-red); }
+.pl-waiting, .pl-pending { font-size: 14px; }
+.pl-waiting { opacity: .8; }
+.pl-refunded { color: var(--g-dim); }
+.pl-table-wrap { overflow-x: auto; }
+.pl-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.pl-table th { text-align: left; font-weight: 600; color: var(--g-dim); padding: 8px 10px; border-bottom: 1px solid var(--g-line); }
+.pl-table td { padding: 8px 10px; border-bottom: 1px solid var(--g-line); }
+.pl-page + .pl-page, form + .pl-page, .pl-page + form { margin-top: 16px; }
+.ag-banner.is-late, :root[data-theme] .ag-banner.is-late { background: color-mix(in srgb, var(--g-red) 10%, var(--g-surface)); border-color: color-mix(in srgb, var(--g-red) 34%, var(--g-line)); }
+.ag-banner a.secondary { text-decoration: none; padding: 4px 12px; border-radius: 999px; }
+@media (max-width: 480px) { .pl-choices { grid-template-columns: 1fr; } }

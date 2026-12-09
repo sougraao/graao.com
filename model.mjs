@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { migrateAgentTriggers } from './agent-migration.mjs';
 import { changeDashboard } from './dashboard-model.mjs';
 import { validDesign } from './ui/studio-design.js';
 import { formOpen, readAnswers, validFields, validTiers } from './ui/form-fields.js';
@@ -123,6 +124,7 @@ export function hydrateWorkspace(state) {
     deal.statusChangedAt ||= deal.created;
   }
   state.conversationSla = { ...fresh.conversationSla, ...state.conversationSla };
+  migrateAgentTriggers(state);
   return state;
 }
 export const uid = () => randomUUID();
@@ -347,8 +349,8 @@ function run(state, event, context = {}) {
   const type = legacyEvents[event] || event;
   const ctx = { ...context, contactId: context.contactId || '' };
   if (type === 'pipeline_stage_changed') ctx.stageId = context.stageId || context.stage;
-  if (type === 'appointment_booked') { engine.emit(state, type, { contactId: ctx.contactId }); return; }
-  engine.emit(state, type, ctx);
+  if (type === 'appointment_booked') return engine.emit(state, type, { contactId: ctx.contactId });
+  const outcome = engine.emit(state, type, ctx);
   // 'Contact created' vem de quem criou o contato direto (formulário, chat, loja, importação…): as tags com que ele nasceu contam como adicionadas.
   if (event === 'Contact created') { const contact = find(state, 'contacts', ctx.contactId); if (contact) tagsChanged(state, contact, [], run); }
   if (type === 'form_submitted') {
@@ -356,6 +358,7 @@ function run(state, event, context = {}) {
     if (form?.kind === 'survey') engine.emit(state, 'survey_submitted', ctx);
     if (form?.kind === 'quiz') engine.emit(state, 'quiz_submitted', ctx);
   }
+  return outcome;
 }
 /** Workflow events from outside a command (the social scheduler, for one). */
 export const emitWorkflow = (state, event, ctx = {}) => run(state, event, ctx);
@@ -626,6 +629,7 @@ function executeCommand(s, command, { workspace = 'demo', trackClick = true } = 
         }
       }
       let msgId = '';
+      const event = d.kind === 'comment' ? 'social_comment_received' : 'social_dm_received';
       if (contact && d.body) {
         msgId = add(s, 'messages', {
           contactId: contact.id,
@@ -637,9 +641,12 @@ function executeCommand(s, command, { workspace = 'demo', trackClick = true } = 
           origin: 'human',
           ...(mid ? { externalId: mid } : {})
         }).id;
-        run(s, 'Customer replied', { contactId: contact.id, channel, body: d.body });
+        // The keyword automations go first (only the most specific one answers); "Cliente respondeu" then knows whether one
+        // took the message, so the AI agent stays quiet. `kind` tells a public comment from a direct message.
+        const { handled, workflowIds } = run(s, event, { ...d, contactId: contact.id }) || {};
+        run(s, 'Customer replied', { contactId: contact.id, channel, body: d.body, kind: d.kind === 'comment' ? 'comment' : 'dm', ...(handled ? { handledBy: workflowIds.join(',') } : {}) });
+        return { ok: true, contactId: contact.id, msgId };
       }
-      const event = d.kind === 'comment' ? 'social_comment_received' : 'social_dm_received';
       run(s, event, { ...d, contactId: contact?.id || d.contactId || '' });
       return { ok: true, contactId: contact?.id || '', msgId };
     }

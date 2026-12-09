@@ -95,5 +95,5 @@ test('A confirmação de celular e o aviso de acesso mostram a agência, não o 
   assert.match(denied, /<h1>Acesso não liberado<\/h1>/);
   assert.match(denied, /Entrar com outra conta/);
   assert.doesNotMatch(visible(denied), /graao/i);
-  assert.match(gateView({ code: 'PHONE_REQUIRED' }, { step: 'form' }, null), /<div class="vf-brand">graao<\/div>[\s\S]*15 dias de teste grátis/, 'no graao nada muda');
+  assert.match(gateView({ code: 'PHONE_REQUIRED' }, { step: 'form' }, null), /<div class="vf-brand">graao<\/div>[\s\S]*escolhe o plano e ganha 15 dias grátis/, 'no graao nada muda');
 });

@@ -1,6 +1,6 @@
 -- Replace GO_STORAGE_KEY_SHA256 below with the hexadecimal SHA-256 of the
 -- server's random 32-byte GO_STORAGE_KEY as stored in .env.local.
--- Apply after the storage migrations (go_workspaces, go_tracking_events, go_kb_chunks, go_agency_audit and go_production_index). Reapply with a new hash to rotate the key.
+-- Apply after the storage migrations (go_workspaces, go_tracking_events, go_kb_chunks, go_agency_audit, go_production_index, go_member_profiles and go_member_communities). Reapply with a new hash to rotate the key.
 begin;
 
 grant select, insert, update, delete on table public.go_workspaces to anon;
@@ -125,6 +125,45 @@ using ((select encode(sha256(convert_to(coalesce(nullif(current_setting('request
 with check ((select encode(sha256(convert_to(coalesce(nullif(current_setting('request.headers', true), '')::jsonb ->> 'x-go-storage-key', ''), 'UTF8')), 'hex') = 'GO_STORAGE_KEY_SHA256'));
 
 create policy go_production_delete on public.go_production_index for delete to anon
+using ((select encode(sha256(convert_to(coalesce(nullif(current_setting('request.headers', true), '')::jsonb ->> 'x-go-storage-key', ''), 'UTF8')), 'hex') = 'GO_STORAGE_KEY_SHA256'));
+
+-- Conta única do membro (migração 20261208120000_go_member_profiles.sql): o servidor lê, inclui, troca e apaga o perfil e o índice.
+grant select, insert, update, delete on table public.go_member_profiles to anon;
+drop policy if exists go_member_profiles_read on public.go_member_profiles;
+drop policy if exists go_member_profiles_insert on public.go_member_profiles;
+drop policy if exists go_member_profiles_update on public.go_member_profiles;
+drop policy if exists go_member_profiles_delete on public.go_member_profiles;
+
+create policy go_member_profiles_read on public.go_member_profiles for select to anon
+using ((select encode(sha256(convert_to(coalesce(nullif(current_setting('request.headers', true), '')::jsonb ->> 'x-go-storage-key', ''), 'UTF8')), 'hex') = 'GO_STORAGE_KEY_SHA256'));
+
+create policy go_member_profiles_insert on public.go_member_profiles for insert to anon
+with check ((select encode(sha256(convert_to(coalesce(nullif(current_setting('request.headers', true), '')::jsonb ->> 'x-go-storage-key', ''), 'UTF8')), 'hex') = 'GO_STORAGE_KEY_SHA256'));
+
+create policy go_member_profiles_update on public.go_member_profiles for update to anon
+using ((select encode(sha256(convert_to(coalesce(nullif(current_setting('request.headers', true), '')::jsonb ->> 'x-go-storage-key', ''), 'UTF8')), 'hex') = 'GO_STORAGE_KEY_SHA256'))
+with check ((select encode(sha256(convert_to(coalesce(nullif(current_setting('request.headers', true), '')::jsonb ->> 'x-go-storage-key', ''), 'UTF8')), 'hex') = 'GO_STORAGE_KEY_SHA256'));
+
+create policy go_member_profiles_delete on public.go_member_profiles for delete to anon
+using ((select encode(sha256(convert_to(coalesce(nullif(current_setting('request.headers', true), '')::jsonb ->> 'x-go-storage-key', ''), 'UTF8')), 'hex') = 'GO_STORAGE_KEY_SHA256'));
+
+grant select, insert, update, delete on table public.go_member_communities to anon;
+drop policy if exists go_member_communities_read on public.go_member_communities;
+drop policy if exists go_member_communities_insert on public.go_member_communities;
+drop policy if exists go_member_communities_update on public.go_member_communities;
+drop policy if exists go_member_communities_delete on public.go_member_communities;
+
+create policy go_member_communities_read on public.go_member_communities for select to anon
+using ((select encode(sha256(convert_to(coalesce(nullif(current_setting('request.headers', true), '')::jsonb ->> 'x-go-storage-key', ''), 'UTF8')), 'hex') = 'GO_STORAGE_KEY_SHA256'));
+
+create policy go_member_communities_insert on public.go_member_communities for insert to anon
+with check ((select encode(sha256(convert_to(coalesce(nullif(current_setting('request.headers', true), '')::jsonb ->> 'x-go-storage-key', ''), 'UTF8')), 'hex') = 'GO_STORAGE_KEY_SHA256'));
+
+create policy go_member_communities_update on public.go_member_communities for update to anon
+using ((select encode(sha256(convert_to(coalesce(nullif(current_setting('request.headers', true), '')::jsonb ->> 'x-go-storage-key', ''), 'UTF8')), 'hex') = 'GO_STORAGE_KEY_SHA256'))
+with check ((select encode(sha256(convert_to(coalesce(nullif(current_setting('request.headers', true), '')::jsonb ->> 'x-go-storage-key', ''), 'UTF8')), 'hex') = 'GO_STORAGE_KEY_SHA256'));
+
+create policy go_member_communities_delete on public.go_member_communities for delete to anon
 using ((select encode(sha256(convert_to(coalesce(nullif(current_setting('request.headers', true), '')::jsonb ->> 'x-go-storage-key', ''), 'UTF8')), 'hex') = 'GO_STORAGE_KEY_SHA256'));
 
 commit;

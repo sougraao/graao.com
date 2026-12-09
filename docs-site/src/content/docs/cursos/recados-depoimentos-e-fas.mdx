@@ -1,0 +1,85 @@
+---
+title: Recados, depoimentos e fãs no perfil do membro
+description: Os membros das suas comunidades deixam recados, depoimentos e viram fãs uns dos outros no perfil, e a sua equipe revisa o que a moderação reteve no painel Perfis.
+modulo: memberships
+sidebar:
+  order: 5
+  badge: { text: Novo, variant: tip }
+---
+
+import { Steps, Aside, CardGrid, LinkCard } from '@astrojs/starlight/components';
+import Print from '../../../components/Print.astro';
+import Requisitos from '../../../components/Requisitos.astro';
+
+O perfil de cada membro ganhou um mural, como nas redes sociais de antigamente. Quem participa de uma comunidade com a pessoa deixa **recados**, escreve um **depoimento** e vira **fã**. O link **Recados** mostra quantas novidades chegaram desde a última visita.
+
+O mural é de cada subconta. O que um membro recebe nas suas comunidades fica só no portal da sua subconta, mesmo que ele participe de comunidades de outros clientes do graao. A sua equipe revisa no painel **Perfis** o que a moderação reteve ou os membros denunciaram.
+
+<Requisitos permissao="Acesso ao módulo Assinaturas" />
+
+## Passo a passo
+
+<Steps>
+
+1. Quando chega um recado ou um depoimento, o link **Recados** aparece com o número do que chegou desde a última visita. Ele fica ao lado de **Meu perfil**: na faixa do topo no estilo Nostálgico, no topo da lateral no estilo Moderno, na página inicial do portal e na tela **Meu perfil**. Se o membro ativou as notificações do portal no celular, também recebe um aviso.
+
+   <Print src="docs/cursos/recados-depoimentos-e-fas/01-recados-com-contador.3a092e1e.webp" alt="Comunidade Corrida de Domingo no estilo Nostálgico, com o link Recados e o número 3 destacados na faixa do topo, ao lado de Meu perfil." />
+
+2. Em **Recados**, o membro abre o próprio mural. Os recados aparecem do mais novo para o mais antigo. Os depoimentos novos ficam em **Esperando sua resposta**: só aparecem para os outros depois que ele aceitar. O número de **Recados** some assim que ele abre o mural.
+
+   <Print src="docs/cursos/recados-depoimentos-e-fas/02-meu-mural.f619fba9.webp" alt="Perfil da Marina com os recados da Bia e do Caio e, na seção Depoimentos destacada, o depoimento da Duda esperando resposta, com Aceitar e Recusar." />
+
+3. O membro clica em **Aceitar** para publicar o depoimento no perfil, ou em **Recusar** para apagá-lo. Um depoimento aceito pode ser removido depois em **Apagar**.
+
+   <Print src="docs/cursos/recados-depoimentos-e-fas/03-aceitar-depoimento.9947f308.webp" alt="Seção Depoimentos com o aviso Depoimento aceito. Ele já aparece no seu perfil, e o depoimento da Duda publicado." />
+
+4. Em **Responder**, abaixo de um recado, o portal abre o perfil de quem escreveu, já com o campo de recado pronto para digitar.
+
+   <Print src="docs/cursos/recados-depoimentos-e-fas/04-responder.6b1554bd.webp" alt="Perfil da Bia Rocha aberto a partir de Responder, com o campo Escreva um recado preenchido e o botão Enviar recado destacados." />
+
+5. O membro clica em **Enviar recado**. O recado aparece no mural na hora. Se a moderação reter o texto, ele aparece com a marca **Em análise** só para quem escreveu, até a sua equipe liberar.
+
+   <Print src="docs/cursos/recados-depoimentos-e-fas/05-recado-enviado.6d66668b.webp" alt="Seção Recados do perfil da Bia com o aviso Recado enviado e o recado novo da Marina no topo da lista." />
+
+6. Em **Virar fã**, o membro entra na lista de fãs da pessoa. O perfil mostra o total e até seis fãs; **Ver todos** abre a lista inteira. Para sair, ele clica em **Deixar de ser fã**.
+
+   <Print src="docs/cursos/recados-depoimentos-e-fas/06-virar-fa.39599f85.webp" alt="Bloco Fãs do perfil da Bia destacado, com a foto da Marina e o botão Deixar de ser fã." />
+
+7. Em **Depoimentos**, o membro escreve o que acha da pessoa e clica em **Enviar depoimento**. Cada membro deixa um depoimento por perfil: escrever de novo troca o texto, e ele volta a esperar a resposta do dono do perfil.
+
+   <Print src="docs/cursos/recados-depoimentos-e-fas/07-escrever-depoimento.6b9d47fd.webp" alt="Seção Depoimentos do perfil da Bia destacada, com o aviso Depoimento enviado. Ele aparece depois que a pessoa aceitar, e a linha Seu depoimento: aguardando aprovação." />
+
+8. A sua equipe abre **Assinaturas** > **Comunidades**. Abaixo das comunidades, o painel **Perfis** lista os recados e depoimentos retidos pela moderação ou denunciados pelos membros, com o motivo, o autor e o perfil em que foram escritos. Clique em **Liberar** para publicar ou em **Apagar** para remover.
+
+   <Print src="docs/cursos/recados-depoimentos-e-fas/08-painel-perfis.22cb1311.webp" alt="Tela Assinaturas, aba Comunidades, com o painel Perfis destacado: um recado da Duda Reis no perfil da Bia Rocha, retido pela palavra-chave golpe, com os botões Liberar e Apagar." />
+
+</Steps>
+
+<Aside type="tip">A moderação dos murais usa as palavras-chave de **todas** as comunidades da subconta e retém recados com muitos links. Para reter uma palavra nos perfis, coloque-a na moderação de qualquer comunidade.</Aside>
+
+## Perguntas frequentes
+
+**Quem pode escrever no perfil de um membro?**
+Quem participa de pelo menos uma comunidade com ele na sua subconta. Ninguém escreve no próprio perfil. Quem sai de todas as comunidades em comum deixa de escrever, de virar fã e de denunciar, mas o que já escreveu continua no mural.
+
+**O membro pode fechar o mural?**
+Pode. Em **Meu perfil**, ele desmarca **Receber recados no meu perfil**. O perfil passa a dizer "Este mural não recebe recados.". Depoimentos e fãs continuam.
+
+**Quem apaga um recado?**
+O dono do perfil, quem escreveu e a sua equipe. Apagar pede confirmação e não dá para desfazer.
+
+**Os moderadores das comunidades revisam os perfis?**
+Não. Só a sua equipe, com acesso ao módulo Assinaturas, chega ao painel **Perfis**. Os moderadores cuidam das publicações das comunidades.
+
+**Outro cliente do graao vê os recados dos meus membros?**
+Não. O mural é separado por subconta. Mesmo que o membro participe de comunidades de outra subconta com o mesmo perfil, os recados, depoimentos e fãs de cada portal ficam só nele.
+
+**E se o membro apagar o perfil?**
+Os recados e depoimentos que ele escreveu continuam nos murais, com o nome do cadastro.
+
+## Veja também
+
+<CardGrid>
+  <LinkCard title="Perfil do membro e Minhas comunidades" href="/cursos/perfil-do-membro/" />
+  <LinkCard title="Dar personalidade à comunidade com o estilo Nostálgico" href="/cursos/personalidade-da-comunidade/" />
+</CardGrid>

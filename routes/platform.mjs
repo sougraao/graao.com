@@ -2,8 +2,9 @@
 // (a sessão de GO_AGENCY_OWNER_ID, ou o servidor local sem login). Para qualquer outro, as rotas não existem: 404.
 import { NEXT_ROUTE } from './next-route.mjs';
 
-export function createPlatformRoutes({ monitor, verifiedUser, agencyOwnerId, auth, localAccess, error, payload }) {
-  async function owner(req, res) {
+/** Só o dono da plataforma passa (a sessão de GO_AGENCY_OWNER_ID, ou o servidor local sem login); os outros recebem 404. */
+export function platformOwner({ verifiedUser, agencyOwnerId, auth, localAccess, error }) {
+  return async function owner(req, res) {
     if (!auth) {
       if (localAccess) return { email: '' };
       throw error('Not found.', 404);
@@ -11,7 +12,11 @@ export function createPlatformRoutes({ monitor, verifiedUser, agencyOwnerId, aut
     const session = await Promise.resolve(verifiedUser(req, res)).catch(() => null);
     if (!session || !agencyOwnerId || session.id !== agencyOwnerId) throw error('Not found.', 404);
     return session;
-  }
+  };
+}
+
+export function createPlatformRoutes({ monitor, verifiedUser, agencyOwnerId, auth, localAccess, error, payload }) {
+  const owner = platformOwner({ verifiedUser, agencyOwnerId, auth, localAccess, error });
 
   return async function platformRoute({ req, res, p, method, json }) {
     if (!p.startsWith('/api/platform/')) return NEXT_ROUTE;

@@ -12,7 +12,7 @@ const identity = email => ({ id: randomUUID(), email, email_confirmed_at: '2026-
 const tokenFor = user => `${user.id}.${oauthClaims}.signature`;
 const bearer = secret => ({ Authorization: `Bearer ${secret}` });
 
-async function start(t) {
+async function start(t, options = {}) {
   const ownerA = identity('owner-a@example.test');
   const ownerB = identity('owner-b@example.test');
   const users = new Map([ownerA, ownerB].map(user => [tokenFor(user), user]));
@@ -24,7 +24,7 @@ async function start(t) {
     }
   });
   const store = verifiedAgencies(createSqliteStore(':memory:'));
-  const { server, host, ready } = makeServer({ store, auth, agencyOwnerId: ownerA.id, allowLocalAccess: false, socialScheduler: false, port: 0 });
+  const { server, host, ready } = makeServer({ store, auth, agencyOwnerId: ownerA.id, allowLocalAccess: false, socialScheduler: false, port: 0, ...options });
   await ready;
   await new Promise(resolve => server.listen(0, host, resolve));
   t.after(() => new Promise(resolve => server.close(resolve)));
@@ -166,4 +166,12 @@ test('MCP: toda ferramenta tem um escopo que existe na tela de integrações', a
   // as dos posts do conteúdo automático, valem na conexão pelo login do graao, que não escolhe escopos.
   for (const item of mcpTools) if (item.module !== 'production') assert.ok(known.has(item.scope), `${item.name}: ${item.scope}`);
   assert.ok(mcpTools.some(item => item.module === 'production'));
+});
+
+test('MCP: chave de agência bloqueada recebe 402, com a linha de confirmação no ar', async t => {
+  const { store, ownerB, agencyAction, tool, workspace } = await start(t, { phoneVerify: { number: '5500000000000', instance: 'graao-verify', secret: 'segredo-de-teste' } });
+  const { secret } = await agencyAction(ownerB, { type: 'api-key', data: { name: 'Claude' } });
+  await store.change(`agency-${ownerB.id}`, state => { state.billing.status = 'Blocked'; });
+  const response = await tool(workspace, 'list_crm_contacts', {}, { headers: bearer(secret) });
+  assert.deepEqual([response.status, response.body.code], [402, 'AGENCY_BLOCKED']);
 });

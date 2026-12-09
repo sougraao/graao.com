@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { makeServer } from '../server.mjs';
 import { blank, execute } from '../model.mjs';
 import { deliverWebhook, privateAddress } from '../workflow-delivery.mjs';
-import { allActions, allTriggers, refSources, upgradeWorkflow } from '../ui/workflow-data.js';
+import { AGENT_OUTCOMES, allActions, allTriggers, eachStep, refSources, upgradeWorkflow } from '../ui/workflow-data.js';
+import { compile } from '../workflow-engine.mjs';
 
 const save = (s, key, data, id) => execute(s, { type: 'save', key, id, data });
 const flow = (s, data) => save(s, 'workflows', { name: 'Fluxo', active: true, ...data });
@@ -281,6 +282,19 @@ test('Social engagement automation: comment trigger with keyword executes Instag
     'the public reply waits in the outbox to be sent to Meta');
 });
 
+test('The public reply asks to like the comment only when chosen', () => {
+  const s = blank('W');
+  const liked = flow(s, { triggers: [{ type: 'social_comment_received', config: { network: 'instagram', keyword: 'QUERO' } }], steps: [{ type: 'reply_social_comment', config: { body: 'Te mandei no Direct!', like: 'yes' } }] });
+  const plain = flow(s, { triggers: [{ type: 'social_comment_received', config: { network: 'instagram', keyword: 'preço' } }], steps: [{ type: 'reply_social_comment', config: { body: 'Te mandei no Direct!' } }] });
+  const comment = (body, commentId) => execute(s, { type: 'social-interaction-trigger', data: { kind: 'comment', network: 'instagram', body, comment: body,
+    senderId: `1784140000000${commentId}`, accountId: '17841400000000002', commentId: `1790000000000${commentId}`, mid: `1790000000000${commentId}` } });
+  comment('QUERO', '2001');
+  comment('preço?', '2002');
+  const item = id => s.workflowOutbox.find(row => row.kind === 'meta-comment-reply' && row.runId === runsOf(s, id)[0]?.id);
+  assert.equal(item(liked).like, true, 'the like goes in the queue with the reply');
+  assert.equal(item(plain).like, undefined, 'no like unless chosen');
+});
+
 test('Social engagement automation: the first Direct of a run started by a comment is the private reply to it', () => {
   const s = blank('W');
   const id = flow(s, {
@@ -331,6 +345,94 @@ test('Comment trigger: any of the listed words, none of the ignored ones, and on
   assert.equal(runsOf(s, all).length, 1, 'without the option, replies still start the flow');
 });
 
+let dmSeq = 0;
+const metaDm = (s, network, body, extra = {}) => {
+  dmSeq++;
+  return execute(s, { type: 'social-interaction-trigger', data: { kind: 'dm', network, body, senderId: `9100${dmSeq}`, accountId: '17841400000000002', mid: `m_dm_${dmSeq}`, ...extra } });
+};
+
+test('The DM trigger matches a whole word and ignores the same letters inside another word', () => {
+  const s = blank('W');
+  const id = flow(s, { triggers: [{ type: 'social_dm_received', config: { network: 'instagram', keyword: 'oi', match: 'word' } }], steps: [{ type: 'add_tag', config: { tag: 'oi' } }] });
+  metaDm(s, 'instagram', 'Que boi bonito');
+  assert.equal(runsOf(s, id).length, 0, '"oi" inside "boi" is not the word');
+  metaDm(s, 'instagram', 'Oi!');
+  assert.equal(runsOf(s, id).length, 1);
+  const comment = flow(s, { triggers: [{ type: 'social_comment_received', config: { keyword: 'preço', match: 'equals', exclude: 'golpe' } }], steps: [{ type: 'add_tag', config: { tag: 'preco' } }] });
+  metaComment(s, 'instagram', 'qual o preço?');
+  assert.equal(runsOf(s, comment).length, 0, '"É igual a" needs the whole comment');
+  metaComment(s, 'instagram', ' Preco!! ');
+  assert.equal(runsOf(s, comment).length, 1, 'case, accents and the punctuation around it do not matter');
+});
+
+test('An old keyword trigger opened and saved again keeps matching by contains', () => {
+  const s = blank('W');
+  const dm = flow(s, { triggers: [{ type: 'social_dm_received', config: { network: 'instagram', keyword: 'oi' } }], steps: [{ type: 'add_tag', config: { tag: 'oi' } }] });
+  const comment = flow(s, { triggers: [{ type: 'social_comment_received', config: { keyword: 'oi' } }], steps: [{ type: 'add_tag', config: { tag: 'oi' } }] });
+  const config = id => s.workflows.find(row => row.id === id).triggers[0].config;
+  assert.equal(config(dm).match, 'contains');
+  assert.equal(config(comment).match, 'contains');
+  // The editor opens a flow through upgradeWorkflow: a trigger saved before keeps "contains" there too.
+  assert.equal(upgradeWorkflow({ triggers: [{ id: 'n0000000001', type: 'social_dm_received', config: { keyword: 'oi' } }], steps: [] }).triggers[0].config.match, 'contains');
+  metaDm(s, 'instagram', 'boi');
+  metaComment(s, 'instagram', 'boi');
+  assert.deepEqual([runsOf(s, dm).length, runsOf(s, comment).length], [1, 1]);
+});
+
+const tagFlow = (s, trigger, tag) => flow(s, { triggers: [trigger], steps: [{ type: 'add_tag', config: { tag } }] });
+
+test('Only the most specific keyword automation answers a DM', () => {
+  const s = blank('W');
+  const loose = tagFlow(s, { type: 'social_dm_received', config: { keyword: 'quero', match: 'contains' } }, 'loose');
+  const strict = tagFlow(s, { type: 'social_dm_received', config: { keyword: 'quero', match: 'word' } }, 'strict');
+  metaDm(s, 'instagram', 'quero');
+  assert.deepEqual([runsOf(s, loose).length, runsOf(s, strict).length], [0, 1], '"palavra inteira" is more specific than "contém"');
+  metaDm(s, 'instagram', 'queroo');
+  assert.deepEqual([runsOf(s, loose).length, runsOf(s, strict).length], [1, 1], 'when only the looser one matches, it answers');
+});
+
+test('Ties go to the oldest automation, then to the id', () => {
+  const s = blank('W');
+  const one = tagFlow(s, { type: 'social_dm_received', config: { keyword: 'quero', match: 'word' } }, 'um');
+  const two = tagFlow(s, { type: 'social_dm_received', config: { keyword: 'quero', match: 'word' } }, 'dois');
+  s.workflows.find(row => row.id === one).created = '2026-11-02T00:00:00.000Z';
+  s.workflows.find(row => row.id === two).created = '2026-11-01T00:00:00.000Z';
+  metaDm(s, 'instagram', 'quero');
+  assert.deepEqual([runsOf(s, one).length, runsOf(s, two).length], [0, 1], 'the oldest wins');
+
+  const t = blank('W');
+  const ids = [0, 1, 2].map(n => tagFlow(t, { type: 'social_dm_received', config: { keyword: 'quero', match: 'word' } }, `t${n}`));
+  for (const id of ids) t.workflows.find(row => row.id === id).created = '2026-11-01T00:00:00.000Z';
+  metaDm(t, 'instagram', 'quero');
+  metaDm(t, 'instagram', 'Quero!');
+  const winner = [...ids].sort()[0];
+  assert.deepEqual(ids.map(id => runsOf(t, id).length), ids.map(id => id === winner ? 2 : 0), 'same instant: always the smallest id');
+});
+
+test('Automations without keywords keep running next to the winner, and the default reply runs only when no keyword matched', () => {
+  const s = blank('W');
+  const keyword = tagFlow(s, { type: 'social_dm_received', config: { keyword: 'quero', match: 'word' } }, 'quero');
+  const any = tagFlow(s, { type: 'social_dm_received', config: { keyword: '' } }, 'toda-dm');
+  const fallback = tagFlow(s, { type: 'social_default_reply', config: { network: 'instagram' } }, 'padrao');
+  const count = () => [keyword, any, fallback].map(id => runsOf(s, id).length);
+  metaDm(s, 'instagram', 'quero o link');
+  assert.deepEqual(count(), [1, 1, 0]);
+  metaDm(s, 'instagram', 'oi, tudo bem?');
+  assert.deepEqual(count(), [1, 2, 1], 'nobody answered by keyword: the default reply does');
+  metaDm(s, 'facebook', 'oi pelo Messenger');
+  assert.deepEqual(count(), [1, 3, 1], 'the default reply was set to Instagram only');
+  metaComment(s, 'instagram', 'oi');
+  assert.deepEqual(count(), [1, 3, 1], 'comments never reach the default reply');
+});
+
+test('Only the most specific keyword automation answers a comment', () => {
+  const s = blank('W');
+  const loose = tagFlow(s, { type: 'social_comment_received', config: { keyword: 'quero', match: 'contains' } }, 'loose');
+  const exact = tagFlow(s, { type: 'social_comment_received', config: { keyword: 'quero', match: 'equals' } }, 'exact');
+  metaComment(s, 'instagram', 'QUERO!');
+  assert.deepEqual([runsOf(s, loose).length, runsOf(s, exact).length], [0, 1]);
+});
+
 test('Comment trigger: the post picker lists what the Social Planner published on Instagram and Facebook, and only that post starts the flow', () => {
   const s = blank('W');
   s.socialAccounts.push({ id: 'acc-ig', provider: 'instagram', externalId: '17841400000000002', name: 'Clínica' }, { id: 'acc-fb', provider: 'facebook', externalId: '111', name: 'Página' },
@@ -379,4 +481,42 @@ test('The public reply draws one of its versions, so the same text is not repeat
     drawn.push(s.workflowOutbox.filter(item => item.kind === 'meta-comment-reply').at(-1).body);
   }
   assert.deepEqual(drawn, ['Enviamos no seu Direct!', 'Olha o Direct 📩', 'Te mandei o link em privado'], 'the main text and each non-empty line are drawn evenly');
+});
+
+test('The agent node saves one path per outcome when it takes over the conversation', () => {
+  const s = blank('W');
+  s.agents = [{ id: 'ag1', name: 'Atendente', published: { version: 1 } }];
+  assert.deepEqual(AGENT_OUTCOMES.map(([id]) => id), ['goal', 'handoff', 'end', 'book', 'timeout']);
+  const spec = allActions.find(item => item.type === 'ai_agent_step');
+  assert.deepEqual([spec.label, spec.icon, spec.ai, spec.group], ['Agente de IA', 'spark', true, 'IA']);
+  assert.deepEqual(spec.fields.map(field => field.key), ['agentId', 'takeover', 'mode', 'channel', 'serviceId', 'goal', 'variable', 'timeoutHours']);
+  assert.deepEqual(spec.fields.find(field => field.key === 'timeoutHours').when, { takeover: 'conversation' });
+  const id = flow(s, { triggers: [{ type: 'customer_replied', config: {} }], steps: [{ type: 'ai_agent_step', config: { agentId: 'ag1', takeover: 'conversation', variable: 'resposta_agente' },
+    routes: [{ id: 'handoff', label: 'x', steps: [{ type: 'add_tag', config: { tag: 'equipe' } }] }, { id: 'inventado', steps: [{ type: 'add_tag', config: { tag: 'nunca' } }] }] }] });
+  const step = s.workflows.find(row => row.id === id).steps[0];
+  assert.deepEqual(step.routes.map(route => [route.id, route.label]), AGENT_OUTCOMES);
+  assert.deepEqual(step.routes.find(route => route.id === 'handoff').steps.map(row => row.config.tag), ['equipe']);
+  assert.ok(step.routes.every(route => route.id === 'handoff' || !route.steps.length), 'a path that is not an outcome is dropped');
+  assert.equal(step.config.timeoutHours, 24);
+  const seen = [];
+  eachStep([step], (row, path) => seen.push([row.type, path.at(-1) || '']));
+  assert.deepEqual(seen, [['ai_agent_step', ''], ['add_tag', 'handoff']]);
+  const graph = compile([step]);
+  assert.deepEqual(graph.nodes[step.id].routes.map(route => route.id), ['goal', 'handoff', 'end', 'book', 'timeout']);
+  assert.equal(graph.nodes[graph.nodes[step.id].routes[1].first].type, 'add_tag');
+});
+
+test('In "once" mode the agent node has no paths', () => {
+  const s = blank('W');
+  s.agents = [{ id: 'ag1', name: 'Atendente', published: { version: 1 } }];
+  const id = flow(s, { triggers: [{ type: 'customer_replied', config: {} }], steps: [{ type: 'ai_agent_step', config: { agentId: 'ag1', takeover: 'once', variable: 'resposta_agente' },
+    routes: AGENT_OUTCOMES.map(([route]) => ({ id: route, steps: [{ type: 'add_tag', config: { tag: route } }] })) }] });
+  const step = s.workflows.find(row => row.id === id).steps[0];
+  assert.equal(step.routes, undefined);
+  assert.equal(compile([step]).nodes[step.id].routes, undefined);
+});
+
+test('Old agent nodes are hidden from the add menu but still in the catalog', () => {
+  for (const type of ['conversation_ai', 'conversation_ai_status']) assert.equal(allActions.find(item => item.type === type)?.replacedBy, 'ai_agent_step', type);
+  assert.equal(allActions.find(item => item.type === 'ai_agent_step').replacedBy, undefined);
 });

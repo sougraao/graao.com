@@ -3,10 +3,11 @@ import { createSocialRoutes } from './routes/social.mjs';
 import { createPortalRoutes } from './routes/portal.mjs';
 import { createPranchetaRoutes } from './routes/prancheta.mjs';
 import { createActionRoutes, createCommandRunner } from './routes/action.mjs';
-import { createPlatformRoutes } from './routes/platform.mjs';
+import { createPlatformRoutes, platformOwner } from './routes/platform.mjs';
 import { createPlatformMonitor } from './platform-monitor.mjs';
 import { createAdsRoutes } from './routes/ads.mjs';
 import { createBillingRoutes } from './routes/billing.mjs';
+import { createAgencyPlanRoutes } from './routes/agency-plan.mjs';
 import { createEmailRoutes } from './routes/email.mjs';
 import { createMcpRoutes } from './routes/mcp.mjs';
 import { createMetaRoutes } from './routes/meta.mjs';
@@ -92,11 +93,13 @@ import { loadSetupSites, removeSetupSites, saveSetupSites } from './setup-sites-
 import { addPage, chatEntry, designedPage, deletePage, duplicatePage, findPage, movePage, resetStats, setSeo, setSlug, newSiteDoc, pageFromStructure, publish, renamePage, restoreVersion, savePage, siteRowId } from './studio-site.mjs';
 import { AGENCY_ID, agencyOverview, applySnapshot, blankAgency, executeAgency, extractSnapshot, hash, hydrateAgency, previewSnapshot, userAccess, canReactivate, inTrash, trashList, trashExpired, productionPushGone, assignHandles, claimHandle, handlesMissing } from './agency-model.mjs';
 import { createAccountPurge, PURGE_GIVE_UP_MS, PURGE_RETRY_MS } from './account-purge.mjs';
-import { agencyAccess, publicBilling } from './agency-billing-model.mjs';
+import { agencyAccess, apiLimiter, apiPerMinute, planCommand, publicBilling, requirePlan, usageOf } from './agency-billing-model.mjs';
 import { MARKETPLACE_DOC_ID, emptyMarketplace, findMarketplaceSetup, hydrateMarketplace, publicMarketplaceList, publishToMarketplace, recordMarketplaceInstall, unpublishFromMarketplace } from './setup-marketplace.mjs';
 import { runProspectingAction } from './prospecting-model.mjs';
 import { collectProspectAudit, fetchPage, marketingAuditVars } from './prospect-audit.mjs';
 import { r2FromEnv } from './r2-storage.mjs';
+import { makeMemberAccounts } from './member-accounts.mjs';
+import { makeMemberWall } from './member-wall.mjs';
 import { mapsEmbedKey, placeSummaries, placesConfigured, placesSearch } from './prospecting-places.mjs';
 import { isGooglePlace } from './ui/prospect-report.js';
 import { osmLookup, osmSearch } from './prospecting-osm.mjs';
@@ -153,7 +156,7 @@ import { confirmFlowDelete } from './production-flows.mjs';
 import { canProduce } from './production-access.mjs';
 import { canChat } from './mentions.mjs';
 import { authUrl, createOAuthVerifier, publish as socialPublish, seal, unseal } from './social-providers.mjs';
-import { quickReplies, sendMetaCommentReply, sendMetaMessage, subscribeMetaPage } from './meta-messaging.mjs';
+import { likeMetaComment, quickReplies, sendMetaCommentReply, sendMetaMessage, subscribeMetaPage } from './meta-messaging.mjs';
 import { generateImage, speak, startVideo, videoContent, videoStatus } from './openai-media.mjs';
 import { inboundAddress } from './email-inbound.mjs';
 import { CHUNK_BYTES } from './reputation-media.mjs';
@@ -213,9 +216,9 @@ export const staticFiles = new Map([
   ['/studio.js','text/javascript; charset=utf-8'], ['/sites.js','text/javascript; charset=utf-8'], ['/forms.js','text/javascript; charset=utf-8'], ['/form-fields.js','text/javascript; charset=utf-8'], ['/forms.css','text/css; charset=utf-8'], ['/blogs.js','text/javascript; charset=utf-8'], ['/stores.js','text/javascript; charset=utf-8'], ['/webinars.js','text/javascript; charset=utf-8'], ['/webinar-data.js','text/javascript; charset=utf-8'], ['/live.js','text/javascript; charset=utf-8'], ['/live-data.js','text/javascript; charset=utf-8'], ['/live.css','text/css; charset=utf-8'], ['/qr.js','text/javascript; charset=utf-8'], ['/verify.js','text/javascript; charset=utf-8'], ['/verify.css','text/css; charset=utf-8'], ['/qr-codes.js','text/javascript; charset=utf-8'], ['/sites-analytics.js','text/javascript; charset=utf-8'], ['/marketing-sites.css','text/css; charset=utf-8'], ['/stores.css','text/css; charset=utf-8'], ['/store-data.js','text/javascript; charset=utf-8'], ['/blogs.css','text/css; charset=utf-8'], ['/blog-data.js','text/javascript; charset=utf-8'], ['/chat-widgets.js','text/javascript; charset=utf-8'], ['/chat-widgets.css','text/css; charset=utf-8'], ['/chat-widget-data.js','text/javascript; charset=utf-8'], ['/studio-builder.js','text/javascript; charset=utf-8'], ['/resposta-da-api.js','text/javascript; charset=utf-8'], ['/studio-design.js','text/javascript; charset=utf-8'], ['/studio-builder.css','text/css; charset=utf-8'], ['/sites.css','text/css; charset=utf-8'], ['/studio-data.js','text/javascript; charset=utf-8'], ['/studio-blocks.js','text/javascript; charset=utf-8'], ['/site-template-data.js','text/javascript; charset=utf-8'], ['/studio.css','text/css; charset=utf-8'],
   ['/design-workspace.js','text/javascript; charset=utf-8'], ['/design-workspace.css','text/css; charset=utf-8'],
   ['/automation.js','text/javascript; charset=utf-8'], ['/automation.css','text/css; charset=utf-8'], ['/expressions.js','text/javascript; charset=utf-8'], ['/workflow-data.js','text/javascript; charset=utf-8'], ['/workflow-builder.js','text/javascript; charset=utf-8'],
-  ['/client-portal.js','text/javascript; charset=utf-8'], ['/app-link.js','text/javascript; charset=utf-8'], ['/media.js','text/javascript; charset=utf-8'], ['/media.css','text/css; charset=utf-8'], ['/scheduling.js','text/javascript; charset=utf-8'], ['/meetings.js','text/javascript; charset=utf-8'], ['/seo.js','text/javascript; charset=utf-8'], ['/wallet.js','text/javascript; charset=utf-8'], ['/wallet.css','text/css; charset=utf-8'], ['/labs.js','text/javascript; charset=utf-8'], ['/conversation-ai.js','text/javascript; charset=utf-8'], ['/labs-data.js','text/javascript; charset=utf-8'], ['/labs.css','text/css; charset=utf-8'], ['/seo.css','text/css; charset=utf-8'], ['/scheduling.css','text/css; charset=utf-8'], ['/portal-page.js','text/javascript; charset=utf-8'], ['/portal-community.js','text/javascript; charset=utf-8'], ['/portal-community-feed.js','text/javascript; charset=utf-8'], ['/portal-community-academy.js','text/javascript; charset=utf-8'], ['/portal-community.css','text/css; charset=utf-8'], ['/portal-smooth-scroll.js','text/javascript; charset=utf-8'],['/portal-loyalty.js','text/javascript; charset=utf-8'], ['/portal-course-extra.js','text/javascript; charset=utf-8'], ['/phone-input.js','text/javascript; charset=utf-8'], ['/locales/es.js','text/javascript; charset=utf-8'], ['/client-portal.css','text/css; charset=utf-8'], ['/courses.js','text/javascript; charset=utf-8'], ['/courses.css','text/css; charset=utf-8'], ['/communities.js','text/javascript; charset=utf-8'], ['/community-events.js','text/javascript; charset=utf-8'], ['/community-data.js','text/javascript; charset=utf-8'], ['/community-admin.js','text/javascript; charset=utf-8'], ['/course-builder-extra.js','text/javascript; charset=utf-8'], ['/certificates.js','text/javascript; charset=utf-8'], ['/tickets.js','text/javascript; charset=utf-8'], ['/sequences.js','text/javascript; charset=utf-8'], ['/loyalty.js','text/javascript; charset=utf-8'], ['/preferences.js','text/javascript; charset=utf-8'], ['/contact-trash.js','text/javascript; charset=utf-8'], ['/ticket-data.js','text/javascript; charset=utf-8'], ['/agency-desktop.js','text/javascript; charset=utf-8'], ['/certificate-data.js','text/javascript; charset=utf-8'],['/offers.js','text/javascript; charset=utf-8'], ['/documents.js','text/javascript; charset=utf-8'], ['/document-render.js','text/javascript; charset=utf-8'], ['/document-sign.js','text/javascript; charset=utf-8'], ['/document-sign.css','text/css; charset=utf-8'], ['/estimate-render.js','text/javascript; charset=utf-8'], ['/estimate-view.js','text/javascript; charset=utf-8'], ['/estimates.js','text/javascript; charset=utf-8'], ['/estimates.css','text/css; charset=utf-8'], ['/invoices.js','text/javascript; charset=utf-8'], ['/invoices.css','text/css; charset=utf-8'], ['/invoice-data.js','text/javascript; charset=utf-8'], ['/fiscal.js','text/javascript; charset=utf-8'], ['/tax-id.js','text/javascript; charset=utf-8'], ['/ledger.js','text/javascript; charset=utf-8'], ['/invoice-render.js','text/javascript; charset=utf-8'], ['/invoice-view.js','text/javascript; charset=utf-8'], ['/payment-settings.js','text/javascript; charset=utf-8'], ['/email-services.js','text/javascript; charset=utf-8'], ['/call-report.js','text/javascript; charset=utf-8'], ['/mobile-shell.js','text/javascript; charset=utf-8'], ['/agency-mobile.js','text/javascript; charset=utf-8'], ['/connectors.js','text/javascript; charset=utf-8'], ['/connectors-data.js','text/javascript; charset=utf-8'], ['/email-blocks.js','text/javascript; charset=utf-8'], ['/email-marketing.js','text/javascript; charset=utf-8'], ['/countdown-data.js','text/javascript; charset=utf-8'], ['/countdowns.js','text/javascript; charset=utf-8'], ['/checkout-data.js','text/javascript; charset=utf-8'], ['/catalog.js','text/javascript; charset=utf-8'], ['/orders.js','text/javascript; charset=utf-8'], ['/line-items.js','text/javascript; charset=utf-8'], ['/document-data.js','text/javascript; charset=utf-8'], ['/documents.css','text/css; charset=utf-8'], ['/communities.css','text/css; charset=utf-8'],
+  ['/client-portal.js','text/javascript; charset=utf-8'], ['/app-link.js','text/javascript; charset=utf-8'], ['/media.js','text/javascript; charset=utf-8'], ['/media.css','text/css; charset=utf-8'], ['/scheduling.js','text/javascript; charset=utf-8'], ['/meetings.js','text/javascript; charset=utf-8'], ['/seo.js','text/javascript; charset=utf-8'], ['/wallet.js','text/javascript; charset=utf-8'], ['/wallet.css','text/css; charset=utf-8'], ['/labs.js','text/javascript; charset=utf-8'], ['/conversation-ai.js','text/javascript; charset=utf-8'], ['/labs-data.js','text/javascript; charset=utf-8'], ['/labs.css','text/css; charset=utf-8'], ['/seo.css','text/css; charset=utf-8'], ['/scheduling.css','text/css; charset=utf-8'], ['/portal-page.js','text/javascript; charset=utf-8'], ['/portal-community.js','text/javascript; charset=utf-8'], ['/portal-community-feed.js','text/javascript; charset=utf-8'], ['/portal-community-forum.js','text/javascript; charset=utf-8'], ['/portal-community-personality.js','text/javascript; charset=utf-8'], ['/portal-profile.js','text/javascript; charset=utf-8'], ['/portal-wall.js','text/javascript; charset=utf-8'], ['/portal-community-academy.js','text/javascript; charset=utf-8'], ['/portal-community.css','text/css; charset=utf-8'], ['/portal-smooth-scroll.js','text/javascript; charset=utf-8'],['/portal-loyalty.js','text/javascript; charset=utf-8'], ['/portal-course-extra.js','text/javascript; charset=utf-8'], ['/phone-input.js','text/javascript; charset=utf-8'], ['/locales/es.js','text/javascript; charset=utf-8'], ['/client-portal.css','text/css; charset=utf-8'], ['/courses.js','text/javascript; charset=utf-8'], ['/courses.css','text/css; charset=utf-8'], ['/communities.js','text/javascript; charset=utf-8'], ['/community-events.js','text/javascript; charset=utf-8'], ['/community-data.js','text/javascript; charset=utf-8'], ['/community-admin.js','text/javascript; charset=utf-8'], ['/course-builder-extra.js','text/javascript; charset=utf-8'], ['/certificates.js','text/javascript; charset=utf-8'], ['/tickets.js','text/javascript; charset=utf-8'], ['/sequences.js','text/javascript; charset=utf-8'], ['/loyalty.js','text/javascript; charset=utf-8'], ['/preferences.js','text/javascript; charset=utf-8'], ['/contact-trash.js','text/javascript; charset=utf-8'], ['/ticket-data.js','text/javascript; charset=utf-8'], ['/agency-desktop.js','text/javascript; charset=utf-8'], ['/certificate-data.js','text/javascript; charset=utf-8'],['/offers.js','text/javascript; charset=utf-8'], ['/documents.js','text/javascript; charset=utf-8'], ['/document-render.js','text/javascript; charset=utf-8'], ['/document-sign.js','text/javascript; charset=utf-8'], ['/document-sign.css','text/css; charset=utf-8'], ['/estimate-render.js','text/javascript; charset=utf-8'], ['/estimate-view.js','text/javascript; charset=utf-8'], ['/estimates.js','text/javascript; charset=utf-8'], ['/estimates.css','text/css; charset=utf-8'], ['/invoices.js','text/javascript; charset=utf-8'], ['/invoices.css','text/css; charset=utf-8'], ['/invoice-data.js','text/javascript; charset=utf-8'], ['/fiscal.js','text/javascript; charset=utf-8'], ['/tax-id.js','text/javascript; charset=utf-8'], ['/ledger.js','text/javascript; charset=utf-8'], ['/invoice-render.js','text/javascript; charset=utf-8'], ['/invoice-view.js','text/javascript; charset=utf-8'], ['/payment-settings.js','text/javascript; charset=utf-8'], ['/email-services.js','text/javascript; charset=utf-8'], ['/call-report.js','text/javascript; charset=utf-8'], ['/mobile-shell.js','text/javascript; charset=utf-8'], ['/agency-mobile.js','text/javascript; charset=utf-8'], ['/connectors.js','text/javascript; charset=utf-8'], ['/connectors-data.js','text/javascript; charset=utf-8'], ['/email-blocks.js','text/javascript; charset=utf-8'], ['/email-marketing.js','text/javascript; charset=utf-8'], ['/countdown-data.js','text/javascript; charset=utf-8'], ['/countdowns.js','text/javascript; charset=utf-8'], ['/checkout-data.js','text/javascript; charset=utf-8'], ['/catalog.js','text/javascript; charset=utf-8'], ['/orders.js','text/javascript; charset=utf-8'], ['/line-items.js','text/javascript; charset=utf-8'], ['/document-data.js','text/javascript; charset=utf-8'], ['/documents.css','text/css; charset=utf-8'], ['/communities.css','text/css; charset=utf-8'],
   ['/agents.js','text/javascript; charset=utf-8'], ['/agents-data.js','text/javascript; charset=utf-8'], ['/ai-data.js','text/javascript; charset=utf-8'], ['/content-ai.js','text/javascript; charset=utf-8'], ['/content-ai-data.js','text/javascript; charset=utf-8'], ['/content-ai.css','text/css; charset=utf-8'], ['/reputation.js','text/javascript; charset=utf-8'], ['/gbp-data.js','text/javascript; charset=utf-8'], ['/affiliates.js','text/javascript; charset=utf-8'], ['/ads.js','text/javascript; charset=utf-8'], ['/ads-data.js','text/javascript; charset=utf-8'], ['/ads.css','text/css; charset=utf-8'], ['/affiliates.css','text/css; charset=utf-8'], ['/brand-data.js','text/javascript; charset=utf-8'], ['/brand.js','text/javascript; charset=utf-8'], ['/brand.css','text/css; charset=utf-8'], ['/content-data.js','text/javascript; charset=utf-8'], ['/content-brand.js','text/javascript; charset=utf-8'], ['/content-production.js','text/javascript; charset=utf-8'], ['/content-studio.css','text/css; charset=utf-8'], ['/tracking.js','text/javascript; charset=utf-8'], ['/tracking.css','text/css; charset=utf-8'], ['/scoring-data.js','text/javascript; charset=utf-8'],['/destination-field.js','text/javascript; charset=utf-8'],['/reputation.css','text/css; charset=utf-8'], ['/production.js','text/javascript; charset=utf-8'], ['/production.css','text/css; charset=utf-8'], ['/production-data.js','text/javascript; charset=utf-8'], ['/state-diff.js','text/javascript; charset=utf-8'], ['/production-agency.js','text/javascript; charset=utf-8'], ['/agent-hub.js','text/javascript; charset=utf-8'], ['/agents.css','text/css; charset=utf-8'],
-  ['/agency.js','text/javascript; charset=utf-8'], ['/agency-data.js','text/javascript; charset=utf-8'], ['/platform.js','text/javascript; charset=utf-8'], ['/ghl-import-view.js','text/javascript; charset=utf-8'], ['/agency-charts.js','text/javascript; charset=utf-8'], ['/fluid-chart.js','text/javascript; charset=utf-8'], ['/platform-format.js','text/javascript; charset=utf-8'], ['/setup-art.js','text/javascript; charset=utf-8'], ['/agency.css','text/css; charset=utf-8'],
+  ['/agency.js','text/javascript; charset=utf-8'], ['/agency-data.js','text/javascript; charset=utf-8'], ['/platform.js','text/javascript; charset=utf-8'], ['/ghl-import-view.js','text/javascript; charset=utf-8'], ['/agency-charts.js','text/javascript; charset=utf-8'], ['/fluid-chart.js','text/javascript; charset=utf-8'], ['/platform-format.js','text/javascript; charset=utf-8'], ['/agency-plan.js','text/javascript; charset=utf-8'], ['/setup-art.js','text/javascript; charset=utf-8'], ['/agency.css','text/css; charset=utf-8'],
   ['/deck-model.js','text/javascript; charset=utf-8'], ['/deck-render.js','text/javascript; charset=utf-8'], ['/deck-editor.js','text/javascript; charset=utf-8'], ['/deck.css','text/css; charset=utf-8'],
   ['/presentations.js','text/javascript; charset=utf-8'], ['/presentation-data.js','text/javascript; charset=utf-8'], ['/presentations.css','text/css; charset=utf-8'],
   ['/graao-chat.js','text/javascript; charset=utf-8'], ['/graao-chat.css','text/css; charset=utf-8'], ['/mention-format.js','text/javascript; charset=utf-8'], ['/handle-field.js','text/javascript; charset=utf-8'], ['/mentions.js','text/javascript; charset=utf-8'], ['/mentions.css','text/css; charset=utf-8'], ['/mention-input.js','text/javascript; charset=utf-8'], ['/person-push.js','text/javascript; charset=utf-8'], ['/account-ask-data.js','text/javascript; charset=utf-8'], ['/proposal-card.js','text/javascript; charset=utf-8'],
@@ -263,7 +266,7 @@ const deliveryFailure = reason => ({ 'not-connected': 'not_connected', 'invalid-
 const personalId = session => `user-${session.id}`;
 const workspaceSegment = '(demo|(?:user-)?[0-9a-f-]{36})';
 const portalPage = new RegExp(`^/portal/${workspaceSegment}/?$`);
-const portalApi = new RegExp(`^/api/client-portal/${workspaceSegment}/(admin|home|exchange|logout|course|progress|community-admin|community-visit|community|offer-grant|loyalty|admin-enter|files|push)(?:/([0-9a-f-]{36}))?$`);
+const portalApi = new RegExp(`^/api/client-portal/${workspaceSegment}/(admin|home|exchange|logout|course|progress|community-admin|community-visit|community|offer-grant|loyalty|admin-enter|files|push|profile|my-communities|switch|wall-admin|wall)(?:/([0-9a-f-]{36}))?$`);
 const storePath = new RegExp(`^/loja/${workspaceSegment}/([0-9a-f-]{36})(?:/(carrinho)|/p/([a-z0-9-]{1,80}))?/?$`);
 const storeApi = new RegExp(`^/api/store/${workspaceSegment}/([0-9a-f-]{36})/(quote|checkout|cart|restore|review|view)$`);
 const socialFilePath = new RegExp(`^/m/${workspaceSegment}/([0-9a-f-]{36})$`);
@@ -388,7 +391,12 @@ export function makeServer({
     if (privateSpace.test(workspace)) return '';
     try { return await clientOrigin(state || await store.load(workspace)); } catch { return ''; }
   };
-  const clientPortal = makeClientPortal({ ...portalOptions, store, onCourseActivity, onLogin: onPortalLogin, loadState: workspace => store.load(workspace),
+  // A member who signs in gets their account (one per e-mail across the platform); `accounts` is set up below.
+  const onPortalSignIn = async (workspace, memberId) => {
+    const member = (await clientPortal.directory(workspace)).members?.find(row => row.id === memberId);
+    if (member) await accounts.link(workspace, member, { signIn: true });
+  };
+  const clientPortal = makeClientPortal({ ...portalOptions, store, onCourseActivity, onLogin: onPortalLogin, onSignIn: onPortalSignIn, loadState: workspace => store.load(workspace),
     extraCourses: (workspace, state, memberId) => community.includedCourses(workspace, state, memberId), linkOrigin: clientOrigin });
   // A member confirmed or paid an event: find or create the contact and fire "Inscrição em evento da comunidade".
   const onEventJoin = async (workspace, { eventId, memberId, paid }) => {
@@ -413,7 +421,13 @@ export function makeServer({
     await change(workspace, { type: 'community-activity', id: groupId, data: { ...data, email: member.email, name: member.name, contactId: member.contactId || '' } });
     flushLater(workspace);
   };
-  const community = makeCommunity({ store, onEventJoin, onMemberJoin, onActivity: onCommunityActivity });
+  const community = makeCommunity({ store, onEventJoin, onMemberJoin, onActivity: onCommunityActivity, onMembership: (workspace, memberIds) => accounts.sync(workspace, memberIds) });
+  const accounts = makeMemberAccounts({ store, clientPortal, community, r2 });
+  // O mural do perfil: o aviso de recado novo entra na fila de envio da subconta e sai logo.
+  const wall = makeMemberWall({ store, clientPortal, community, accounts, change: async (workspace, command) => {
+    const { id: queued } = await change(workspace, command);
+    if (queued) flushLater(workspace);
+  } });
   const liveBus = new EventEmitter();
   liveBus.setMaxListeners(0);
   // A paid SuperChat invoice: unlocks the SuperChat message into the live queue + OBS alert stream.
@@ -675,8 +689,28 @@ export function makeServer({
     if (!verifyOn) return null;
     const access = agencyAccess(agency.billing, new Date());
     if (access.canUse) return null;
-    if (invited && access.gate === 'PHONE_REQUIRED') return { code: 'AGENCY_NOT_ACTIVE', error: 'A agência ainda não foi ativada pelo responsável.' };
-    return { code: access.gate, error: access.gate === 'PHONE_REQUIRED' ? 'Confirme seu celular pelo WhatsApp para começar a usar o graao.' : 'A agência está bloqueada por falta de pagamento.' };
+    if (invited && access.gate !== 'AGENCY_BLOCKED') return { code: 'AGENCY_NOT_ACTIVE', error: 'A agência ainda não foi ativada pelo responsável.' };
+    const messages = {
+      PHONE_REQUIRED: 'Confirme seu celular pelo WhatsApp para começar a usar o graao.',
+      PLAN_REQUIRED: 'Escolha o plano e cadastre o cartão para começar o teste grátis.',
+      AGENCY_BLOCKED: invited ? 'A agência está bloqueada. Fale com o responsável.' : 'A agência está bloqueada por falta de pagamento.'
+    };
+    return { code: access.gate, error: messages[access.gate] };
+  }
+  // Limites do plano (desenho, seção 5.4): valem com a mesma chave do portão. Sem a linha de confirmação, nada trava.
+  function requirePlanFor(agency, feature, usage = usageOf(agency)) {
+    if (verifyOn) requirePlan(agency.billing, feature, { usage });
+  }
+  // Fora da gravação da agência, o plano e a contagem vêm de uma leitura nova: o cache de 30 s pode ser de antes de outra
+  // instância criar uma subconta ou gravar o plano que o AbacatePay acabou de confirmar.
+  async function requirePlanNow(agencyId, feature) {
+    if (verifyOn) requirePlanFor(await loadFresh(agencyId), feature);
+  }
+  // Chamadas de API e MCP por minuto, por agência (chaves, integrações privadas e conexões de IA).
+  const apiWait = apiLimiter();
+  function limitApi(agencyId, agency) {
+    const wait = verifyOn ? apiWait(agencyId, apiPerMinute(agency.billing)) : 0;
+    if (wait) throw Object.assign(error(`Limite de chamadas por minuto do plano atingido. Tente de novo em ${wait} s.`, 429), { code: 'RATE_LIMIT', retryAfter: wait });
   }
   function requireAgencyOpen(agency, invited) {
     const closed = agencyGate(agency, invited);
@@ -736,7 +770,9 @@ export function makeServer({
       initial.profile.first = first || 'Responsável';
       initial.profile.last = last.join(' ');
       initial.company.name = 'Minha agência';
-      if (!openSignup) throw Object.assign(error('O cadastro de agências novas está temporariamente fechado. Tente de novo mais tarde.', 503), { code: 'SIGNUP_CLOSED' });
+      // Na Vercel, sem o AbacatePay do graao não há como cobrar o plano: o cadastro novo espera.
+      const cannotCharge = Boolean(platformEnv.VERCEL) && !(await abacate.connected(AGENCY_ID, abacate.AGENCY_SCOPE));
+      if (!openSignup || cannotCharge) throw Object.assign(error('O cadastro de agências novas está temporariamente fechado. Tente de novo mais tarde.', 503), { code: 'SIGNUP_CLOSED' });
       await store.insert(agencyId,initial);
       agency = await loadAgency(agencyId);
     }
@@ -855,7 +891,7 @@ export function makeServer({
     const gateway = await abacate.status(who.agencyId, abacate.AGENCY_SCOPE, publicBase(req));
     return { agency: { ...publicAgency(agency, who), abacatepay: { connected: gateway.connected, storeName: gateway.storeName || '', devMode: Boolean(gateway.devMode) } }, overview: agencyOverview(agency, states), marketplace: publicMarketplaceList(marketplaceDoc, who.agencyId), workspaces, personalWorkspace, access: who,
       trash: who.settings ? trashList(agency) : [],
-      features:{prospectingMaps:placesConfigured,prospectingMapsEmbed:mapsEmbedKey}, billing: publicBilling(agency.billing, new Date()), gate: agencyGate(agency, Boolean(who.userId)), ...extra };
+      features:{prospectingMaps:placesConfigured,prospectingMapsEmbed:mapsEmbedKey,planLimits:verifyOn}, billing: publicBilling(agency.billing, new Date()), gate: agencyGate(agency, Boolean(who.userId)), ...extra };
   }
   // Sub-accounts of a brand group that still belong to the agency and are not closed, with their state.
   async function brandWorkspaces(agency, agencyId, group) {
@@ -952,6 +988,7 @@ export function makeServer({
     Object.assign(state.profile, { email: mail, phone: String(input.phone || '').slice(0,48) });
     if (['America/Sao_Paulo','America/New_York','Europe/London','UTC'].includes(input.timezone)) state.profile.timezone = input.timezone;
     const agency = await loadAgency(who.agencyId);
+    await requirePlanNow(who.agencyId, 'subaccount');
     if (input.plan) {
       requireCapability(who, 'settings', 'Somente administradores podem atribuir um plano à subconta.');
       if (!agency.plans.some(p => p.id === input.plan)) throw error('Escolha um plano válido.',400);
@@ -997,6 +1034,11 @@ export function makeServer({
     if (!match) throw error('This key is invalid or lacks the required scope.',401);
     const keyOf = agency => [...(agency.apiKeys || []), ...(agency.privateIntegrations || [])].find(k => k.hash === digest);
     const found = keyOf(match.state);
+    // Agência bloqueada ou sem plano perde as chaves de API e as integrações privadas, como perde o painel.
+    const hydrated = hydrateAgency(match.state, match.id);
+    const closed = agencyGate(hydrated, false);
+    if (closed) throw Object.assign(error(closed.error, 402), { code: closed.code });
+    limitApi(match.id, hydrated);
     // "Last used" only needs to be roughly right: an AI makes many calls in a row, and each write rewrites the agency.
     if (!(Date.now() - Date.parse(found.lastUsed) < KEY_USE_WRITE)) await changeAgency(match.id, agency => {
       const key = keyOf(agency);
@@ -1278,6 +1320,8 @@ export function makeServer({
         requireAgencyCommand(currentActor, input, agency);
         if (sharedSnapshot) requireSetupModules(currentActor, Object.keys(sharedSnapshot.assets || {}));
         ensureAccounts(agency, workspaces);
+        // Só ligar e criar travam no plano; desligar, pausar e editar seguem sempre.
+        requirePlanFor(agency, planCommand(agency, input));
         const priorEmail = input.type === 'save' && input.key === 'users' && input.id ? agency.users.find(user => user.id === input.id)?.email : undefined;
         const result = executeAgency(agency, input, { accountIds: workspaces.map(w => w.id), actor: who.name, sharedSnapshot, emailDomain, flowUse });
         if (who.session && input.type === 'save' && input.key === 'users') {
@@ -1980,7 +2024,8 @@ export function makeServer({
     // The bot switched on in a conversation has no run: its answer goes back by contact.
     const base = item.bot ? { runId: '', stepId: '', bot: true, contactId: item.contactId } : { runId: item.runId, stepId: item.stepId };
     try {
-      // An agent answering by itself ("Cliente respondeu", no workflow) uses the OpenAI of who published it.
+      // A contact an agent was answering by itself before agents lost their triggers (no workflow) uses the OpenAI of who
+      // published it; every other answer, the OpenAI of who saved the workflow.
       const connection = item.bot && !item.workflowId
         ? await agentConnection(workspace, state, item.agentId)
         : await workflowConnection(workspace, state, item.workflowId);
@@ -2001,9 +2046,10 @@ export function makeServer({
           await store.change(workspace, current => { meter.charge(current, 'workflow', ''); });
           return null;
         }
-        if (item.action === 'ai_agent' || item.action === 'conversation_ai') {
-          // "Rodar agente de IA" and the bot of Conversas: the published agent answers; the run shows in the agent's history.
-          const { knowledge, ...request } = agentWorkflowRequest(state, item.agentId, item.input, item.action === 'conversation_ai' ? { limit: 12000, query: item.query } : {});
+        if (item.action === 'ai_agent' || item.action === 'conversation_ai' || item.action === 'ai_agent_step') {
+          // "Rodar agente de IA", "Agente de IA" and the bot of Conversas: the published agent answers; the run shows in the agent's history.
+          const conversation = item.action !== 'ai_agent';
+          const { knowledge, ...request } = agentWorkflowRequest(state, item.agentId, item.input, conversation ? { limit: 12000, query: item.query } : {});
           const metered = { ...connection, onUsage: meter.onUsage };
           const found = await searchKnowledge({ knowledge: store.knowledge, workspace, state, ...knowledge, embed: questionEmbed(metered) });
           request.retrieved = found.retrieved;
@@ -2214,7 +2260,9 @@ export function makeServer({
         const sent = await deliverMetaCommentReply(workspace, state, item).catch(() => ({ sent: false, reason: 'provider_error' }));
         const channel = item.network === 'facebook' ? 'Facebook' : 'Instagram';
         const why = { not_connected: 'conta não conectada no Social Planner', suspended: 'subconta suspensa' }[sent.reason] || 'erro da Meta';
-        results.push({ runId: item.runId, kind: 'meta', text: sent.sent ? `Comentário do ${channel}: respondido` : `Comentário do ${channel}: não respondido (${why})`, ...(sent.sent ? {} : { failed: sent.reason, messageId: item.messageId || '' }) });
+        // A refused like shows in the run's log, but the reply was sent: it never becomes a failed message.
+        const like = sent.sent && item.like ? (sent.liked ? '' : ' · curtida não aceita pela Meta') : '';
+        results.push({ runId: item.runId, kind: 'meta', text: sent.sent ? `Comentário do ${channel}: respondido${like}` : `Comentário do ${channel}: não respondido (${why})`, ...(sent.sent ? {} : { failed: sent.reason, messageId: item.messageId || '' }) });
       }
       if (item.kind === 'meta-message') {
         const sent = await deliverMetaMessage(workspace, state, item).catch(() => ({ sent: false, reason: 'provider_error' }));
@@ -2592,12 +2640,16 @@ if (window.opener) { window.opener.postMessage(m, ${JSON.stringify(base)}); wind
     return { token: secret.token, pageId: network === 'instagram' ? secret.pageId : externalId };
   }
   // One public reply on the exact Facebook or Instagram comment that triggered the workflow.
-  async function deliverMetaCommentReply(workspace, state, { network, accountId, commentId, body }) {
+  // With `like`, the comment is liked too, once the reply went out.
+  async function deliverMetaCommentReply(workspace, state, { network, accountId, commentId, body, like = false }) {
     if (privateSpace.test(workspace)) return { sent: false, reason: 'not_connected' };
     if (!await accountIsActive(state.agencyId || AGENCY_ID, workspace, 'conversations')) return { sent: false, reason: 'suspended' };
     const sender = await metaSender(workspace, state, network + ':' + accountId);
     if (!sender) return { sent: false, reason: 'not_connected' };
-    return sendMetaCommentReply({ token: sender.token, commentId, network, text: body }, metaFetch);
+    const sent = await sendMetaCommentReply({ token: sender.token, commentId, network, text: body }, metaFetch);
+    if (!sent.sent || !like) return sent;
+    const liked = await likeMetaComment({ token: sender.token, network, accountId, commentId }, metaFetch).catch(() => ({ liked: false }));
+    return { ...sent, liked: liked.liked };
   }
   // One message to a contact on Messenger or Direct, trying each connected account the contact has written to.
   // With `commentId` it first goes as the private reply to that comment; if Meta refuses it, it goes on in the conversation.
@@ -2734,12 +2786,15 @@ if (window.opener) { window.opener.postMessage(m, ${JSON.stringify(base)}); wind
   };
   // Rotas por domínio (P2.1): cada módulo recebe o que vive neste fechamento e devolve NEXT_ROUTE quando a rota não é dele.
   const platformMonitor = createPlatformMonitor({ store, env: platformEnv, request: platformRequest, mailer: documentMail, pushEnv, pushRequest });
+  // O plano da agência no graao: a tela, os avisos do AbacatePay da raiz e a varredura de hora em hora.
+  const agencyPlan = createAgencyPlanRoutes({ AGENCY_ID, abacate, accessContext, verifiedUser, changeAgency, loadFresh, payload, publicBase, documentMail, mailSent, recordAudit, error, store,
+    platformOwner: platformOwner({ verifiedUser, agencyOwnerId, auth, localAccess, error }) });
   const platformRoute = createPlatformRoutes({ monitor: platformMonitor, verifiedUser, agencyOwnerId, auth, localAccess, error, payload });
-  const socialRoute = createSocialRoutes({ platformMonitor, store, auth, localAccess, redirectToR2, ready, root, error, spaceId, privateSpace, stamp, socialFilePath, socialInvitePath, socialApprovePath, accountIsActive, approvalView, brandVoiceOf, callbackPath, change, content, fileBytes, inviteAttach, meteredAI, openAI, payload, publicAccountPolicy, publicBase, clientBase, routeMetaAccounts, runAllSocial, runSocial, socialActor, socialPopup, socialRow, socialSecrets, startSocialOAuth, validateApproval, validateInvite, whatsapp, workspaceAccess });
+  const socialRoute = createSocialRoutes({ platformMonitor, agencyBillingSweep: agencyPlan.sweep, store, auth, localAccess, redirectToR2, ready, root, error, spaceId, privateSpace, stamp, socialFilePath, socialInvitePath, socialApprovePath, accountIsActive, approvalView, brandVoiceOf, callbackPath, change, content, fileBytes, inviteAttach, meteredAI, openAI, payload, publicAccountPolicy, publicBase, clientBase, routeMetaAccounts, runAllSocial, runSocial, socialActor, socialPopup, socialRow, socialSecrets, startSocialOAuth, validateApproval, validateInvite, whatsapp, workspaceAccess });
   const adsRoute = createAdsRoutes({ store, localAccess, error, spaceId, privateSpace, stamp, adsAccess, adsCallbackPath, adsPopup, adsView, payload, publicBase, recordAudit, runAds, socialActor, socialPopupOrigin, socialRow, workspaceAccess });
   const runCommand = createCommandRunner({ store, r2, messageMedia, clearVideoChunks, documentMail, error, privateSpace, mailSent, deliveryFailure, accountIsActive, change, deliverMetaMessage, emailLater, eventSendsLater, flushLater, listWorkspaces, publicBase, clientBase, recordAudit, sendingAddress, whatsapp, workspaceAccess, ensureFlows, loadAgency });
   const actionRoute = createActionRoutes({ error, spaceId, privateSpace, payload, workspaceAccess, runCommand });
-  const mcpRoute = createMcpRoutes({ store, ready, root, auth, localAccess, error, spaceId, privateSpace, payload, runCommand, publicBase, stamp, recordAudit, listWorkspaces, access, apiCredential, changeAgency, loadAgency, requireWorkspaceAccess, workspaceAccess });
+  const mcpRoute = createMcpRoutes({ store, ready, root, auth, localAccess, error, spaceId, privateSpace, payload, runCommand, publicBase, stamp, recordAudit, listWorkspaces, access, apiCredential, changeAgency, loadAgency, requireWorkspaceAccess, workspaceAccess, agencyGate, limitApi });
   const emailRoute = createEmailRoutes({ store, ready, error, spaceId, privateSpace, stamp, campaignMail, emailDomainApi, flushLater, inboundFetch, payload, publicAccountPolicy, publicBase, clientBase, recordAudit, sendingAddress, socialRow, testHits, workspaceAccess });
   const metaRoute = createMetaRoutes({ store, ready, error, change, flushLater, metaFetch, metaRoutesRow, metaSender, publicAccountPolicy });
   const googleRoute = createGoogleRoutes({ store, ready, localAccess, error, spaceId, privateSpace, stamp, workspaceSegment, flushLater, googleCache, googleCallbackPath, googleData, googlePopup, googleView, payload, publicAccountPolicy, publicBase, recordAudit, searchCache, socialActor, socialRow, workspaceAccess });
@@ -2751,7 +2806,7 @@ if (window.opener) { window.opener.postMessage(m, ${JSON.stringify(base)}); wind
   const storePageRoute = createStorePageRoutes({ store, ready, error, publicAccountPolicy, publicPreview, storePath, withPixels });
   const storeApiRoute = createStoreApiRoutes({ store, ready, error, abacate, allowSign, allowTracking, allowPurchase, allowQuote, change, flushLater, payload, publicAccountPolicy, publicBase, clientBase, storeApi });
   const pranchetaRoute = createPranchetaRoutes({ store, error, access, change, changeAgency, loadAgency, payload, requireActiveAccount, workspaceAccess });
-  const portalRoute = createPortalRoutes({ store, auth, ready, root, error, portalApi, portalPage, abacate, change, clientPortal, community, flushLater, grantOffer, payload, publicAccountPolicy, publicBase, clientBase, requireActiveAccount, workspaceAccess, allowVisit });
+  const portalRoute = createPortalRoutes({ store, auth, ready, root, error, portalApi, portalPage, abacate, change, clientPortal, community, accounts, wall, flushLater, grantOffer, payload, publicAccountPolicy, publicBase, clientBase, redirectToR2, requireActiveAccount, workspaceAccess, allowVisit });
   const documentRoute = createDocumentRoutes({ store, ready, root, error, workspaceSegment, abacate, allowSign, change, flushLater, payload, publicAccountPolicy, publicBase, clientBase });
   const affiliateRoute = createAffiliateRoutes({ store, ready, error, workspaceSegment, allowSign, change, flushLater, payload, publicAccountPolicy, publicBase, clientBase, referralsOf });
   const offerPageRoute = createOfferPageRoutes({ store, ready, error, workspaceSegment, clientPortal, publicAccountPolicy, withPixels });
@@ -2798,7 +2853,7 @@ if (window.opener) { window.opener.postMessage(m, ${JSON.stringify(base)}); wind
   const conversationAIRoute = createConversationAIRoutes({ store, error, spaceId, privateSpace, workspaceAccess, payload, change, flushLater, localAccess, contentAI, openAI, meteredAI, content });
   const seoRoute = createSeoRoutes({ store, error, spaceId, privateSpace, workspaceAccess, payload, change, flushLater, stamp, prospectAudit, socialRow, searchCache, localAccess, contentAI, openAI, meteredAI, content });
   const contentAIRoute = createContentAIRoutes({ error, spaceId, privateSpace, workspaceAccess, payload, brandVoiceOf, localAccess, contentAI, openAI, meteredAI, content });
-  const abacatePayRoute = createAbacatePayRoutes({ store, ready, error, abacate, access, payload, publicBase, listWorkspaces, loadAgency, changeAgency, agencyPayload, recordAudit, requireFiscal, retryPolicyOf, stamp, documentMail, mailSent, flushLater, grantOffer, grantEventTicket, grantLiveSuperchat, community });
+  const abacatePayRoute = createAbacatePayRoutes({ store, ready, error, abacate, access, payload, publicBase, listWorkspaces, loadAgency, changeAgency, agencyPayload, recordAudit, requireFiscal, retryPolicyOf, stamp, documentMail, mailSent, flushLater, onPlatformEvent: agencyPlan.onPlatformEvent, requirePlanNow, grantOffer, grantEventTicket, grantLiveSuperchat, community });
   const abacatePayWorkspaceRoute = createAbacatePayWorkspaceRoutes({ store, error, abacate, spaceId, workspaceAccess, payload, publicBase, requireFiscal });
   const walletRoute = createWalletRoutes({ store, error, abacate, spaceId, workspaceAccess, payload, publicBase, flushLater });
   const publicMediaRoute = createPublicMediaRoutes({ store, error, ready, workspaceSegment, publicAccountPolicy, sendVideo });
@@ -2903,6 +2958,8 @@ if (window.opener) { window.opener.postMessage(m, ${JSON.stringify(base)}); wind
       if (agencyRouteHandled !== NEXT_ROUTE) return agencyRouteHandled;
       const abacatePayRouteHandled = await abacatePayRoute({ req, res, p, method, url, json });
       if (abacatePayRouteHandled !== NEXT_ROUTE) return abacatePayRouteHandled;
+      const agencyPlanHandled = await agencyPlan.route({ req, res, p, method, url, json });
+      if (agencyPlanHandled !== NEXT_ROUTE) return agencyPlanHandled;
       const billingRouteHandled = await billingRoute({ req, res, p, method, url, id, json, send });
       if (billingRouteHandled !== NEXT_ROUTE) return billingRouteHandled;
       const adsRouteHandled = await adsRoute({ req, res, p, method, url, id, json, send });
@@ -3017,15 +3074,18 @@ if (window.opener) { window.opener.postMessage(m, ${JSON.stringify(base)}); wind
       if (!res.headersSent) json({
         error: e.status ? e.message : 'The workspace could not complete this request.',
         ...(e.code === 'ACCOUNT_SUSPENDED' && { code: e.code, account: e.account }), ...(['FISCAL_REQUIRED', 'ACCOUNT_CHANGED', 'ACCOUNT_SIGNED_OUT'].includes(e.code) && { code: e.code }),
-        ...(['PHONE_REQUIRED', 'AGENCY_BLOCKED', 'AGENCY_NOT_ACTIVE'].includes(e.code) && { code: e.code, billing: e.billing }),
+        ...(['PHONE_REQUIRED', 'PLAN_REQUIRED', 'AGENCY_BLOCKED', 'AGENCY_NOT_ACTIVE'].includes(e.code) && { code: e.code, billing: e.billing }),
         ...(['PHONE_TAKEN', 'VERIFY_OFF', 'ALREADY_VERIFIED', 'SIGNUP_CLOSED', 'NOT_INVITED', 'PLAN_REPEATED'].includes(e.code) && { code: e.code }),
         ...(e.code === 'FLOW_HAS_DEMANDS' && { code: e.code, demands: e.demands }),
+        ...(e.code === 'PLAN_DOES_NOT_FIT' && { code: e.code, fit: e.fit }),
+        ...(e.code === 'PLAN_LIMIT' && { code: e.code, feature: e.feature, needs: e.needs }),
+        ...(e.code === 'RATE_LIMIT' && { code: e.code, retryAfter: e.retryAfter }),
         ...(e.code === 'INVITE_PENDING' && { code: e.code, agency: e.agency })
       }, e.status || 500);
     }
   });
   server.on('close',()=>{ liveBus.emit('close'); if (socialTimer) clearInterval(socialTimer); store.close(); });
-  return {server,port,host,ready,backend:store.kind,scheduler:Boolean(socialTimer),purgeTrash};
+  return {server,port,host,ready,backend:store.kind,scheduler:Boolean(socialTimer),purgeTrash,agencyBillingSweep:agencyPlan.sweep};
 }
 
 if (process.argv[1] && resolve(process.argv[1])===fileURLToPath(import.meta.url)) {

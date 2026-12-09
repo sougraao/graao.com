@@ -2,7 +2,7 @@
 // A pessoa manda "Confirmar graao XXXXXX" para o número do graao; o webhook próprio desta linha confere o código,
 // trava o número (uma conta por celular) e começa o teste. Nada do que chega por esta linha é guardado.
 import { timingSafeEqual } from 'node:crypto';
-import { startTrial } from '../agency-billing-model.mjs';
+import { confirmPhone } from '../agency-billing-model.mjs';
 import { codeFromText, hashCode, newCode, normalizePhone, phoneKey, verifyLink } from '../phone-verify.mjs';
 import { inboundTexts } from '../whatsapp.mjs';
 import { NEXT_ROUTE } from './next-route.mjs';
@@ -91,7 +91,7 @@ export function createVerifyRoutes(deps) {
     if (!await claim(v.phone, agencyId, at.toISOString())) { await mark(agencyId, v.hash, { refused: 'phone-taken' }); return reply(to, VERIFY_REPLIES.taken); }
     await changeAgency(agencyId, agency => {
       const b = agency.billing;
-      if (b.status === 'Unverified') startTrial(b, at);
+      confirmPhone(b, at);
       Object.assign(b, { phone: v.phone, phoneVerifiedAt: at.toISOString(), verify: { ...b.verify, problem: '' } });
     });
     return reply(to, VERIFY_REPLIES.done);

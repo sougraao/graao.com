@@ -8,11 +8,17 @@ export const dateShort = value => new Intl.DateTimeFormat('pt-BR', { day: '2-dig
 export const initials = name => String(name || '?').trim().split(/\s+/).slice(0, 2).map(part => part[0]?.toUpperCase()).join('') || '?';
 // A stable hue per name, so each person keeps the same avatar color.
 const hue = name => [...String(name || '')].reduce((sum, char) => (sum * 31 + char.charCodeAt(0)) % 360, 7);
-// The member's photo (https only) over the initials, which show again if the photo fails to load (the portal
-// page removes a broken image); the level badge stays on top.
-const photoOf = author => typeof author.photo === 'string' && /^https:\/\//i.test(author.photo) ? author.photo : '';
+// The member's photo (https, or the one sent to their profile) over the initials, which show again if the photo fails
+// to load (the portal page removes a broken image); the level badge stays on top.
+const photoOf = author => typeof author.photo === 'string' && (/^https:\/\//i.test(author.photo) || /^\/fotos-perfil\/[A-Za-z0-9_-]{22}\.jpg$/.test(author.photo)) ? author.photo : '';
 export const avatar = (author, size = '') => `<span class="cp-avatar${author.staff ? ' staff' : ''}${size ? ` cp-avatar-${size}` : ''}" style="--av:${hue(author.name)}" aria-hidden="true">${h(initials(author.name))}${photoOf(author)
   ? `<img src="${h(photoOf(author))}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}${author.staff || !author.level ? '' : `<b>${author.level}</b>`}</span>`;
+// Names and photos open the member's profile when the community has profiles on (the page sets `profileUi.on` while
+// it draws). The team has no member id and no link. `quiet`: a second link to the same profile (the photo beside the
+// name) that stays out of the keyboard order; `label`: the name, when the link holds only the photo.
+export const profileUi = { on: false };
+export const personLink = (person, inner, { quiet = false, label = '' } = {}) => person?.memberId && profileUi.on
+  ? `<a href="#perfil=${h(encodeURIComponent(person.memberId))}" class="cp-person"${quiet ? ' tabindex="-1" aria-hidden="true"' : ''}${label ? ` aria-label="${h(label)}"` : ''}>${inner}</a>` : inner;
 export const badgeChip = author => author.badges?.length ? ` <span class="cp-tag cp-badge" title="${h(author.badges.map(row => row.label).join(', '))}">${icon('award', 12)} ${h(author.badges[0].label)}${author.badges.length > 1 ? ` +${author.badges.length - 1}` : ''}</span>` : '';
 /** The empty state: an icon in a circle, a title, one line and an optional action. */
 export const empty = (name, title, text, action = '') => `<section class="cp-cm-empty"><span class="cp-cm-empty-icon">${icon(name, 20)}</span><h2>${h(title)}</h2><p>${h(text)}</p>${action}</section>`;
@@ -57,17 +63,17 @@ function menu(target, active, kind) {
 }
 
 function commentItem(post, comment, active, now) {
-  return `<li>${avatar(comment.author, 'sm')}<div class="cp-comment-main"><div class="cp-comment-bubble"><strong>${h(comment.author.name)}</strong>${comment.held ? ' <span class="cp-tag cp-held">Em análise</span>' : ''}
+  return `<li>${personLink(comment.author, avatar(comment.author, 'sm'), { quiet: true })}<div class="cp-comment-main"><div class="cp-comment-bubble">${personLink(comment.author, `<strong>${h(comment.author.name)}</strong>`)}${comment.held ? ' <span class="cp-tag cp-held">Em análise</span>' : ''}
     <p>${h(comment.body)}</p></div><span class="cp-comment-tools"><small>${h(relativeTime(comment.created, now))}</small>
     <button type="button" data-cm-public="like" data-post="${h(post.id)}" data-comment="${h(comment.id)}" aria-pressed="${comment.liked}" ${active ? '' : 'disabled'}>Curtir${comment.likes ? ` · ${comment.likes}` : ''}</button>
     ${menu({ ...comment, postId: post.id, commentId: comment.id }, active, 'comment')}</span></div></li>`;
 }
 
-function postCard(post, membership, ui, now) {
+export function postCard(post, membership, ui, now) {
   const active = membership?.status === 'active', total = post.comments.length;
   const open = ui.openComments?.has?.(post.id), shown = open ? post.comments : post.comments.slice(-2);
   return `<article class="cp-public-card cp-post${post.pinned ? ' pinned' : ''}" id="post-${h(post.id)}">
-    <header class="cp-post-head">${avatar(post.author)}<div class="cp-post-who"><strong>${h(post.author.name)}</strong>${post.author.staff ? ' <span class="cp-tag">Equipe</span>' : badgeChip(post.author)}${post.held ? ` <span class="cp-tag cp-held" title="${h(post.held)}">${post.held === 'Em análise' ? 'Em análise' : 'Retida'}</span>` : ''}
+    <header class="cp-post-head">${personLink(post.author, avatar(post.author), { quiet: true })}<div class="cp-post-who">${personLink(post.author, `<strong>${h(post.author.name)}</strong>`)}${post.author.staff ? ' <span class="cp-tag">Equipe</span>' : badgeChip(post.author)}${post.held ? ` <span class="cp-tag cp-held" title="${h(post.held)}">${post.held === 'Em análise' ? 'Em análise' : 'Retida'}</span>` : ''}
       <small>#${h(post.channel)} · <time datetime="${h(post.created)}">${h(relativeTime(post.created, now))}</time>${post.pinned ? ` · ${icon('pin', 12)} Fixada` : ''}</small></div>
       ${menu({ ...post, postId: post.id }, active, 'post')}</header>
     ${post.titleAuto ? '' : `<h3>${h(post.title)}</h3>`}<p class="cp-post-body">${h(post.body)}</p>
@@ -85,7 +91,7 @@ function postCard(post, membership, ui, now) {
   </article>`;
 }
 
-function composer(view, ui) {
+export function composer(view, ui) {
   const { group, membership } = view;
   if (membership?.status !== 'active' || (!group.memberPosts && membership.role !== 'moderator')) return '';
   const prompt = group.layout?.composerPrompt || composerPromptDefault;
@@ -99,7 +105,7 @@ function composer(view, ui) {
     <div class="cp-cm-composer-foot"><small data-cm-count>0/10000</small><button type="submit" class="cp-public-primary">Publicar ${icon('send', 15)}</button></div></form>`;
 }
 
-function onboardingCard(view) {
+export function onboardingCard(view) {
   const steps = view.group.onboarding || [], done = new Set(view.membership?.onboardingDone || []);
   if (view.membership?.status !== 'active' || !steps.length || steps.every(step => done.has(step.id))) return '';
   const share = Math.round(done.size / steps.length * 100);

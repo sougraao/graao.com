@@ -204,6 +204,13 @@
   },
   {
     "grupo": "ia",
+    "artigo": "agente-na-automacao",
+    "titulo": "Colocar um agente de IA numa automação",
+    "fase": "extra",
+    "status": "escrito"
+  },
+  {
+    "grupo": "ia",
     "artigo": "base-de-conhecimento",
     "titulo": "Base de conhecimento",
     "fase": "F2",
@@ -374,6 +381,34 @@
     "grupo": "cursos",
     "artigo": "entrada-pelo-link-da-comunidade",
     "titulo": "Divulgar o link da comunidade para quem ainda não é membro",
+    "fase": "extra",
+    "status": "escrito"
+  },
+  {
+    "grupo": "cursos",
+    "artigo": "personalidade-da-comunidade",
+    "titulo": "Dar personalidade à comunidade com o estilo Nostálgico",
+    "fase": "extra",
+    "status": "escrito"
+  },
+  {
+    "grupo": "cursos",
+    "artigo": "perfil-do-membro",
+    "titulo": "Perfil do membro e Minhas comunidades",
+    "fase": "extra",
+    "status": "escrito"
+  },
+  {
+    "grupo": "cursos",
+    "artigo": "recados-depoimentos-e-fas",
+    "titulo": "Recados, depoimentos e fãs no perfil do membro",
+    "fase": "extra",
+    "status": "escrito"
+  },
+  {
+    "grupo": "agencia",
+    "artigo": "plano-do-graao",
+    "titulo": "Escolher e pagar o plano do graao",
     "fase": "extra",
     "status": "escrito"
   }

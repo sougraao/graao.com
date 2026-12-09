@@ -146,8 +146,8 @@ Cobre o app como a tela do celular: mais um caso de `gateView` em `ui/verify.js`
 ```
 ┌ Escolha seu plano ──────────────────────────────────────────────┐
 │ 15 dias grátis. Hoje você paga R$ 0.                            │
-│ ( ) Starter R$ 97/mês     (•) Unlimited R$ 297/mês   ( ) Agency Pro R$ 497/mês │
-│     até 3 subcontas           subcontas ilimitadas       tudo do Unlimited     │
+│ ( ) Starter R$ 97/mês     (•) Growth R$ 297/mês      ( ) Agency Pro R$ 497/mês │
+│     até 3 subcontas           até 15 subcontas           até 50 subcontas      │
 │                               app desktop com a marca    + modo SaaS           │
 │                               repasse com margem         + subconta pela API   │
 │ Primeira cobrança de R$ 297 em 15/12. Cancele antes e não paga nada.          │
@@ -156,7 +156,7 @@ Cobre o app como a tela do celular: mais um caso de `gateView` em `ui/verify.js`
 └─────────────────────────────────────────────────────────────────┘
 ```
 
-- **Plano já marcado:** o que veio do site (seção 5.7). Sem isso, vem marcado o Unlimited.
+- **Plano já marcado:** o que veio do site (seção 5.7). Sem isso, vem marcado o Growth.
 - **Data e valor da primeira cobrança** mudam conforme o plano marcado.
 - **Cadastrar cartão** chama `POST /api/billing/agency/subscribe { plan }`. O servidor cria a assinatura no AbacatePay da raiz com:
   - produto `graao-agency-<plano>-t15`, mensal, `trialDays: 15`;
@@ -213,16 +213,24 @@ Transições:
 
 ### 5.4 Limites por plano
 
-A tabela é a de 25/11, aprovada de novo em 30/11:
+A tabela é a de 09/12/2026. Ela substitui a de 25/11: o plano do meio passou a se chamar Growth e nenhum plano tem limite infinito.
 
-| | Starter R$ 97 | Unlimited R$ 297 | Agency Pro R$ 497 |
+| | Starter R$ 97 | Growth R$ 297 | Agency Pro R$ 497 |
 |---|---|---|---|
-| Subcontas ativas | até 3 | ilimitadas | ilimitadas |
-| Contatos, usuários, todas as ferramentas da subconta, API e MCP | sim | sim | sim |
-| App desktop com a marca da agência (`desktop-app`, `desktop-app-publish`) | não | sim | sim |
+| Subcontas ativas | até 3 | até 15 | até 50 |
+| Usuários com login (agência e clientes) | até 10 | até 50 | até 200 |
+| Contatos, somando as subcontas | 7.500 | 75 mil | 500 mil |
+| Contatos numa subconta (limite técnico) | 10 mil | 10 mil | 10 mil |
+| Números de WhatsApp | 1 por subconta | 1 por subconta | 1 por subconta |
+| Chamadas de API e MCP por minuto | 60 | 120 | 300 |
+| Todas as ferramentas da subconta | sim | sim | sim |
+| Apps desktop e celular com a marca da agência (`desktop-app`, `desktop-app-publish`) | não | sim | sim |
 | Repassar consumo às subcontas com margem (`saas-rebilling`, `rebill-account`) | não | sim | sim |
 | Modo SaaS: planos, assinatura e suspensão de subcontas (`saas-mode`, `saas-suspension`, `saas-account`, `subscribe` de subconta) | não | não | sim |
 | Criar subconta pela API/MCP | não | não | sim |
+
+- **Cotas do mês** (e-mails, mensagens de WhatsApp, ações automáticas, buscas de prospecção e armazenamento) já estão em `planLimits[plano].monthly`. A cobrança do excedente na carteira da agência fica para um plano próprio, depois destes dois PRs.
+- **Enterprise** (a partir de R$ 1.497, contrato de 12 meses) é vendido sob demanda, fora da assinatura do AbacatePay. Ele entra pelo ajuste manual do dono do graao, numa etapa seguinte.
 
 - **No teste vale o plano escolhido**, não o Agency Pro. Essa é uma mudança em relação a 25/11, explicada na seção 9.
 - **`PlanRequired` e `Blocked`** não chegam a usar nada, porque o painel está fechado.
@@ -232,15 +240,15 @@ A tabela é a de 25/11, aprovada de novo em 30/11:
   - os comandos acima em `agency-model.mjs`;
   - o `subscribe` de subconta;
   - a reativação de subconta pausada, que também confere o limite.
-- **Erro:** `403` com `code: 'PLAN_LIMIT'`, `feature` e `needs` (`Unlimited` ou `Agency Pro`).
-- **Na tela:** o recurso aparece com um selo "Unlimited" ou "Agency Pro" e o botão **Mudar de plano**, em vez de sumir.
+- **Erro:** `403` com `code: 'PLAN_LIMIT'`, `feature` e `needs` (`Growth` ou `Agency Pro`).
+- **Na tela:** o recurso aparece com um selo "Growth" ou "Agency Pro" e o botão **Mudar de plano**, em vez de sumir.
 - **Contagem:** contam as subcontas ativas. Pausadas e encerradas não contam.
 - **"Cabe no plano"** quer dizer duas coisas:
-  - as subcontas ativas estão dentro do limite;
-  - nenhum recurso que o plano não tem está ligado: modo SaaS ligado, repasse com margem ligado ou app desktop publicado.
+  - as subcontas ativas e os usuários estão dentro do limite;
+  - nenhum recurso que o plano não tem está ligado: modo SaaS ligado, repasse com margem ligado, app desktop ou de celular publicado.
 
   Isso vale nos três momentos em que a agência escolhe um plano menor: descer de plano, pagar a partir da tela de bloqueio e assinar no fim do teste antigo (seção 5.6). Quando o plano não cabe, ele aparece desabilitado, com a lista do que precisa ser desligado, pausado ou excluído antes. **O graao nunca desliga nada sozinho:** assinaturas de subcontas, repasses e app publicado continuam como estão até a agência mexer.
-- **Fonte única:** a tabela é uma só (`planLimits` em `ui/agency-data.js`), usada pelo servidor e pela tela. `agencyPlans` vira `[['Starter', 97], ['Unlimited', 297], ['Agency Pro', 497]]` em reais.
+- **Fonte única:** a tabela é uma só (`planLimits` em `ui/agency-data.js`), usada pelo servidor e pela tela. `agencyPlans` vira `[['Starter', 97], ['Growth', 297], ['Agency Pro', 497]]` em reais. O nome antigo gravado (`Unlimited`, slug `unlimited`) passa a ler como Growth.
 
 ### 5.5 Configurações → Plano e cobrança
 
@@ -282,9 +290,9 @@ Substitui a página atual, em que a agência escolhe o plano livremente. O coman
 A seção `#planos` (`landing-site/src/components/PricingAndFAQ.tsx`, dados em `landing-site/src/data/graaoContent.ts`) troca as três faixas sem preço pelos três planos:
 
 - nome, "R$ X/mês" e as linhas da tabela 5.4;
-- botão **Começar 15 dias grátis**, que leva a `/login?plano=starter|unlimited|agency-pro`;
+- botão **Começar 15 dias grátis**, que leva a `/login?plano=starter|growth|agency-pro` (o `unlimited` antigo continua valendo como Growth);
 - abaixo dos cartões: "Cartão na criação da conta, R$ 0 hoje. Cancele antes do 15º dia e não paga nada." e "Mais de 50 subcontas ou uma rede de agências? Fale com a gente", que abre o modal de contato que já existe;
-- o visual atual da seção é mantido, com o Unlimited em destaque.
+- o visual atual da seção é mantido, com o Growth em destaque.
 
 O plano escolhido no site chega pré-marcado na tela de plano mesmo passando pelo login do Google e pela confirmação do celular.
 
@@ -355,7 +363,7 @@ O PR 1 só vai para produção com a conta do graao no AbacatePay ligada na raiz
 9. Teste antigo sem cartão vencido bloqueia com `trial_ended`. Com assinatura em teste no gateway, não bloqueia.
 10. Teste com cartão sem aviso 1 dia depois do fim: a varredura consulta e aplica.
 11. Starter cria a 3ª subconta ativa e recusa a 4ª. Reativar uma pausada também é recusado acima do limite.
-12. Starter recusa app desktop, repasse e modo SaaS. Unlimited recusa modo SaaS e subconta pela API. Agency Pro libera tudo. A raiz nunca é travada.
+12. Starter recusa apps com a marca, repasse e modo SaaS. Growth recusa modo SaaS e subconta pela API. Agency Pro libera tudo até os limites da tabela. A raiz nunca é travada.
 13. Descer para o Starter com 5 subcontas ativas é recusado, com a lista das 2 que precisam sair.
 14. A agência não consegue mais trocar o próprio plano pelo comando `billing-plan`.
 15. Convidado sem permissão de configurações não vê os botões de pagar.
@@ -367,7 +375,7 @@ O PR 1 só vai para produção com a conta do graao no AbacatePay ligada na raiz
 ## 9. Escolhas feitas por mim (o usuário pode mudar)
 
 1. **No teste vale o plano escolhido, não o Agency Pro.** Com o cartão e o plano escolhidos no primeiro dia, liberar tudo criaria um precipício no 15º dia: quem escolheu o Starter e criou 6 subcontas no teste ficaria travado. Subir de plano no teste é de graça até o 15º dia.
-2. Plano pré-marcado: Unlimited, quando a pessoa não veio do site.
+2. Plano pré-marcado: Growth, quando a pessoa não veio do site.
 3. A extensão de +15 dias sai.
 4. Quem já está em teste termina o teste sem cartão e pode assinar antes sem perder os dias restantes.
 5. Com duas assinaturas vivas, fica a atual e a outra é cancelada na hora.

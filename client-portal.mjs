@@ -65,10 +65,17 @@ function person(doc, address) {
     doc.members.find(member => member.email === address.email);
 }
 
+// The member as the portal shows them: the account's name and photo when they have one (the same in every
+// community), else the registration's.
+const whoIs = member => {
+  const name = member.display?.name || member.name, photo = member.display?.photo || member.photo;
+  return { name, ...(photo ? { photo } : {}) };
+};
+
 export function makeClientPortal({
   store, mailKey = process.env.RESEND_API_KEY, from = process.env.PORTAL_EMAIL_FROM,
   publicOrigin = process.env.PORTAL_PUBLIC_ORIGIN, request = fetch, onCourseActivity = null, loadState = null, onLogin = null, extraCourses = null,
-  linkOrigin = null
+  linkOrigin = null, onSignIn = null
 }) {
   // Courses a member opens beyond their own grants (the Academia of the communities they have access to).
   // { courseId: day access began }; drip lessons of those courses count from that day.
@@ -171,7 +178,9 @@ export function makeClientPortal({
           fail('Já há vários links ativos para este cliente. Aguarde a expiração de um deles.', 429);
         }
         const expires = now + linkSeconds[action] * 1000;
-        doc.links.push({ memberId: member.id, fingerprint, expires });
+        // Only a link sent to the member's e-mail proves the address (and may reach the member account); a link the
+        // team copies never does.
+        doc.links.push({ memberId: member.id, fingerprint, expires, ...(sendEmail ? { verified: true } : {}) });
         return { ...dashboard(workspace, doc, state, origin), expires, email: member.email };
       });
       const accessPath = `${portalPath(workspace)}#access=${token}`;
@@ -288,7 +297,7 @@ export function makeClientPortal({
         doc.members.push(member);
       } else if (address.contactId && !member.contactId) member.contactId = address.contactId;
       member.name ||= address.name;
-      doc.links.push({ memberId: member.id, fingerprint, expires: now + linkSeconds.login * 1000 });
+      doc.links.push({ memberId: member.id, fingerprint, expires: now + linkSeconds.login * 1000, verified: true });
       return { email: member.email, title: view(workspace, doc, state).title };
     });
     if (issued) await deliver(issued.email, `${origin}${portalPath(workspace)}#access=${token}&comunidade=${encodeURIComponent(community.id)}`, 'login', issued.title, fingerprint, community.name);
@@ -307,15 +316,20 @@ export function makeClientPortal({
         const link = doc.links.find(row => row.fingerprint === fingerprint && row.expires > now);
         const member = link && doc.members.find(row => row.id === link.memberId && !row.revokedAt);
         if (!member) fail('Este link é inválido, expirou ou já foi usado.', 401);
-        login = { email: member.email, name: member.name || '', contactId: member.contactId || '', first: !member.joinedAt };
+        login = { email: member.email, name: member.name || '', contactId: member.contactId || '', first: !member.joinedAt, memberId: member.id, verified: Boolean(link.verified) };
         member.joinedAt ||= new Date(now).toISOString();
         doc.links = doc.links.filter(row => row !== link && row.expires > now);
         doc.sessions = doc.sessions.filter(row => row.expires > now);
-        doc.sessions.push({ memberId: member.id, fingerprint: digest(sessionToken), expires: now + sessionSeconds * 1000, ...(staff ? { staff: true } : {}) });
+        doc.sessions.push({ memberId: member.id, fingerprint: digest(sessionToken), expires: now + sessionSeconds * 1000, ...(staff ? { staff: true } : link.verified ? { verified: true } : {}) });
         return sessionToken;
       });
       // A workflow problem never blocks the sign-in.
-      if (login && !staff) await Promise.resolve(onLogin?.(workspace, login)).catch(problem => console.error(`Portal login trigger (${workspace}): ${problem.message}`));
+      if (login && !staff) {
+        const { memberId, verified, ...trigger } = login;
+        await Promise.resolve(onLogin?.(workspace, trigger)).catch(problem => console.error(`Portal login trigger (${workspace}): ${problem.message}`));
+        // The member account (one per e-mail across the platform): a problem there never blocks the sign-in either.
+        if (verified) await Promise.resolve(onSignIn?.(workspace, memberId)).catch(problem => console.error(`Portal member account (${workspace}): ${problem.message}`));
+      }
       return result;
     } catch (error) {
       if (error.status === 404 && error.message === 'Workspace not found.') fail('Este link é inválido, expirou ou já foi usado.', 401);
@@ -330,9 +344,12 @@ export function makeClientPortal({
     catch (error) { if (error.status !== 404) throw error; }
   }
 
-  function signedMember(doc, token) {
+  function signedSession(doc, token) {
     const fingerprint = validToken(token) && digest(token);
-    const session = fingerprint && doc.sessions.find(row => row.fingerprint === fingerprint && row.expires > Date.now());
+    return fingerprint && doc.sessions.find(row => row.fingerprint === fingerprint && row.expires > Date.now());
+  }
+  function signedMember(doc, token) {
+    const session = signedSession(doc, token);
     return session && doc.members.find(row => row.id === session.memberId && !row.revokedAt);
   }
 
@@ -406,10 +423,10 @@ export function makeClientPortal({
       const page = memberCourse(state, course, withCommunityGrants(member, extra), { lessonId });
       // A lesson is opened when asked for by id; without one, only a course with no product page shows its lesson.
       if (page.lesson && track && (lessonId || course.page?.productPage === false)) await lessonStarted(workspace, token, member, course, page.lesson);
-      return { ...base, signedIn: true, member: { name: member.name, ...(member.photo ? { photo: member.photo } : {}) }, course: page };
+      return { ...base, signedIn: true, member: whoIs(member), course: page };
     }
     const courses = state.courses.filter(course => course.active && opens(member, extra, course.id));
-    return { ...base, signedIn: true, member: { name: member.name, ...(member.photo ? { photo: member.photo } : {}) }, courses: courses.map(course => memberCourseCard(state, course, withCommunityGrants(member, extra))) };
+    return { ...base, signedIn: true, member: whoIs(member), courses: courses.map(course => memberCourseCard(state, course, withCommunityGrants(member, extra))) };
   }
 
   // Marks one lesson as done (or not) for the signed-in member and returns the refreshed course.
@@ -456,7 +473,7 @@ export function makeClientPortal({
           activity = { ...who, event: 'assignment' };
         }
         if (!finished.member.progress?.[courseId]?.[lesson.id] && done[lesson.id]) lessonDone = { ...who, event: 'lesson', done: Object.keys(done) };
-        return { ...view(workspace, doc, state), signedIn: true, member: { name: member.name, ...(member.photo ? { photo: member.photo } : {}) },
+        return { ...view(workspace, doc, state), signedIn: true, member: whoIs(member),
           course: memberCourse(state, course, withCommunityGrants(member, extra), { lessonId: input.lessonId }) };
       });
       if (activity) await onCourseActivity?.(workspace, activity);
@@ -529,11 +546,62 @@ export function makeClientPortal({
     requireEnabled(doc);
     const member = signedMember(doc, token);
     if (!member) fail('Entre no portal para acessar a comunidade.', 401);
-    return { doc, member };
+    const signed = signedSession(doc, token);
+    return { doc, member, staff: Boolean(signed.staff), verified: Boolean(signed.verified) };
+  }
+
+  // The member account link and the copy of its name and photo the communities show (never the registration name).
+  // Only these keys change; `null` removes one. `unlinked`: the member deleted their account (a new one comes with the
+  // next sign-in, not with the next page).
+  async function updateMember(workspace, memberId, patch = {}) {
+    return change(workspace, doc => {
+      const member = doc.members.find(row => row.id === memberId) || fail('Cliente não encontrado.', 404);
+      if (Object.hasOwn(patch, 'profileId')) {
+        if (patch.profileId) member.profileId = text(patch.profileId, 60); else delete member.profileId;
+      }
+      if (Object.hasOwn(patch, 'display')) {
+        if (patch.display) member.display = { name: text(patch.display.name, 80), photo: text(patch.display.photo, 300) };
+        else delete member.display;
+      }
+      if (Object.hasOwn(patch, 'unlinked')) {
+        if (patch.unlinked) member.unlinkedAt = new Date().toISOString(); else delete member.unlinkedAt;
+      }
+      return member;
+    });
   }
 
   // The portal document for staff screens (empty when the portal was never used).
   const directory = async workspace => await load(workspace) || blankPortal();
 
-  return { admin, visit, emailConfigured, exchange, signOut, content, progress, session, directory, enroll, memberOf, revokeCourses };
+  // "Minhas comunidades": at most 20 trips to another workspace per hour, counted on the member who leaves.
+  async function notePass(workspace, memberId, now = Date.now()) {
+    await change(workspace, doc => {
+      const member = doc.members.find(row => row.id === memberId) || fail('Cliente não encontrado.', 404);
+      const recent = (member.passes || []).filter(at => at > now - 60 * 60 * 1000);
+      if (recent.length >= 20) fail('Muitas trocas de comunidade em pouco tempo. Aguarde alguns minutos.', 429);
+      member.passes = [...recent, now];
+    });
+  }
+
+  // The pass into this workspace: a sign-in link for the member that works once, for 2 minutes.
+  async function passLink(workspace, memberId, now = Date.now()) {
+    const gone = () => fail('Esta comunidade não está mais disponível.', 410);
+    const token = secret(), fingerprint = digest(token);
+    try {
+      await store.change(portalId(workspace), doc => {
+        if (!doc.settings.enabled) gone();
+        const member = doc.members.find(row => row.id === memberId && !row.revokedAt) || gone();
+        doc.links = doc.links.filter(link => link.expires > now);
+        if (doc.links.filter(link => link.memberId === member.id).length >= 20) fail('Já há vários links ativos para este cliente. Aguarde a expiração de um deles.', 429);
+        // The pass comes from a session the member proved, into the member their account is already linked to.
+        doc.links.push({ memberId: member.id, fingerprint, expires: now + 2 * 60 * 1000, verified: true });
+      });
+    } catch (error) {
+      if (error.status === 404) gone();
+      throw error;
+    }
+    return token;
+  }
+
+  return { admin, visit, emailConfigured, exchange, signOut, content, progress, session, directory, enroll, memberOf, revokeCourses, updateMember, notePass, passLink };
 }

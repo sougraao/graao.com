@@ -36,7 +36,7 @@ async function boot(t, phoneVerify = LINE) {
   return { store, call, deliver, from, sent };
 }
 
-test('Confirmar libera o teste e responde no WhatsApp', async t => {
+test('Confirmar leva ao plano e responde no WhatsApp', async t => {
   const { call, deliver, from, sent } = await boot(t);
   const started = await call('/api/verify/start', { who: 'nova', body: { phone: '(31) 98123-4567' } });
   assert.equal(started.status, 200, JSON.stringify(started.body));
@@ -47,10 +47,12 @@ test('Confirmar libera o teste e responde no WhatsApp', async t => {
   assert.equal((await deliver(from(PHONE), `Confirmar graao ${started.body.code.toLowerCase()}`)).status, 200);
   assert.equal((await call('/api/verify/status', { who: 'nova' })).body.status, 'verified');
   const agency = await call('/api/agency', { who: 'nova' });
-  assert.equal(agency.body.billing.status, 'Trial');
+  assert.equal(agency.body.billing.status, 'PlanRequired');
+  assert.equal(agency.body.gate?.code, 'PLAN_REQUIRED');
   assert.equal(agency.body.billing.phone, '•••• 4567');
   assert.equal(agency.body.agency.billing.verify, undefined, 'o hash do código não sai do servidor');
-  assert.equal((await call('/api/workspaces', { who: 'nova' })).status, 200);
+  const closed = await call('/api/workspaces', { who: 'nova' });
+  assert.deepEqual([closed.status, closed.body.code], [402, 'PLAN_REQUIRED']);
   assert.deepEqual(sent().at(-1), { number: PHONE, text: 'Pronto, sua conta do graao está confirmada.' });
   const taken = await call('/api/verify/start', { who: 'outra', body: { phone: PHONE } });
   assert.deepEqual([taken.status, taken.body.code], [409, 'PHONE_TAKEN']);

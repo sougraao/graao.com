@@ -71,7 +71,59 @@ export function platformBanner(view, { h, tr = x => x, link = true }) {
   return `<div class="surface padded pf-banner ${worst}" role="status"><div><b>${h(tr(title))}</b><span>${h(list)}</span></div>${link ? `<a class="secondary" href="#agency/plataforma">${h(tr('Ver Plataforma'))}</a>` : ''}</div>`;
 }
 
-export function platformPage(view, { h, tr = x => x }) {
+const AGENCY_STATUS = { Unverified: 'Celular não confirmado', PlanRequired: 'Esperando o plano', Trial: 'Em teste', Active: 'Ativa', PastDue: 'Em atraso',
+  Courtesy: 'Cortesia', Blocked: 'Bloqueada', Exempt: 'Raiz' };
+const BLOCKED_REASON = { payment_failed: 'pagamento recusado', cancelled: 'cancelada', dispute: 'contestação', trial_ended: 'fim do teste', courtesy_ended: 'fim da cortesia' };
+
+function agencyWhen(row) {
+  if (row.cancelAt) return `cancela em ${dayMonth(row.cancelAt)}`;
+  if (row.status === 'Trial' && row.trialEndsAt) return `teste até ${dayMonth(row.trialEndsAt)}`;
+  if (row.nextChargeAt && ['Active', 'PastDue'].includes(row.status)) return `cobra em ${dayMonth(row.nextChargeAt)}`;
+  if (row.status === 'Blocked') return BLOCKED_REASON[row.blockedReason] || '';
+  if (row.status === 'Courtesy' && row.courtesy?.reason) return row.courtesy.reason;
+  return '';
+}
+
+/** A linha aparece com esta busca e este estado? O navegador usa a mesma regra ao digitar (agency.js). */
+export const agencyMatches = (text, status, query = '', wanted = '') => (!wanted || status === wanted) && (!query.trim() || text.includes(query.trim().toLowerCase()));
+
+/**
+ * A lista Agências da página Plataforma (GET /api/platform/agencies): plano, estado e as ações do dono do graao.
+ * A busca e o filtro escondem linhas no navegador (data-pf-text e data-pf-status), sem desenhar a página de novo.
+ */
+export function platformAgencies(list, { h, tr = x => x, error = '', query = '', status = '' }) {
+  const options = [['', 'Todos os estados'], ...Object.entries(AGENCY_STATUS).filter(([key]) => key !== 'Exempt')]
+    .map(([value, label]) => `<option value="${value}" ${value === status ? 'selected' : ''}>${h(tr(label))}</option>`).join('');
+  let shown = 0;
+  const button = (ag, label, row, cls = 'secondary') => `<button type="button" class="${cls}" data-ag="${ag}" data-id="${h(row.id)}" data-name="${h(row.name || row.id)}">${h(tr(label))}</button>`;
+  const rows = (list || []).map(row => {
+    const plan = row.effectivePlan && row.effectivePlan !== row.plan ? `${row.plan || '—'} (vale ${row.effectivePlan})` : row.plan || '—';
+    const text = [row.name, row.owner, row.email, row.id].join(' ').toLowerCase();
+    const actions = [
+      row.status === 'Courtesy' ? button('pf-end-courtesy', 'Encerrar cortesia', row) : button('pf-courtesy', 'Liberar sem cobrança', row),
+      row.hasSubscription ? button('pf-resync', 'Reler do AbacatePay', row) : '',
+      row.phone ? button('pf-release-phone', 'Liberar o celular', row) : ''
+    ].join('');
+    const show = agencyMatches(text, row.status, query, status);
+    if (show) shown++;
+    return `<tr data-pf-text="${h(text)}" data-pf-status="${h(row.status)}"${show ? '' : ' hidden'}>
+      <td><b>${h(row.name || row.id)}</b><small class="pf-detail">${h([row.owner, row.email].filter(Boolean).join(' · '))}</small></td>
+      <td class="pf-nowrap">${h(row.phone || '—')}</td><td>${h(plan)}</td>
+      <td><span class="pf-level ${row.status === 'Blocked' || row.status === 'PastDue' ? 'critical' : row.status === 'Courtesy' ? 'warn' : 'ok'}">${h(tr(AGENCY_STATUS[row.status] || row.status))}</span><small class="pf-detail">${h(agencyWhen(row))}</small></td>
+      <td><div class="inline-gap">${actions}</div></td></tr>`;
+  }).join('');
+  const body = error ? `<p class="form-status" role="alert">${h(error)}</p>`
+    : !list ? `<p class="pf-detail">${h(tr('Carregando…'))}</p>`
+    : !list.length ? `<p class="pf-empty">${h(tr('Nenhuma agência ainda.'))}</p>`
+    : `<div class="pf-agency-tools"><input type="search" data-pf-agency-search value="${h(query)}" placeholder="${h(tr('Buscar por nome, responsável ou e-mail'))}" aria-label="${h(tr('Buscar agência'))}">
+        <select data-pf-agency-status aria-label="${h(tr('Filtrar por estado'))}">${options}</select></div>
+      <div class="pf-table-wrap"><table class="pf-agencies-table"><thead><tr><th>${h(tr('Agência'))}</th><th>${h(tr('Celular'))}</th><th>${h(tr('Plano'))}</th><th>${h(tr('Estado'))}</th><th>${h(tr('Ações'))}</th></tr></thead>
+      <tbody>${rows}</tbody></table></div><p class="pf-empty" data-pf-agency-none${shown ? ' hidden' : ''}>${h(tr('Nenhuma agência com esse filtro.'))}</p>`;
+  return `<section class="surface padded pf-agencies"><h2>${h(tr('Agências'))}</h2>
+    <p class="pf-detail">${h(tr('O plano e a cobrança de cada agência. Cortesia, fim da cortesia e releitura ficam na auditoria da raiz.'))}</p>${body}</section>`;
+}
+
+export function platformPage(view, { h, tr = x => x, extra = '' }) {
   const checked = view.checkedAt ? new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).format(new Date(view.checkedAt)) : 'ainda não conferido';
   const noChannelText = view.settings.alertEmail
     ? 'O e-mail de alerta está salvo, mas o envio de e-mail não está configurado no servidor (RESEND_API_KEY e PORTAL_EMAIL_FROM). Ative as notificações neste aparelho ou configure o envio.'
@@ -98,5 +150,6 @@ export function platformPage(view, { h, tr = x => x }) {
       </form>
       <div class="pf-push"><button class="secondary" data-ag="pf-push">${h(tr('Ativar notificações neste aparelho'))}</button><span class="pf-checked">${view.settings.pushDevices} ${h(tr(view.settings.pushDevices === 1 ? 'aparelho ativo' : 'aparelhos ativos'))}</span></div>
     </section>
+    ${extra}
   </div>`;
 }

@@ -104,7 +104,7 @@ A ação é o que o workflow faz depois do gatilho: enviar uma mensagem, mudar u
 | **Remover acesso a comunidade** | Tira o contato da comunidade. Membros banidos continuam banidos. |
 | **Ajustar pontuação do lead** | Soma ou subtrai pontos da pontuação do contato (use negativo para tirar). |
 | **Criar post social** | Cria um post no Social Planner como rascunho ou agendado. Sem conta escolhida, usa as contas da fila da categoria ou todas as conectadas. |
-| **Responder comentário público** | Responde no post, embaixo do comentário que começou o fluxo. Com outras versões, o graao sorteia uma a cada comentário, para a mesma frase não se repetir em todos. |
+| **Responder comentário público** | Responde no post, embaixo do comentário que começou o fluxo, e pode curtir o comentário. Com outras versões, o graao sorteia uma a cada comentário, para a mesma frase não se repetir em todos. |
 | **Enviar mensagem no chat do site** | Responde no chat do site em que o contato está conversando. Os botões aparecem embaixo da mensagem e, quando o visitante toca num, ele vai como resposta dele. |
 | **Registrar ligação** | Registra uma ligação feita ou recebida fora do Graao (no celular, por exemplo) no histórico de ligações e em Conversas. |
 | **Notificação interna** |  |
@@ -159,8 +159,9 @@ A ação é o que o workflow faz depois do gatilho: enviar uma mensagem, mudar u
 
 | Ação | Para que serve |
 | --- | --- |
-| **Bot de IA na conversa** | Um agente de IA publicado lê a conversa com o contato e responde à última mensagem dele, com a base de conhecimento do agente. Ele passa a conversa para a equipe quando o cliente pede uma pessoa ou quando não sabe responder, encerra quando o cliente se despede e, com um serviço escolhido, oferece horários livres e marca o escolhido. A resposta fica em `{{vars.nome}}`. |
-| **Ligar ou desligar o bot de IA** | Liga o bot de IA na conversa do contato: cada mensagem nova do cliente recebe a resposta do agente, até ele passar a conversa para a equipe, encerrar o atendimento ou ser desligado. As respostas usam a OpenAI de quem salvou este fluxo. Desligar também tira o bot da conversa. |
+| **Agente de IA** | Um agente de IA publicado conversa com o contato, com a base de conhecimento dele. Responder uma vez: responde à última mensagem e o fluxo segue. Assumir a conversa: responde cada mensagem nova e o fluxo espera; quando a conversa termina, segue pelo caminho do resultado. Usa a OpenAI de quem salvou o fluxo. |
+| **Bot de IA na conversa** | Um agente de IA publicado lê a conversa com o contato e responde à última mensagem dele, com a base de conhecimento do agente. Ele passa a conversa para a equipe quando o cliente pede uma pessoa ou quando não sabe responder, encerra quando o cliente se despede e, com um serviço escolhido, oferece horários livres e marca o escolhido. A resposta fica em `{{vars.nome}}`. Substituída por **Agente de IA**: não aparece mais em Adicionar ação e continua funcionando nos fluxos que já a usam. |
+| **Ligar ou desligar o bot de IA** | Liga o bot de IA na conversa do contato: cada mensagem nova do cliente recebe a resposta do agente, até ele passar a conversa para a equipe, encerrar o atendimento ou ser desligado. As respostas usam a OpenAI de quem salvou este fluxo. Desligar também tira o bot da conversa. Substituída por **Agente de IA**: não aparece mais em Adicionar ação e continua funcionando nos fluxos que já a usam. |
 | **Rodar agente de IA** | Manda uma mensagem para a versão publicada de um agente de IA desta subconta (com a base de conhecimento e a memória dele) e guarda a resposta em `{{vars.nome}}`. A execução aparece no histórico do agente. |
 | **Perguntar à IA** | Pede qualquer tarefa à IA com as suas palavras (escrever, reescrever, classificar, responder) e guarda o resultado em `{{vars.nome}}`. O texto de apoio vai como dado para a IA analisar, nunca como instrução. |
 | **Gerar imagem com IA** | Cria uma imagem a partir de uma descrição (OpenAI gpt-image-1) e guarda em Arquivos, com um link público em `{{vars.nome}}` para mandar por WhatsApp, e-mail ou post. Usa a OpenAI de quem salvou o fluxo. |

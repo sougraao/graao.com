@@ -1,6 +1,6 @@
 ---
 title: Criar a conta e confirmar o celular
-description: Entre com o Google, confirme o seu celular pelo WhatsApp e comece os 15 dias de teste grátis do graao, sem cartão.
+description: Entre com o Google, confirme o seu celular pelo WhatsApp, escolha o plano e comece os 15 dias de teste grátis do graao.
 modulo: agencia
 sidebar:
   order: 1.5
@@ -11,9 +11,9 @@ import { Steps, Aside, CardGrid, LinkCard } from '@astrojs/starlight/components'
 import Print from '../../../components/Print.astro';
 import Requisitos from '../../../components/Requisitos.astro';
 
-Cada agência do graao fica ligada a um celular com WhatsApp. Você entra com a sua conta Google, manda uma mensagem pronta pelo WhatsApp e o graao libera a agência na hora, com 15 dias de teste grátis. Não precisa de cartão.
+Cada agência do graao fica ligada a um celular com WhatsApp. Você entra com a sua conta Google, manda uma mensagem pronta pelo WhatsApp e escolhe o plano. Os primeiros 15 dias são grátis: o cartão é cadastrado no começo, mas a primeira cobrança só sai no 15º dia.
 
-<Requisitos permissao="Dono da agência" integracoes={['Conta Google', 'WhatsApp no celular']} />
+<Requisitos permissao="Dono da agência" integracoes={['Conta Google', 'WhatsApp no celular', 'Cartão de crédito']} />
 
 ## Passo a passo
 
@@ -23,13 +23,17 @@ Cada agência do graao fica ligada a um celular com WhatsApp. Você entra com a 
 
 2. Na tela **Confirme seu celular**, digite o celular que tem WhatsApp, com DDD. Se o número for de fora do Brasil, comece com **+** e o código do país. Clique em **Confirmar pelo WhatsApp**.
 
-   <Print src="docs/comece-aqui/criar-conta/01-confirme-o-celular.c4187488.webp" alt="Tela Confirme seu celular com o campo Celular com WhatsApp preenchido e o botão Confirmar pelo WhatsApp." />
+   <Print src="docs/comece-aqui/criar-conta/01-confirme-o-celular.eab4ac38.webp" alt="Tela Confirme seu celular com o campo Celular com WhatsApp preenchido e o botão Confirmar pelo WhatsApp." />
 
 3. O WhatsApp abre com a mensagem **Confirmar graao** e um código de 6 letras e números. Envie a mensagem sem mudar nada, do celular que você digitou. No computador, leia o QR da tela com a câmera do celular para abrir a mesma conversa.
 
-   <Print src="docs/comece-aqui/criar-conta/02-mande-a-mensagem.38e621d3.webp" alt="Tela Mande a mensagem no WhatsApp com o botão Abrir o WhatsApp, o QR para o celular e o código de confirmação." />
+   <Print src="docs/comece-aqui/criar-conta/02-mande-a-mensagem.fd044654.webp" alt="Tela Mande a mensagem no WhatsApp com o botão Abrir o WhatsApp, o QR para o celular e o código de confirmação." />
 
-4. Espere alguns segundos. O graao responde no WhatsApp com **Pronto, sua conta do graao está confirmada** e a tela abre o painel da agência sozinha. Os 15 dias de teste começam nesse momento.
+4. Espere alguns segundos. O graao responde no WhatsApp com **Pronto, sua conta do graao está confirmada** e a tela passa sozinha para a escolha do plano.
+
+5. Na tela **Escolha seu plano**, marque o plano e clique em **Cadastrar cartão**. Cadastre o cartão no AbacatePay: hoje você paga R$ 0, e a tela abre o painel da agência assim que o AbacatePay confirma. Os 15 dias de teste começam nesse momento. Veja os detalhes em [Escolher e pagar o plano do graao](/agencia/plano-do-graao/).
+
+   <Print src="docs/comece-aqui/criar-conta/03-escolha-o-plano.f0358fe6.webp" alt="Tela Escolha seu plano com os planos Starter, Growth e Agency Pro, o Growth marcado e o botão Cadastrar cartão." />
 
 </Steps>
 
@@ -40,7 +44,7 @@ Cada agência do graao fica ligada a um celular com WhatsApp. Você entra com a 
 ## Perguntas frequentes
 
 **Quem entra na minha equipe também precisa confirmar o celular?**
-Não. Só o dono da agência confirma. Quem você convida em [Equipe e permissões](/configuracoes/usuarios-e-permissoes/) aceita o convite no primeiro login e entra depois que a agência está confirmada. Antes disso, essas pessoas veem o aviso de que a agência ainda não foi ativada pelo responsável.
+Não. Só o dono da agência confirma. Quem você convida em [Equipe e permissões](/configuracoes/usuarios-e-permissoes/) aceita o convite no primeiro login e entra depois que a agência está confirmada e com o plano escolhido. Antes disso, essas pessoas veem o aviso de que a agência ainda não foi ativada pelo responsável.
 
 **Posso usar o mesmo celular em duas agências?**
 Não. Cada celular confirma uma conta só. Se o número já foi usado, o graao avisa que ele já tem uma conta. Excluir a agência não libera o número.
@@ -57,6 +61,7 @@ A criação de agências novas está pausada por alguns minutos. Tente de novo m
 ## Veja também
 
 <CardGrid>
+  <LinkCard title="Escolher e pagar o plano do graao" href="/agencia/plano-do-graao/" />
   <LinkCard title="Primeiros passos da agência" href="/comece-aqui/primeiros-passos/" />
   <LinkCard title="Equipe e permissões" href="/configuracoes/usuarios-e-permissoes/" />
 </CardGrid>
