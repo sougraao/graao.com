@@ -84,6 +84,93 @@ export function usageOf(agency) {
     desktop: agency?.desktopApp?.status === 'published', mobile: agency?.mobileApp?.status === 'published' };
 }
 
+// ---- Limites do plano (desenho, seção 5.4) --------------------------------------------------
+// Estrutura conta o que existe e recusa o próximo; recurso libera ou não. Sempre no servidor, só ao ligar ou criar.
+const COUNTED = { subaccount: ['subaccounts', 'subcontas ativas'], user: ['users', 'usuários'] };
+const SWITCHES = { desktop: 'desktop', mobile: 'mobile', rebilling: 'rebilling', saas: 'saas', apiCreate: 'apiCreate' };
+const FEATURE_TEXT = {
+  desktop: 'O app desktop com a sua marca', mobile: 'O app de celular com a sua marca', rebilling: 'O repasse de consumo com margem',
+  saas: 'O modo SaaS', apiCreate: 'Criar subcontas pela API'
+};
+const PLAN_ORDER = ['Starter', 'Growth', 'Agency Pro'];
+
+function allows(limit, feature, usage) {
+  if (COUNTED[feature]) return (Number(usage?.[COUNTED[feature][0]]) || 0) + 1 <= limit[COUNTED[feature][0]];
+  return limit[SWITCHES[feature]] === true;
+}
+
+/**
+ * Recusa com 403 PLAN_LIMIT quando o plano da agência não deixa ligar ou criar `feature`. `needs` é o menor plano que deixa
+ * (ou 'Enterprise', o sob medida). A raiz (plano efetivo null) nunca trava; plano vazio ou desconhecido vale Starter.
+ * @param {object} billing
+ * @param {'subaccount'|'user'|'desktop'|'mobile'|'rebilling'|'saas'|'apiCreate'|''} feature
+ * @param {{ usage?: object }} [options]
+ */
+export function requirePlan(billing, feature, { usage } = {}) {
+  if (!feature) return;
+  const current = effectivePlan(billing);
+  if (current === null) return;
+  const plan = planLimits[current] ? current : 'Starter';
+  if (allows(planLimits[plan], feature, usage)) return;
+  const needs = PLAN_ORDER.slice(PLAN_ORDER.indexOf(plan) + 1).find(name => allows(planLimits[name], feature, usage)) || 'Enterprise';
+  const next = needs === 'Enterprise' ? 'Fale com a gente para um plano sob medida.' : `Mude para o ${needs}${COUNTED[feature] ? ` para ter até ${planLimits[needs][COUNTED[feature][0]]}` : ''}.`;
+  const message = COUNTED[feature]
+    ? `O plano ${plan} permite até ${planLimits[plan][COUNTED[feature][0]]} ${COUNTED[feature][1]}. ${next}`
+    : `${FEATURE_TEXT[feature]} não está no plano ${plan}. ${next}`;
+  throw Object.assign(new Error(message), { status: 403, code: 'PLAN_LIMIT', feature, needs });
+}
+
+const on = value => value === true || value === 'on' || value === 'true';
+/**
+ * O que um comando da agência liga ou cria, para `requirePlan`; '' quando não liga nada (inclusive desligar).
+ * @param {object} agency  o documento da agência, antes do comando
+ * @param {{ type?: string, key?: string, id?: string, data?: object }} command
+ */
+export function planCommand(agency, command) {
+  const { type = '', key = '', id = '', data = {} } = command || {};
+  const d = data && typeof data === 'object' ? data : {};
+  const meta = agency?.accounts?.[id];
+  const active = meta => (meta?.status || 'Active') === 'Active' && !meta?.trash;
+  switch (type) {
+    case 'desktop-app': case 'desktop-app-publish': return 'desktop';
+    case 'mobile-app': case 'mobile-app-icon': case 'mobile-app-publish': return 'mobile';
+    case 'saas-rebilling': return 'rebilling';
+    case 'rebill-account': return Array.isArray(d.products) && d.products.length ? 'rebilling' : '';
+    case 'sub-feature': return d.field === 'rebill' && on(d.value) ? 'rebilling' : '';
+    case 'saas-mode': case 'saas-suspension': case 'saas-account': return on(d.enabled) ? 'saas' : '';
+    case 'account-reactivate': return meta && !active(meta) ? 'subaccount' : '';
+    case 'account-meta': return meta && d.status === 'Active' && !active(meta) ? 'subaccount' : '';
+    case 'account-restore': return meta?.trash && (meta.trash.status || 'Active') === 'Active' ? 'subaccount' : '';
+    case 'save': return key === 'users' && !(agency?.users || []).some(user => user.id === id) ? 'user' : '';
+    default: return '';
+  }
+}
+
+/**
+ * Chamadas de API e MCP por minuto, por agência, nesta instância do servidor. `wait(agencyId, perMinute, now)` conta a
+ * chamada e devolve 0 quando ela pode seguir, ou os segundos até a janela do minuto liberar. perMinute vazio = sem limite.
+ */
+export function apiLimiter() {
+  const windows = new Map();
+  return (agencyId, perMinute, now = Date.now()) => {
+    if (!perMinute) return 0;
+    const hit = windows.get(agencyId);
+    if (!hit || hit.reset <= now) {
+      if (windows.size > 5000) windows.clear();
+      windows.set(agencyId, { count: 1, reset: now + 60000 });
+      return 0;
+    }
+    return ++hit.count <= perMinute ? 0 : Math.max(1, Math.ceil((hit.reset - now) / 1000));
+  };
+}
+
+/** Chamadas por minuto do plano da agência; null na raiz. */
+export function apiPerMinute(billing) {
+  const plan = effectivePlan(billing);
+  if (plan === null) return null;
+  return (planLimits[plan] || planLimits.Starter).apiPerMinute;
+}
+
 /**
  * O que a tela da agência pode ver da própria cobrança (sem hash do código, sem celular inteiro).
  * @param {object} billing

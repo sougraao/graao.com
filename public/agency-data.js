@@ -142,6 +142,8 @@ export const planName = value => planNames[String(value || '').trim().toLowerCas
 
 // O que cada plano libera (desenho de 09/12/2026: nada é ilimitado). Estrutura trava a criação; `monthly` é a cota
 // do mês somando as subcontas, e o excedente sai da carteira da agência pelo preço de `overagePrices`.
+// As travas ficam no servidor (requirePlan, em agency-billing-model.mjs). Hoje nenhuma rota cria subconta pela API ou pelo
+// MCP: a que vier precisa chamar requirePlan(…, 'apiCreate') antes de criar.
 export const planLimits = {
   Starter: { subaccounts: 3, users: 10, contacts: 7500, apiPerMinute: 60, desktop: false, mobile: false, rebilling: false, saas: false, apiCreate: false,
     monthly: { emails: 5000, whatsapp: 10000, actions: 20000, searches: 50, storageGb: 10 } },

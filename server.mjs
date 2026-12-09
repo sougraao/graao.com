@@ -93,7 +93,7 @@ import { loadSetupSites, removeSetupSites, saveSetupSites } from './setup-sites-
 import { addPage, chatEntry, designedPage, deletePage, duplicatePage, findPage, movePage, resetStats, setSeo, setSlug, newSiteDoc, pageFromStructure, publish, renamePage, restoreVersion, savePage, siteRowId } from './studio-site.mjs';
 import { AGENCY_ID, agencyOverview, applySnapshot, blankAgency, executeAgency, extractSnapshot, hash, hydrateAgency, previewSnapshot, userAccess, canReactivate, inTrash, trashList, trashExpired, productionPushGone, assignHandles, claimHandle, handlesMissing } from './agency-model.mjs';
 import { createAccountPurge, PURGE_GIVE_UP_MS, PURGE_RETRY_MS } from './account-purge.mjs';
-import { agencyAccess, publicBilling } from './agency-billing-model.mjs';
+import { agencyAccess, apiLimiter, apiPerMinute, planCommand, publicBilling, requirePlan, usageOf } from './agency-billing-model.mjs';
 import { MARKETPLACE_DOC_ID, emptyMarketplace, findMarketplaceSetup, hydrateMarketplace, publicMarketplaceList, publishToMarketplace, recordMarketplaceInstall, unpublishFromMarketplace } from './setup-marketplace.mjs';
 import { runProspectingAction } from './prospecting-model.mjs';
 import { collectProspectAudit, fetchPage, marketingAuditVars } from './prospect-audit.mjs';
@@ -697,6 +697,16 @@ export function makeServer({
     };
     return { code: access.gate, error: messages[access.gate] };
   }
+  // Limites do plano (desenho, seção 5.4): valem com a mesma chave do portão. Sem a linha de confirmação, nada trava.
+  function requirePlanFor(agency, feature, usage = usageOf(agency)) {
+    if (verifyOn) requirePlan(agency.billing, feature, { usage });
+  }
+  // Chamadas de API e MCP por minuto, por agência (chaves, integrações privadas e conexões de IA).
+  const apiWait = apiLimiter();
+  function limitApi(agencyId, agency) {
+    const wait = verifyOn ? apiWait(agencyId, apiPerMinute(agency.billing)) : 0;
+    if (wait) throw Object.assign(error(`Limite de chamadas por minuto do plano atingido. Tente de novo em ${wait} s.`, 429), { code: 'RATE_LIMIT', retryAfter: wait });
+  }
   function requireAgencyOpen(agency, invited) {
     const closed = agencyGate(agency, invited);
     if (closed) throw Object.assign(error(closed.error, 402), { code: closed.code, billing: publicBilling(agency.billing, new Date()) });
@@ -973,6 +983,8 @@ export function makeServer({
     Object.assign(state.profile, { email: mail, phone: String(input.phone || '').slice(0,48) });
     if (['America/Sao_Paulo','America/New_York','Europe/London','UTC'].includes(input.timezone)) state.profile.timezone = input.timezone;
     const agency = await loadAgency(who.agencyId);
+    // Lida de novo para contar: o cache de 30 s pode ser de antes de outra instância criar uma subconta.
+    requirePlanFor(agency, 'subaccount', usageOf(await loadFresh(who.agencyId)));
     if (input.plan) {
       requireCapability(who, 'settings', 'Somente administradores podem atribuir um plano à subconta.');
       if (!agency.plans.some(p => p.id === input.plan)) throw error('Escolha um plano válido.',400);
@@ -1019,8 +1031,10 @@ export function makeServer({
     const keyOf = agency => [...(agency.apiKeys || []), ...(agency.privateIntegrations || [])].find(k => k.hash === digest);
     const found = keyOf(match.state);
     // Agência bloqueada ou sem plano perde as chaves de API e as integrações privadas, como perde o painel.
-    const closed = agencyGate(hydrateAgency(match.state, match.id), false);
+    const hydrated = hydrateAgency(match.state, match.id);
+    const closed = agencyGate(hydrated, false);
     if (closed) throw Object.assign(error(closed.error, 402), { code: closed.code });
+    limitApi(match.id, hydrated);
     // "Last used" only needs to be roughly right: an AI makes many calls in a row, and each write rewrites the agency.
     if (!(Date.now() - Date.parse(found.lastUsed) < KEY_USE_WRITE)) await changeAgency(match.id, agency => {
       const key = keyOf(agency);
@@ -1302,6 +1316,8 @@ export function makeServer({
         requireAgencyCommand(currentActor, input, agency);
         if (sharedSnapshot) requireSetupModules(currentActor, Object.keys(sharedSnapshot.assets || {}));
         ensureAccounts(agency, workspaces);
+        // Só ligar e criar travam no plano; desligar, pausar e editar seguem sempre.
+        requirePlanFor(agency, planCommand(agency, input));
         const priorEmail = input.type === 'save' && input.key === 'users' && input.id ? agency.users.find(user => user.id === input.id)?.email : undefined;
         const result = executeAgency(agency, input, { accountIds: workspaces.map(w => w.id), actor: who.name, sharedSnapshot, emailDomain, flowUse });
         if (who.session && input.type === 'save' && input.key === 'users') {
@@ -2769,7 +2785,7 @@ if (window.opener) { window.opener.postMessage(m, ${JSON.stringify(base)}); wind
   const adsRoute = createAdsRoutes({ store, localAccess, error, spaceId, privateSpace, stamp, adsAccess, adsCallbackPath, adsPopup, adsView, payload, publicBase, recordAudit, runAds, socialActor, socialPopupOrigin, socialRow, workspaceAccess });
   const runCommand = createCommandRunner({ store, r2, messageMedia, clearVideoChunks, documentMail, error, privateSpace, mailSent, deliveryFailure, accountIsActive, change, deliverMetaMessage, emailLater, eventSendsLater, flushLater, listWorkspaces, publicBase, clientBase, recordAudit, sendingAddress, whatsapp, workspaceAccess, ensureFlows, loadAgency });
   const actionRoute = createActionRoutes({ error, spaceId, privateSpace, payload, workspaceAccess, runCommand });
-  const mcpRoute = createMcpRoutes({ store, ready, root, auth, localAccess, error, spaceId, privateSpace, payload, runCommand, publicBase, stamp, recordAudit, listWorkspaces, access, apiCredential, changeAgency, loadAgency, requireWorkspaceAccess, workspaceAccess, agencyGate });
+  const mcpRoute = createMcpRoutes({ store, ready, root, auth, localAccess, error, spaceId, privateSpace, payload, runCommand, publicBase, stamp, recordAudit, listWorkspaces, access, apiCredential, changeAgency, loadAgency, requireWorkspaceAccess, workspaceAccess, agencyGate, limitApi });
   const emailRoute = createEmailRoutes({ store, ready, error, spaceId, privateSpace, stamp, campaignMail, emailDomainApi, flushLater, inboundFetch, payload, publicAccountPolicy, publicBase, clientBase, recordAudit, sendingAddress, socialRow, testHits, workspaceAccess });
   const metaRoute = createMetaRoutes({ store, ready, error, change, flushLater, metaFetch, metaRoutesRow, metaSender, publicAccountPolicy });
   const googleRoute = createGoogleRoutes({ store, ready, localAccess, error, spaceId, privateSpace, stamp, workspaceSegment, flushLater, googleCache, googleCallbackPath, googleData, googlePopup, googleView, payload, publicAccountPolicy, publicBase, recordAudit, searchCache, socialActor, socialRow, workspaceAccess });
@@ -2828,7 +2844,7 @@ if (window.opener) { window.opener.postMessage(m, ${JSON.stringify(base)}); wind
   const conversationAIRoute = createConversationAIRoutes({ store, error, spaceId, privateSpace, workspaceAccess, payload, change, flushLater, localAccess, contentAI, openAI, meteredAI, content });
   const seoRoute = createSeoRoutes({ store, error, spaceId, privateSpace, workspaceAccess, payload, change, flushLater, stamp, prospectAudit, socialRow, searchCache, localAccess, contentAI, openAI, meteredAI, content });
   const contentAIRoute = createContentAIRoutes({ error, spaceId, privateSpace, workspaceAccess, payload, brandVoiceOf, localAccess, contentAI, openAI, meteredAI, content });
-  const abacatePayRoute = createAbacatePayRoutes({ store, ready, error, abacate, access, payload, publicBase, listWorkspaces, loadAgency, changeAgency, agencyPayload, recordAudit, requireFiscal, retryPolicyOf, stamp, documentMail, mailSent, flushLater, onPlatformEvent: agencyPlan.onPlatformEvent, grantOffer, grantEventTicket, grantLiveSuperchat, community });
+  const abacatePayRoute = createAbacatePayRoutes({ store, ready, error, abacate, access, payload, publicBase, listWorkspaces, loadAgency, changeAgency, agencyPayload, recordAudit, requireFiscal, retryPolicyOf, stamp, documentMail, mailSent, flushLater, onPlatformEvent: agencyPlan.onPlatformEvent, requirePlanFor, grantOffer, grantEventTicket, grantLiveSuperchat, community });
   const abacatePayWorkspaceRoute = createAbacatePayWorkspaceRoutes({ store, error, abacate, spaceId, workspaceAccess, payload, publicBase, requireFiscal });
   const walletRoute = createWalletRoutes({ store, error, abacate, spaceId, workspaceAccess, payload, publicBase, flushLater });
   const publicMediaRoute = createPublicMediaRoutes({ store, error, ready, workspaceSegment, publicAccountPolicy, sendVideo });
@@ -3053,6 +3069,8 @@ if (window.opener) { window.opener.postMessage(m, ${JSON.stringify(base)}); wind
         ...(['PHONE_TAKEN', 'VERIFY_OFF', 'ALREADY_VERIFIED', 'SIGNUP_CLOSED', 'NOT_INVITED', 'PLAN_REPEATED'].includes(e.code) && { code: e.code }),
         ...(e.code === 'FLOW_HAS_DEMANDS' && { code: e.code, demands: e.demands }),
         ...(e.code === 'PLAN_DOES_NOT_FIT' && { code: e.code, fit: e.fit }),
+        ...(e.code === 'PLAN_LIMIT' && { code: e.code, feature: e.feature, needs: e.needs }),
+        ...(e.code === 'RATE_LIMIT' && { code: e.code, retryAfter: e.retryAfter }),
         ...(e.code === 'INVITE_PENDING' && { code: e.code, agency: e.agency })
       }, e.status || 500);
     }
