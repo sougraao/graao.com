@@ -439,7 +439,7 @@ const contentTools = [
       await act({ type: 'content-ai', id: demand.id, data: { ai: args.ai } });
       return { success: true, demandId: demand.id };
     }),
-  write('check_content_art', 'marketing', 'Conferir a arte de novo', 'Confere de novo a arte da demanda na Prancheta (texto saindo do slide ou colado na borda, texto pequeno, texto em cima de texto, contraste baixo, imagem que sumiu). Use depois que a pessoa corrigir a arte. Sem erro, a demanda na etapa da arte segue para a seguinte; com erro, ela fica e a resposta diz quantos erros há (os detalhes saem em get_content_post, em artCheck).',
+  write('check_content_art', 'production', 'Conferir a arte de novo', 'Confere de novo a arte da demanda na Prancheta (texto saindo do slide ou colado na borda, texto pequeno, texto em cima de texto, contraste baixo, imagem que sumiu). Use depois que a pessoa corrigir a arte. Sem erro, a demanda na etapa da arte segue para a seguinte; com erro, ela fica e a resposta diz quantos erros há (os detalhes saem em get_content_post, em artCheck).',
     { demand: demandRef }, ['demand'], async ({ state, args, act }) => {
       const demand = demandOf(state, args.demand);
       const out = (await act({ type: 'content-check', id: demand.id })).id;

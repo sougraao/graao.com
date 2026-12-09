@@ -154,7 +154,7 @@ test('MCP: os escopos da integração privada cobrem cada módulo, separados em 
   assert.equal((await tool(workspace, 'list_pipelines', {}, { headers })).body.result.isError, false);
   assert.equal((await tool(workspace, 'list_crm_contacts', {}, { headers })).body.result.isError, true);
   const { result } = (await post(`/api/mcp/${workspace}`, { jsonrpc: '2.0', id: 1, method: 'tools/list' }, { headers })).body;
-  assert.deepEqual(result.tools.map(item => item.name).sort(), ['add_content_lesson', 'check_content_art', 'create_social_post', 'list_opportunities', 'list_pipelines',
+  assert.deepEqual(result.tools.map(item => item.name).sort(), ['add_content_lesson', 'create_social_post', 'list_opportunities', 'list_pipelines',
     'reschedule_social_post', 'review_social_post', 'save_content_review', 'save_content_settings', 'test_content_style']);
 });
 

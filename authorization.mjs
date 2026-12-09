@@ -47,7 +47,7 @@ const commandModules = {
   'prancheta-export-media': 'marketing', 'prancheta-to-social': 'marketing', 'prancheta-template': 'marketing',
   'content-settings': 'marketing', 'content-idea': 'production', 'content-adopt': 'production', 'content-ai': 'production', 'content-post': 'production', 'content-adjust': 'production',
   'content-lesson': 'marketing', 'content-lesson-remove': 'marketing', 'content-run': 'production', 'content-setup': 'automation', 'content-automation-options': 'automation',
-  'content-photo': 'marketing', 'content-photo-remove': 'marketing', 'content-results': 'production', 'content-check': 'marketing', 'content-style-test': 'marketing', 'content-style-confirm': 'marketing', 'content-review': 'marketing',
+  'content-photo': 'marketing', 'content-photo-remove': 'marketing', 'content-results': 'production', 'content-check': 'production', 'content-style-test': 'marketing', 'content-style-confirm': 'marketing', 'content-review': 'marketing',
   message: 'conversations', thread: 'conversations', 'team-message': 'team-chat',
   'manual-action': 'conversations', 'conversation-sla': 'conversations', 'dismiss-sla': 'conversations',
   pipeline: 'opportunities', stage: 'opportunities', import: 'contacts',

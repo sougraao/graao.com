@@ -93,3 +93,11 @@ test('gatilho e ações do conteúdo não citam a aba que saiu', async () => {
   const specs = [triggerSpec('content_radar_ready'), ...['content_research', 'content_write', 'content_art'].map(actionSpec)];
   for (const spec of specs) assert.doesNotMatch(spec.description, /Marketing → Conteúdo automático/, spec.label);
 });
+
+// Revisão final, I1: "Conferir de novo" leva a demanda de Design para Revisão, então é da Produção (como o arrastar).
+test('Conferir a arte de novo pede a Produção, na tela e no chat', async () => {
+  assert.throws(() => requireWorkspaceCommand({ modules: ['marketing'] }, { type: 'content-check' }), /permissão/);
+  assert.doesNotThrow(() => requireWorkspaceCommand({ modules: [], production: true }, { type: 'content-check' }));
+  const { mcpTools } = await import('../mcp-tools.mjs');
+  assert.equal(mcpTools.find(item => item.name === 'check_content_art').module, 'production');
+});
