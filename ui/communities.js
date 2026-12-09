@@ -216,7 +216,7 @@ export function installCommunities({ c, api, mutate, flash, dialog, close, rende
       if (action === 'row-add') { const list = document.querySelector(`[data-ca-list="${control.dataset.list}"]`); list.insertAdjacentHTML('beforeend', rowTemplates[control.dataset.list]()); list.lastElementChild.querySelector('input:not([type=hidden]), select')?.focus(); }
       if (action === 'row-remove') control.closest('li').remove();
       if (action === 'row-up' || action === 'row-down') { const row = control.closest('li'), other = action === 'row-up' ? row.previousElementSibling : row.nextElementSibling; if (other) other.insertAdjacentElement(action === 'row-up' ? 'beforebegin' : 'afterend', row); control.focus(); }
-      if (action === 'mod-testimonial') { await send({ action: 'testimonial-' + control.dataset.act, testimonialId: id }); flash(control.dataset.act === 'approve' ? 'Depoimento aprovado.' : 'Depoimento recusado.'); }
+      if (action === 'mod-testimonial') { await send({ action: 'testimonial-' + control.dataset.act, testimonialId: id }); flash(control.dataset.act === 'approve' ? 'Depoimento aprovado.' : control.dataset.removed ? 'Depoimento removido.' : 'Depoimento recusado.'); }
       if (action === 'mod') { await send({ action: control.dataset.act, postId: id, commentId: control.dataset.comment || undefined }); flash({ approve: 'Aprovado: agora todos veem.', reject: 'Excluído.', dismiss: 'Denúncias limpas.' }[control.dataset.act]); }
       if (action === 'export-members') {
         const group = c.s.communities.find(row => row.id === groupId()), data = cache.get(`${c.workspace}:${groupId()}`);

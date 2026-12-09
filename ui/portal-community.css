@@ -328,7 +328,7 @@ html.cp-cm-on::-webkit-scrollbar-corner{background:var(--cm-scroll-track)}
    alternadas; fotos quadradas em grade de três; rótulos em minúsculas com a contagem entre parênteses; botões pequenos
    em degradê. Os tons saem da cor principal do tema, então o modo escuro do membro segue sozinho. */
 .cp-cm[data-style="nostalgic"]{
-  --nk-link:color-mix(in srgb,var(--cm-primary) 72%,var(--cm-font));
+  --nk-link:var(--cm-link,color-mix(in srgb,var(--cm-primary) 72%,var(--cm-font)));
   --nk-bar:color-mix(in srgb,var(--cm-primary) 15%,var(--cm-surface));
   --nk-row:color-mix(in srgb,var(--cm-primary) 6%,var(--cm-surface));
   --nk-line:color-mix(in srgb,var(--cm-primary) 30%,var(--cm-surface));

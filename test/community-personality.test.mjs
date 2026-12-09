@@ -24,6 +24,21 @@ test('New presets read with their text (WCAG 4.5:1)', () => {
   }
 });
 
+test('Nostálgico links and labels read 4.5:1 on the title bar and the box, in every preset, both modes and light custom colors', () => {
+  const hex = color => [1, 3, 5].map(at => parseInt(color.slice(at, at + 2), 16));
+  // The title bar as the CSS draws it: the main color 15% over the box.
+  const bar = (surface, primary) => `#${hex(surface).map((value, index) => Math.round(value * 0.85 + hex(primary)[index] * 0.15).toString(16).padStart(2, '0')).join('')}`;
+  const custom = primary => ({ preset: 'custom', tokens: { ...themePresets[0].tokens, primary, accent: primary } });
+  for (const theme of [...themePresets, custom('#ffd400'), custom('#22d3ee')]) for (const mode of ['light', 'dark']) {
+    const shown = themeMode(theme, mode);
+    const tokens = { ...themePresets[0].tokens, ...(themePresets.find(p => p.id === shown.preset)?.tokens || {}), ...(shown.tokens || {}) };
+    const link = themeStyle(shown).match(/--cm-link:(#[0-9a-f]{6})/)?.[1];
+    assert.ok(link, `${theme.id || theme.tokens.primary} ${mode} has --cm-link`);
+    assert.ok(contrast(link, bar(tokens.surface, tokens.primary)) >= 4.5, `${theme.id || theme.tokens.primary} ${mode} on the bar`);
+    assert.ok(contrast(link, tokens.surface) >= 4.5, `${theme.id || theme.tokens.primary} ${mode} on the box`);
+  }
+});
+
 test('Dark mode keeps the accent readable', () => {
   const dark = themeMode(themePresets.find(p => p.id === 'ceu'), 'dark');
   assert.ok(contrast(dark.tokens.accent, '#111111') >= 4.5);

@@ -2,8 +2,8 @@
 // moderation, newsletter, badges), the moderation queue, the analytics tab and the members CSV.
 import { icon } from './icons.js';
 import { h, fmt } from './screens.js';
-import { accentOf, badgeCatalog, communityCategories, communityPatterns, communityStyles, communityTabKeys, composerPromptDefault, defaultLayout, defaultTabs, defaultTheme, layoutOf, planIntervals, planPrice,
-  themePresets, themeStyle, themeTokens, weekdays, widgetKeys, withAcademyTab } from './community-data.js';
+import { accentOf, badgeCatalog, communityCategories, communityPatterns, communityStyles, communityTabKeys, composerPromptDefault, defaultLayout, defaultTheme, layoutOf, planIntervals, planPrice,
+  themePresets, themeStyle, themeTokens, weekdays, widgetKeys, withAcademyTab, withTestimonialsTab } from './community-data.js';
 
 const money = value => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(value || 0);
 const remove = label => `<button type="button" class="icon-btn" data-cm="row-remove" aria-label="Remover ${label}">${icon('trash', 15)}</button>`;
@@ -57,7 +57,10 @@ const widgetRow = row => `<li class="ca-row ca-tab"><input type="hidden" name="w
 export function settingsSections(group, { courses = [], offers = [], communities = [] } = {}) {
   catalog = { courses, offers };
   const layout = group.layout || defaultLayout();
-  const theme = group.theme || defaultTheme(), tabs = withAcademyTab(group.tabs || defaultTabs()), news = group.newsletter || { enabled: false, frequency: 'weekly', weekday: 1, hour: 9 };
+  // Blocks and tabs that came after the group was saved show up too, as the portal and the server see them.
+  const widgets = [...layout.widgets.filter(row => widgetKeys.some(([key]) => key === row.key)),
+    ...widgetKeys.filter(([key]) => !layout.widgets.some(row => row.key === key)).map(([key]) => ({ key, visible: true }))];
+  const theme = group.theme || defaultTheme(), tabs = withAcademyTab(withTestimonialsTab(group.tabs)), news = group.newsletter || { enabled: false, frequency: 'weekly', weekday: 1, hour: 9 };
   const style = group.style === 'nostalgic' ? 'nostalgic' : 'modern', pattern = communityPatterns.some(([key]) => key === group.pattern) ? group.pattern : 'none';
   const luck = group.luck || { enabled: false, phrases: [] }, related = new Set(group.related || []);
   const neighbours = communities.filter(row => row.id !== group.id && row.active !== false);
@@ -110,7 +113,7 @@ export function settingsSections(group, { courses = [], offers = [], communities
       <label>Convite para publicar<input name="layout.composerPrompt" maxlength="80" placeholder="${h(composerPromptDefault)}" value="${h(layout.composerPrompt || '')}"></label>
       <p class="co-hint">O texto que aparece no campo de publicar do feed. Vazio, usa o padrão.</p>
       <h3>Blocos da lateral</h3><p class="co-hint">Mostre, esconda e ordene os blocos da coluna direita. Um bloco só aparece quando a aba dele está visível e tem conteúdo.</p>
-      <ol class="ca-rows" data-ca-list="widgets">${layout.widgets.map(widgetRow).join('')}</ol></section>
+      <ol class="ca-rows" data-ca-list="widgets">${widgets.map(widgetRow).join('')}</ol></section>
     <section class="cm-panel" id="ca-academy"><h2>Academia</h2><p class="co-hint">Escolha os cursos que aparecem na aba Academia. <b>Incluso para membros</b>: abre para quem é membro com acesso em dia. <b>Vendido à parte</b>: mostra o botão Quero acesso, que leva à oferta escolhida (ou à primeira oferta publicada com o curso).</p>
       ${courses.length ? `<ol class="ca-rows" data-ca-list="academy">${(group.academy?.courses || []).map(rowTemplates.academy).join('')}</ol>
       <button type="button" class="secondary" data-cm="row-add" data-list="academy">${icon('plus', 15)} Adicionar curso</button>` : '<p class="co-hint">Crie um curso em Cursos para montar a Academia.</p>'}</section>
@@ -219,9 +222,9 @@ export function moderationTab(c, data) {
     ${testimonialQueue(zone, data.testimonials || [])}`;
 }
 
-// Testimonials waiting: the team (or a moderator in the portal) approves or declines each one.
+// Testimonials waiting: the team (or a moderator in the portal) approves or declines each one; a published one can be removed.
 function testimonialQueue(zone, list) {
-  const waiting = list.filter(row => row.status === 'pending');
+  const waiting = list.filter(row => row.status === 'pending'), published = list.filter(row => row.status === 'approved');
   return `<div class="cm-panel"><div class="cm-panel-head"><h2>Depoimentos</h2></div>
     <p class="co-hint">O que os membros escrevem sobre a comunidade. Aprovados aparecem na aba Depoimentos, no bloco da lateral e, até 3 e só com o primeiro nome, para quem ainda não entrou.</p>
     ${waiting.length ? `<ul class="ca-queue">${waiting.map(row => `<li class="cm-post">
@@ -229,7 +232,11 @@ function testimonialQueue(zone, list) {
       <p class="cm-body">${h(row.body)}</p>
       <div class="cm-row-actions"><button type="button" class="primary" data-cm="mod-testimonial" data-act="approve" data-id="${h(row.id)}">Aprovar</button>
         <button type="button" class="danger plain" data-cm="mod-testimonial" data-act="reject" data-id="${h(row.id)}">Recusar</button></div></li>`).join('')}</ul>`
-      : '<p class="co-hint">Nenhum depoimento esperando.</p>'}</div>`;
+      : '<p class="co-hint">Nenhum depoimento esperando.</p>'}
+    ${published.length ? `<h3>Publicados</h3><ul class="ca-queue">${published.map(row => `<li class="cm-post">
+      <header><div><strong>${h(row.name)}</strong> <small>${h(fmt(row.created, zone, true))}</small></div></header>
+      <p class="cm-body">${h(row.body)}</p>
+      <div class="cm-row-actions"><button type="button" class="danger plain" data-cm="mod-testimonial" data-act="reject" data-id="${h(row.id)}" data-removed="1">Remover</button></div></li>`).join('')}</ul>` : ''}</div>`;
 }
 
 export function analyticsTab(c, data, days) {

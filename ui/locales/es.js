@@ -10202,6 +10202,7 @@ export default {
   "Nenhum depoimento esperando.": "Ningún testimonio pendiente.",
   "Depoimento aprovado.": "Testimonio aprobado.",
   "Depoimento recusado.": "Testimonio rechazado.",
+  "Depoimento removido.": "Testimonio eliminado.",
   "novo": "nuevo",
   "Marketing e vendas": "Marketing y ventas",
   "Tecnologia": "Tecnología",
