@@ -339,3 +339,14 @@ test('A page opened from a community (profile, course) keeps its style and patte
   assert.equal(html, '<div class="cp-cm cp-cm-solo cp-cm-learn" data-style="nostalgic" data-pattern="dots"><p>Aula</p></div>');
   assert.match(soloPage({ pattern: 'nope' }, ''), /^<div class="cp-cm cp-cm-solo" data-style="modern" data-pattern="none">/);
 });
+
+test('"Recados" waits beside "Meu perfil" for its number, in the side and in the band', () => {
+  const view = { ...makeView(), profiles: true };
+  assert.match(communityPage(view, ui, NOW), /Meu perfil<\/a><span class="cp-recados-slot" data-recados-slot><\/span>/, 'the community never waits on the wall');
+  const counted = communityPage(view, { ...ui, recados: { memberId: 'm1', unread: 3 } }, NOW);
+  assert.match(counted, /Meu perfil<\/a><span class="cp-recados-slot" data-recados-slot><a href="#perfil=m1" class="cp-public-link" data-recados>[\s\S]*?Recados <span class="cp-count" aria-label="3 não lidos">3<\/span>/);
+  const band = communityPage({ ...nostalgic(), profiles: true }, { ...ui, recados: { memberId: 'm1', unread: 0 } }, NOW).match(/<header class="cp-cm-band">[\s\S]*?<\/header>/)[0];
+  assert.match(band, /data-recados>[\s\S]*?Recados<\/a>/);
+  assert.doesNotMatch(band, /cp-count/);
+  assert.doesNotMatch(communityPage({ ...view, profiles: false }, { ...ui, recados: { memberId: 'm1', unread: 3 } }, NOW), /data-recados/);
+});

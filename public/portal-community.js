@@ -4,6 +4,7 @@ import { icon } from './icons.js';
 import { communityPatterns, communityTabKeys, planPrice, themeIsDark, themeMode, themeStyle, withTestimonialsTab } from './community-data.js';
 import { avatar, badgeChip, dateShort, empty, feedTab, h, personLink, profileUi, segment } from './portal-community-feed.js';
 import { switcher } from './portal-profile.js';
+import { recadosSlot } from './portal-wall.js';
 import { academyTab } from './portal-community-academy.js';
 import { forumTab, topicPage } from './portal-community-forum.js';
 import { fichaList, luckCard, memberGrid, navCount, nostalgicHeader, relatedBlock, testimonialsBlock, testimonialsTab, visitorQuotes } from './portal-community-personality.js';
@@ -191,7 +192,7 @@ export function communityPage(view, ui, now = Date.now()) {
   const { group, membership } = view;
   // Names and photos link to the member profile only when this member has an account (the server says so).
   profileUi.on = Boolean(view.profiles);
-  const me = place => view.profiles ? `<div class="cp-cm-me">${switcher(ui.mine, ui.switcherOpen === place, place)}<a href="#perfil=eu" class="cp-public-link">${icon('contacts', 15)} Meu perfil</a></div>` : '';
+  const me = place => view.profiles ? `<div class="cp-cm-me">${switcher(ui.mine, ui.switcherOpen === place, place)}<a href="#perfil=eu" class="cp-public-link">${icon('contacts', 15)} Meu perfil</a>${recadosSlot(ui.recados)}</div>` : '';
   const status = membership?.status, member = status === 'active' && !membership.expired;
   const tabs = (group.tabs || withTestimonialsTab(undefined)).filter(tab => tab.visible !== false);
   const tab = tabs.some(row => row.key === ui.tab) ? ui.tab : tabs[0]?.key || 'discussion';

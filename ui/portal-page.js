@@ -7,6 +7,7 @@ import { loyaltyCard } from './portal-loyalty.js';
 import { assignmentBlock, certificateLink, coursePage, instructorCard, liveBlock, nextLessonCard, quizAnswers, quizBlock, themed } from './portal-course-extra.js';
 import { ask, askText, showCopy, tell } from './ask.js';
 import { cropPhoto, myProfileForm, profilePage, switcher } from './portal-profile.js';
+import { recadosLink, recadosSlot, wallPart } from './portal-wall.js';
 
 const root = document.querySelector('#portal');
 const workspace = location.pathname.split('/')[2];
@@ -105,7 +106,7 @@ let cmReturn = '';
 let cmLook = null;
 // The member's light/dark choice for communities lives in this browser only.
 const savedMode = () => { try { const value = localStorage.getItem('graao:cm-mode'); return value === 'light' || value === 'dark' ? value : ''; } catch { return ''; } };
-const cmUi = { tab: 'discussion', channel: '', period: '30', feed: 'recent', openComments: new Set(), topic: '', composing: false, mode: savedMode(), mine: null, switcherOpen: '' };
+const cmUi = { tab: 'discussion', channel: '', period: '30', feed: 'recent', openComments: new Set(), topic: '', composing: false, mode: savedMode(), mine: null, switcherOpen: '', recados: null };
 // A member profile opened from a name (#perfil=<id>) or "Meu perfil" (#perfil=eu), drawn over the page it came from.
 let profileView = null;
 const profileFromHash = () => {
@@ -125,11 +126,119 @@ async function showProfile(id) {
     draw();
     root.querySelector('.cp-profile h1')?.focus();
   } catch (error) {
+    replyNext = false;
     if (error.status === 401) { community = null; if (portal) portal.signedIn = false; }
     profileView = null;
     leaveProfileHash();
     draw(error.message);
+    return;
   }
+  if (profileView.mine) { if (!cmUi.recados) loadRecados(); } else await loadWall();
+}
+
+// The wall of the open profile (recados, depoimentos e fãs) arrives after the profile draws, and only its places are
+// redrawn, so the focus stays where it was. The member's own wall is marked as seen, and "Recados" loses its number.
+let replyNext = false;
+async function loadWall() {
+  const view = profileView, id = view?.profile?.memberId;
+  if (!id || view.mine) return;
+  try { view.wall = await api(`wall/${encodeURIComponent(id)}`); }
+  catch (error) {
+    if (error.status === 401) { replyNext = false; signedOut(error.message); return; }
+    view.wall = { error: error.message };
+  }
+  if (profileView !== view) return;
+  paintWall();
+  // "Responder" brought the member here: the scrap box is where they want to be.
+  if (replyNext) { replyNext = false; const box = root.querySelector('#cp-wall-scrap'); box?.scrollIntoView({ block: 'center' }); box?.focus(); }
+  if (view.wall.mine && view.wall.unread) {
+    await api(`wall/${encodeURIComponent(id)}`, { action: 'seen' }).catch(() => null);
+    cmUi.recados = { memberId: id, unread: 0 };
+    paintRecados();
+  }
+}
+const paintWall = () => {
+  for (const slot of root.querySelectorAll('[data-wall-slot]')) slot.innerHTML = wallPart(slot.dataset.wallSlot, profileView?.wall, { nostalgic: slot.dataset.wallSlot !== 'all' });
+};
+// "Recados" beside "Meu perfil": the count of what arrived on the member's own wall. Asked for after the page draws
+// (never with the community), and only when the member has profiles here.
+let countingRecados = null;
+function loadRecados() {
+  if (!portal?.signedIn || !(community ? community.profiles : portal.profiles)) return null;
+  return countingRecados ||= api('wall').then(count => { cmUi.recados = count; paintRecados(); }, () => null).finally(() => { countingRecados = null; });
+}
+const paintRecados = () => {
+  for (const slot of root.querySelectorAll('[data-recados-slot]')) slot.innerHTML = cmUi.recados ? recadosLink(cmUi.recados.memberId, cmUi.recados.unread) : '';
+};
+// A session that ended while the member was on a profile: back to the sign-in page with the server's message.
+const signedOut = message => {
+  community = null; profileView = null; cmUi.recados = null;
+  if (portal) portal.signedIn = false;
+  draw(message);
+};
+// A line under a wall section's title: what the action did, or why it did not.
+const wallSay = (part, text, error = false) => root.querySelector(`.cp-wall-${part} > h2`)?.insertAdjacentHTML('afterend',
+  `<p class="${error ? 'cp-public-error' : 'cp-public-ok'}" role="${error ? 'alert' : 'status'}">${h(text)}</p>`);
+const wallPartOf = verb => verb.startsWith('scrap') || verb === 'more' ? 'scraps' : verb.startsWith('testimonial') ? 'testimonials' : 'fans';
+const wallDone = {
+  'scrap-delete': 'Recado apagado.', 'testimonial-delete': 'Depoimento apagado.', 'scrap-report': 'Denúncia enviada. A equipe vai olhar.',
+  'testimonial-report': 'Denúncia enviada. A equipe vai olhar.', 'testimonial-accept': 'Depoimento aceito. Ele já aparece no seu perfil.', 'testimonial-refuse': 'Depoimento recusado.'
+};
+async function wallClick(button) {
+  const view = profileView, wall = view?.wall, verb = button.dataset.wall, id = button.dataset.id || '';
+  if (!wall?.ownerId) return;
+  const path = `wall/${encodeURIComponent(wall.ownerId)}`;
+  if (verb.endsWith('-delete') && !await ask(verb === 'scrap-delete' ? 'Apagar este recado?' : 'Apagar este depoimento?', { text: 'Não dá para desfazer.', ok: 'Apagar' })) return;
+  let reason = '';
+  if (verb.endsWith('-report')) {
+    reason = await askText('Por que você está denunciando?', { text: 'O motivo é opcional. A equipe vai olhar.', multiline: true, ok: 'Denunciar' });
+    if (reason === null) return;
+  }
+  button.disabled = true;
+  let focus = '';
+  try {
+    if (verb === 'more') {
+      const page = await api(`${path}?offset=${wall.scraps.length}`), known = new Set(wall.scraps.map(row => row.id));
+      view.wall = { ...page, scraps: [...wall.scraps, ...page.scraps.filter(row => !known.has(row.id))], fans: wall.fans };
+      focus = `.cp-wall-scraps .cp-wall-list > li:nth-child(${wall.scraps.length + 1})`;
+    } else if (verb === 'fans-all') {
+      view.wall = { ...wall, fans: (await api(`${path}?fans=all`)).fans };
+      focus = '.cp-wall-fans h2';
+    } else {
+      view.wall = await api(path, { action: verb, ...(id ? { id } : {}), ...(reason ? { reason } : {}) });
+      focus = verb === 'fan' ? '[data-wall="fan"]' : `.cp-wall-${wallPartOf(verb)} > h2`;
+    }
+  } catch (error) {
+    if (error.status === 401) return signedOut(error.message);
+    button.disabled = false;
+    wallSay(wallPartOf(verb), error.message, true);
+    return;
+  }
+  if (profileView !== view) return;
+  paintWall();
+  if (wallDone[verb]) wallSay(wallPartOf(verb), wallDone[verb]);
+  const target = root.querySelector(focus);
+  if (target && !target.matches('button, a, textarea')) target.setAttribute('tabindex', '-1');
+  target?.focus();
+}
+async function wallSubmit(form) {
+  const view = profileView, kind = form.dataset.wallForm, submit = form.querySelector('button[type="submit"]');
+  if (!view?.wall?.ownerId) return;
+  submit.disabled = true;
+  try { view.wall = await api(`wall/${encodeURIComponent(view.wall.ownerId)}`, { action: kind, body: form.elements.body.value }); }
+  catch (error) {
+    if (error.status === 401) return signedOut(error.message);
+    submit.disabled = false;
+    form.querySelector('.cp-public-error')?.remove();
+    form.insertAdjacentHTML('afterbegin', `<p class="cp-public-error" role="alert">${h(error.message)}</p>`);
+    return;
+  }
+  if (profileView !== view) return;
+  paintWall();
+  const held = kind === 'scrap' ? view.wall.scraps.find(row => row.own)?.held : view.wall.myTestimonial?.held;
+  wallSay(kind === 'scrap' ? 'scraps' : 'testimonials', held ? `${kind === 'scrap' ? 'Recado' : 'Depoimento'} enviado. Ele aparece depois da revisão da equipe.`
+    : kind === 'scrap' ? 'Recado enviado.' : 'Depoimento enviado. Ele aparece depois que a pessoa aceitar.');
+  root.querySelector(kind === 'scrap' ? '#cp-wall-scrap' : '#cp-wall-testimonial')?.focus();
 }
 // After saving the profile or its photo, the portal (the composer's avatar, the greeting) shows the account as it is now.
 const showAccount = profile => { if (portal?.member) portal.member = { name: profile.name, ...(profile.photo ? { photo: profile.photo } : {}) }; };
@@ -195,7 +304,7 @@ function draw(message = '') {
     ${signedIn ? (profileView ? (community ? soloPage(community.group, profileBody()) : profileBody()) : community ? communityPage(community, cmUi) : course ? (html => cmReturn && cmLook ? soloPage(cmLook, html, 'learn') : html)(courseView === 'page' ? coursePage(course, bar).replace('Meus cursos</button>', `${cmReturn ? 'Academia' : 'Meus cursos'}</button>`) : player(course)) : `<section class="cp-public-welcome">
       <h1>${member?.name ? `Olá, ${h(member.name)}` : 'Bem-vindo ao portal'}</h1>
       ${introduction ? `<p>${h(introduction)}</p>` : ''}
-      ${portal?.profiles ? `<div class="cp-public-me">${switcher(cmUi.mine, cmUi.switcherOpen === 'home', 'home')}<a href="#perfil=eu" class="cp-public-link">${icon('contacts', 15)} Meu perfil</a></div>` : ''}</section>${library(courses)}${communityCards(portal?.communities)}${loyaltyCard(portal?.loyalty, redeemed)}${uploadCard(portal?.files)}${pushCard()}`) :
+      ${portal?.profiles ? `<div class="cp-public-me">${switcher(cmUi.mine, cmUi.switcherOpen === 'home', 'home')}<a href="#perfil=eu" class="cp-public-link">${icon('contacts', 15)} Meu perfil</a>${recadosSlot(cmUi.recados)}</div>` : ''}</section>${library(courses)}${communityCards(portal?.communities)}${loyaltyCard(portal?.loyalty, redeemed)}${uploadCard(portal?.files)}${pushCard()}`) :
       visiting ? visitorPage(visit, cmUi, visitSent) : `<section class="cp-public-card cp-signin"><div class="cp-course-icon">${icon('key',24)}</div>
         <h1>Acesse seu portal</h1>
         ${access ? '<p>Confirme para entrar com o seu link de acesso.</p><button type="button" class="cp-public-primary" data-portal-public="enter">Entrar no portal</button>' :
@@ -204,7 +313,8 @@ function draw(message = '') {
 }
 
 function profileBody() {
-  return profileView.mine ? myProfileForm(profileView.profile, cmUi.mine) : profilePage(profileView.profile, { nostalgic: community?.group?.style === 'nostalgic' });
+  return profileView.mine ? myProfileForm(profileView.profile, cmUi.mine, { unread: cmUi.recados ? cmUi.recados.unread : null })
+    : profilePage(profileView.profile, { nostalgic: community?.group?.style === 'nostalgic', wall: profileView.wall || null });
 }
 
 const loadCommunity = async id => {
@@ -234,14 +344,17 @@ root.addEventListener('click', async event => {
     catch (error) { button.disabled = false; await tell('Não foi possível ativar as notificações', error.message); }
     return;
   }
+  if (button.dataset.wall !== undefined) { await wallClick(button); return; }
   const action = button.dataset.portalPublic;
   button.disabled = true;
-  let focus = '', notice = '', done = '';
+  // `recount`: the page now shows "Meu perfil" somewhere new (a community, the portal home): "Recados" asks for its number.
+  let focus = '', notice = '', done = '', recount = false;
   try {
     if (action === 'enter') {
       await api('exchange',{ token:access });
       access = null;
       portal = await api('home');
+      recount = true;
     } else if (action === 'admin-enter') {
       await api('admin-enter', {});
       portal = await api('home');
@@ -259,7 +372,7 @@ root.addEventListener('click', async event => {
     } else if (action === 'profile-delete') {
       if (!await ask('Apagar seu perfil?', { text: 'Seu nome, sua foto e seu perfil saem de todas as comunidades, em todas as subcontas. O que você escreveu nas comunidades fica, com o nome do cadastro. Não dá para desfazer.', ok: 'Apagar perfil' })) return;
       await api('profile', { action: 'delete' });
-      profileView = null; cmUi.mine = null; cmUi.switcherOpen = '';
+      profileView = null; cmUi.mine = null; cmUi.switcherOpen = ''; cmUi.recados = null;
       leaveProfileHash();
       portal = await api('home');
       if (community) await loadCommunity(community.group.id);
@@ -284,6 +397,7 @@ root.addEventListener('click', async event => {
       profileView = null;
       cmUi.mine = null;
       cmUi.switcherOpen = '';
+      cmUi.recados = null;
       cmReturn = '';
       cmLook = null;
       portal = await api('home');
@@ -296,10 +410,12 @@ root.addEventListener('click', async event => {
       await loadCommunity(id);
       cmUi.tab = 'academy';
       focus = '.cp-cm h1';
+      recount = true;
     } else if (action === 'back') {
       course = null;
       community = null;
       portal = await api('home');
+      recount = true;
     } else if (action === 'toggle') {
       const lessonId = course.lesson.id, done = !course.modules.flatMap(module => module.lessons).find(lesson => lesson.id === lessonId).done;
       course = (await api(`progress/${encodeURIComponent(course.id)}`,{ lessonId, done })).course;
@@ -327,6 +443,7 @@ root.addEventListener('click', async event => {
       if (profileView) { profileView = null; leaveProfileHash(); }
       cmUi.tab = (community.group.tabs || []).find(tab => tab.visible !== false)?.key || 'discussion';
       focus = '.cp-cm h1';
+      recount = true;
     } else if (button.dataset.cmPublic) {
       const { cmPublic: verb, value, post, comment, option } = button.dataset;
       // The section buttons live in the left menu and, in the nostalgic style, in the top band too: focus returns to the one clicked.
@@ -383,12 +500,14 @@ root.addEventListener('click', async event => {
     draw(notice);
     if (done) okNotice(done);
     if (focus) { const target = root.querySelector(focus); if (target && !target.matches('button, summary')) target.setAttribute('tabindex','-1'); target?.focus(); }
+    if (recount) loadRecados();
   } catch (error) {
     if (error.status === 401) {
       access = null;
       course = null;
       community = null;
       profileView = null;
+      cmUi.recados = null;
       if (portal) portal.signedIn = false;
     }
     draw(error.message);
@@ -455,6 +574,8 @@ root.addEventListener('change', async event => {
 document.addEventListener('click', event => {
   for (const open of root.querySelectorAll('.cp-cm-menu[open]')) if (!open.contains(event.target)) open.open = false;
 });
+// "Responder" on a scrap opens its author's profile (a plain link) and, once that wall arrives, the scrap box.
+root.addEventListener('click', event => { if (event.target.closest('[data-wall-reply]')) replyNext = true; });
 
 // Deleting asks twice: the first click turns the button into a confirmation.
 function confirmDelete(button) {
@@ -488,6 +609,8 @@ root.addEventListener('submit', async event => {
     } catch (error) { submit.disabled = false; fail(error.message); }
     return;
   }
+  const wallForm = event.target.closest('[data-wall-form]');
+  if (wallForm) { event.preventDefault(); await wallSubmit(wallForm); return; }
   const upload = event.target.closest('[data-portal-upload]');
   if (upload) {
     event.preventDefault();
@@ -629,6 +752,7 @@ try {
   if (ticket || plan) history.replaceState(null, '', location.pathname + location.hash);
   draw(ticket === 'pago' ? 'Pagamento recebido. Seu ingresso aparece na aba Eventos da comunidade assim que o pagamento for confirmado.' : ticket === 'voltou' ? 'O pagamento do ingresso não foi concluído. Você pode tentar de novo na aba Eventos.'
     : plan === 'pago' ? 'Pagamento recebido. O acesso à comunidade é liberado assim que o pagamento for confirmado.' : plan === 'voltou' ? 'A assinatura não foi concluída. Você pode tentar de novo na página da comunidade.' : '');
+  loadRecados();
   if (profileFromHash()) await showProfile(profileFromHash());
   if (location.hash === '#cursos') root.querySelector('#cursos')?.scrollIntoView();
   if (location.hash.startsWith('#post-')) root.querySelector(`#${CSS.escape(location.hash.slice(1))}`)?.scrollIntoView({ block: 'center' });

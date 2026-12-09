@@ -3,6 +3,7 @@
 import { icon } from './icons.js';
 import { avatar, h, personLink, profileUi } from './portal-community-feed.js';
 import { numbersRow } from './portal-community-personality.js';
+import { recadosLink, wallPart } from './portal-wall.js';
 
 export { personLink, profileUi };
 
@@ -40,7 +41,7 @@ export function switcher(list, open, place = '') {
 
 /** The profile inside a Nostálgico community, in the old social network's three columns: the photo card ("Perfil de"
  *  and the first name), the name with its numbers and the headline as a quote, the "about" list, and the communities. */
-function oldProfile(profile) {
+function oldProfile(profile, wall) {
   const groups = profile.groups || [], since = profile.memberSince && monthYear(profile.memberSince);
   const first = String(profile.name || '').trim().split(/\s+/)[0] || '';
   const rows = [profile.occupation && ['o que faz', h(profile.occupation)], profile.city && ['cidade', h(profile.city)],
@@ -58,16 +59,18 @@ function oldProfile(profile) {
           ${numbersRow([['Comunidades', 'users', groups.length], ['Em comum', 'check', groups.filter(group => group.common).length], ['Membro desde', 'cal', since || null]])}
           ${profile.headline ? `<blockquote class="cp-profile-quote">${h(profile.headline)}</blockquote>` : ''}</section>
         ${rows.length ? `<section class="cp-public-card cp-profile-about"><dl class="cp-cm-ficha cp-profile-social">${rows.map(([term, value]) => `<div><dt>${term}</dt><dd>${value}</dd></div>`).join('')}</dl></section>` : ''}
+        <div class="cp-profile-wall" data-wall-slot="main">${wallPart('main', wall, { nostalgic: true })}</div>
       </div>
-      ${groups.length ? `<section class="cp-public-card cp-cm-widget cp-profile-groups"><h2>Comunidades <span class="cp-cm-n">(${groups.length})</span></h2><ul class="cp-profile-grid">${groups.map(group => `<li>
+      <div class="cp-profile-right">${groups.length ? `<section class="cp-public-card cp-cm-widget cp-profile-groups"><h2>Comunidades <span class="cp-cm-n">(${groups.length})</span></h2><ul class="cp-profile-grid">${groups.map(group => `<li>
         ${groupTile(group, true)}<span>${h(group.name)}</span>${group.common ? '<small>em comum</small>' : ''}</li>`).join('')}</ul></section>` : ''}
+        <div class="cp-profile-wall" data-wall-slot="fans">${wallPart('fans', wall, { nostalgic: true })}</div></div>
     </div></article>`;
 }
 
 /** Another member's profile (or the member's own, with "Editar perfil"): what the account shows, never the e-mail.
  *  Inside a Nostálgico community it takes that style's three columns. */
-export function profilePage(profile, { nostalgic = false } = {}) {
-  if (nostalgic) return oldProfile(profile);
+export function profilePage(profile, { nostalgic = false, wall = null } = {}) {
+  if (nostalgic) return oldProfile(profile, wall);
   const facts = [profile.city && `${icon('site', 15)} ${h(profile.city)}`, profile.occupation && `${icon('box', 15)} ${h(profile.occupation)}`,
     profile.memberSince && monthYear(profile.memberSince) && `${icon('cal', 15)} Membro desde ${h(monthYear(profile.memberSince))}`].filter(Boolean);
   const groups = profile.groups || [];
@@ -80,6 +83,7 @@ export function profilePage(profile, { nostalgic = false } = {}) {
       ${profile.mine ? '<a href="#perfil=eu" class="cp-public-ghost cp-profile-edit">Editar perfil</a>' : ''}</header>
     ${profile.interests?.length ? `<ul class="cp-profile-interests" aria-label="Interesses">${profile.interests.map(item => `<li class="cp-tag">${h(item)}</li>`).join('')}</ul>` : ''}
     ${groups.length ? `<section class="cp-profile-groups"><h2>Comunidades</h2><ul>${groups.map(group => `<li>${groupTile(group)}<span>${h(group.name)}</span>${group.common ? '<span class="cp-tag cp-tag-ok">em comum</span>' : ''}</li>`).join('')}</ul></section>` : ''}
+    <div class="cp-profile-wall" data-wall-slot="all">${wallPart('all', wall)}</div>
   </article>`;
 }
 
@@ -87,10 +91,10 @@ const field = (name, label, value, max, hint = '') => `<label class="cp-profile-
   <input name="${name}" value="${h(value)}" maxlength="${max}"${name === 'name' ? ' required' : ''}${name === 'link' ? ' type="url" placeholder="https://"' : ''}>${hint ? `<small>${hint}</small>` : ''}</label>`;
 
 /** "Meu perfil": the account's fields (the same in every community), the photo, the wall, the communities and deleting. */
-export function myProfileForm(profile, list) {
+export function myProfileForm(profile, list, { unread = null } = {}) {
   return `<article class="cp-public-card cp-profile cp-profile-mine">
     <button type="button" class="cp-public-link cp-profile-back" data-portal-public="profile-back">${icon('left', 16)} Voltar</button>
-    <h1 tabindex="-1">Meu perfil</h1>
+    <div class="cp-profile-name"><h1 tabindex="-1">Meu perfil</h1>${profile.memberId ? `<span class="cp-profile-recados" data-recados-slot>${unread === null ? '' : recadosLink(profile.memberId, unread)}</span>` : ''}</div>
     <p class="cp-meta">Seu perfil é o mesmo em todas as comunidades em que você participa. Seu e-mail não aparece para ninguém.</p>
     <div class="cp-profile-photo">${avatar({ name: profile.name, photo: profile.photo }, 'xl')}
       ${profile.photoUpload ? `<label class="cp-public-ghost cp-profile-photo-pick">${icon('upload', 16)} Trocar foto<input type="file" accept="image/jpeg,image/png,image/webp" data-profile-photo class="cp-sr"></label>

@@ -6,7 +6,7 @@
 
 // Linhas `<tipo>-<subconta>` em go_workspaces: tokens de anúncios, Google e redes sociais, domínio de e-mail,
 // portal do cliente, comunidade e as conversas do Chat com IA (Pergunte à subconta).
-export const SATELLITE_KINDS = ['ads', 'google', 'social', 'email', 'portal', 'community', 'ask'];
+export const SATELLITE_KINDS = ['ads', 'google', 'social', 'email', 'portal', 'community', 'ask', 'mural'];
 
 // Quanto esperar entre tentativas quando o R2 ou o WuzAPI falham, e quando desistir deles.
 export const PURGE_RETRY_MS = 60 * 60 * 1000;
