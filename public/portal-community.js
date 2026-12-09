@@ -22,6 +22,8 @@ const repeatLabel = { weekly: 'Toda semana', monthly: 'Todo mês' };
 const styleOf = group => group?.style === 'nostalgic' ? 'nostalgic' : 'modern';
 const patternOf = group => communityPatterns.some(([key]) => key === group?.pattern) ? group.pattern : 'none';
 const looks = group => `data-style="${styleOf(group)}" data-pattern="${patternOf(group)}"`;
+/** A page opened from inside a community (a member's profile, a course of its Academia) in the community's look. */
+export const soloPage = (group, html, kind = '') => `<div class="cp-cm cp-cm-solo${kind ? ` cp-cm-${kind}` : ''}" ${looks(group)}>${html}</div>`;
 const player = (src, title) => `<div class="cp-event-player"><iframe src="${h(src)}" title="${h(title)}" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen loading="lazy" referrerpolicy="strict-origin-when-cross-origin"></iframe></div>`;
 
 function eventAction(event, active) {

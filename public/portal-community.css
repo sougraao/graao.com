@@ -439,6 +439,23 @@ body.cp-cm-on:has(.cp-cm[data-style="nostalgic"]){background-color:color-mix(in 
 .cp-cm[data-style="nostalgic"] .cp-cm-related .cp-cm-tile{width:100%;max-width:56px;height:auto;aspect-ratio:1;border-radius:50%;font-size:18px}
 .cp-cm[data-style="nostalgic"] .cp-cm-related span:last-child{max-width:100%}
 
+/* Academia: capas com a faixa do tema quando o curso não tem foto, letras na escala do estilo, barra de progresso na
+   cor principal. A página do curso e a aula, abertas pela Academia, seguem o mesmo acabamento. */
+.cp-cm[data-style="nostalgic"] .cp-cm-courses{gap:16px}
+.cp-cm[data-style="nostalgic"] .cp-cm-course:hover{transform:translateY(-2px);box-shadow:0 8px 22px rgb(15 23 42 / .1)}
+.cp-cm[data-style="nostalgic"] .cp-cm-course-cover{background:var(--nk-cover);color:var(--nk-ink)}
+.cp-cm[data-style="nostalgic"] .cp-cm-course-cover>span:first-child:not(.cp-tag){width:52px;height:52px;border-radius:50%}
+.cp-cm[data-style="nostalgic"] .cp-cm-course-cover .cp-tag{color:var(--nk-ink)}
+.cp-cm[data-style="nostalgic"] .cp-cm-course-body{padding:14px 16px 16px}
+.cp-cm[data-style="nostalgic"] .cp-cm-course-body h3{font-size:14.5px;font-weight:600}
+.cp-cm[data-style="nostalgic"] .cp-cm-course-body p{font-size:12.5px}
+.cp-cm[data-style="nostalgic"] .cp-cm-course-note{font-size:12.5px;font-weight:500}
+.cp-cm[data-style="nostalgic"] .cp-bar{height:6px;background:color-mix(in srgb,var(--cm-primary) 16%,var(--cm-surface))}
+.cp-cm[data-style="nostalgic"] .cp-bar>span{background:var(--cm-primary)}
+.cp-cm[data-style="nostalgic"] .cp-course-hero img{border-radius:6px}
+.cp-cm[data-style="nostalgic"] .cp-course-hero h1{font-size:20px}
+.cp-cm[data-style="nostalgic"] .cp-next-card{border:0;border-radius:8px;background:var(--nk-tint)}
+
 /* Estampa de fundo (nos dois estilos): só gradientes nas cores de borda e terciária do tema, no fundo da página (atrás do cabeçalho e das caixas). */
 body.cp-cm-on:has(.cp-cm[data-pattern]:not([data-pattern="none"])){background-attachment:fixed}
 body.cp-cm-on:has(.cp-cm[data-pattern="dots"]){background-image:radial-gradient(circle,var(--cm-border) 1.6px,transparent 2px);background-size:20px 20px}
@@ -511,6 +528,8 @@ body.cp-cm-on:has(.cp-cm[data-pattern="stars"]){background-image:radial-gradient
 .cp-cm .cp-cm-band .cp-switcher-list button:hover:not(:disabled){background:var(--c-hover)}
 .cp-cm .cp-cm-band .cp-cm-me>.cp-public-link{color:inherit}
 .cp-cm.cp-cm-solo{grid-template-columns:minmax(0,760px);justify-content:center}
+/* A course opened from the Academia keeps the page's full width, in the community's colors. */
+.cp-cm.cp-cm-learn{grid-template-columns:minmax(0,1fr)}
 .cp-cm .cp-profile{margin:0}
 .cp-cm .cp-avatar-xl{width:96px;height:96px;font-size:32px}
 .cp-cm .cp-profile-check input{width:18px;height:18px;padding:0}

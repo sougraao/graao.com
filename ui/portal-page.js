@@ -1,5 +1,5 @@
 import { icon } from './icons.js';
-import { communityCards, communityPage, visitorPage } from './portal-community.js';
+import { communityCards, communityPage, soloPage, visitorPage } from './portal-community.js';
 import { topicFromHash } from './portal-community-forum.js';
 import { themeMode, themeStyle } from './community-data.js';
 import { smoothScroll } from './portal-smooth-scroll.js';
@@ -101,6 +101,8 @@ const loadVisit = async () => {
 };
 // A course opened from a community's Academia goes back there, not to the portal home.
 let cmReturn = '';
+// The community a course was opened from: its course page and lessons keep the community's theme and style.
+let cmLook = null;
 // The member's light/dark choice for communities lives in this browser only.
 const savedMode = () => { try { const value = localStorage.getItem('graao:cm-mode'); return value === 'light' || value === 'dark' ? value : ''; } catch { return ''; } };
 const cmUi = { tab: 'discussion', channel: '', period: '30', feed: 'recent', openComments: new Set(), topic: '', composing: false, mode: savedMode(), mine: null, switcherOpen: '' };
@@ -182,7 +184,7 @@ function draw(message = '') {
   if (/^#[\da-f]{6}$/i.test(color)) document.body.style.setProperty('--portal-color',color);
   const visiting = !signedIn && !access && visit;
   if (visiting) document.title = `${visit.community.name} · ${title}`;
-  paintCommunity(community?.group || (visiting ? visit.community : null));
+  paintCommunity(community?.group || (visiting ? visit.community : null) || (course && cmReturn ? cmLook : null));
   cmUi.me = member?.name || '';
   cmUi.mePhoto = member?.photo || '';
   root.innerHTML = `<div class="cp-public-shell ${course || community || visiting ? 'cp-wide' : ''}"><header class="cp-public-header">
@@ -190,7 +192,7 @@ function draw(message = '') {
       ${signedIn ? '<button type="button" class="cp-public-link" data-portal-public="logout">Sair</button>' : ''}
     </header>
     ${message ? `<p class="cp-public-error" role="alert">${h(message)}</p>` : ''}
-    ${signedIn ? (profileView ? (community ? `<div class="cp-cm cp-cm-solo" data-style="${community.group?.style === 'nostalgic' ? 'nostalgic' : 'modern'}">${profileBody()}</div>` : profileBody()) : community ? communityPage(community, cmUi) : course ? (courseView === 'page' ? coursePage(course, bar).replace('Meus cursos</button>', `${cmReturn ? 'Academia' : 'Meus cursos'}</button>`) : player(course)) : `<section class="cp-public-welcome">
+    ${signedIn ? (profileView ? (community ? soloPage(community.group, profileBody()) : profileBody()) : community ? communityPage(community, cmUi) : course ? (html => cmReturn && cmLook ? soloPage(cmLook, html, 'learn') : html)(courseView === 'page' ? coursePage(course, bar).replace('Meus cursos</button>', `${cmReturn ? 'Academia' : 'Meus cursos'}</button>`) : player(course)) : `<section class="cp-public-welcome">
       <h1>${member?.name ? `Olá, ${h(member.name)}` : 'Bem-vindo ao portal'}</h1>
       ${introduction ? `<p>${h(introduction)}</p>` : ''}
       ${portal?.profiles ? `<div class="cp-public-me">${switcher(cmUi.mine, cmUi.switcherOpen === 'home', 'home')}<a href="#perfil=eu" class="cp-public-link">${icon('contacts', 15)} Meu perfil</a></div>` : ''}</section>${library(courses)}${communityCards(portal?.communities)}${loyaltyCard(portal?.loyalty, redeemed)}${uploadCard(portal?.files)}${pushCard()}`) :
@@ -283,12 +285,14 @@ root.addEventListener('click', async event => {
       cmUi.mine = null;
       cmUi.switcherOpen = '';
       cmReturn = '';
+      cmLook = null;
       portal = await api('home');
       await loadVisit();
     } else if (action === 'back' && cmReturn) {
       course = null;
       const id = cmReturn;
       cmReturn = '';
+      cmLook = null;
       await loadCommunity(id);
       cmUi.tab = 'academy';
       focus = '.cp-cm h1';
@@ -348,6 +352,7 @@ root.addEventListener('click', async event => {
       else if (verb === 'testimonial-review') { await communityAction({ action: 'testimonial-review', testimonialId: button.dataset.id, decision: value }); focus = '.cp-cm-main h1'; }
       else if (verb === 'course') {
         cmReturn = community.group.id;
+        cmLook = community.group;
         await openCourse(button.dataset.course);
         community = null;
         courseView = course.page?.productPage === false ? 'lesson' : 'page';

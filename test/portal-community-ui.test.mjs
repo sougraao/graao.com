@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { communityPage, visitorPage } from '../ui/portal-community.js';
+import { communityPage, soloPage, visitorPage } from '../ui/portal-community.js';
 import { defaultLayout, defaultTabs, withTestimonialsTab } from '../ui/community-data.js';
 import { feedTab, filterFeed, relativeTime } from '../ui/portal-community-feed.js';
 import { academyTab } from '../ui/portal-community-academy.js';
@@ -319,4 +319,10 @@ test('Nostalgic band carries the name and the member links, never the side tabs 
   assert.match(band, /<strong>Clube<\/strong>/);
   assert.doesNotMatch(band, /data-cm-public="tab"|Atalhos da comunidade/, 'the tabs live only in the side');
   assert.match(html, /<nav class="cp-cm-nav" aria-label="Seções da comunidade">/);
+});
+
+test('A page opened from a community (profile, course) keeps its style and pattern', () => {
+  const html = soloPage({ style: 'nostalgic', pattern: 'dots' }, '<p>Aula</p>', 'learn');
+  assert.equal(html, '<div class="cp-cm cp-cm-solo cp-cm-learn" data-style="nostalgic" data-pattern="dots"><p>Aula</p></div>');
+  assert.match(soloPage({ pattern: 'nope' }, ''), /^<div class="cp-cm cp-cm-solo" data-style="modern" data-pattern="none">/);
 });
