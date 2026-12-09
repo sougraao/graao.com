@@ -127,7 +127,7 @@ test('Academy courses open for members with access; posts may omit the title', a
   const community = await view(group);
   assert.deepEqual(community.academy.map(row => [row.id, row.state]), [[courseA, 'open'], [courseB, 'unavailable']]);
   assert.equal(community.group.tabs.find(tab => tab.key === 'academy').visible, true);
-  assert.deepEqual(community.group.layout.widgets.map(row => row.key), ['about', 'events', 'ranking', 'members']);
+  assert.deepEqual(community.group.layout.widgets.map(row => row.key), ['about', 'events', 'ranking', 'members', 'related', 'testimonials']);
   assert.equal((await view(bare)).group.tabs.find(tab => tab.key === 'academy').visible, false, 'no courses, no Academia tab');
 
   const opened = await call(`${portal}/course/${courseA}`, undefined, ana);

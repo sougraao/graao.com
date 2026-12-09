@@ -3,7 +3,7 @@
 // (badges, analytics, the newsletter digest). Membership and activity live in the community document.
 import { randomUUID } from 'node:crypto';
 import { academyConfig } from './community-academy.mjs';
-import { badgeCatalog, cleanTheme, communityTabKeys, defaultLayout, defaultTheme, planIntervals, spamPack, widgetKeys } from './ui/community-data.js';
+import { badgeCatalog, cleanTheme, communityCategories, communityPatterns, communityTabKeys, defaultLayout, defaultTheme, planIntervals, spamPack, widgetKeys } from './ui/community-data.js';
 
 const fail = (message, status = 400) => { throw Object.assign(new Error(message), { status }); };
 const str = (value, limit = 240) => typeof value === 'string' ? value.trim().slice(0, limit) : '';
@@ -40,8 +40,10 @@ export function communityConfig(d, prior = {}, s = null) {
   const { theme, error: themeError } = cleanTheme(pick('theme') || defaultTheme());
   if (themeError) fail(themeError);
   // Tabs: the known ones, in the order given, renamed and shown or hidden; at least one stays visible.
+  // A list saved before the Depoimentos gets it hidden (the owner turns it on); a new group shows it.
   const tabInput = Array.isArray(pick('tabs')) ? pick('tabs') : [];
-  const tabs = [...tabInput.filter(row => communityTabKeys.some(([key]) => key === row?.key)), ...communityTabKeys.filter(([key]) => !tabInput.some(row => row?.key === key)).map(([key]) => ({ key }))]
+  const tabs = [...tabInput.filter(row => communityTabKeys.some(([key]) => key === row?.key)), ...communityTabKeys.filter(([key]) => !tabInput.some(row => row?.key === key))
+    .map(([key]) => ({ key, ...(key === 'testimonials' && tabInput.length ? { visible: false } : {}) }))]
     .filter((row, index, list) => list.findIndex(other => other.key === row.key) === index)
     .map(row => ({ key: row.key, label: str(row.label, 30) || communityTabKeys.find(([key]) => key === row.key)[1], visible: row.visible !== false }));
   if (!tabs.some(row => row.visible)) fail('Deixe pelo menos uma aba visível.');
@@ -65,7 +67,30 @@ export function communityConfig(d, prior = {}, s = null) {
   if (prompt.length > 80) fail('O convite para publicar tem até 80 caracteres.');
   const layout = { widgets, composerPrompt: prompt };
   const badgesOff = (Array.isArray(pick('badgesOff')) ? pick('badgesOff') : []).filter(key => badgeCatalog.some(row => row.key === key));
+  // Personality: the style, discussion as a feed or a forum ('' follows the style), the background pattern and the category;
+  // values out of the lists read as today's look.
+  const style = pick('style') === 'nostalgic' ? 'nostalgic' : 'modern';
+  const discussionLayout = ['feed', 'forum'].includes(pick('discussionLayout')) ? pick('discussionLayout') : '';
+  const pattern = communityPatterns.some(([key]) => key === pick('pattern')) ? pick('pattern') : 'none';
+  const category = communityCategories.includes(pick('category')) ? pick('category') : '';
+  // Luck of the day: up to 60 phrases of the owner (one per line in the form); none uses the ready ones.
+  const luckInput = pick('luck') || {};
+  const phrases = (Array.isArray(luckInput.phrases) ? luckInput.phrases : String(luckInput.phrases || '').split('\n'))
+    .map(text => typeof text === 'string' ? text.trim() : '').filter(Boolean);
+  if (phrases.length > 60) fail('Use até 60 frases na sorte do dia.');
+  if (phrases.some(text => text.length > 140)) fail('Cada frase da sorte do dia tem até 140 caracteres.');
+  const luck = { enabled: Boolean(luckInput.enabled), phrases };
+  // Related groups: up to 6 of this workspace, never the group itself; a saved one that was deleted drops out quietly.
+  const known = id => (s?.communities || []).some(row => row.id === id);
+  let relatedInput = Array.isArray(d.related) ? d.related : [];
+  if (d.related === undefined) relatedInput = (Array.isArray(prior.related) ? prior.related : []).filter(known);
+  else {
+    if (relatedInput.length > 6) fail('Escolha até 6 comunidades relacionadas.');
+    if (relatedInput.some(id => id === d.id || !known(id))) fail('Escolha comunidades relacionadas desta conta.');
+  }
+  const related = [...new Set(relatedInput)];
   return { access, plans, trialDays, questions, welcomeDm: str(pick('welcomeDm'), 1500), onboarding, theme, tabs, moderation, newsletter, badgesOff, layout,
+    style, discussionLayout, pattern, category, luck, related,
     academy: academyConfig(s, d.academy, prior.academy) };
 }
 
