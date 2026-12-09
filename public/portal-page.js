@@ -274,7 +274,6 @@ root.addEventListener('click', async event => {
       else if (verb === 'comments-all') { cmUi.openComments.add(post); focus = `#post-${post} .cp-comments`; }
       else if (verb === 'comment-focus') { root.querySelector(`#post-${CSS.escape(post)} .cp-comment-form input`)?.focus(); return; }
       else if (verb === 'share') { await sharePost(button, post); return; }
-      else if (verb === 'invite') { await copyLink(button, communityLink(), 'Convidar amigos', 'Copie o link da comunidade'); return; }
       // Testimonials: the member deletes their own (asks twice); a moderator approves or declines one waiting.
       else if (verb === 'testimonial-delete') {
         if (!confirmDelete(button)) return;
@@ -327,7 +326,7 @@ root.addEventListener('click', async event => {
   }
 });
 
-// "Compartilhar" (a post) and "Convidar amigos" (the community): copy the link that opens it in this portal.
+// "Compartilhar" (a post): copy the link that opens it in this portal.
 const communityLink = () => `${location.origin}${location.pathname}?comunidade=${encodeURIComponent(community.group.id)}`;
 async function copyLink(button, link, idle, title) {
   const label = button.querySelector('span');

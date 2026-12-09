@@ -230,8 +230,9 @@ test('A group saved before renders as today', () => {
 test('Nostalgic page: band, ficha, counters, luck, member grid, related and testimonials', () => {
   const html = communityPage(nostalgic(), ui, NOW);
   for (const bit of ['data-pattern="dots"', 'cp-cm-band', 'cp-cm-ficha', 'Música', 'Agência Demo', 'Moderação', 'Quem planta, colhe.', 'data-community="g2"', 'Tráfego Pago',
-    'data-widget="testimonials"', 'Amo esta turma', 'data-cm-public="invite"', 'Membro desde', 'cp-cm-grid']) assert.ok(html.includes(bit), bit);
+    'data-widget="testimonials"', 'Amo esta turma', 'Membro desde', 'cp-cm-grid']) assert.ok(html.includes(bit), bit);
   assert.match(html, /cp-cm-count">3</, 'members counter');
+  assert.doesNotMatch(html, /Convidar amigos|data-cm-public="invite"/, 'no invite-friends button: there is no such feature');
   assert.match(html, /<h1 tabindex="-1">Clube<\/h1>/);
 });
 
