@@ -172,7 +172,7 @@ export function sideWidgets(view, tabs, now = Date.now()) {
     members: () => {
       const recent = [...(view.members || [])].sort((a, b) => String(b.joinedAt).localeCompare(String(a.joinedAt))).slice(0, nostalgic ? 9 : 8), rest = group.memberCount - recent.length;
       if (!shown('members') || !recent.length) return '';
-      if (nostalgic) return `<h2>Membros (${group.memberCount})</h2>${memberGrid(recent)}${more('members')}`;
+      if (nostalgic) return `<h2>Membros <span class="cp-cm-n">(${group.memberCount})</span></h2>${memberGrid(recent)}${more('members')}`;
       return `<h2>Membros recentes</h2><div class="cp-cm-faces">${recent.map(member => personLink(member, avatar({ name: member.name, photo: member.photo }, 'sm').replace('aria-hidden="true"', `title="${h(member.name)}"`), { label: member.name })).join('')}${rest > 0 ? `<span class="cp-cm-rest">+${rest}</span>` : ''}</div>${more('members')}`;
     },
     related: () => relatedBlock(view),

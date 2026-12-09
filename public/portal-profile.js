@@ -2,6 +2,7 @@
 // "Minhas comunidades", plus the square crop the browser makes of a new photo before it is sent.
 import { icon } from './icons.js';
 import { avatar, h, personLink, profileUi } from './portal-community-feed.js';
+import { numbersRow } from './portal-community-personality.js';
 
 export { personLink, profileUi };
 
@@ -37,22 +38,28 @@ export function switcher(list, open, place = '') {
     <div class="cp-switcher-body">${communityList(list)}</div></details>`;
 }
 
-/** The profile inside a Nostálgico community, in the old social network's three columns: the photo and the name, the
- *  "social" table (the community's ficha rows) and the communities in a grid of three. */
+/** The profile inside a Nostálgico community, in the old social network's three columns: the photo card ("Perfil de"
+ *  and the first name), the name with its numbers and the headline as a quote, the "about" list, and the communities. */
 function oldProfile(profile) {
   const groups = profile.groups || [], since = profile.memberSince && monthYear(profile.memberSince);
-  const rows = [profile.city && ['Cidade', h(profile.city)], profile.occupation && ['O que faz', h(profile.occupation)],
-    profile.interests?.length && ['Interesses', h(profile.interests.join(', '))],
-    profile.link && ['Link', `<a class="cp-public-link" href="${h(profile.link)}" target="_blank" rel="noopener nofollow ugc">${h(profile.link.replace(/^https:\/\//i, ''))}</a>`],
-    since && ['Membro desde', h(since)]].filter(Boolean);
+  const first = String(profile.name || '').trim().split(/\s+/)[0] || '';
+  const rows = [profile.occupation && ['o que faz', h(profile.occupation)], profile.city && ['cidade', h(profile.city)],
+    profile.interests?.length && ['interesses', profile.interests.map(item => `<span class="cp-tag">${h(item)}</span>`).join('')],
+    profile.link && ['link', `<a class="cp-public-link" href="${h(profile.link)}" target="_blank" rel="noopener nofollow ugc">${h(profile.link.replace(/^https:\/\//i, ''))}</a>`]].filter(Boolean);
+  const where = [profile.occupation, profile.city].filter(Boolean).map(h).join('<br>');
   return `<article class="cp-profile cp-profile-old">
     <button type="button" class="cp-public-link cp-profile-back" data-portal-public="profile-back">${icon('left', 16)} Voltar</button>
     <div class="cp-profile-cols">
-      <section class="cp-public-card cp-profile-side">${avatar({ name: profile.name, photo: profile.photo }, 'xl')}<strong>${h(profile.name)}</strong>
-        ${profile.city ? `<small>${h(profile.city)}</small>` : ''}${profile.mine ? '<a href="#perfil=eu" class="cp-public-ghost cp-profile-edit">Editar perfil</a>' : ''}</section>
-      <section class="cp-public-card cp-profile-main"><h1 tabindex="-1">${h(profile.name)}</h1>${profile.headline ? `<p class="cp-profile-headline">${h(profile.headline)}</p>` : ''}
-        ${rows.length ? `<h2>social</h2><dl class="cp-cm-ficha cp-profile-social">${rows.map(([term, value]) => `<div><dt>${term}</dt><dd>${value}</dd></div>`).join('')}</dl>` : ''}</section>
-      ${groups.length ? `<section class="cp-public-card cp-cm-widget cp-profile-groups"><h2>Comunidades (${groups.length})</h2><ul class="cp-profile-grid">${groups.map(group => `<li>
+      <section class="cp-public-card cp-profile-side">${avatar({ name: profile.name, photo: profile.photo }, 'xl')}<small>Perfil de</small><strong>${h(first)}</strong>
+        ${where ? `<span class="cp-profile-where">${where}</span>` : ''}</section>
+      <div class="cp-profile-center">
+        <section class="cp-public-card cp-profile-main"><div class="cp-profile-name"><h1 tabindex="-1">${h(profile.name)}</h1>
+          ${profile.mine ? '<a href="#perfil=eu" class="cp-public-primary cp-profile-edit">Editar perfil</a>' : ''}</div>
+          ${numbersRow([['Comunidades', 'users', groups.length], ['Em comum', 'check', groups.filter(group => group.common).length], ['Membro desde', 'cal', since || null]])}
+          ${profile.headline ? `<blockquote class="cp-profile-quote">${h(profile.headline)}</blockquote>` : ''}</section>
+        ${rows.length ? `<section class="cp-public-card cp-profile-about"><dl class="cp-cm-ficha cp-profile-social">${rows.map(([term, value]) => `<div><dt>${term}</dt><dd>${value}</dd></div>`).join('')}</dl></section>` : ''}
+      </div>
+      ${groups.length ? `<section class="cp-public-card cp-cm-widget cp-profile-groups"><h2>Comunidades <span class="cp-cm-n">(${groups.length})</span></h2><ul class="cp-profile-grid">${groups.map(group => `<li>
         ${groupTile(group, true)}<span>${h(group.name)}</span>${group.common ? '<small>em comum</small>' : ''}</li>`).join('')}</ul></section>` : ''}
     </div></article>`;
 }

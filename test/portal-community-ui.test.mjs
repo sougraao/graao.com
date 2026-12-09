@@ -236,6 +236,15 @@ test('Nostalgic page: band, ficha, counters, luck, member grid, related and test
   assert.match(html, /<h1 tabindex="-1">Clube<\/h1>/);
 });
 
+test('Nostalgic header carries the numbers row; the side boxes put the count beside the title', () => {
+  const html = communityPage(nostalgic(), ui, NOW);
+  assert.match(html, /<ul class="cp-cm-numbers">[\s\S]*<small>Membros<\/small><b>[\s\S]*?3<\/b>[\s\S]*<small>Depoimentos<\/small><b>[\s\S]*?1<\/b>/);
+  assert.match(html, /<div class="cp-cm-profile-top">\s*<h1 tabindex="-1">Clube<\/h1>/);
+  assert.match(html, /<h2>Membros <span class="cp-cm-n">\(3\)<\/span><\/h2>/);
+  assert.match(html, /<h2>Comunidades relacionadas <span class="cp-cm-n">\(1\)<\/span><\/h2>/);
+  assert.doesNotMatch(communityPage(makeView(), ui, NOW), /cp-cm-numbers|cp-cm-n"/, 'the Moderno page has neither');
+});
+
 test('Related communities show their photo in the square, and the initial when there is none', () => {
   const view = nostalgic();
   view.group.related = [{ id: 'g2', name: 'Tráfego Pago', cover: 'data:image/png;base64,iVBORw0KGgo=' }, { id: 'g3', name: 'Vendas', cover: '' }];

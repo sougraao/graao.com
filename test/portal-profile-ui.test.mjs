@@ -15,18 +15,26 @@ test('Profile page shows the account fields, common badge and back button; no e-
   assert.doesNotMatch(profilePage({ ...ana, link: '', city: '', interests: [] }), /noopener|cp-profile-interests/);
 });
 
-test('Profile page in a Nostálgico community: photo column, the "social" table and the communities in a grid; still no e-mail', () => {
+test('Profile page in a Nostálgico community: the photo card, the numbers, the quote, the about list and the communities; still no e-mail', () => {
   const html = profilePage({ ...ana, email: 'ana@exemplo.test' }, { nostalgic: true });
   assert.match(html, /class="cp-profile-cols"/);
+  assert.match(html, /<small>Perfil de<\/small><strong>Ana<\/strong>/, 'the first name under "Perfil de"');
+  assert.match(html, /<h1 tabindex="-1">Ana Souza<\/h1>/);
+  assert.match(html, /<ul class="cp-cm-numbers">[\s\S]*<small>Comunidades<\/small><b>[\s\S]*?2<\/b>[\s\S]*<small>Em comum<\/small><b>[\s\S]*?1<\/b>/);
+  assert.match(html, /<blockquote class="cp-profile-quote">Corredora<\/blockquote>/);
   assert.match(html, /<dl class="cp-cm-ficha cp-profile-social">/);
-  for (const [term, value] of [['Cidade', 'Recife'], ['O que faz', 'Nutricionista'], ['Interesses', 'Corrida'], ['Membro desde', '[^<]*2026']]) assert.match(html, new RegExp(`<dt>${term}</dt><dd>${value}`), term);
-  assert.match(html, /<dt>Link<\/dt><dd><a [^>]*href="https:\/\/ana\.test"[^>]*rel="noopener nofollow ugc"/);
-  assert.match(html, /<h2>Comunidades \(2\)<\/h2>/);
+  for (const [term, value] of [['cidade', 'Recife'], ['o que faz', 'Nutricionista']]) assert.match(html, new RegExp(`<dt>${term}</dt><dd>${value}`), term);
+  assert.match(html, /<small>Membro desde<\/small><b>[\s\S]*?2026<\/b>/, 'member since among the numbers');
+  assert.doesNotMatch(html, /<dt>membro desde<\/dt>/, 'and not repeated in the list');
+  assert.match(html, /<dt>interesses<\/dt><dd><span class="cp-tag">Corrida<\/span><\/dd>/);
+  assert.match(html, /<dt>link<\/dt><dd><a [^>]*href="https:\/\/ana\.test"[^>]*rel="noopener nofollow ugc"/);
+  assert.match(html, /<h2>Comunidades <span class="cp-cm-n">\(2\)<\/span><\/h2>/);
   assert.equal(html.match(/em comum/g).length, 1);
   assert.doesNotMatch(html, /ana@exemplo/);
-  for (const bit of ['profile-back', 'Ana Souza', 'Corredora']) assert.ok(html.includes(bit), bit);
+  assert.ok(html.includes('profile-back'));
   assert.match(profilePage({ ...ana, mine: true }, { nostalgic: true }), /href="#perfil=eu"[^>]*>[^<]*Editar perfil/);
-  assert.doesNotMatch(profilePage({ ...ana, city: '', link: '', interests: [], occupation: '' }, { nostalgic: true }), /<dt>(Cidade|Link|Interesses|O que faz)<\/dt>/);
+  const bare = profilePage({ ...ana, headline: '', city: '', link: '', interests: [], occupation: '' }, { nostalgic: true });
+  assert.doesNotMatch(bare, /<dt>(cidade|link|interesses|o que faz)<\/dt>|cp-profile-quote/);
   assert.doesNotMatch(profilePage(ana), /cp-profile-cols/, 'the Moderno page stays as it is');
 });
 

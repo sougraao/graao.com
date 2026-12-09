@@ -31,7 +31,13 @@ export function fichaList(view, extra = []) {
   return `<dl class="cp-cm-ficha">${rows.map(([term, value]) => `<div><dt>${h(term)}</dt><dd>${h(value)}</dd></div>`).join('')}</dl>`;
 }
 
-/** The nostalgic header: photo, name, description, the actions (join, invite friends, member since) and the ficha. */
+/** A row of numbers under a name (label above, icon and value below); items without a value drop out. */
+export function numbersRow(items) {
+  const list = items.filter(([, , value]) => value != null);
+  return list.length ? `<ul class="cp-cm-numbers">${list.map(([label, glyph, value]) => `<li><small>${h(label)}</small><b>${icon(glyph, 14)} ${h(value)}</b></li>`).join('')}</ul>` : '';
+}
+
+/** The nostalgic header: photo, name, the numbers, description, the actions (join, invite friends, member since) and the ficha. */
 export function nostalgicHeader(view, joinButton = '') {
   const { group, membership } = view, member = isMember(membership);
   const actions = [
@@ -41,8 +47,11 @@ export function nostalgicHeader(view, joinButton = '') {
   ].filter(Boolean).join('');
   return `<section class="cp-public-card cp-cm-profile">
     <div class="cp-cm-photo">${group.cover ? `<img src="${h(group.cover)}" alt="">` : `<span class="cp-cm-tile">${h(initial(group.name))}</span>`}</div>
-    <div class="cp-cm-profile-body"><h1 tabindex="-1">${h(group.name)}</h1>${group.description ? `<p>${h(group.description)}</p>` : ''}
-      ${actions ? `<div class="cp-cm-actions">${actions}</div>` : ''}
+    <div class="cp-cm-profile-body"><div class="cp-cm-profile-top">
+      <h1 tabindex="-1">${h(group.name)}</h1>
+      ${numbersRow([['Membros', 'users', group.memberCount], [group.discussionLayout === 'forum' ? 'Tópicos' : 'Publicações', 'chat', group.postCount], ['Depoimentos', 'star', group.testimonialCount]])}
+      ${group.description ? `<p>${h(group.description)}</p>` : ''}
+      ${actions ? `<div class="cp-cm-actions">${actions}</div>` : ''}</div>
       ${fichaList(view)}</div></section>`;
 }
 
@@ -66,7 +75,8 @@ export function memberGrid(members, limit = Infinity) {
 export function relatedBlock(view) {
   const list = view.group.related || [];
   if (!list.length) return '';
-  return `<h2>Comunidades relacionadas</h2><ul class="cp-cm-related">${list.map(row => `<li><button type="button" data-community="${h(row.id)}">
+  const count = view.group.style === 'nostalgic' ? ` <span class="cp-cm-n">(${list.length})</span>` : '';
+  return `<h2>Comunidades relacionadas${count}</h2><ul class="cp-cm-related">${list.map(row => `<li><button type="button" data-community="${h(row.id)}">
     ${row.cover ? `<img class="cp-cm-tile" src="${h(row.cover)}" alt="">` : `<span class="cp-cm-tile" aria-hidden="true">${h(initial(row.name))}</span>`}<span>${h(row.name)}</span></button></li>`).join('')}</ul>`;
 }
 
