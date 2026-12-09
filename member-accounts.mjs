@@ -160,5 +160,8 @@ export function makeMemberAccounts({ store, clientPortal, community, r2 = null }
     return { url: `${await originFor(workspaceId, state)}/portal/${workspaceId}#access=${token}&comunidade=${communityId}` };
   }
 
-  return { link, sync, enabled, view, own, save, photo, remove, mine, pass };
+  // O mural recebe recados? Fechado só por quem tem conta e desmarcou "Receber recados" (sem conta, aberto).
+  const wallOpen = async member => (await accountOf(member))?.wallOpen !== false;
+
+  return { link, sync, enabled, view, own, save, photo, remove, mine, pass, wallOpen };
 }
