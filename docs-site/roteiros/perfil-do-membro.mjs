@@ -2,7 +2,7 @@
 // Leve, membros com publicações e o perfil da Bia; a aluna Marina entra pelo link, edita "Meu perfil", abre o perfil da
 // Bia pelo nome, abre "Minhas comunidades" e passa para a comunidade da outra subconta sem pedir o link de novo.
 // O R2 é simulado só para o botão "Trocar foto" aparecer (nenhuma foto é enviada).
-let clube = '', aluna = '';
+let clube = '', aluna = '', base = '', academia = '', corrida = '';
 const subconta = page => new URL(page.url()).searchParams.get('workspace');
 const origem = page => new URL(page.url()).origin;
 
@@ -13,7 +13,7 @@ async function chamar(base, caminho, corpo, cookie) {
 }
 
 async function semear(page) {
-  const base = origem(page), academia = subconta(page);
+  base = origem(page); academia = subconta(page);
   const clinica = (await chamar(base, '/api/workspaces')).corpo.workspaces.find(w => w.name === 'Clínica Sorriso Leve').id;
   const portal = ws => `/api/client-portal/${ws}`;
   const salvar = async (ws, data) => (await chamar(base, `/api/action?workspace=${ws}`, { type: 'save', key: 'communities', data })).corpo.id;
@@ -21,7 +21,8 @@ async function semear(page) {
   const entrar = async (ws, email, name) => (await chamar(base, `${portal(ws)}/exchange`, { token: (await convite(ws, email, name)).split('#access=')[1] })).cookie.split(';')[0];
   const agir = (ws, grupo, corpo, cookie) => chamar(base, `${portal(ws)}/community/${grupo}`, corpo, cookie);
   clube = await salvar(academia, { name: 'Clube Pulso Forte', visibility: 'public', description: 'Treinos, dúvidas e desafios do mês com quem treina na Pulso Forte.' });
-  const corrida = await salvar(academia, { name: 'Corrida de Domingo', visibility: 'public', description: 'O grupo que sai às 7h do parque, faça chuva ou faça sol.' });
+  corrida = await salvar(academia, { name: 'Corrida de Domingo', visibility: 'public', style: 'nostalgic', theme: { preset: 'ceu' }, pattern: 'dots', category: 'Esportes',
+    luck: { enabled: true, phrases: [] }, related: [clube], description: 'O grupo que sai às 7h do parque, faça chuva ou faça sol.' });
   const sorriso = await salvar(clinica, { name: 'Sorriso em Dia', visibility: 'public', description: 'Dicas de cuidado e as novidades da clínica.' });
   const bia = await entrar(academia, 'bia.rocha@exemplo.test', 'Bia Rocha');
   const caio = await entrar(academia, 'caio.lima@exemplo.test', 'Caio Lima');
@@ -74,6 +75,12 @@ export default {
       await page.locator('.cp-cm-side [data-portal-public="switch"]', { hasText: 'Sorriso em Dia' }).click();
       await page.waitForURL(/#comunidade=/);
       await page.locator('.cp-cm-composer').waitFor();
+    } },
+    { nome: 'perfil-no-nostalgico', acao: async page => {
+      await page.goto(`${base}/portal/${academia}#comunidade=${corrida}`, { waitUntil: 'networkidle' });
+      await page.locator('.cp-cm[data-style="nostalgic"] .cp-cm-grid').waitFor();
+      await page.locator('.cp-cm-grid a.cp-person', { hasText: 'Bia' }).click();
+      await page.locator('.cp-profile-cols').waitFor();
     } },
   ],
 };
