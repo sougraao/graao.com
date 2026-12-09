@@ -50,7 +50,7 @@ async function setup(t, { store = createSqliteStore(':memory:'), r2 = null } = {
   const profile = (cookie, body, id = '', ws = 'demo') => call(`${portal(ws)}/profile${id ? `/${id}` : ''}`, body, as(cookie));
   const mine = cookie => call(`${portal()}/my-communities`, undefined, as(cookie));
   const pass = (cookie, body) => call(`${portal()}/switch`, body, as(cookie));
-  return { base, store, call, portal, signIn, share, save, act, view, admin, member, workspace, profile, mine, pass };
+  return { base, store, sent, call, portal, signIn, share, save, act, view, admin, member, workspace, profile, mine, pass };
 }
 
 const index = async (store, profileId) => (await store.profiles.memberships(profileId)).map(row => [row.workspaceName, row.communityName, row.status]);
@@ -113,6 +113,30 @@ test('Changing the registration e-mail keeps the same account', async t => {
   assert.equal(after.id, before.id);
   assert.equal(after.profileId, before.profileId);
   assert.equal(await h.store.profiles.byEmail('ana.nova@exemplo.test'), null, 'no second account');
+});
+
+// Review C1b: the team cannot point a linked member's e-mail at an address it controls. The portal never rewrites a
+// member's e-mail; a link asked for through the contact (whose e-mail the team can edit) goes to the member's own
+// e-mail, and a link the team copies never reaches the account.
+test('A team that edits the contact e-mail of a linked member never gets a link into the member account', async t => {
+  const h = await setup(t);
+  const contact = (await h.call('/api/action?workspace=demo', { type: 'save', key: 'contacts', data: { name: 'Ana', email: 'ana@exemplo.test' } })).body.id;
+  const portalAdmin = body => h.call(`${h.portal()}/admin?workspace=demo`, body);
+  assert.equal((await portalAdmin({ action: 'invite', contactId: contact, sendEmail: true })).status, 200);
+  const token = h.sent.at(-1).text.match(/#access=([\w-]{43})/)[1];
+  assert.equal((await h.call(`${h.portal()}/exchange`, { token })).status, 200);
+  const linked = await h.member('demo', 'ana@exemplo.test');
+  assert.ok(linked.profileId);
+  const edited = await h.call('/api/action?workspace=demo', { type: 'save', key: 'contacts', id: contact, data: { name: 'Ana', email: 'equipe@exemplo.test' } });
+  assert.equal(edited.status, 200, JSON.stringify(edited.body));
+  for (const action of ['invite', 'magic']) {
+    assert.equal((await portalAdmin({ action, contactId: contact, sendEmail: true })).status, 200);
+    assert.deepEqual(h.sent.at(-1).to, ['ana@exemplo.test'], `${action} goes to the member e-mail, not the edited contact`);
+  }
+  assert.equal((await portalAdmin({ action: 'login', memberId: linked.id })).status, 200);
+  assert.deepEqual(h.sent.at(-1).to, ['ana@exemplo.test']);
+  const rows = (await h.store.load('portal-demo')).members.filter(row => row.contactId === contact);
+  assert.deepEqual(rows.map(row => [row.id, row.email, row.profileId]), [[linked.id, 'ana@exemplo.test', linked.profileId]]);
 });
 
 test('Memberships index follows join, request, leave and the team approval', async t => {
