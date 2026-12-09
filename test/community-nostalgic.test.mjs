@@ -149,6 +149,17 @@ test('Visitors see up to 3 approved testimonials, first name only', async t => {
   assert.ok(preview.testimonials.every(row => !('photo' in row) && !row.name.includes(' ')));
 });
 
+test('A visitor never sees part of the e-mail of a member without a name: the testimonial is signed Membro', async t => {
+  const { save, signIn, act, admin, visit } = await setup(t);
+  const g = (await save({ name: 'Clube' })).body.id;
+  const who = await signIn('joao.silva1985@example.test');
+  await act(g, { action: 'join' }, who);
+  await act(g, { action: 'testimonial', body: 'Muito bom' }, who);
+  for (const row of (await admin(undefined, g)).body.testimonials) await admin({ action: 'testimonial-approve', testimonialId: row.id }, g);
+  const preview = await visit(g);
+  assert.deepEqual(preview.testimonials, [{ name: 'Membro', body: 'Muito bom' }]);
+});
+
 test('New portal files are served', async t => {
   const { base } = await setup(t);
   for (const file of ['/portal-community-forum.js', '/portal-community-personality.js']) assert.equal((await fetch(base + file)).status, 200, file);

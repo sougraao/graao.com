@@ -264,7 +264,9 @@ export function makeCommunity({ store, onEventJoin = null, onMemberJoin = null, 
   async function preview(workspace, state, groupId, directory = null) {
     const group = groupOf(state, groupId), doc = await load(workspace), data = doc.groups[groupId] || { members: {}, posts: [] };
     const { id, name, description, cover, visibility, access, trialDays, theme, memberCount, postCount, style, pattern, category, testimonialCount: quotes } = groupHeader(state, group, data);
-    const testimonials = quotes && directory ? visitorTestimonials(data, nameBook(await directory())) : [];
+    // Only the name the member gave: displayName falls back to the e-mail, which a visitor must never see.
+    const givenNames = portal => new Map([...people(portal)].map(([memberId, row]) => [memberId, row.name || '']));
+    const testimonials = quotes && directory ? visitorTestimonials(data, givenNames(await directory())) : [];
     return { id, name, description, cover, visibility, access, trialDays, theme, memberCount, postCount, style, pattern, category, testimonials };
   }
 

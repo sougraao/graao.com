@@ -328,7 +328,7 @@ html.cp-cm-on::-webkit-scrollbar-corner{background:var(--cm-scroll-track)}
    e a foto por cima; rótulos em minúsculas na ficha; etiquetas e caixa de citação tingidas; botões em cápsula; títulos
    com a contagem na cor principal. Os tons saem do tema, então o modo escuro do membro segue sozinho. */
 .cp-cm[data-style="nostalgic"]{
-  --nk-ink:color-mix(in srgb,var(--cm-primary) 82%,var(--cm-font));
+  --nk-ink:var(--cm-link,color-mix(in srgb,var(--cm-primary) 82%,var(--cm-font)));
   --nk-tint:color-mix(in srgb,var(--cm-primary) 11%,var(--cm-surface));
   --nk-line:color-mix(in srgb,var(--cm-font) 9%,var(--cm-surface));
   --nk-shadow:0 1px 2px rgb(15 23 42 / .06),0 1px 1px rgb(15 23 42 / .03);

@@ -36,6 +36,20 @@ test('A group saved before opens the editor as today: modern, no pattern, feed',
   assert.match(html, /name="related.id" value="g2">/);
 });
 
+test('A group saved before lists the Depoimentos tab hidden and every side block, so the owner can turn them on', () => {
+  const old = { id: 'g1', name: 'Clube', tabs: [{ key: 'discussion', label: 'Discussão', visible: true }, { key: 'events', label: 'Eventos', visible: true }, { key: 'about', label: 'Sobre', visible: true }],
+    layout: { widgets: ['about', 'events', 'ranking', 'members'].map(key => ({ key, visible: true })), composerPrompt: '' } };
+  const html = settingsSections(old, { communities: others });
+  assert.match(html, /name="tab.key" value="testimonials">/);
+  assert.match(html, /name="tab.visible" value="testimonials">/);
+  assert.match(html, /name="widget.key" value="related">/);
+  assert.match(html, /name="widget.key" value="testimonials">/);
+  // Never saved tabs: the portal hides Depoimentos, so the editor shows it hidden too and a save keeps it that way.
+  const fresh = settingsSections({ id: 'g1', name: 'Clube' }, { communities: others });
+  assert.match(fresh, /name="tab.visible" value="testimonials">/);
+  assert.match(fresh, /name="tab.visible" value="discussion" checked>/);
+});
+
 test('No other community: the related list says so', () => {
   assert.match(settingsSections({ id: 'g1', name: 'Clube' }, { communities: [{ id: 'g1', name: 'Clube', active: true }] }), /Nenhuma outra comunidade ativa/);
 });
@@ -46,10 +60,21 @@ test('Moderation lists pending testimonials with approve and reject', () => {
     { id: 't2', name: 'Bia', body: 'Já foi', created: '2026-12-07T12:00:00Z', status: 'approved' }] });
   assert.match(html, /data-cm="mod-testimonial" data-act="approve" data-id="t1"/);
   assert.match(html, /data-cm="mod-testimonial" data-act="reject" data-id="t1"/);
-  assert.doesNotMatch(html, /data-id="t2"/);
+  assert.doesNotMatch(html, /data-act="approve" data-id="t2"/);
   assert.match(html, /Amo/);
   assert.match(moderationTab(c, { queue: [], testimonials: [] }), /Nenhum depoimento esperando/);
   assert.match(moderationTab(c, { queue: [] }), /Nenhum depoimento esperando/);
+});
+
+test('Moderation lists the published testimonials with Remover, so one approved by mistake can be taken down', () => {
+  const c = { s: { profile: { timezone: 'America/Sao_Paulo' } } };
+  const html = moderationTab(c, { queue: [], testimonials: [{ id: 't2', name: 'Bia', body: 'Já foi', created: '2026-12-07T12:00:00Z', status: 'approved' },
+    { id: 't3', name: 'Caio', body: 'Não', created: '2026-12-06T12:00:00Z', status: 'rejected' }] });
+  assert.match(html, /Publicados/);
+  assert.match(html, /data-cm="mod-testimonial" data-act="reject" data-id="t2" data-removed="1">Remover/);
+  assert.match(html, /Já foi/);
+  assert.doesNotMatch(html, /data-id="t3"/);
+  assert.match(html, /Nenhum depoimento esperando/);
 });
 
 test('Switching to Nostálgico suggests the forum and the luck of the day; the counter follows the lines', () => {

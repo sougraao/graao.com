@@ -35,7 +35,7 @@ const isHex = value => /^#[0-9a-f]{6}$/i.test(value || '');
 /** The theme's accent ("Realce"): its own, else the theme's own primary (themes saved before the token), else the preset's. */
 export const accentOf = theme => [theme?.tokens?.accent, theme?.tokens?.primary, themePresets.find(row => row.id === theme?.preset)?.tokens.accent, themePresets[0].tokens.accent].find(isHex);
 export const themeStyle = theme => `${themeTokens.map(([key]) => `--cm-${key}:${key === 'accent' ? accentOf(theme) : theme?.tokens?.[key] || themePresets.find(row => row.id === theme?.preset)?.tokens[key]
-  || (key === 'onPrimary' && isHex(theme?.tokens?.primary) ? textOn(theme.tokens.primary) : themePresets[0].tokens[key])}`).join(';')};--cm-onAccent:${textOn(accentOf(theme))}`;
+  || (key === 'onPrimary' && isHex(theme?.tokens?.primary) ? textOn(theme.tokens.primary) : themePresets[0].tokens[key])}`).join(';')};--cm-onAccent:${textOn(accentOf(theme))};--cm-link:${nostalgicLink(theme)}`;
 
 // Light and dark mode for the member: the owner picks one theme; the other mode is derived from it, keeping
 // the owner's main color but moving it until text and buttons stay readable (WCAG 4.5:1).
@@ -63,6 +63,13 @@ export function themeMode(theme, mode) {
   const primary = readable(tokensOf(theme).primary, dark ? '#ffffff' : '#000000', dark ? base.background : base.surface);
   const accent = readable(accentOf(theme), dark ? '#ffffff' : '#000000', dark ? base.background : base.surface);
   return { preset: theme?.preset || 'default', mode, tokens: { ...base, primary, onPrimary: textOn(primary), accent, tertiary: mixColor(base.surface, primary, dark ? 0.22 : 0.14) } };
+}
+
+/** Links and labels of the Nostálgico style: the main color with a little of the text color, moved until it reads 4.5:1
+ *  on the title bar (the main color 15% over the box), the darkest place it sits on in a light theme, the lightest in a dark one. */
+function nostalgicLink(theme) {
+  const t = tokensOf(theme), bar = mixColor(t.surface, t.primary, 0.15);
+  return readable(mixColor(t.font, t.primary, 0.82), luminance(t.surface) < 0.2 ? '#ffffff' : '#000000', bar);
 }
 
 /** The theme's main color as text (links, the active icon): darkened or lightened only as far as it needs to be read. */
