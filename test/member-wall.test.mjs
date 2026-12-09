@@ -45,7 +45,7 @@ async function setup(t) {
   const write = (ownerId, body, cookie, ws = 'demo') => call(`${portal(ws)}/wall/${ownerId}`, body, as(cookie));
   const unread = (cookie, ws = 'demo') => call(`${portal(ws)}/wall`, undefined, as(cookie));
   const staff = async () => (await call(`${portal()}/admin-enter`, {})).cookie.split(';')[0];
-  return { store, call, signIn, save, act, member, workspace, profile, wall, write, unread, staff };
+  return { base, store, call, signIn, save, act, member, workspace, profile, wall, write, unread, staff };
 }
 
 // Ana and Bia (and whoever else is named) share Clube; Caio is only in Outra, which holds the word "golpe".
@@ -69,7 +69,8 @@ test('A member with a community in common writes a scrap; one without, or on the
   const sent = await h.write(ids.Ana, { action: 'scrap', body: 'Oi, Ana!' }, cookies.Bia);
   assert.equal(sent.status, 200, JSON.stringify(sent.body));
   const page = (await h.wall(ids.Ana, cookies.Ana)).body;
-  assert.deepEqual(page.scraps.map(row => [row.body, row.author.name, row.author.id]), [['Oi, Ana!', 'Bia', ids.Bia]]);
+  assert.deepEqual(page.scraps.map(row => [row.body, row.author.name, row.author.id, row.own]), [['Oi, Ana!', 'Bia', ids.Bia, false]]);
+  assert.equal(sent.body.scraps[0].own, true, 'the author knows the scrap is theirs (no Responder on it)');
   const outsider = await h.write(ids.Ana, { action: 'scrap', body: 'Oi' }, cookies.Caio);
   assert.equal(outsider.status, 403);
   assert.equal(outsider.body.error, 'Você precisa participar de uma comunidade com esta pessoa.');
@@ -318,4 +319,12 @@ test('A new scrap asks for a push to the owner contact; push-contact queues only
   s.pushSubscriptions.push({ kind: 'contact', contactId: 'c-ana', endpoint: 'https://push.test/1', p256dh: 'x', auth: 'y' });
   assert.equal(pushCommand(s, 'push-contact', item, { now: () => 1 }), 1);
   assert.deepEqual(s.workflowOutbox, [{ kind: 'push', target: 'contact', ...item }]);
+});
+
+test('The wall screen is served to the portal', async t => {
+  const h = await setup(t);
+  const served = await fetch(`${h.base}/portal-wall.js`);
+  assert.equal(served.status, 200);
+  assert.match(served.headers.get('content-type'), /javascript/);
+  assert.match(await served.text(), /export function wallPart/);
 });

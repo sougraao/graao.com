@@ -85,3 +85,24 @@ test('"Apagar meu perfil" asks in a dialog that says what goes away, never a but
   assert.match(branch, /await ask\('Apagar seu perfil\?', \{ text: '[^']*todas as comunidades[^']*Não dá para desfazer\.', ok: 'Apagar perfil' \}\)/);
   assert.doesNotMatch(branch, /confirmDelete/);
 });
+
+test('Nostálgico profile puts scraps and testimonials in the center column and fans in the right one', () => {
+  const wall = { ownerId: 'm1', mine: false, open: true, canWrite: true, fan: false, moreScraps: false, pending: [], myTestimonial: null,
+    scraps: [{ id: 's1', author: { id: 'm2', name: 'Bia', photo: '' }, body: 'Oi, Ana!', created: '2026-12-09T12:00:00.000Z', held: '', canDelete: false, canReport: true, reported: false, own: false }],
+    testimonials: [{ id: 't1', author: { id: 'm3', name: 'Caio', photo: '' }, body: 'Pessoa incrível', created: '2026-12-08T10:00:00.000Z', canDelete: false, canReport: true, reported: false }],
+    fans: { count: 1, list: [{ id: 'm2', name: 'Bia', photo: '' }] } };
+  const html = profilePage(ana, { nostalgic: true, wall });
+  const center = html.match(/<div class="cp-profile-center">([\s\S]*?)<div class="cp-profile-right">/)[1];
+  const right = html.slice(html.indexOf('<div class="cp-profile-right">'));
+  assert.match(center, /<h2>Recados<\/h2>[\s\S]*Oi, Ana![\s\S]*<h2>Depoimentos<\/h2>[\s\S]*Pessoa incrível/);
+  assert.doesNotMatch(center, /<h2>Fãs/);
+  assert.match(right, /<h2>Comunidades[\s\S]*<h2>Fãs <span class="cp-cm-n">\(1\)<\/span><\/h2>/);
+  assert.match(html, /data-wall-slot="main"/);
+  assert.match(html, /data-wall-slot="fans"/);
+  // Moderno: the wall closes the profile card; before it loads, a line says so.
+  assert.match(profilePage(ana, { wall }), /data-wall-slot="all"[\s\S]*<h2>Recados<\/h2>[\s\S]*<h2>Fãs/);
+  assert.match(profilePage(ana), /data-wall-slot="all"><p class="cp-meta">Carregando recados…<\/p>/);
+  // "Meu perfil" carries the same count as "Recados", once the page knows it.
+  assert.match(myProfileForm({ ...ana, mine: true, wallOpen: true }, null, { unread: 2 }), /href="#perfil=m1" class="cp-public-link" data-recados>[\s\S]*?Recados <span class="cp-count" aria-label="2 não lidos">2<\/span>/);
+  assert.doesNotMatch(myProfileForm({ ...ana, mine: true, wallOpen: true }, null), /data-recados>/, 'the place waits for the count');
+});

@@ -66,7 +66,7 @@ export function makeMemberWall({ store, clientPortal, community, accounts, chang
     const own = who ? wall.testimonials.find(row => row.authorId === who) : null;
     return {
       ownerId: owner.id, mine, open: ctx.open !== false, canWrite, fan: Boolean(who && wall.fans[who]),
-      scraps: scraps.slice(start, start + PAGE).map(row => ({ ...item(row), held: held(row), canDelete: mine || staff || row.authorId === who,
+      scraps: scraps.slice(start, start + PAGE).map(row => ({ ...item(row), own: Boolean(who) && row.authorId === who, held: held(row), canDelete: mine || staff || row.authorId === who,
         canReport: canWrite && !staff && row.authorId !== who && !row.held, reported: reported(row) })),
       moreScraps: start + PAGE < scraps.length,
       testimonials: wall.testimonials.filter(row => row.status === 'approved' && !row.held).map(row => ({ ...item(row), canDelete: mine || staff || row.authorId === who,
