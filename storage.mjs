@@ -202,6 +202,13 @@ export function createSqliteStore(path) {
       }
       return null;
     },
+    // A varredura da cobrança e a página Plataforma: só as agências, com a cobrança, a empresa e o responsável.
+    listAgencyBilling() {
+      return [...agencies.iterate()].map(row => {
+        const state = JSON.parse(row.state);
+        return { id: row.id, billing: state.billing ?? null, company: state.company ?? null, profile: state.profile ?? null };
+      });
+    },
     insert: (id, state) => Boolean(insert.run(id, JSON.stringify(state)).changes),
     /** Apaga o documento de vez (subconta que venceu a lixeira). */
     remove: id => { remove.run(id); },
@@ -529,6 +536,16 @@ export function createSupabaseStore({ projectUrl, publishableKey, storageKey, re
       const [row] = await table({ select: 'id,state', id: 'like.agency*', or: '(id.eq.agency,id.like.agency-*)',
         ...contains, order: 'created_at.asc,id.asc', limit: 1 });
       return row || null;
+    },
+    // Só os pedaços do documento que a cobrança usa, de 500 em 500: o state inteiro de cada agência não vem.
+    async listAgencyBilling() {
+      const out = [], size = 500;
+      for (let offset = 0; ; offset += size) {
+        const rows = await table({ select: 'id,billing:state->billing,company:state->company,profile:state->profile', id: 'like.agency*',
+          or: '(id.eq.agency,id.like.agency-*)', order: 'created_at.asc,id.asc', limit: size, offset });
+        out.push(...rows);
+        if (rows.length < size) return out;
+      }
     },
     async insert(id, state) {
       const rows = await table({ on_conflict: 'id', select: 'id' }, {

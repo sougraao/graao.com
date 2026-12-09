@@ -7,6 +7,7 @@ import { createPlatformRoutes } from './routes/platform.mjs';
 import { createPlatformMonitor } from './platform-monitor.mjs';
 import { createAdsRoutes } from './routes/ads.mjs';
 import { createBillingRoutes } from './routes/billing.mjs';
+import { createAgencyPlanRoutes } from './routes/agency-plan.mjs';
 import { createEmailRoutes } from './routes/email.mjs';
 import { createMcpRoutes } from './routes/mcp.mjs';
 import { createMetaRoutes } from './routes/meta.mjs';
@@ -2760,8 +2761,10 @@ if (window.opener) { window.opener.postMessage(m, ${JSON.stringify(base)}); wind
   };
   // Rotas por domínio (P2.1): cada módulo recebe o que vive neste fechamento e devolve NEXT_ROUTE quando a rota não é dele.
   const platformMonitor = createPlatformMonitor({ store, env: platformEnv, request: platformRequest, mailer: documentMail, pushEnv, pushRequest });
+  // O plano da agência no graao: a tela, os avisos do AbacatePay da raiz e a varredura de hora em hora.
+  const agencyPlan = createAgencyPlanRoutes({ AGENCY_ID, abacate, accessContext, verifiedUser, changeAgency, loadFresh, payload, publicBase, documentMail, mailSent, recordAudit, error, store });
   const platformRoute = createPlatformRoutes({ monitor: platformMonitor, verifiedUser, agencyOwnerId, auth, localAccess, error, payload });
-  const socialRoute = createSocialRoutes({ platformMonitor, store, auth, localAccess, redirectToR2, ready, root, error, spaceId, privateSpace, stamp, socialFilePath, socialInvitePath, socialApprovePath, accountIsActive, approvalView, brandVoiceOf, callbackPath, change, content, fileBytes, inviteAttach, meteredAI, openAI, payload, publicAccountPolicy, publicBase, clientBase, routeMetaAccounts, runAllSocial, runSocial, socialActor, socialPopup, socialRow, socialSecrets, startSocialOAuth, validateApproval, validateInvite, whatsapp, workspaceAccess });
+  const socialRoute = createSocialRoutes({ platformMonitor, agencyBillingSweep: agencyPlan.sweep, store, auth, localAccess, redirectToR2, ready, root, error, spaceId, privateSpace, stamp, socialFilePath, socialInvitePath, socialApprovePath, accountIsActive, approvalView, brandVoiceOf, callbackPath, change, content, fileBytes, inviteAttach, meteredAI, openAI, payload, publicAccountPolicy, publicBase, clientBase, routeMetaAccounts, runAllSocial, runSocial, socialActor, socialPopup, socialRow, socialSecrets, startSocialOAuth, validateApproval, validateInvite, whatsapp, workspaceAccess });
   const adsRoute = createAdsRoutes({ store, localAccess, error, spaceId, privateSpace, stamp, adsAccess, adsCallbackPath, adsPopup, adsView, payload, publicBase, recordAudit, runAds, socialActor, socialPopupOrigin, socialRow, workspaceAccess });
   const runCommand = createCommandRunner({ store, r2, messageMedia, clearVideoChunks, documentMail, error, privateSpace, mailSent, deliveryFailure, accountIsActive, change, deliverMetaMessage, emailLater, eventSendsLater, flushLater, listWorkspaces, publicBase, clientBase, recordAudit, sendingAddress, whatsapp, workspaceAccess, ensureFlows, loadAgency });
   const actionRoute = createActionRoutes({ error, spaceId, privateSpace, payload, workspaceAccess, runCommand });
@@ -2824,7 +2827,7 @@ if (window.opener) { window.opener.postMessage(m, ${JSON.stringify(base)}); wind
   const conversationAIRoute = createConversationAIRoutes({ store, error, spaceId, privateSpace, workspaceAccess, payload, change, flushLater, localAccess, contentAI, openAI, meteredAI, content });
   const seoRoute = createSeoRoutes({ store, error, spaceId, privateSpace, workspaceAccess, payload, change, flushLater, stamp, prospectAudit, socialRow, searchCache, localAccess, contentAI, openAI, meteredAI, content });
   const contentAIRoute = createContentAIRoutes({ error, spaceId, privateSpace, workspaceAccess, payload, brandVoiceOf, localAccess, contentAI, openAI, meteredAI, content });
-  const abacatePayRoute = createAbacatePayRoutes({ store, ready, error, abacate, access, payload, publicBase, listWorkspaces, loadAgency, changeAgency, agencyPayload, recordAudit, requireFiscal, retryPolicyOf, stamp, documentMail, mailSent, flushLater, grantOffer, grantEventTicket, grantLiveSuperchat, community });
+  const abacatePayRoute = createAbacatePayRoutes({ store, ready, error, abacate, access, payload, publicBase, listWorkspaces, loadAgency, changeAgency, agencyPayload, recordAudit, requireFiscal, retryPolicyOf, stamp, documentMail, mailSent, flushLater, onPlatformEvent: agencyPlan.onPlatformEvent, grantOffer, grantEventTicket, grantLiveSuperchat, community });
   const abacatePayWorkspaceRoute = createAbacatePayWorkspaceRoutes({ store, error, abacate, spaceId, workspaceAccess, payload, publicBase, requireFiscal });
   const walletRoute = createWalletRoutes({ store, error, abacate, spaceId, workspaceAccess, payload, publicBase, flushLater });
   const publicMediaRoute = createPublicMediaRoutes({ store, error, ready, workspaceSegment, publicAccountPolicy, sendVideo });
@@ -2929,6 +2932,8 @@ if (window.opener) { window.opener.postMessage(m, ${JSON.stringify(base)}); wind
       if (agencyRouteHandled !== NEXT_ROUTE) return agencyRouteHandled;
       const abacatePayRouteHandled = await abacatePayRoute({ req, res, p, method, url, json });
       if (abacatePayRouteHandled !== NEXT_ROUTE) return abacatePayRouteHandled;
+      const agencyPlanHandled = await agencyPlan.route({ req, res, p, method, url, json });
+      if (agencyPlanHandled !== NEXT_ROUTE) return agencyPlanHandled;
       const billingRouteHandled = await billingRoute({ req, res, p, method, url, id, json, send });
       if (billingRouteHandled !== NEXT_ROUTE) return billingRouteHandled;
       const adsRouteHandled = await adsRoute({ req, res, p, method, url, id, json, send });
@@ -3046,12 +3051,13 @@ if (window.opener) { window.opener.postMessage(m, ${JSON.stringify(base)}); wind
         ...(['PHONE_REQUIRED', 'PLAN_REQUIRED', 'AGENCY_BLOCKED', 'AGENCY_NOT_ACTIVE'].includes(e.code) && { code: e.code, billing: e.billing }),
         ...(['PHONE_TAKEN', 'VERIFY_OFF', 'ALREADY_VERIFIED', 'SIGNUP_CLOSED', 'NOT_INVITED', 'PLAN_REPEATED'].includes(e.code) && { code: e.code }),
         ...(e.code === 'FLOW_HAS_DEMANDS' && { code: e.code, demands: e.demands }),
+        ...(e.code === 'PLAN_DOES_NOT_FIT' && { code: e.code, fit: e.fit }),
         ...(e.code === 'INVITE_PENDING' && { code: e.code, agency: e.agency })
       }, e.status || 500);
     }
   });
   server.on('close',()=>{ liveBus.emit('close'); if (socialTimer) clearInterval(socialTimer); store.close(); });
-  return {server,port,host,ready,backend:store.kind,scheduler:Boolean(socialTimer),purgeTrash};
+  return {server,port,host,ready,backend:store.kind,scheduler:Boolean(socialTimer),purgeTrash,agencyBillingSweep:agencyPlan.sweep};
 }
 
 if (process.argv[1] && resolve(process.argv[1])===fileURLToPath(import.meta.url)) {

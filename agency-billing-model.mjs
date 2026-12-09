@@ -115,20 +115,40 @@ function block(billing, reason, now) {
   return { effect: 'blocked' };
 }
 
-/** Guarda o pagamento no livro da agência; false quando o id já estava lá. */
-function recordPayment(billing, payment, now) {
+/** Guarda o pagamento na cobrança da agência; false quando o id já estava lá. O de teste (devMode) fica marcado. */
+export function recordPayment(billing, payment, now) {
   const list = billing.payments ||= [];
   if (payment.id && list.some(item => item.id === payment.id)) return false;
-  list.push({ id: payment.id, at: now.toISOString(), amount: payment.cents / 100, cents: payment.cents, refunded: false });
+  list.push({ id: payment.id, at: now.toISOString(), amount: payment.cents / 100, cents: payment.cents, refunded: false,
+    ...(payment.receiptUrl && { receiptUrl: payment.receiptUrl }), ...(payment.test && { test: true }) });
   billing.payments = list.slice(-100);
   return true;
+}
+
+/** O pagamento de um aviso `completed` ou `renewed` com valor; null nos outros (teste, falha, cancelamento). */
+export function planPaymentOf(event, data) {
+  const name = String(event || '').replace(/^subscription\./, '');
+  const cents = whole(data?.payment?.paidAmount) ?? whole(data?.payment?.amount) ?? 0;
+  if (!['completed', 'renewed'].includes(name) || !(cents > 0)) return null;
+  return { id: String(data?.payment?.id || ''), cents, feeCents: whole(data?.checkout?.platformFee) ?? whole(data?.payment?.platformFee),
+    method: METHODS[data?.subscription?.method] || '', receiptUrl: String(data?.payment?.receiptUrl || '') };
+}
+
+/** Começa o teste com cartão: a data do gateway, ou os dias da assinatura (teste antigo assinando com os dias que faltam). */
+function startCardTrial(billing, sub, endsAt, now) {
+  const days = Number.isInteger(sub.trialDays) && sub.trialDays > 0 ? sub.trialDays : TRIAL_DAYS;
+  billing.status = 'Trial';
+  billing.trialEndsAt = iso(endsAt, new Date(now.getTime() + days * DAY).toISOString());
+  billing.blockedAt = '';
+  billing.blockedReason = '';
+  sub.status = 'Trial';
 }
 
 /**
  * Aplica um aviso do AbacatePay à cobrança da agência (muda `billing` no lugar).
  * A ordem de chegada não é garantida: o que já terminou não volta, e o teste não desfaz o pago.
  */
-export function platformEvent(billing, event, data, now) {
+export function platformEvent(billing, event, data, now, { test = false } = {}) {
   const name = String(event || '').replace(/^subscription\./, '');
   let sub = billing.subscription;
   const ids = [data?.checkout?.id, data?.subscription?.id].filter(Boolean);
@@ -152,10 +172,9 @@ export function platformEvent(billing, event, data, now) {
   billing.history = [...(billing.history || []), { at: now.toISOString(), event: `subscription.${name}`, detail: String(gateway.cancelledDueTo || '').slice(0, 200) }].slice(-100);
   if (name === 'plan_changed') return { effect: '' };
   if (name === 'cancelled') return cancelled(billing, sub, gateway, now);
-  const paidCents = whole(data?.payment?.paidAmount) ?? whole(data?.payment?.amount) ?? 0;
-  const paid = ['completed', 'renewed'].includes(name) && paidCents > 0;
-  const payment = { id: String(data?.payment?.id || ''), cents: paidCents, feeCents: whole(data?.checkout?.platformFee) ?? whole(data?.payment?.platformFee),
-    method: METHODS[gateway.method] || '', receiptUrl: String(data?.payment?.receiptUrl || '') };
+  const payment = planPaymentOf(name, data);
+  if (payment && test) payment.test = true;
+  const paid = Boolean(payment);
 
   if (gateway.status === 'CANCELLED' && sub.status !== 'Cancelled') {
     // O fim chegou antes do aviso `cancelled`: o dinheiro conta e a decisão é a mesma do aviso de cancelamento.
@@ -187,15 +206,18 @@ export function platformEvent(billing, event, data, now) {
   if (name === 'trial_started' || (name === 'completed' && sub.trial)) {
     if (billing.everPaid || billing.status === 'Active') return { effect: '' };
     billing.status = 'Trial';
-    billing.trialEndsAt = iso(gateway.trialEndsAt || gateway.nextChargeAt, new Date(now.getTime() + TRIAL_DAYS * DAY).toISOString());
-    billing.blockedAt = '';
-    billing.blockedReason = '';
-    sub.status = 'Trial';
+    startCardTrial(billing, sub, gateway.trialEndsAt || gateway.nextChargeAt, now);
     return { effect: 'trial' };
   }
   if (name === 'payment_failed') {
     if (billing.status === 'Blocked') return { effect: 'ignored' };
-    if (!billing.everPaid) return block(billing, 'payment_failed', now);
+    if (!billing.everPaid) {
+      // A primeira cobrança recusada fecha a agência, mas o AbacatePay segue tentando: a assinatura continua viva.
+      const keep = sub.status;
+      const out = block(billing, 'payment_failed', now);
+      sub.status = keep;
+      return out;
+    }
     const retry = Math.max(1, Math.round(Number(data?.retryNumber) || billing.failures.length + 1));
     billing.status = 'PastDue';
     const out = { effect: 'past_due' };
@@ -227,7 +249,7 @@ function cancelled(billing, sub, gateway, now) {
 export function platformRefund(billing, charge, event) {
   const none = { kind: '', paymentId: '', cents: 0 };
   const mine = [billing.subscription, ...(billing.previous || [])].some(item => item && charge.checkoutId && item.checkoutId === charge.checkoutId);
-  const payments = (billing.payments || []).filter(item => item.id);
+  const payments = (billing.payments || []).filter(item => item.id && (charge.devMode || !item.test));
   if (!mine || !payments.length) return none;
   const payment = paymentOf(payments, charge.updatedAt, { at: item => item.at, returned: item => Boolean(item.refunded) });
   if (!payment) return none;
@@ -236,6 +258,52 @@ export function platformRefund(billing, charge, event) {
   if (!kind || (back && payment.refunded)) return none;
   if (back) payment.refunded = true;
   return { kind, paymentId: payment.id, cents: payment.cents ?? Math.round(payment.amount * 100) };
+}
+
+/**
+ * Bloqueio decidido pelo graao (varredura, fim da cortesia, cancelamento agendado). Apaga o cancelamento agendado.
+ * Um link que nunca foi pago continua valendo: pagar depois ainda libera a agência.
+ */
+export function blockAgency(billing, reason, now) {
+  const sub = billing.subscription;
+  const keep = sub?.status === 'Pending';
+  block(billing, reason, now);
+  if (keep) sub.status = 'Pending';
+  billing.cancelAt = '';
+  return { effect: 'blocked' };
+}
+
+/**
+ * Aplica o que o AbacatePay diz da assinatura atual quando o aviso não chegou (volta do cartão, varredura, botão Reler).
+ * `read`: { status: 'PENDING'|'TRIAL'|'ACTIVE'|'CANCELLED', subscriptionId, nextChargeAt, trialEndsAt }.
+ * Não lança pagamento: o dinheiro entra no livro só pelo aviso, que traz o id do pagamento.
+ */
+export function applyGatewayRead(billing, read, now) {
+  const sub = billing?.subscription;
+  if (!sub || ['Exempt', 'Courtesy'].includes(billing.status)) return { effect: 'ignored' };
+  const status = String(read?.status || '').toUpperCase();
+  const own = () => { if (read.subscriptionId) sub.subscriptionId = read.subscriptionId; };
+  if (status === 'TRIAL') {
+    if (billing.everPaid || billing.status === 'Active' || sub.status === 'Cancelled') return { effect: '' };
+    own();
+    startCardTrial(billing, sub, read.trialEndsAt || read.nextChargeAt, now);
+    return { effect: 'trial' };
+  }
+  if (status === 'ACTIVE') {
+    // Assinatura com teste: ACTIVE pode ser o teste vencido nas tentativas de cobrança. Quem decide é o aviso de pagamento.
+    if (sub.status === 'Cancelled' || (sub.trial && !billing.everPaid) || billing.status === 'Active') return { effect: '' };
+    own();
+    Object.assign(billing, { status: 'Active', everPaid: true, failures: [], blockedAt: '', blockedReason: '' });
+    sub.status = 'Active';
+    if (read.nextChargeAt) sub.nextChargeAt = iso(read.nextChargeAt, sub.nextChargeAt || '');
+    return { effect: 'active' };
+  }
+  if (status === 'CANCELLED') {
+    if (billing.status === 'PlanRequired') { sub.status = 'Cancelled'; return { effect: '' }; }
+    own();
+    return cancelled(billing, sub, {}, now);
+  }
+  return { effect: '' };
 }
 
 /** Primeira varredura: teste antigo com menos de 7 dias (ou sem data) ganha 7 dias a partir de agora. Devolve se mexeu. */
@@ -263,6 +331,7 @@ export function sweepDue(billing, now) {
     if (end <= t) return { action: billing.subscription ? 'check_gateway' : 'block_trial' };
   } else if (end + DAY <= t) return { action: 'check_gateway' };
   const left = end - t;
-  if (left > 0 && left <= 3 * DAY && !billing.warned?.trial && !billing.cancelAt) return { action: 'warn_trial', key: 'agency-trial-' + billing.trialEndsAt };
+  const key = 'agency-trial-' + billing.trialEndsAt;
+  if (left > 0 && left <= 3 * DAY && billing.warned?.trial !== key && !billing.cancelAt) return { action: 'warn_trial', key };
   return { action: '' };
 }

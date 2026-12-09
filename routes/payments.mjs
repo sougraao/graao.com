@@ -8,11 +8,11 @@ import { addTopup, disputeTopup, paidTopup, reverseTopup, walletLimits } from '.
 import { NEXT_ROUTE } from './next-route.mjs';
 
 export function createAbacatePayRoutes(deps) {
-  const { store, ready, error, abacate, access, payload, publicBase, listWorkspaces, loadAgency, changeAgency, agencyPayload, recordAudit, requireFiscal, retryPolicyOf, stamp, documentMail, mailSent, flushLater, grantOffer, grantEventTicket, grantLiveSuperchat, community } = deps;
+  const { store, ready, error, abacate, access, payload, publicBase, listWorkspaces, loadAgency, changeAgency, agencyPayload, recordAudit, requireFiscal, retryPolicyOf, stamp, documentMail, mailSent, flushLater, grantOffer, grantEventTicket, grantLiveSuperchat, community, onPlatformEvent } = deps;
   return async function abacatePayRoutes({ req, res, p, method, url, json }) {
     if (p.startsWith('/api/abacatepay/webhook/') && method === 'POST') {
       await ready;
-      return await abacate.handleWebhook({ req, url, json, listWorkspaces, changeAgency,
+      return await abacate.handleWebhook({ req, url, json, listWorkspaces, changeAgency, onPlatformEvent,
         onSubscription: async (agencyId, { accountId, effect, notify, name, plan, subscriptionId }) => {
           const twice = effect === 'duplicate';
           if (!notify && !twice) return;
