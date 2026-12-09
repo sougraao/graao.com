@@ -190,15 +190,18 @@ export function makeCommunity({ store, onEventJoin = null, onMemberJoin = null, 
     };
   }
 
+  // The community's photo (its cover from the Mídia Drive), or '' when it has none.
+  const coverOf = (state, group) => (group.coverFileId && state.files.find(file => file.id === group.coverFileId)?.data) || '';
+
   function groupHeader(state, group, data) {
-    const cover = group.coverFileId && state.files.find(file => file.id === group.coverFileId)?.data;
+    const cover = coverOf(state, group);
     return { id: group.id, name: group.name, slug: group.slug, description: group.description, cover: cover || '', visibility: group.visibility,
       welcome: group.welcome, memberPosts: group.memberPosts, channels: group.channels,
       access: group.access || 'free', plans: group.plans || [], trialDays: group.trialDays || 0, questions: group.questions || [], onboarding: group.onboarding || [],
       theme: group.theme || null, layout: group.layout || defaultLayout(),
       // Personality: groups saved before it read as today's look; related groups show only while active.
       style: group.style === 'nostalgic' ? 'nostalgic' : 'modern', pattern: group.pattern || 'none', discussionLayout: layoutOf(group), category: group.category || '',
-      related: (group.related || []).map(id => state.communities.find(row => row.id === id && row.active !== false)).filter(Boolean).map(row => ({ id: row.id, name: row.name })),
+      related: (group.related || []).map(id => state.communities.find(row => row.id === id && row.active !== false)).filter(Boolean).map(row => ({ id: row.id, name: row.name, cover: coverOf(state, row) })),
       createdAt: group.created || '', createdBy: state.profile?.name || '', testimonialCount: testimonialCount(data),
       // Groups saved before the Academia get its tab; it only shows while the academy has courses.
       // Groups saved before the Depoimentos get theirs hidden.
@@ -281,7 +284,7 @@ export function makeCommunity({ store, onEventJoin = null, onMemberJoin = null, 
   async function profileGroups(workspace, state, targetId, viewerId = '') {
     const doc = await load(workspace);
     const groups = state.communities.filter(group => group.active !== false && doc.groups[group.id]?.members?.[targetId]?.status === 'active')
-      .map(group => ({ id: group.id, name: group.name, common: Boolean(viewerId) && doc.groups[group.id].members[viewerId]?.status === 'active' }));
+      .map(group => ({ id: group.id, name: group.name, cover: coverOf(state, group), common: Boolean(viewerId) && doc.groups[group.id].members[viewerId]?.status === 'active' }));
     return { common: groups.some(group => group.common), groups };
   }
 

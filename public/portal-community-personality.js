@@ -67,7 +67,7 @@ export function relatedBlock(view) {
   const list = view.group.related || [];
   if (!list.length) return '';
   return `<h2>Comunidades relacionadas</h2><ul class="cp-cm-related">${list.map(row => `<li><button type="button" data-community="${h(row.id)}">
-    <span class="cp-cm-tile" aria-hidden="true">${h(initial(row.name))}</span><span>${h(row.name)}</span></button></li>`).join('')}</ul>`;
+    ${row.cover ? `<img class="cp-cm-tile" src="${h(row.cover)}" alt="">` : `<span class="cp-cm-tile" aria-hidden="true">${h(initial(row.name))}</span>`}<span>${h(row.name)}</span></button></li>`).join('')}</ul>`;
 }
 
 const quote = (row, now) => `<li class="cp-cm-quote">${avatar({ name: row.name, photo: row.photo }, 'sm')}

@@ -30,6 +30,16 @@ test('Profile page in a Nostálgico community: photo column, the "social" table 
   assert.doesNotMatch(profilePage(ana), /cp-profile-cols/, 'the Moderno page stays as it is');
 });
 
+test('Profile squares show the community photo, and the initial when there is none, in both styles', () => {
+  const png = 'data:image/png;base64,iVBORw0KGgo=';
+  const withPhoto = { ...ana, groups: [{ id: 'g1', name: 'Clube', common: true, cover: png }, { id: 'g2', name: 'Outro', common: false, cover: '' }] };
+  for (const html of [profilePage(withPhoto, { nostalgic: true }), profilePage(withPhoto)]) {
+    assert.equal(html.match(/<img [^>]*src="data:image\/png;base64,iVBORw0KGgo="/g)?.length, 1);
+    assert.match(html, />O<\/span>/, 'the initial of the community without a photo');
+    assert.doesNotMatch(html, />C<\/span>/, 'no initial over the photo');
+  }
+});
+
 test('My profile form: the account limits, wall choice, photo only with upload, and the delete warning', () => {
   const html = myProfileForm({ ...ana, mine: true, wallOpen: false, photoUpload: false }, { current: [{ communityId: 'g1', name: 'Clube', status: 'active' }], others: [] });
   for (const bit of ['name="name"', 'maxlength="80"', 'maxlength="120"', 'value="Corrida"', 'name="wallOpen"', 'Receber recados no meu perfil', 'data-portal-public="profile-delete"',

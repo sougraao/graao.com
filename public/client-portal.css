@@ -421,6 +421,7 @@
 .cp-switcher-list small{font-size:12px;font-weight:500;color:var(--portal-muted)}
 .cp-switcher-list svg{flex:none;color:var(--portal-muted)}
 .cp-switcher-tile{display:grid;place-items:center;flex:none;width:30px;height:30px;border-radius:9px;background:hsl(var(--tone,24) 62% 44%);color:#fff;font-weight:800;font-size:13px}
+img.cp-switcher-tile{object-fit:cover;background:var(--portal-border)}
 .cp-profile{display:grid;gap:18px;max-width:760px;margin:24px auto 40px}
 .cp-profile-back{justify-self:start;font-size:13px}
 .cp-profile-head{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:18px;align-items:start}

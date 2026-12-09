@@ -13,6 +13,10 @@ const monthYear = value => {
 const tones = [24, 200, 145, 280, 340, 45, 175, 225];
 const tone = name => tones[[...String(name || '')].reduce((sum, char) => (sum * 31 + char.charCodeAt(0)) % 9973, 7) % tones.length];
 const tile = name => `<span class="cp-switcher-tile" style="--tone:${tone(name)}" aria-hidden="true">${h(String(name || '').trim()[0]?.toUpperCase() || '?')}</span>`;
+// A community in a profile: its photo when it has one, otherwise the tile with its initial.
+const groupTile = (group, nostalgic = false) => group.cover
+  ? `<img class="${nostalgic ? 'cp-cm-tile' : 'cp-switcher-tile'}" src="${h(group.cover)}" alt="">`
+  : nostalgic ? `<span class="cp-cm-tile" aria-hidden="true">${h(String(group.name || '').trim()[0]?.toUpperCase() || '?')}</span>` : tile(group.name);
 const waiting = status => status === 'requested' || status === 'pending' ? '<small>aguardando aprovação</small>' : '';
 
 /** The member's own communities: this portal's open in place; another workspace's go through a single-use pass. */
@@ -49,7 +53,7 @@ function oldProfile(profile) {
       <section class="cp-public-card cp-profile-main"><h1 tabindex="-1">${h(profile.name)}</h1>${profile.headline ? `<p class="cp-profile-headline">${h(profile.headline)}</p>` : ''}
         ${rows.length ? `<h2>social</h2><dl class="cp-cm-ficha cp-profile-social">${rows.map(([term, value]) => `<div><dt>${term}</dt><dd>${value}</dd></div>`).join('')}</dl>` : ''}</section>
       ${groups.length ? `<section class="cp-public-card cp-cm-widget cp-profile-groups"><h2>Comunidades (${groups.length})</h2><ul class="cp-profile-grid">${groups.map(group => `<li>
-        <span class="cp-cm-tile" aria-hidden="true">${h(String(group.name || '').trim()[0]?.toUpperCase() || '?')}</span><span>${h(group.name)}</span>${group.common ? '<small>em comum</small>' : ''}</li>`).join('')}</ul></section>` : ''}
+        ${groupTile(group, true)}<span>${h(group.name)}</span>${group.common ? '<small>em comum</small>' : ''}</li>`).join('')}</ul></section>` : ''}
     </div></article>`;
 }
 
@@ -68,7 +72,7 @@ export function profilePage(profile, { nostalgic = false } = {}) {
         ${profile.link ? `<a class="cp-public-link cp-profile-link" href="${h(profile.link)}" target="_blank" rel="noopener nofollow ugc">${icon('link', 15)} ${h(profile.link.replace(/^https:\/\//i, ''))}</a>` : ''}</div>
       ${profile.mine ? '<a href="#perfil=eu" class="cp-public-ghost cp-profile-edit">Editar perfil</a>' : ''}</header>
     ${profile.interests?.length ? `<ul class="cp-profile-interests" aria-label="Interesses">${profile.interests.map(item => `<li class="cp-tag">${h(item)}</li>`).join('')}</ul>` : ''}
-    ${groups.length ? `<section class="cp-profile-groups"><h2>Comunidades</h2><ul>${groups.map(group => `<li>${tile(group.name)}<span>${h(group.name)}</span>${group.common ? '<span class="cp-tag cp-tag-ok">em comum</span>' : ''}</li>`).join('')}</ul></section>` : ''}
+    ${groups.length ? `<section class="cp-profile-groups"><h2>Comunidades</h2><ul>${groups.map(group => `<li>${groupTile(group)}<span>${h(group.name)}</span>${group.common ? '<span class="cp-tag cp-tag-ok">em comum</span>' : ''}</li>`).join('')}</ul></section>` : ''}
   </article>`;
 }
 

@@ -288,6 +288,20 @@ test('Deleting the profile clears the copies, and a new sign-in creates a new ac
   assert.notEqual(again.profileId, profileId);
 });
 
+test('A profile lists each community with its photo, and related communities carry theirs', async () => {
+  const community = makeCommunity({ store: createSqliteStore(':memory:') });
+  const s = blank(), png = 'data:image/png;base64,iVBORw0KGgo=';
+  const cover = execute(s, { type: 'save', key: 'files', data: { name: 'capa.png', data: png } });
+  const clube = execute(s, { type: 'save', key: 'communities', data: { name: 'Clube', visibility: 'public', coverFileId: cover } });
+  const corrida = execute(s, { type: 'save', key: 'communities', data: { name: 'Corrida', visibility: 'public', related: [clube] } });
+  const portal = { members: [{ id: 'ana', name: 'Ana', email: 'ana@x.test' }] };
+  for (const id of [clube, corrida]) await community.act('w', s, portal, { id: 'ana' }, id, { action: 'join' });
+  const { groups } = await community.profileGroups('w', s, 'ana', '');
+  assert.deepEqual(groups.map(row => [row.name, row.cover]), [['Clube', png], ['Corrida', '']]);
+  const view = await community.read('w', s, portal, { id: 'ana' }, corrida, {});
+  assert.deepEqual(view.group.related, [{ id: clube, name: 'Clube', cover: png }]);
+});
+
 test('Community payloads carry member ids for profile links, never for the team', async () => {
   const store = createSqliteStore(':memory:');
   const community = makeCommunity({ store });
@@ -308,7 +322,7 @@ test('Community payloads carry member ids for profile links, never for the team'
   assert.deepEqual(view.members.map(row => row.memberId), ['ana', 'bia']);
   assert.ok(view.leaderboard.top.length && view.leaderboard.top.every(row => ['ana', 'bia'].includes(row.memberId)));
   assert.deepEqual(view.testimonials.approved.map(row => row.memberId), ['bia']);
-  assert.deepEqual(await community.profileGroups('w', s, 'bia', 'ana'), { common: true, groups: [{ id, name: 'Clube', common: true }] });
+  assert.deepEqual(await community.profileGroups('w', s, 'bia', 'ana'), { common: true, groups: [{ id, name: 'Clube', cover: '', common: true }] });
 });
 
 const gone = 'Esta comunidade não está mais disponível.';

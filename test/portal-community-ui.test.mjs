@@ -5,6 +5,7 @@ import { defaultLayout, defaultTabs, withTestimonialsTab } from '../ui/community
 import { feedTab, filterFeed, relativeTime } from '../ui/portal-community-feed.js';
 import { academyTab } from '../ui/portal-community-academy.js';
 import { forumTopics, topicFromHash } from '../ui/portal-community-forum.js';
+import { relatedBlock } from '../ui/portal-community-personality.js';
 
 const NOW = Date.parse('2026-11-23T12:00:00Z');
 const ago = ms => new Date(NOW - ms).toISOString();
@@ -233,6 +234,14 @@ test('Nostalgic page: band, ficha, counters, luck, member grid, related and test
     'data-widget="testimonials"', 'Amo esta turma', 'data-cm-public="invite"', 'Membro desde', 'cp-cm-grid']) assert.ok(html.includes(bit), bit);
   assert.match(html, /cp-cm-count">3</, 'members counter');
   assert.match(html, /<h1 tabindex="-1">Clube<\/h1>/);
+});
+
+test('Related communities show their photo in the square, and the initial when there is none', () => {
+  const view = nostalgic();
+  view.group.related = [{ id: 'g2', name: 'Tráfego Pago', cover: 'data:image/png;base64,iVBORw0KGgo=' }, { id: 'g3', name: 'Vendas', cover: '' }];
+  const html = relatedBlock(view);
+  assert.match(html, /data-community="g2">\s*<img class="cp-cm-tile" src="data:image\/png;base64,iVBORw0KGgo=" alt="">/);
+  assert.match(html, /data-community="g3">\s*<span class="cp-cm-tile"[^>]*>V<\/span>/);
 });
 
 test('Luck shows only on the discussion list', () => {
