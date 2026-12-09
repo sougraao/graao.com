@@ -1,0 +1,61 @@
+// Roteiro de prints do artigo agencia/plano-do-graao. A Agência Demo é a agência do graao (não paga plano), então
+// as telas de plano aparecem com respostas simuladas: o portão é montado com o código de ui/verify.js e uma API de
+// mentira, e Plano e cobrança lê uma cobrança de exemplo pelo page.route. Nada vai ao AbacatePay.
+const DAY = 86400000;
+const tudoCabe = { Starter: [], Growth: [], 'Agency Pro': [] };
+const base = { everPaid: false, blockedReason: '', fit: tudoCabe, pending: null, payments: [], subscription: null, plan: '', effectivePlan: null,
+  trialEndsAt: '', nextChargeAt: '', cancelAt: '', daysLeft: null, courtesy: null, phone: '•••• 5678' };
+
+// Monta o portão por cima da Agência Demo. `passo` diz a tela: escolha, espera ou bloqueio.
+const portao = (page, { codigo, cobranca, voltando = false }) => page.evaluate(async ({ codigo, cobranca, voltando }) => {
+  window.__portao?.close();
+  history.replaceState(null, '', location.pathname + (voltando ? '?assinatura=ok' : '') + location.hash);
+  const { mountGate } = await import('/verify.js');
+  const api = async path => path === '/api/billing/agency' ? cobranca : { url: '#' };
+  window.__portao = mountGate(document.body, { code: codigo, error: '', api, onDone: () => {}, go: () => {} });
+  await new Promise(ok => setTimeout(ok, 300));
+}, { codigo, cobranca, voltando });
+
+const emTeste = () => {
+  const fim = new Date(Date.now() + 12 * DAY).toISOString();
+  return { ...base, status: 'Trial', plan: 'Growth', effectivePlan: 'Growth', trialEndsAt: fim, nextChargeAt: fim, daysLeft: 12,
+    subscription: { status: 'Trial', planId: '', nextChargeAt: fim, cancelAt: '' }, fit: { Starter: ['subaccounts:2'], Growth: [], 'Agency Pro': [] } };
+};
+
+export default {
+  grupo: 'agencia',
+  artigo: 'plano-do-graao',
+  subconta: 'Clínica Sorriso Leve',
+  rota: '#agency/dashboard',
+  passos: [
+    { nome: 'escolha-o-plano', acao: page => portao(page, { codigo: 'PLAN_REQUIRED', cobranca: { ...base, status: 'PlanRequired' } }),
+      destacar: '.vf-gate .pl-choices' },
+    { nome: 'cadastrar-cartao', destacar: '.vf-gate [data-vf-plan-go]' },
+    { nome: 'confirmando', acao: page => portao(page, { codigo: 'PLAN_REQUIRED', voltando: true,
+      cobranca: { ...base, status: 'PlanRequired', plan: 'Growth', pending: { plan: 'Growth', url: '#', trial: true }, subscription: { status: 'Pending' } } }),
+      destacar: '.vf-gate .vf-card' },
+    { nome: 'plano-e-cobranca', acao: async page => {
+      await page.evaluate(() => { window.__portao?.close(); history.replaceState(null, '', location.pathname + location.hash); });
+      const cobranca = emTeste();
+      await page.route('**/api/billing/agency', route => route.fulfill({ contentType: 'application/json', body: JSON.stringify(cobranca) }));
+      await page.evaluate(() => { location.hash = '#agency/settings/billing'; });
+      await page.locator('main .pl-status').waitFor();
+    }, destacar: 'main .pl-page' },
+    { nome: 'mudar-de-plano', acao: async page => {
+      await page.locator('main [data-ag="plan-choose"]').click();
+      await page.locator('main form[data-ag-form="plan-change"]').waitFor();
+      await page.locator('main form[data-ag-form="plan-change"] input[value="Agency Pro"]').check({ force: true });
+      await page.locator('main form[data-ag-form="plan-change"]').scrollIntoViewIfNeeded();
+    }, destacar: 'main form[data-ag-form="plan-change"]' },
+    { nome: 'cancelar', acao: async page => {
+      await page.locator('main [data-ag="plan-choose-close"]').click();
+      await page.locator('main [data-ag="plan-cancel"]').click();
+      await page.locator('dialog[open]').waitFor();
+    }, destacar: 'dialog[open]' },
+    { nome: 'agencia-bloqueada', acao: async page => {
+      await page.keyboard.press('Escape');
+      await page.evaluate(() => { location.hash = '#agency/dashboard'; });
+      await portao(page, { codigo: 'AGENCY_BLOCKED', cobranca: { ...base, status: 'Blocked', blockedReason: 'payment_failed', everPaid: true, plan: 'Growth' } });
+    }, destacar: '.vf-gate .vf-card' }
+  ]
+};
