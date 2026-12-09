@@ -69,7 +69,7 @@ export function themeMode(theme, mode) {
  *  on the title bar (the main color 15% over the box), the darkest place it sits on in a light theme, the lightest in a dark one. */
 function nostalgicLink(theme) {
   const t = tokensOf(theme), bar = mixColor(t.surface, t.primary, 0.15);
-  return readable(mixColor(t.font, t.primary, 0.72), luminance(t.surface) < 0.2 ? '#ffffff' : '#000000', bar);
+  return readable(mixColor(t.font, t.primary, 0.82), luminance(t.surface) < 0.2 ? '#ffffff' : '#000000', bar);
 }
 
 /** The theme's main color as text (links, the active icon): darkened or lightened only as far as it needs to be read. */

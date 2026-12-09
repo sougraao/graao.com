@@ -1,7 +1,16 @@
 // Roteiro de prints do artigo cursos/personalidade-da-comunidade. Na Academia Pulso Forte, cria três comunidades e
 // alguns membros com tópicos e respostas, troca o Clube Pulso Forte para o estilo Nostálgico no editor, mostra a página
-// no portal pelos olhos de uma aluna, o depoimento que ela escreve e a aprovação na aba Moderação.
+// no portal pelos olhos de uma aluna, o depoimento que ela escreve, a aprovação na aba Moderação e os cursos da Academia
+// no mesmo visual. As capas são desenhos
+// da Agência Demo em roteiros/arquivos.
+import { readFileSync } from 'node:fs';
+import { correioSimulado } from './correio-simulado.mjs';
+
+// Os membros entram pelo link que chega ao e-mail (o envio é simulado): só ele liga a conta única.
+const correio = correioSimulado();
+
 let comunidade = '', aluna = '';
+const capa = arquivo => 'data:image/jpeg;base64,' + readFileSync(new URL(`./arquivos/${arquivo}`, import.meta.url)).toString('base64');
 const subconta = page => new URL(page.url()).searchParams.get('workspace');
 const origem = page => new URL(page.url()).origin;
 
@@ -15,11 +24,16 @@ async function chamar(base, caminho, corpo, cookie) {
 async function semear(page) {
   const base = origem(page), ws = subconta(page), portal = `/api/client-portal/${ws}`;
   const salvar = async data => (await chamar(base, `/api/action?workspace=${ws}`, { type: 'save', key: 'communities', data })).corpo.id;
-  const convite = async (email, name) => (await chamar(base, `${portal}/admin`, { action: 'invite', email, name })).corpo.accessPath;
+  const midia = async arquivo => (await chamar(base, `/api/action?workspace=${ws}`, { type: 'save', key: 'files', data: { name: arquivo, data: capa(arquivo) } })).corpo.id;
+  const convite = async (email, name) => { await chamar(base, `${portal}/admin`, { action: 'invite', email, name, sendEmail: true }); return correio.ultimoLink(); };
   const entrar = async (email, name) => (await chamar(base, `${portal}/exchange`, { token: (await convite(email, name)).split('#access=')[1] })).cookie.split(';')[0];
   const agir = (grupo, corpo, cookie) => chamar(base, `${portal}/community/${grupo}`, corpo, cookie);
-  comunidade = await salvar({ name: 'Clube Pulso Forte', visibility: 'public', description: 'Treinos, dúvidas e desafios do mês com quem treina na Pulso Forte.' });
-  await salvar({ name: 'Corrida de Rua', visibility: 'public', description: 'Planilhas, provas e treinos longos de domingo.' });
+  const curso = async data => (await chamar(base, `/api/action?workspace=${ws}`, { type: 'save', key: 'courses', data: { active: true, ...data } })).corpo.id;
+  const aulas = titulos => [{ title: 'Módulo 1', lessons: titulos.map(title => ({ title, kind: 'text', body: 'Conteúdo da aula.' })) }];
+  const cursos = [await curso({ name: 'Primeiros 5 km', description: 'Do zero aos 5 km em oito semanas, com três treinos curtos por semana.', coverFileId: await midia('capa-corrida-de-domingo.jpg'), modules: aulas(['Como começar', 'Respiração', 'O primeiro trote']) }),
+    await curso({ name: 'Alongamento pós-treino', description: 'Dez minutos para soltar o corpo depois do treino.', modules: aulas(['Pernas', 'Costas']) })];
+  comunidade = await salvar({ name: 'Clube Pulso Forte', visibility: 'public', academy: { courses: cursos.map(courseId => ({ courseId })) }, coverFileId: await midia('capa-clube-pulso-forte.jpg'), description: 'Treinos, dúvidas e desafios do mês com quem treina na Pulso Forte.' });
+  await salvar({ name: 'Corrida de Rua', visibility: 'public', coverFileId: await midia('capa-corrida-de-domingo.jpg'), description: 'Planilhas, provas e treinos longos de domingo.' });
   await salvar({ name: 'Receitas Fit', visibility: 'public', description: 'Pratos rápidos para antes e depois do treino.' });
   const pessoas = [['bia@exemplo.test', 'Bia Ramos'], ['caio@exemplo.test', 'Caio Lima'], ['duda@exemplo.test', 'Duda Alves'], ['edu@exemplo.test', 'Edu Prado'], ['fe@exemplo.test', 'Fê Costa']];
   const cookies = {};
@@ -50,6 +64,7 @@ export default {
   artigo: 'personalidade-da-comunidade',
   subconta: 'Academia Pulso Forte',
   rota: '#memberships',
+  servidor: { portalOptions: correio.opcoes },
   passos: [
     { nome: 'estilo-e-tema', acao: async page => {
       await semear(page);
@@ -87,5 +102,10 @@ export default {
       await page.locator('[data-cm="tab"][data-id="moderation"]').click();
       await page.locator('[data-cm="mod-testimonial"]').first().waitFor();
     }, destacar: '[data-cm="mod-testimonial"][data-act="approve"]' },
+    { nome: 'academia-no-portal', acao: async page => {
+      await page.goto(aluna.replace(/#access=[^&]*&/, '#'), { waitUntil: 'networkidle' });
+      await page.locator('.cp-cm-nav [data-cm-public="tab"][data-value="academy"]').click();
+      await page.locator('.cp-cm-courses').waitFor();
+    } },
   ],
 };

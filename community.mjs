@@ -107,9 +107,15 @@ const ranked = (group, groupId, activity, mutate) => doc => {
   return result;
 };
 
-export function makeCommunity({ store, onEventJoin = null, onMemberJoin = null, onActivity = null }) {
+export function makeCommunity({ store, onEventJoin = null, onMemberJoin = null, onActivity = null, onMembership = null }) {
   // Workflows (T.1): posts, comments, join requests and lost access, after the change is saved.
   const announce = async (workspace, groupId, rows) => { for (const row of rows) await onActivity?.(workspace, { groupId, ...row }); };
+  // A member joined, asked, left, paid or was moved by the team: the index of their account follows (never blocks the action).
+  // All the members of one change go together, so a bulk add reads the sub-account once.
+  const membershipChanged = async (workspace, memberIds) => {
+    const ids = [...new Set(memberIds)].filter(Boolean);
+    if (ids.length) await Promise.resolve(onMembership?.(workspace, ids)).catch(problem => console.error(`Community membership index (${workspace}): ${problem.message}`));
+  };
   const docId = workspace => `community-${workspace}`;
   async function load(workspace) {
     try { return await store.load(docId(workspace)); }
@@ -126,15 +132,16 @@ export function makeCommunity({ store, onEventJoin = null, onMemberJoin = null, 
   }
   const groupOf = (state, id) => state.communities.find(row => row.id === id && row.active !== false) || fail('Comunidade não encontrada.', 404);
   const people = portal => new Map((portal?.members || []).map(member => [member.id, member]));
-  // Display names of the portal members, plus their photo (the team account photo, when there is one).
+  // Display names of the portal members, plus their photo: the member account copy (`display`) when there is one, else the
+  // registration name and the team account photo.
   const nameBook = portal => {
     const rows = people(portal);
-    return Object.assign(new Map([...rows].map(([id, row]) => [id, displayName(row)])), { photoOf: id => rows.get(id)?.photo || '' });
+    return Object.assign(new Map([...rows].map(([id, row]) => [id, row.display?.name || displayName(row)])), { photoOf: id => rows.get(id)?.display?.photo || rows.get(id)?.photo || '' });
   };
 
   function postView(state, group, data, post, viewer, names, levels, badges = new Map()) {
     const person = id => id === 'staff' ? { name: state.profile.name, staff: true, level: 0, badges: [] }
-      : { name: names.get(id) || 'Membro', photo: names.photoOf?.(id) || '', staff: false, level: levels.get(id) || 1, badges: badgeLabels(badges.get(id)) };
+      : { memberId: id, name: names.get(id) || 'Membro', photo: names.photoOf?.(id) || '', staff: false, level: levels.get(id) || 1, badges: badgeLabels(badges.get(id)) };
     const author = person(post.authorId);
     const moderator = viewer === 'staff' || data.members[viewer]?.role === 'moderator';
     const seeComment = comment => !comment.held || moderator || comment.authorId === viewer;
@@ -177,21 +184,24 @@ export function makeCommunity({ store, onEventJoin = null, onMemberJoin = null, 
         share: Math.round(active.filter(id => levelOf(all.get(id) || 0) === index + 1).length / total * 100) })),
       top: active.map(id => ({ id, name: names.get(id) || 'Membro', photo: names.photoOf?.(id) || '', points: recent.get(id) || 0, level: levelOf(all.get(id) || 0) }))
         .filter(row => row.points > 0).sort((a, b) => b.points - a.points || a.name.localeCompare(b.name)).slice(0, 10)
-        .map(({ id, ...row }) => row),
+        .map(({ id, ...row }) => ({ memberId: id, ...row })),
       me: data.members[viewer] ? (() => { const mine = all.get(viewer) || 0, level = levelOf(mine);
         return { points: mine, level, next: levelThresholds[level] === undefined ? null : levelThresholds[level] - mine }; })() : null
     };
   }
 
+  // The community's photo (its cover from the Mídia Drive), or '' when it has none.
+  const coverOf = (state, group) => (group.coverFileId && state.files.find(file => file.id === group.coverFileId)?.data) || '';
+
   function groupHeader(state, group, data) {
-    const cover = group.coverFileId && state.files.find(file => file.id === group.coverFileId)?.data;
+    const cover = coverOf(state, group);
     return { id: group.id, name: group.name, slug: group.slug, description: group.description, cover: cover || '', visibility: group.visibility,
       welcome: group.welcome, memberPosts: group.memberPosts, channels: group.channels,
       access: group.access || 'free', plans: group.plans || [], trialDays: group.trialDays || 0, questions: group.questions || [], onboarding: group.onboarding || [],
       theme: group.theme || null, layout: group.layout || defaultLayout(),
       // Personality: groups saved before it read as today's look; related groups show only while active.
       style: group.style === 'nostalgic' ? 'nostalgic' : 'modern', pattern: group.pattern || 'none', discussionLayout: layoutOf(group), category: group.category || '',
-      related: (group.related || []).map(id => state.communities.find(row => row.id === id && row.active !== false)).filter(Boolean).map(row => ({ id: row.id, name: row.name })),
+      related: (group.related || []).map(id => state.communities.find(row => row.id === id && row.active !== false)).filter(Boolean).map(row => ({ id: row.id, name: row.name, cover: coverOf(state, row) })),
       createdAt: group.created || '', createdBy: state.profile?.name || '', testimonialCount: testimonialCount(data),
       // Groups saved before the Academia get its tab; it only shows while the academy has courses.
       // Groups saved before the Depoimentos get theirs hidden.
@@ -232,7 +242,7 @@ export function makeCommunity({ store, onEventJoin = null, onMemberJoin = null, 
     const testimonials = testimonialsView(data, names, member.id, { moderator: membership?.status === 'active' && membership.role === 'moderator' });
     return { ...view, luck, moderators, testimonials, posts: feed(state, group, data, member.id, names, channelId), events: eventsOf(state, group, data, member.id, names), live: liveBanner(state, data),
       members: Object.entries(data.members).filter(([, row]) => row.status === 'active')
-        .map(([id, row]) => ({ name: names.get(id) || 'Membro', photo: names.photoOf?.(id) || '', role: row.role, joinedAt: row.joinedAt, level: levelOf(scores(group, data).get(id) || 0), badges: badgeLabels(badges.get(id)) }))
+        .map(([id, row]) => ({ memberId: id, name: names.get(id) || 'Membro', photo: names.photoOf?.(id) || '', role: row.role, joinedAt: row.joinedAt, level: levelOf(scores(group, data).get(id) || 0), badges: badgeLabels(badges.get(id)) }))
         .sort((a, b) => a.name.localeCompare(b.name)),
       leaderboard: leaderboard(group, data, names, member.id, ['7', '30', 'all'].includes(period) ? period : '30'),
       // All three periods at once: the portal switches between them without asking again.
@@ -258,6 +268,30 @@ export function makeCommunity({ store, onEventJoin = null, onMemberJoin = null, 
     const givenNames = portal => new Map([...people(portal)].map(([memberId, row]) => [memberId, row.name || '']));
     const testimonials = quotes && directory ? visitorTestimonials(data, givenNames(await directory())) : [];
     return { id, name, description, cover, visibility, access, trialDays, theme, memberCount, postCount, style, pattern, category, testimonials };
+  }
+
+  // The member's rows for the account index: each active community where they are in, asked to enter or have a plan
+  // invoice waiting.
+  async function membershipRows(workspace, state, memberId) {
+    return (await membershipIndex(workspace, state, [memberId])).get(memberId);
+  }
+  // The rows of several members at once (one read of the communities), by member id.
+  async function membershipIndex(workspace, state, memberIds) {
+    const doc = await load(workspace);
+    return new Map(memberIds.map(memberId => [memberId, state.communities.filter(group => group.active !== false).flatMap(group => {
+      const row = doc.groups[group.id]?.members?.[memberId];
+      const status = row?.status === 'active' || row?.status === 'requested' ? row.status : row && row.status !== 'banned' && (row.status === 'pending' || row.pendingInvoiceId) ? 'pending' : '';
+      return status ? [{ workspaceId: workspace, communityId: group.id, memberId, status, communityName: group.name, workspaceName: state.profile?.name || '', joinedAt: row.joinedAt || '' }] : [];
+    })]));
+  }
+
+  // The communities of this workspace a member is active in (what their profile lists), each marked `common` when the
+  // viewer is active there too.
+  async function profileGroups(workspace, state, targetId, viewerId = '') {
+    const doc = await load(workspace);
+    const groups = state.communities.filter(group => group.active !== false && doc.groups[group.id]?.members?.[targetId]?.status === 'active')
+      .map(group => ({ id: group.id, name: group.name, cover: coverOf(state, group), common: Boolean(viewerId) && doc.groups[group.id].members[viewerId]?.status === 'active' }));
+    return { common: groups.some(group => group.common), groups };
   }
 
   async function read(workspace, state, portal, member, groupId, options) {
@@ -399,6 +433,7 @@ export function makeCommunity({ store, onEventJoin = null, onMemberJoin = null, 
     if (joined) await onEventJoin?.(workspace, joined);
     if (welcomed) await onMemberJoin?.(workspace, { groupId, memberId: member.id });
     await announce(workspace, groupId, activity);
+    if (action === 'join' || action === 'leave') await membershipChanged(workspace, [member.id]);
     return result;
   }
 
@@ -421,6 +456,7 @@ export function makeCommunity({ store, onEventJoin = null, onMemberJoin = null, 
       if (!row) data.members[memberId] = { role: 'member', status: 'pending', joinedAt: new Date().toISOString(), answers, pendingInvoiceId: invoiceId };
       else row.pendingInvoiceId = invoiceId;
     });
+    await membershipChanged(workspace, [memberId]);
   }
   async function grantPlan(workspace, state, { communityId, planId, memberId }, invoiceId = '') {
     const group = state.communities.find(row => row.id === communityId), plan = group?.plans?.find(row => row.id === planId);
@@ -434,6 +470,7 @@ export function makeCommunity({ store, onEventJoin = null, onMemberJoin = null, 
       data.members[memberId] = row;
     });
     if (opened) await onMemberJoin?.(workspace, { groupId: communityId, memberId });
+    await membershipChanged(workspace, [memberId]);
     return true;
   }
 
@@ -626,6 +663,8 @@ export function makeCommunity({ store, onEventJoin = null, onMemberJoin = null, 
     for (const row of added) await onEventJoin?.(workspace, row);
     for (const memberId of welcome) await onMemberJoin?.(workspace, { groupId, memberId });
     await announce(workspace, groupId, activity);
+    if (['member', 'remove'].includes(input.action)) await membershipChanged(workspace, [input.memberId]);
+    if (input.action === 'add') await membershipChanged(workspace, welcome);
     return result;
   }
 
@@ -641,6 +680,7 @@ export function makeCommunity({ store, onEventJoin = null, onMemberJoin = null, 
       }
     });
     for (const groupId of opened) await onMemberJoin?.(workspace, { groupId, memberId });
+    if (opened.length) await membershipChanged(workspace, [memberId]);
     return opened;
   }
 
@@ -656,6 +696,7 @@ export function makeCommunity({ store, onEventJoin = null, onMemberJoin = null, 
       }
     });
     for (const id of revoked) await announce(workspace, id, [{ event: 'revoked', memberId, reason: 'workflow' }]);
+    if (removed.length) await membershipChanged(workspace, [memberId]);
     return removed;
   }
 
@@ -715,5 +756,5 @@ export function makeCommunity({ store, onEventJoin = null, onMemberJoin = null, 
     return outcome;
   }
 
-  return { home, preview, read, includedCourses, act, admin, enroll, unenroll, grantPoints, channelAccess, registerEvent, reserve, markPending, grantTicket, dueReminders, reservePlan, markPlanPending, grantPlan, dueNewsletters };
+  return { home, preview, read, includedCourses, act, admin, enroll, unenroll, grantPoints, channelAccess, registerEvent, reserve, markPending, grantTicket, dueReminders, reservePlan, markPlanPending, grantPlan, dueNewsletters, membershipRows, membershipIndex, profileGroups };
 }
