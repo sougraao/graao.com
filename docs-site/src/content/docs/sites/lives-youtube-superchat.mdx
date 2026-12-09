@@ -1,7 +1,7 @@
 ---
 title: Transmissões ao vivo no YouTube, SuperChat PIX e QR Code na tela
 description: Crie um estúdio de live dentro da subconta para transmitir no YouTube, receber SuperChats via PIX, personalizar som/voz e visual no OBS e ativar metas, ranking, enquetes, sorteios e vitrine.
-modulo: sites
+modulo: lives
 sidebar:
   order: 4
   badge: { text: Novo, variant: tip }
@@ -12,7 +12,7 @@ import Print from '../../../components/Print.astro';
 import Requisitos from '../../../components/Requisitos.astro';
 import Automacao from '../../../components/Automacao.astro';
 
-Em **Sites → Lives**, cada subconta conta com um estúdio completo para transmissões do **YouTube**, recebimento de **SuperChats por PIX**, **editor visual e de áudio em tempo real para OBS Studio** e módulos interativos de **Barra de Meta**, **Top Apoiadores**, **Enquete ao vivo**, **Sorteio** e **Vitrine de Produtos/Ofertas**.
+Em **Lives**, no menu da subconta, você tem um estúdio completo para transmissões do **YouTube**, recebimento de **SuperChats por PIX**, **editor visual e de áudio em tempo real para OBS Studio** e módulos interativos de **Barra de Meta**, **Top Apoiadores**, **Enquete ao vivo**, **Sorteio** e **Vitrine de Produtos/Ofertas**.
 
 <Requisitos permissao="Acesso ao módulo Lives na subconta" />
 
@@ -20,11 +20,11 @@ Em **Sites → Lives**, cada subconta conta com um estúdio completo para transm
 
 <Steps>
 
-1. No menu da subconta, abra **Sites**, entre na aba **Lives** e clique em **Nova live**. Informe o título, a URL ou ID da live no YouTube e o valor mínimo do SuperChat.
+1. No menu da subconta, abra **Lives**, logo abaixo de **Sites**, e clique em **Nova live**. Informe o título, a URL ou ID da live no YouTube e o valor mínimo do SuperChat.
 
-   <Print src="docs/sites/lives-youtube-superchat/01-lives.eb00a173.webp" alt="Aba Lives em Sites, ainda sem lives, com o botão Nova live em destaque." />
+   <Print src="docs/sites/lives-youtube-superchat/01-lives.6f84c30a.webp" alt="Página Lives aberta pelo menu da subconta, ainda sem lives, com o botão Nova live em destaque." />
 
-   <Print src="docs/sites/lives-youtube-superchat/02-nova-live.aeb2be53.webp" alt="Janela Nova live no YouTube com o título, o link da live, o apresentador e o SuperChat mínimo preenchidos." />
+   <Print src="docs/sites/lives-youtube-superchat/02-nova-live.d3006004.webp" alt="Janela Nova live no YouTube com o título, o link da live, o apresentador e o SuperChat mínimo preenchidos." />
 
 2. Na aba **YouTube & Transmissão**, confira a prévia do player incorporado, copie o link público (`/ao-vivo/...`) e conecte o **AbacatePay** em **Configurações → AbacatePay** para receber SuperChats por PIX (cada envio cria ou marca o contato no CRM com a tag `live-superchat`).
 
@@ -74,6 +74,9 @@ E a ação **Mostrar alerta na live** coloca uma mensagem na tela do OBS de uma 
 <Automacao gatilhos={['SuperChat recebido na live', 'Meta da live atingida', 'Live começou ou terminou']} acoes={['Mostrar alerta na live']} />
 
 ## Perguntas frequentes
+
+**Onde ficaram as Lives que estavam em Sites?**
+Saíram de **Sites** e ganharam item próprio no menu da subconta, logo abaixo de **Sites**. Links antigos para a aba Lives de Sites ou para o estúdio de uma live continuam funcionando e abrem a página nova.
 
 **Quem envia um SuperChat entra no CRM da subconta?**
 Sim. Todo SuperChat pago ou manual com e-mail localiza ou cria o contato em **Contatos** com a tag `live-superchat`.
