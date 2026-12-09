@@ -327,8 +327,11 @@ test('Nostalgic band takes the place of the portal top: it carries Sair, and the
   const band = communityPage(nostalgic(), ui, NOW).match(/<header class="cp-cm-band">[\s\S]*?<\/header>/)[0];
   assert.match(band, /<button type="button" class="cp-public-link cp-cm-out" data-portal-public="logout">Sair<\/button>/);
   assert.doesNotMatch(communityPage(makeView(), ui, NOW), /data-portal-public="logout"/, 'the modern page keeps the portal top with its own Sair');
-  // The visitor page has no Sair to lose: the top only repeated the sub-account's name above the community.
-  assert.match(readFileSync(new URL('../ui/portal-community.css', import.meta.url), 'utf8'), /\.cp-public-shell:has\(\.cp-cm-band,\.cp-cm-visit\)>\.cp-public-header\{display:none\}/);
+  // The visitor page has no Sair to lose: the top only repeated the sub-account's name above the community. A page
+  // opened from a Nostálgico community (profile, course) keeps it away too, so "Meu perfil" in the band never brings
+  // it back; those pages lead back with Voltar.
+  assert.match(readFileSync(new URL('../ui/portal-community.css', import.meta.url), 'utf8'),
+    /\.cp-public-shell:has\(\.cp-cm-band,\.cp-cm-visit,\.cp-cm-solo\[data-style="nostalgic"\]\)>\.cp-public-header\{display:none\}/);
 });
 
 test('A page opened from a community (profile, course) keeps its style and pattern', () => {

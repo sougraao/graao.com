@@ -361,8 +361,8 @@ body.cp-cm-on:has(.cp-cm[data-style="nostalgic"]){background-color:color-mix(in 
 .cp-cm .cp-cm-band strong{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--c-text);font-size:15px;font-weight:600}
 .cp-cm .cp-cm-band button:focus-visible{outline-color:var(--cm-primary)}
 .cp-cm[data-style="nostalgic"] .cp-cm-band .cp-cm-me{margin-left:auto;gap:14px}
-/* A faixa toma o lugar do topo do portal (o topo some e o Sair vai para a faixa); na página de visitante o topo só repetia o nome da subconta. */
-.cp-public-shell:has(.cp-cm-band,.cp-cm-visit)>.cp-public-header{display:none}
+/* A faixa toma o lugar do topo do portal (o topo some e o Sair vai para a faixa); na página de visitante o topo só repetia o nome da subconta; no perfil e no curso abertos de uma comunidade Nostálgica ele também não volta. */
+.cp-public-shell:has(.cp-cm-band,.cp-cm-visit,.cp-cm-solo[data-style="nostalgic"])>.cp-public-header{display:none}
 .cp-cm .cp-cm-band .cp-cm-out{flex:none;margin-left:auto;color:var(--nk-ink,var(--cm-primary));font-size:13px;font-weight:600}
 .cp-cm .cp-cm-band .cp-cm-me~.cp-cm-out{margin-left:0}
 
