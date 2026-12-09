@@ -222,6 +222,22 @@ export function moderationTab(c, data) {
     ${testimonialQueue(zone, data.testimonials || [])}`;
 }
 
+// Painel Perfis (etapa 3), below the cards of the communities list: scraps and testimonials on the members' walls that
+// the moderation held or the members reported. Only the team sees it; community moderators have no power over profiles.
+export function profilesPanel(items, { zone } = {}) {
+  const button = (row, act, label, kind) => `<button type="button" class="${kind}" data-cm="wall-mod" data-act="${act}" data-owner="${h(row.ownerId)}" data-kind="${h(row.kind)}" data-id="${h(row.id)}">${label}</button>`;
+  return `<div class="cm-panel cm-profiles"><div class="cm-panel-head"><h2>Perfis</h2></div>
+    <p class="co-hint">Recados e depoimentos retidos pela moderação ou denunciados pelos membros.</p>
+    ${items.length ? `<ul class="ca-queue">${items.map(row => `<li class="cm-post">
+      <header><div><strong>${h(row.author)}</strong> <small><span>${row.kind === 'scrap' ? 'Recado' : 'Depoimento'}</span> <span>no perfil de</span> <b>${h(row.owner)}</b> · ${h(fmt(row.created, zone, true))}</small>
+        <p>${row.held ? `<span class="badge gold">Precisa de avaliação</span> <small class="co-hint">${h(row.held)}</small>` : ''}${row.reports.length ? ` <span class="badge red">${row.reports.length} ${row.reports.length === 1 ? 'denúncia' : 'denúncias'}</span>` : ''}</p></div></header>
+      <p class="cm-body">${h(row.body)}</p>
+      ${row.reports.length ? `<ul class="ca-reports">${row.reports.map(report => `<li><b>${h(report.name)}</b>: ${h(report.reason || 'sem motivo')}</li>`).join('')}</ul>` : ''}
+      <div class="cm-row-actions">${button(row, 'release', 'Liberar', 'primary')}
+        ${button(row, 'delete', `${icon('trash', 15)} Apagar`, 'danger plain')}</div></li>`).join('')}</ul>`
+      : '<p class="co-hint">Nenhum recado ou depoimento para revisar.</p>'}</div>`;
+}
+
 // Testimonials waiting: the team (or a moderator in the portal) approves or declines each one; a published one can be removed.
 function testimonialQueue(zone, list) {
   const waiting = list.filter(row => row.status === 'pending'), published = list.filter(row => row.status === 'approved');

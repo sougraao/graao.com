@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { moderationTab, personalityInput, readSettings, settingsSections } from '../ui/community-admin.js';
+import { moderationTab, personalityInput, profilesPanel, readSettings, settingsSections } from '../ui/community-admin.js';
+import es from '../ui/locales/es.js';
 import { themePresets, themeTokens } from '../ui/community-data.js';
 
 const others = [{ id: 'g1', name: 'Clube', active: true }, { id: 'g2', name: 'Vizinha', active: true }, { id: 'g3', name: 'Parada', active: false }];
@@ -117,4 +118,28 @@ test('readSettings sends the personality fields', () => {
   const out = readSettings(form);
   assert.deepEqual({ style: out.style, pattern: out.pattern, discussionLayout: out.discussionLayout, category: out.category, luck: out.luck, related: out.related },
     { style: 'nostalgic', pattern: 'dots', discussionLayout: 'forum', category: 'Música', luck: { enabled: true, phrases: ['Um', 'Dois'] }, related: ['g2', 'g3'] });
+});
+
+test('Perfis panel lists each held or reported item with Liberar and Apagar, and says when there is nothing to review', () => {
+  const html = profilesPanel([
+    { ownerId: 'm1', owner: 'Ana', kind: 'scrap', id: 's1', author: 'Bia', body: 'um <b>golpe</b>', created: '2026-12-09T12:00:00.000Z', held: 'Palavra-chave: golpe', reports: [] },
+    { ownerId: 'm1', owner: 'Ana', kind: 'testimonial', id: 't1', author: 'Duda', body: 'Oi', created: '2026-12-09T11:00:00.000Z', held: '', reports: [{ name: 'Caio', reason: 'chato' }] }
+  ], { zone: 'America/Sao_Paulo' });
+  assert.match(html, /<h2>Perfis<\/h2>/);
+  assert.match(html, /Recados e depoimentos retidos pela moderação ou denunciados pelos membros\./);
+  assert.match(html, /um &lt;b&gt;golpe&lt;\/b&gt;/);
+  assert.doesNotMatch(html, /<b>golpe<\/b>/);
+  assert.match(html, /<span>Recado<\/span> <span>no perfil de<\/span> <b>Ana<\/b>/);
+  assert.match(html, /<span>Depoimento<\/span>/);
+  assert.match(html, /Palavra-chave: golpe/);
+  assert.match(html, /1 denúncia</);
+  assert.match(html, /<b>Caio<\/b>: chato/);
+  assert.equal((html.match(/data-cm="wall-mod" data-act="release"/g) || []).length, 2);
+  assert.equal((html.match(/data-cm="wall-mod" data-act="delete"/g) || []).length, 2);
+  assert.match(html, /data-act="release" data-owner="m1" data-kind="scrap" data-id="s1"/);
+  const empty = profilesPanel([]);
+  assert.match(empty, /Nenhum recado ou depoimento para revisar\./);
+  assert.doesNotMatch(empty, /data-act=/);
+  for (const text of ['Perfis', 'Recados e depoimentos retidos pela moderação ou denunciados pelos membros.', 'Recado', 'Depoimento', 'no perfil de', 'Liberar', 'Apagar',
+    'Nenhum recado ou depoimento para revisar.', 'Liberado.', 'Apagado.', 'Apagar este recado?', 'Apagar este depoimento?']) assert.ok(es[text], text);
 });

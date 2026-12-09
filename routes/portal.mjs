@@ -62,6 +62,15 @@ export function createPortalRoutes(deps) {
         if (input.action === 'delete') return json(await accounts.remove(workspace, member));
         throw error('Ação do perfil não encontrada.',404);
       }
+      // Painel Perfis: the team (Assinaturas) releases or deletes what was held or reported on the walls. Community
+      // moderators have no power over profiles: only a team account with the memberships module gets here.
+      if (operation === 'wall-admin') {
+        if (!wall) throw error('Página do portal não encontrada.',404);
+        const who = await workspaceAccess(req, res, workspace, { modules: ['memberships'] });
+        const input = method === 'POST' ? await payload(req) : null;
+        await requireActiveAccount(who.agencyId, workspace, true);
+        return json(input ? await wall.moderate(workspace, input) : await wall.queue(workspace));
+      }
       // The wall of a profile (etapa 3): scraps, testimonials and fans of this sub-account. Without an id, the member's
       // own unread count (the "Recados" link), asked for after the page draws so the community never waits on it.
       if (operation === 'wall') {

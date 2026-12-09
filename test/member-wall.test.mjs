@@ -246,6 +246,48 @@ test('A scrap from a member who deleted the profile keeps the registration name,
   assert.doesNotMatch(JSON.stringify(page), /joao|silva1985/);
 });
 
+test('The team queue lists held and reported scraps and testimonials; release shows them, delete removes them', async t => {
+  const h = await setup(t);
+  const { cookies, ids } = await crew(h, ['Duda']);
+  const admin = body => h.call('/api/client-portal/demo/wall-admin?workspace=demo', body);
+  assert.deepEqual((await admin()).body.items, []);
+  await h.write(ids.Ana, { action: 'scrap', body: 'um golpe' }, cookies.Bia);
+  const fine = (await h.write(ids.Ana, { action: 'scrap', body: 'Oi' }, cookies.Bia)).body.scraps[0].id;
+  assert.equal((await h.write(ids.Ana, { action: 'scrap-report', id: fine, reason: 'chato' }, cookies.Duda)).body.scraps.find(row => row.id === fine).reported, true);
+  await h.write(ids.Ana, { action: 'testimonial', body: 'golpe de mestre' }, cookies.Duda);
+  let queue = (await admin()).body.items;
+  assert.deepEqual(queue.map(row => [row.kind, row.body, row.owner, row.ownerId, row.author, row.held, row.reports.map(report => [report.name, report.reason])]), [
+    ['testimonial', 'golpe de mestre', 'Ana', ids.Ana, 'Duda', 'Palavra-chave: golpe', []],
+    ['scrap', 'Oi', 'Ana', ids.Ana, 'Bia', '', [['Duda', 'chato']]],
+    ['scrap', 'um golpe', 'Ana', ids.Ana, 'Bia', 'Palavra-chave: golpe', []]]);
+  queue = (await admin({ ownerId: ids.Ana, kind: 'scrap', id: queue[2].id, action: 'release' })).body.items;
+  assert.equal(queue.length, 2);
+  assert.ok((await h.wall(ids.Ana, cookies.Ana)).body.scraps.some(row => row.body === 'um golpe'), 'released: the owner sees it');
+  queue = (await admin({ ownerId: ids.Ana, kind: 'scrap', id: fine, action: 'release' })).body.items;
+  assert.deepEqual(queue.map(row => row.kind), ['testimonial']);
+  assert.equal((await h.wall(ids.Ana, cookies.Duda)).body.scraps.find(row => row.id === fine).reported, false, 'kept, reports cleared');
+  queue = (await admin({ ownerId: ids.Ana, kind: 'testimonial', id: queue[0].id, action: 'delete' })).body.items;
+  assert.deepEqual(queue, []);
+  assert.equal((await h.wall(ids.Ana, cookies.Duda)).body.myTestimonial, null);
+  assert.equal((await admin({ ownerId: ids.Ana, kind: 'scrap', id: 'nope', action: 'delete' })).status, 404);
+});
+
+test('A community moderator cannot reach the profiles queue', async t => {
+  const h = await setup(t);
+  const { group, cookies, ids } = await crew(h);
+  assert.equal((await h.call(`/api/client-portal/demo/community-admin/${group}?workspace=demo`, { action: 'member', memberId: ids.Ana, role: 'moderator' })).status, 200);
+  // The same data behind a server that knows no team account: only the portal session of the member is there.
+  // (The first server closes the shared database; this one leaves it open.)
+  const { server, host } = makeServer({ store: Object.assign(Object.create(h.store), { close() {} }), auth: { user: async () => null, session: async () => null, hasSession: () => false }, allowLocalAccess: false, port: 0, socialScheduler: false });
+  await new Promise(resolve => server.listen(0, host, resolve));
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const locked = async (path, body) => (await fetch(`http://${host}:${server.address().port}${path}`, body === undefined ? { headers: { Cookie: cookies.Ana } }
+    : { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: cookies.Ana }, body: JSON.stringify(body) })).status;
+  assert.equal(await locked(`/api/client-portal/demo/wall/${ids.Bia}`), 200, 'the member session works on this server');
+  assert.equal(await locked('/api/client-portal/demo/wall-admin?workspace=demo'), 401);
+  assert.equal(await locked('/api/client-portal/demo/wall-admin?workspace=demo', { ownerId: ids.Bia, kind: 'scrap', id: 'x', action: 'delete' }), 401);
+});
+
 test('The mural document goes with the sub-account', () => {
   assert.equal(isDocument('mural-abc'), true);
   assert.ok(SATELLITE_KINDS.includes('mural'));
@@ -253,7 +295,7 @@ test('The mural document goes with the sub-account', () => {
 
 test('A new scrap asks for a push to the owner contact; push-contact queues only with a subscription', async () => {
   const store = createSqliteStore(':memory:');
-  await store.insert('demo', { ...blank('Academia'), communities: [{ id: 'g1', name: 'Clube', active: true, moderation: { keywords: [] } }] });
+  await store.insert('demo', { ...blank('Academia'), communities: [{ id: 'g1', name: 'Clube', active: true, moderation: { keywords: ['golpe'] } }] });
   await store.insert('community-demo', { profile: { name: 'Comunidades' }, groups: { g1: { members: { ana: { status: 'active' }, bia: { status: 'active' } }, posts: [] } } });
   const calls = [];
   const wall = makeMemberWall({ store, community: makeCommunity({ store }),
@@ -264,6 +306,12 @@ test('A new scrap asks for a push to the owner contact; push-contact queues only
   assert.deepEqual(calls, [
     ['demo', { type: 'push-contact', data: { contactId: 'c-ana', title: 'Novo recado de Bia', body: 'Oi, Ana!', url: '/portal/demo#perfil=ana', tag: 'mural-ana' } }],
     ['demo', { type: 'push-contact', data: { contactId: 'c-ana', title: 'Novo depoimento de Bia', body: 'Aceite ou recuse no seu perfil.', url: '/portal/demo#perfil=ana', tag: 'mural-ana' } }]]);
+  // A held scrap stays quiet; the team releasing it sends the push that did not go out.
+  calls.length = 0;
+  const held = (await wall.act('demo', { id: 'bia' }, 'ana', { action: 'scrap', body: 'Um golpe' })).scraps[0];
+  assert.deepEqual(calls, []);
+  await wall.moderate('demo', { ownerId: 'ana', kind: 'scrap', id: held.id, action: 'release' });
+  assert.deepEqual(calls.map(([, command]) => [command.data.title, command.data.body]), [['Novo recado de Bia', 'Um golpe']]);
   const s = { pushSubscriptions: [] }, item = { contactId: 'c-ana', title: 'T', body: 'B', url: '/u', tag: 't' };
   assert.equal(pushCommand(s, 'push-contact', item, { now: () => 1 }), 0);
   assert.equal((s.workflowOutbox || []).length, 0);

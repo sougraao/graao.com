@@ -3,7 +3,7 @@ import { icon } from './icons.js';
 import { h, fmt, pageShell } from './screens.js';
 import { portalTabs } from './client-portal.js';
 import { attendeeDialog, eventData, eventForm, eventsTab, recordingRow } from './community-events.js';
-import { academyInput, analyticsTab, memberDetails, membersCsv, moderationTab, personalityInput, readSettings, rowTemplates, settingsSections, themeInput } from './community-admin.js';
+import { academyInput, analyticsTab, memberDetails, membersCsv, moderationTab, personalityInput, profilesPanel, readSettings, rowTemplates, settingsSections, themeInput } from './community-admin.js';
 import { ask } from './ask.js';
 
 const levelThresholds = [0, 5, 20, 65, 155, 515, 2015, 8015, 33015];
@@ -40,7 +40,8 @@ export function communitiesScreen(c) {
         ${group.description ? `<p>${h(group.description)}</p>` : ''}
         <small data-community-stats="${h(group.id)}">${group.channels.length} ${group.channels.length === 1 ? 'canal' : 'canais'}</small>
         <div class="co-card-actions"><a class="secondary" href="#memberships/community/${encodeURIComponent(group.id)}">${icon('edit',15)} Gerenciar</a>
-          <a class="secondary" href="/portal/${encodeURIComponent(c.workspace)}#comunidade=${encodeURIComponent(group.id)}" target="_blank" rel="noopener">${icon('external',15)} Ver no portal</a></div></div></article>`).join('')}</div>`
+          <a class="secondary" href="/portal/${encodeURIComponent(c.workspace)}#comunidade=${encodeURIComponent(group.id)}" target="_blank" rel="noopener">${icon('external',15)} Ver no portal</a></div></div></article>`).join('')}</div>
+    <section data-wall-mod aria-live="polite"></section>`
       : `<div class="co-empty">${icon('users',28)}<strong>Crie sua primeira comunidade</strong>
         <p>Um espaço para seus clientes trocarem ideias, tirarem dúvidas e acompanharem novidades, dentro do portal do cliente.</p>
         <button type="button" class="primary" data-cm="create">${icon('plus',16)} Criar comunidade</button></div>`}`);
@@ -157,12 +158,16 @@ export function installCommunities({ c, api, mutate, flash, dialog, close, rende
     catch (error) { const root = document.querySelector('[data-community-root]'); if (root) root.innerHTML = `<div class="co-empty" role="alert">${h(error.message)}</div>`; }
   };
   const send = async (input, id = groupId()) => { cache.set(`${c.workspace}:${id}`, await api(endpoint(id), input)); paint(); };
+  // Painel Perfis: the queue of the walls, drawn after the list (it never holds the cards back).
+  const wallEndpoint = `/api/client-portal/${encodeURIComponent(c.workspace)}/wall-admin?workspace=${encodeURIComponent(c.workspace)}`;
+  const paintProfiles = ({ items }) => { const slot = document.querySelector('[data-wall-mod]'); if (slot && active()) slot.innerHTML = profilesPanel(items, { zone: c.s.profile.timezone }); };
 
   const mount = async () => {
     if (!active()) return;
     const id = groupId();
     if (c.tab === 'community' && id) { paint(); if (ui.tab !== 'settings') void load(id); return; }
     if (!document.querySelector('[data-community-list]')) return;
+    void api(wallEndpoint).then(paintProfiles).catch(() => { /* Without the panel the list still works. */ });
     try {
       const { groups } = await api(endpoint(''));
       for (const row of groups) {
@@ -218,6 +223,12 @@ export function installCommunities({ c, api, mutate, flash, dialog, close, rende
       if (action === 'row-up' || action === 'row-down') { const row = control.closest('li'), other = action === 'row-up' ? row.previousElementSibling : row.nextElementSibling; if (other) other.insertAdjacentElement(action === 'row-up' ? 'beforebegin' : 'afterend', row); control.focus(); }
       if (action === 'mod-testimonial') { await send({ action: 'testimonial-' + control.dataset.act, testimonialId: id }); flash(control.dataset.act === 'approve' ? 'Depoimento aprovado.' : control.dataset.removed ? 'Depoimento removido.' : 'Depoimento recusado.'); }
       if (action === 'mod') { await send({ action: control.dataset.act, postId: id, commentId: control.dataset.comment || undefined }); flash({ approve: 'Aprovado: agora todos veem.', reject: 'Excluído.', dismiss: 'Denúncias limpas.' }[control.dataset.act]); }
+      if (action === 'wall-mod') {
+        const { act, owner, kind } = control.dataset, scrap = kind === 'scrap';
+        if (act === 'delete' && !await ask(scrap ? 'Apagar este recado?' : 'Apagar este depoimento?', { text: 'Ele sai do perfil do membro. Esta ação não pode ser desfeita.', ok: 'Apagar' })) return;
+        paintProfiles(await api(wallEndpoint, { ownerId: owner, kind, id, action: act }));
+        flash(act === 'delete' ? 'Apagado.' : 'Liberado.');
+      }
       if (action === 'export-members') {
         const group = c.s.communities.find(row => row.id === groupId()), data = cache.get(`${c.workspace}:${groupId()}`);
         const link = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob(['\ufeff' + membersCsv(group, data)], { type: 'text/csv;charset=utf-8' })), download: `membros-${group.slug || 'comunidade'}.csv` });

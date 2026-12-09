@@ -108,7 +108,7 @@ export function makeMemberWall({ store, clientPortal, community, accounts, chang
       if (action === 'scrap') {
         wall.scraps.push({ id: randomUUID(), authorId: who, body, created: at, ...(hold ? { held: hold } : {}), reports: [] });
         if (wall.scraps.length > MAX_SCRAPS) wall.scraps.splice(0, wall.scraps.length - MAX_SCRAPS);
-        if (!hold) notify = { title: 'Novo recado de', body: body.slice(0, 120) };
+        if (!hold) notify = notice('scrap', { body });
       } else if (action === 'scrap-delete') {
         const row = scrap();
         if (!mine && !staff && row.authorId !== who) fail('Você não pode apagar este recado.', 403);
@@ -120,7 +120,7 @@ export function makeMemberWall({ store, clientPortal, community, accounts, chang
         const row = wall.testimonials.find(item => item.authorId === who);
         const next = { id: row?.id || randomUUID(), authorId: who, body, created: at, status: 'pending', ...(hold ? { held: hold } : {}) };
         wall.testimonials = [...wall.testimonials.filter(item => item !== row), next];
-        if (!hold) notify = { title: 'Novo depoimento de', body: 'Aceite ou recuse no seu perfil.' };
+        if (!hold) notify = notice('testimonial', next);
       } else if (action === 'testimonial-delete') {
         const row = testimonial();
         if (!mine && !staff && row.authorId !== who) fail('Você não pode apagar este depoimento.', 403);
@@ -141,12 +141,59 @@ export function makeMemberWall({ store, clientPortal, community, accounts, chang
       } else fail('Ação do mural não encontrada.', 404);
       return wall;
     });
-    if (notify && owner.contactId) {
-      const name = author(ctx, who).name;
-      await change(workspace, { type: 'push-contact', data: { contactId: owner.contactId, title: `${notify.title} ${name}`, body: notify.body,
-        url: `/portal/${workspace}#perfil=${owner.id}`, tag: `mural-${owner.id}` } }).catch(problem => console.error(`Wall push (${workspace}): ${problem.message}`));
-    }
+    await push(ctx, notify, who);
     return pageOf(ctx, wall);
+  }
+
+  // O aviso no celular do dono (quando ele ativou as notificações do portal). Uma falha aqui nunca desfaz o recado.
+  async function push(ctx, notify, authorId) {
+    const { workspace, owner } = ctx;
+    if (!notify || !owner.contactId) return;
+    await change(workspace, { type: 'push-contact', data: { contactId: owner.contactId, title: `${notify.title} ${author(ctx, authorId).name}`, body: notify.body,
+      url: `/portal/${workspace}#perfil=${owner.id}`, tag: `mural-${owner.id}` } }).catch(problem => console.error(`Wall push (${workspace}): ${problem.message}`));
+  }
+  const notice = (kind, row) => kind === 'scrap' ? { title: 'Novo recado de', body: row.body.slice(0, 120) } : { title: 'Novo depoimento de', body: 'Aceite ou recuse no seu perfil.' };
+
+  // Painel Perfis (equipe): o que foi retido ou denunciado em qualquer mural da subconta, do mais novo ao mais antigo.
+  async function queue(workspace) {
+    const [state, portal, doc] = await Promise.all([store.load(workspace), clientPortal.directory(workspace), load(workspace)]);
+    const ctx = { state, members: portal.members || [] };
+    const items = [];
+    for (const [ownerId, wall] of Object.entries(doc.walls || {})) {
+      for (const [kind, rows] of [['scrap', wall.scraps], ['testimonial', wall.testimonials]]) {
+        for (const row of rows) {
+          if (!row.held && !row.reports?.length) continue;
+          items.push({ ownerId, owner: author(ctx, ownerId).name, kind, id: row.id, author: author(ctx, row.authorId).name, body: row.body, created: row.created,
+            held: row.held || '', reports: (row.reports || []).map(report => ({ name: author(ctx, report.memberId).name, reason: report.reason || '' })) });
+        }
+      }
+    }
+    return { items: items.sort((a, b) => b.created.localeCompare(a.created)) };
+  }
+
+  // Liberar: some o "retido" e as denúncias (um retido liberado manda o aviso que não saiu). Apagar: sai do mural.
+  async function moderate(workspace, input = {}) {
+    const kind = input?.kind === 'testimonial' ? 'testimonial' : 'scrap', action = String(input?.action || ''), id = str(input?.id, 60), ownerId = str(input?.ownerId, 60);
+    if (!['release', 'delete'].includes(action)) fail('Ação de moderação não encontrada.');
+    let released = null;
+    await write(workspace, doc => {
+      const wall = doc.walls?.[ownerId];
+      const list = kind === 'scrap' ? wall?.scraps : wall?.testimonials;
+      const row = list?.find(item => item.id === id) || fail(kind === 'scrap' ? 'Recado não encontrado.' : 'Depoimento não encontrado.', 404);
+      released = null;
+      if (action === 'delete') list.splice(list.indexOf(row), 1);
+      else {
+        if (row.held) released = { ...row };
+        delete row.held;
+        row.reports = [];
+      }
+    });
+    if (released) {
+      const [state, portal] = await Promise.all([store.load(workspace), clientPortal.directory(workspace)]);
+      const members = portal.members || [], owner = members.find(row => row.id === ownerId && !row.revokedAt);
+      if (owner) await push({ workspace, state, members, owner }, notice(kind, released), released.authorId);
+    }
+    return queue(workspace);
   }
 
   // "Recados" no portal: quantos recados e depoimentos chegaram desde a última visita ao próprio mural.
@@ -155,5 +202,5 @@ export function makeMemberWall({ store, clientPortal, community, accounts, chang
     return { memberId: member.id, unread: wall ? unreadOf(wall, member.id) : 0 };
   }
 
-  return { page, act, unread };
+  return { page, act, unread, queue, moderate };
 }
