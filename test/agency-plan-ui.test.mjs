@@ -1,0 +1,109 @@
+// Telas do plano da agência (ui/agency-plan.js e o portão de ui/verify.js): render puro.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { billingPage, choosePlanView, fitText, pickPlan, planBanner, planChoices, planWaitView } from '../ui/agency-plan.js';
+import { gateView } from '../ui/verify.js';
+
+const NOW = new Date('2026-12-01T15:00:00Z');
+const fitAll = { Starter: [], Growth: [], 'Agency Pro': [] };
+const view = extra => ({ status: 'PlanRequired', everPaid: false, blockedReason: '', fit: fitAll, pending: null, payments: [], subscription: null,
+  plan: '', effectivePlan: null, trialEndsAt: '', nextChargeAt: '', cancelAt: '', daysLeft: null, courtesy: null, ...extra });
+
+test('PLAN_REQUIRED: os três preços, o Growth marcado, a primeira cobrança em 15 dias e o Cadastrar cartão', () => {
+  const html = choosePlanView(view(), {}, NOW);
+  for (const price of ['R$ 97', 'R$ 297', 'R$ 497']) assert.match(html, new RegExp(price.replace('$', '\\$')));
+  assert.match(html, /value="Growth" checked/);
+  assert.match(html, /15 dias grátis\. Hoje você paga R\$ 0\./);
+  assert.match(html, /Primeira cobrança de <b>R\$ 297<\/b> em <b>16\/12<\/b>/);
+  assert.match(html, /data-vf-plan-go[^>]*>Cadastrar cartão</);
+  assert.match(html, /até 15 subcontas/);
+  assert.match(html, /modo SaaS/, 'o Agency Pro mostra o modo SaaS');
+  assert.match(choosePlanView(view(), { plan: 'Starter' }, NOW), /Primeira cobrança de <b>R\$ 97<\/b>/, 'a frase muda com o plano marcado');
+});
+
+test('Bloqueada: título, motivo e "Pagar R$ 297 agora", sem teste', () => {
+  const html = choosePlanView(view({ status: 'Blocked', blockedReason: 'trial_ended', everPaid: false }), {}, NOW);
+  assert.match(html, /Sua agência está bloqueada/);
+  assert.match(html, /O teste grátis acabou\./);
+  assert.match(html, /Pagar R\$ 297 agora/);
+  assert.doesNotMatch(html, /Cadastrar cartão|15 dias grátis/);
+  assert.match(html, /por cartão ou Pix/);
+});
+
+test('Plano que não cabe fica desabilitado, com a frase; a escolha cai no próximo que cabe', () => {
+  const fit = { Starter: ['subaccounts:2', 'saas'], Growth: ['saas'], 'Agency Pro': [] };
+  const html = planChoices({ fit }, 'Agency Pro');
+  assert.match(html, /value="Starter"\s+disabled/);
+  assert.match(html, /Não cabe: a agência tem 2 subcontas ativas a mais e o modo SaaS ligado\./);
+  assert.equal(fitText(['subaccounts:1']), 'Não cabe: a agência tem 1 subconta ativa a mais. Pause ou desligue antes de escolher este plano.');
+  assert.equal(pickPlan({ fit }, 'starter'), 'Agency Pro');
+  assert.equal(pickPlan({ fit: fitAll }, 'unlimited'), 'Growth', 'o unlimited antigo do site vale como Growth');
+  assert.equal(pickPlan({ fit: fitAll }, 'agency-pro'), 'Agency Pro');
+  assert.equal(pickPlan({ fit: fitAll, pending: { plan: 'Starter' } }), 'Starter', 'sem pedido, vale o link pendente');
+});
+
+test('O portão usa a escolha do plano em PLAN_REQUIRED e cai no aviso quando não há cobrança para mostrar', () => {
+  const plan = { step: 'choose', view: view(), plan: 'Growth' };
+  assert.match(gateView({ code: 'PLAN_REQUIRED', error: 'x' }, { step: 'form' }, null, plan), /Escolha seu plano[\s\S]*Sair/);
+  assert.match(gateView({ code: 'AGENCY_BLOCKED', error: 'A agência está bloqueada. Fale com o responsável.' }, { step: 'form' }, null, null), /Fale com o responsável/);
+  assert.match(gateView({ code: 'PLAN_REQUIRED', error: 'x' }, { step: 'form' }, null, { step: 'loading' }), /Carregando os planos/);
+  assert.match(gateView({ code: 'PHONE_REQUIRED' }, { step: 'form' }, null), /Depois da confirmação você escolhe o plano e ganha 15 dias grátis\./);
+});
+
+test('Espera: confirmando e, depois de 2 min, a frase do desenho com o Cadastrar de novo', () => {
+  assert.match(planWaitView(view()), /Confirmando seu cartão…/);
+  assert.doesNotMatch(planWaitView(view()), /Cadastrar de novo/);
+  const late = planWaitView(view(), { late: true });
+  assert.match(late, /Ainda não recebemos a confirmação do AbacatePay\. Se você cadastrou o cartão, ela chega em alguns minutos e esta tela abre sozinha\./);
+  assert.match(late, /data-vf-plan-again[^>]*>Cadastrar de novo/);
+  assert.match(planWaitView(view({ status: 'Blocked' })), /Confirmando seu pagamento…/);
+});
+
+test('Plano e cobrança: teste com cartão, atraso, cancelamento agendado e cortesia', () => {
+  const trial = billingPage(view({ status: 'Trial', plan: 'Growth', effectivePlan: 'Growth', trialEndsAt: '2026-12-16T15:00:00Z', daysLeft: 15,
+    subscription: { status: 'Trial' }, payments: [{ at: '2026-11-02T15:00:00Z', amount: 297, refunded: false, receiptUrl: 'https://abacatepay.test/r/1' }] }));
+  assert.match(trial, /Em teste/);
+  assert.match(trial, /No dia <b>16\/12<\/b> cobramos R\$ 297 no cartão/);
+  assert.match(trial, /data-ag="plan-choose"/);
+  assert.match(trial, /data-ag="plan-cancel"/);
+  assert.match(trial, /href="https:\/\/abacatepay\.test\/r\/1"[^>]*>Ver recibo/);
+
+  const late = billingPage(view({ status: 'PastDue', plan: 'Starter', subscription: { status: 'Active' }, nextChargeAt: '2026-12-05T15:00:00Z' }));
+  assert.match(late, /Pagamento atrasado/);
+  assert.match(late, /O último pagamento foi recusado/);
+
+  const ending = billingPage(view({ status: 'Active', plan: 'Agency Pro', subscription: { status: 'Active' }, cancelAt: '2026-12-20T13:00:00Z' }));
+  assert.match(ending, /A assinatura termina em <b>20\/12<\/b>/);
+  assert.match(ending, /data-ag="plan-keep"[^>]*>Manter assinatura/);
+  assert.doesNotMatch(ending, /plan-cancel|plan-choose/);
+
+  const courtesy = billingPage(view({ status: 'Courtesy', plan: 'Agency Pro', courtesy: { plan: 'Agency Pro', reason: 'parceiro' } }));
+  assert.match(courtesy, /Cortesia do graao/);
+  assert.match(courtesy, /Motivo: parceiro\./);
+  assert.doesNotMatch(courtesy, /data-ag="plan-/);
+});
+
+test('Plano e cobrança: Mudar de plano marca o atual e desabilita o que não cabe; teste antigo pede o cartão', () => {
+  const fit = { Starter: ['subaccounts:2'], Growth: [], 'Agency Pro': [] };
+  const html = billingPage(view({ status: 'Active', plan: 'Growth', subscription: { status: 'Active' }, fit }), { choosing: true });
+  assert.match(html, /data-ag-form="plan-change"/);
+  assert.match(html, /value="Growth"\s+disabled[\s\S]*plano atual/);
+  assert.match(html, /value="Starter"\s+disabled[\s\S]*2 subcontas ativas a mais/);
+
+  const legacy = billingPage(view({ status: 'Trial', plan: 'Starter', effectivePlan: 'Agency Pro', trialEndsAt: '2026-12-08T15:00:00Z', daysLeft: 7,
+    pending: { plan: 'Growth', url: 'https://abacatepay.test/pay/1', trial: true }, subscription: { status: 'Pending' } }));
+  assert.match(legacy, /data-ag-form="plan-subscribe"/);
+  assert.match(legacy, /recursos do Agency Pro/);
+  assert.match(legacy, /href="https:\/\/abacatepay\.test\/pay\/1">Continuar o cadastro/);
+  assert.match(legacy, /value="Growth" checked/);
+});
+
+test('Faixas: teste com 3 dias ou menos, atraso em vermelho, cancelamento agendado; nada fora disso', () => {
+  assert.match(planBanner({ status: 'Trial', daysLeft: 3, plan: 'Growth', trialEndsAt: '2026-12-04T15:00:00Z', subscription: { status: 'Trial' } }), /Seu teste acaba em 3 dias[\s\S]*No dia 04\/12 cobramos R\$ 297 no cartão/);
+  assert.match(planBanner({ status: 'Trial', daysLeft: 1, plan: 'Starter', trialEndsAt: '2026-12-02T15:00:00Z', subscription: null }), /Seu teste acaba amanhã[\s\S]*Escolha o plano[\s\S]*Escolher plano/);
+  assert.match(planBanner({ status: 'PastDue', plan: 'Growth' }), /ag-banner is-late[\s\S]*Pagamento do plano recusado/);
+  assert.match(planBanner({ status: 'Active', cancelAt: '2026-12-20T13:00:00Z' }), /O graao funciona até 20\/12/);
+  assert.equal(planBanner({ status: 'Trial', daysLeft: 9, plan: 'Growth', subscription: { status: 'Trial' } }), '');
+  assert.equal(planBanner({ status: 'Active' }), '');
+  assert.equal(planBanner({ status: 'Exempt' }), '');
+});

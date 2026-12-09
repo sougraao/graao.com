@@ -30,6 +30,8 @@ import { apiScopes,
 import { setupArt } from './setup-art.js';
 import { finishGhlImport, GHL_RUNNING, ghlImportBody, ghlImportState } from './ghl-import-view.js';
 import { agencyMatches, platformAgencies, platformPage, platformBanner } from './platform.js';
+import { billingPage, brl, dayMonth, planBanner, PLAN_WAIT_MS, priceOf } from './agency-plan.js';
+import { ask } from './ask.js';
 import { flowsPage, leaveFlows, myDemandsPage } from './production-agency.js';
 
 export { agencyNav };
@@ -46,7 +48,7 @@ const subTabs = {
   affiliate: [['dashboard', 'Painel'], ['reports', 'Relatórios de indicações'], ['payment', 'Dados de pagamento'], ['history', 'Histórico de pagamentos']],
   ideas: [['all', 'Todas'], ['Under review', 'Em análise'], ['Planned', 'Planejadas'], ['In progress', 'Em andamento'], ['Completed', 'Concluídas']],
   saas: [['overview', 'Visão geral'], ['plans', 'Planos SaaS'], ['rebilling', 'Rebilling da carteira'], ['accounts', 'Subcontas SaaS']],
-  settings: [['profile', 'Meu perfil'], ['company', 'Empresa e marca'], ['fiscal', 'Cadastro fiscal'], ['users', 'Equipe'], ['billing', 'Faturamento e carteira'], ['ledger', 'Livro da cobrança'],
+  settings: [['profile', 'Meu perfil'], ['company', 'Empresa e marca'], ['fiscal', 'Cadastro fiscal'], ['users', 'Equipe'], ['billing', 'Plano e cobrança'], ['ledger', 'Livro da cobrança'],
     ['whatsapp', 'WhatsApp'], ['email-services', 'Serviços de e-mail'], ['emails', 'E-mails do sistema'], ['announcements', 'Comunicados'],
     ['workflow-premium', 'Workflow: recursos premium'], ['external-ai', 'Workflow: IA externa'], ['domain-purchase', 'Compra de domínios'],
     ['openai', 'OpenAI'], ['private-integrations', 'Integrações privadas'], ['affiliates', 'Afiliados'], ['menu-links', 'Links de menu'], ['abacatepay', 'AbacatePay'], ['api-keys', 'Chaves de API'],
@@ -279,7 +281,7 @@ export function startAgency(env) {
         label: session?.name || tr('Configurações da agência'),
         attr: session ? 'data-act="account" aria-haspopup="dialog"' : 'data-ag="go-profile"'
       }
-    })}${acting ? `<div class="ag-banner acting" role="status"><b>Agindo como ${h(A.data.access?.name || '')}</b><span>Módulos e subcontas seguem as permissões deste usuário.</span><button class="secondary" data-act="stop-acting">Parar</button></div>` : ''}<main id="screen" class="screen${A.page === 'ask' ? ' screen-ask-chat' : ''}">${content}${rodapeHtml(domainBrand()?.name || brandName())}</main></div></div>`;
+    })}${A.data.access?.settings ? planBanner(A.data.billing) : ''}${acting ? `<div class="ag-banner acting" role="status"><b>Agindo como ${h(A.data.access?.name || '')}</b><span>Módulos e subcontas seguem as permissões deste usuário.</span><button class="secondary" data-act="stop-acting">Parar</button></div>` : ''}<main id="screen" class="screen${A.page === 'ask' ? ' screen-ask-chat' : ''}">${content}${rodapeHtml(domainBrand()?.name || brandName())}</main></div></div>`;
   }
 
   // ---- Pages -------------------------------------------------------------
@@ -435,6 +437,43 @@ export function startAgency(env) {
     await loadPlatformAgencies();
     if (A.page === 'plataforma' || A.page === 'dashboard') render();
   }
+  // ---- Configurações → Plano e cobrança (GET /api/billing/agency) ----
+  let planTimer = null;
+  async function loadPlan() {
+    if (A.planLoading) return;
+    A.planLoading = true; A.planError = '';
+    try { A.plan = await api('/api/billing/agency'); }
+    catch (e) { A.planError = e.message; }
+    // A hora da tentativa, não só do acerto: com a rede fora, a página não pede de novo a cada desenho.
+    finally { A.planLoading = false; A.planAt = Date.now(); }
+    if (A.page === 'settings' && A.sub === 'billing') render();
+  }
+  function planSection() {
+    if (!A.plan && !A.planError) { queueMicrotask(loadPlan); return billingPage(null); }
+    if (!A.plan) return `<section class="surface padded"><p class="form-status">${h(A.planError)}</p>${btn('Tentar de novo', 'plan-reload')}</section>`;
+    // Um aviso do AbacatePay pode ter mudado a cobrança: a página guardada há mais de 30 s se atualiza sozinha.
+    if (Date.now() - (A.planAt || 0) > 30000) queueMicrotask(loadPlan);
+    return billingPage(A.plan, { choosing: A.planChoosing, choice: A.planChoice, waiting: A.planWaitUntil > Date.now() });
+  }
+  // Volta do AbacatePay com o app aberto (teste antigo que assinou em Plano e cobrança): consulta por 2 min.
+  function planReturn() {
+    const url = new URL(location.href);
+    if (url.searchParams.get('assinatura') !== 'ok' || A.data?.gate?.code) return;
+    url.searchParams.delete('assinatura');
+    history.replaceState(history.state, '', url.pathname + url.search + url.hash);
+    A.plan = null; A.planWaitUntil = Date.now() + PLAN_WAIT_MS;
+    clearInterval(planTimer);
+    planTimer = setInterval(async () => {
+      if (Date.now() > A.planWaitUntil) { clearInterval(planTimer); planTimer = null; if (A.page === 'settings') render(); return; }
+      await loadPlan();
+      if (A.plan && !A.plan.pending) {
+        clearInterval(planTimer); planTimer = null; A.planWaitUntil = 0;
+        A.data = await api('/api/agency'); render(); flash('Cartão cadastrado. O plano está ativo.');
+      }
+    }, 3000);
+    go('settings', 'billing');
+  }
+
   // Lista Agências: plano e cobrança de cada agência, com cortesia, fim da cortesia, releitura e celular.
   async function loadPlatformAgencies() {
     if (!isPlatformOwner()) return;
@@ -1166,7 +1205,7 @@ export function startAgency(env) {
       </form>`;
     },
     users: () => `<div class="page-head"><div><h2>Membros da equipe</h2><p class="dim">${A.data.access?.session ? 'Use o e-mail confirmado no Supabase para conceder acesso à equipe.' : 'Use “Agir como” para testar as permissões de um usuário.'}</p></div>${primary('Adicionar usuário', 'new-record', 'data-key="users"')}</div>${table(['Nome', 'Função', 'Acesso', 'Permissões de módulos', ''], D().users.map(u => `<tr><td><b>${h(`${u.first} ${u.last}`)}</b>${u.handle ? ` <small class="dim ag-handle">@${h(u.handle)}</small>` : ''}<br><small class="dim">${h(u.email)}</small></td><td>${badge(u.role, u.role.startsWith('Agency') ? 'pink' : 'blue')}</td><td><small>${u.role.startsWith('Agency') ? 'Todas as subcontas' : h(u.accounts.map(accountName).join(', ') || 'Nenhuma subconta')}</small></td><td><small>${u.permissionMode === 'none' ? 'Nenhum módulo' : u.permissionMode === 'inherit' ? 'Todos os módulos' : u.permissionMode === 'restricted' || u.permissions?.length ? `${u.permissions?.length || 0} módulos permitidos` : 'Todos os módulos'}</small>${u.askAi || u.role === 'Agency Owner' ? `<br>${badge('Chat com IA', 'green')}` : ''}${u.askAct && u.askAi || u.role === 'Agency Owner' ? ` ${badge('Ações pelo chat', 'green')}` : ''}</td><td class="right inline-gap">${A.data.access?.session ? '' : btn('Agir como', 'act-as', `data-id="${u.id}"`)}${btn('Editar', 'edit-record', `data-key="users" data-id="${u.id}"`)}</td></tr>`), empty('Nenhum membro cadastrado', 'Adicione usuários e defina permissões específicas por subconta e módulo.'))}`,
-    billing: () => { const b = D().billing; const wallet = O().totals.wallet; return `<form class="surface settings-form set-form" data-ag-form="billing-plan"><section class="set-section"><header class="set-head"><h2>Plano da agência</h2><p class="dim">O plano é gravado localmente para cálculo de recursos; a alteração não gera cobrança automática no cartão.</p></header><div class="set-body"><div class="ag-plans">${agencyPlans.map(([name, price]) => `<label class="choice"><input type="radio" name="plan" value="${name}" ${b.plan === name ? 'checked' : ''}><strong>${name}</strong><span>${money(price)}/mês</span></label>`).join('')}</div></div></section><footer class="set-foot"><p class="form-status" role="alert"></p><button class="primary">Alterar plano</button></footer></form>
+    billing: () => { const b = D().billing; const wallet = O().totals.wallet; return `${planSection()}
       <form class="surface settings-form set-form" data-ag-form="auto-recharge"><section class="set-section"><header class="set-head"><h2>Saldo da carteira</h2></header><div class="set-body"><p class="ag-big">${money(wallet)}</p><label class="check"><input type="checkbox" name="enabled" ${b.autoRecharge.enabled ? 'checked' : ''}> Notificar quando o saldo estiver baixo</label><div class="field-grid"><label>Saldo mínimo de alerta<input name="threshold" type="number" min="0" step="0.01" value="${b.autoRecharge.threshold}"></label><label>Valor sugerido de recarga<input name="amount" type="number" min="0" step="0.01" value="${b.autoRecharge.amount}"></label></div></div></section><footer class="set-foot"><p class="form-status" role="alert"></p>${btn('Registrar lançamento', 'wallet')}<button class="primary">Salvar regras</button></footer></form>
       ${b.autoRecharge.enabled && wallet < b.autoRecharge.threshold ? `<p class="surface padded ag-warn">O saldo da carteira está abaixo de ${money(b.autoRecharge.threshold)}. Registre uma recarga de ${money(b.autoRecharge.amount)}.</p>` : ''}
       <h2 class="section-heading">Histórico de transações da carteira</h2>${table(['Data', 'Tipo', 'Valor', 'Observação'], [...b.wallet].reverse().map(w => `<tr><td>${day(w.at, true)}</td><td>${badge(w.kind === 'Credit' ? 'Crédito' : 'Débito', w.kind === 'Credit' ? 'green' : 'orange')}</td><td>${money(w.amount)}</td><td>${h(w.note || '—')}</td></tr>`), empty('Nenhuma transação', 'Lance créditos e débitos para acompanhar o saldo da carteira da agência.'))}`; },
@@ -1315,6 +1354,7 @@ Authorization: Bearer &lt;sua-chave&gt;</pre></div>`,
       A.data = data;
       A.openAIOnly = false;
       render();
+      planReturn();
       if (isOpenAIPage() && data.access.session && !A.openAI) await refreshOpenAI();
       if (isWhatsAppPage() && !A.wa) await refreshWhatsApp();
       if (isAbacatePage() && !A.abacate) await refreshAbacate();
@@ -1432,6 +1472,22 @@ Authorization: Bearer &lt;sua-chave&gt;</pre></div>`,
         case 'pf-reload': A.pfError = ''; render(); await loadPlatform(); break;
         case 'pf-check': A.pf = await api('/api/platform/check', {}); render(); flash('Serviços conferidos agora.'); break;
         case 'pf-push': await enablePlatformPush(); render(); flash('Notificações de alerta ativadas neste aparelho.'); break;
+        case 'plan-reload': A.planError = ''; render(); await loadPlan(); break;
+        case 'plan-choose': A.planChoosing = true; render(); break;
+        case 'plan-choose-close': A.planChoosing = false; render(); break;
+        case 'plan-keep':
+          A.plan = await api('/api/billing/agency/keep', {}); A.planAt = Date.now();
+          A.data = await api('/api/agency'); render(); flash('Assinatura mantida.');
+          break;
+        case 'plan-cancel': {
+          const trial = A.plan?.status === 'Trial', end = dayMonth(trial ? A.plan.trialEndsAt : A.plan?.nextChargeAt);
+          const text = trial ? `Nada é cobrado. O graao funciona até ${end} e depois a agência fica bloqueada. Dá para desfazer até lá.`
+            : `O graao funciona até ${end || 'o fim do mês já pago'} e depois a agência fica bloqueada. Dá para desfazer até lá.`;
+          if (!await ask(tr('Cancelar a assinatura?'), { text, ok: tr('Cancelar assinatura'), cancel: tr('Manter assinatura') })) break;
+          A.plan = await api('/api/billing/agency/cancel', {}); A.planAt = Date.now();
+          A.data = await api('/api/agency'); render(); flash(`Assinatura cancelada. O graao funciona até ${dayMonth(A.plan.cancelAt)}.`);
+          break;
+        }
         case 'pf-courtesy':
           dialog(`Liberar ${d.name} sem cobrança`, `<p class="dim">${h(tr('A agência passa a usar o plano escolhido sem pagar. Se houver assinatura viva no AbacatePay, ela é cancelada agora.'))}</p>
             <label>${h(tr('Plano'))}<select name="plan">${agencyPlans.map(([name]) => `<option ${name === 'Growth' ? 'selected' : ''}>${h(name)}</option>`).join('')}</select></label>
@@ -1797,6 +1853,12 @@ Authorization: Bearer &lt;sua-chave&gt;</pre></div>`,
   document.addEventListener('change', async ev => {
     if (!active()) return;
     const el = ev.target;
+    // Plano e cobrança: a frase do preço acompanha o plano marcado, sem desenhar a página de novo (o foco fica no rádio).
+    if (el.form?.dataset.agForm === 'plan-subscribe' && el.name === 'plan') {
+      A.planChoice = el.value;
+      const price = el.form.querySelector('.pl-when b'); if (price) price.textContent = brl(priceOf(el.value));
+    }
+    if (el.form?.dataset.agForm === 'plan-change' && el.name === 'plan') A.planChoice = el.value;
     if (el.form?.dataset.agForm === 'company' && (el.name === 'primary' || el.name === 'secondary' || el.name === 'accent') && /^#[0-9a-f]{6}$/i.test(el.value)) {
       D().company[el.name] = el.value.toLowerCase();
       applyBrandColor(D().company.primary, D().company.secondary, D().company.accent);
@@ -1997,7 +2059,20 @@ Authorization: Bearer &lt;sua-chave&gt;</pre></div>`,
           msg = 'Dados da empresa salvos com sucesso.'; break;
         }
         case 'fiscal': await act('fiscal', { data: readFiscal(data) }); msg = 'Cadastro fiscal salvo.'; break;
-        case 'billing-plan': await act('billing-plan', { data }); msg = 'Plano da agência atualizado.'; break;
+        case 'plan-subscribe': {
+          if (!data.plan) throw Error(tr('Escolha o plano.'));
+          const { url } = await api('/api/billing/agency/subscribe', { plan: data.plan });
+          keepOpen = true; msg = '';
+          location.assign(url);
+          break;
+        }
+        case 'plan-change':
+          if (!data.plan) throw Error(tr('Escolha o novo plano.'));
+          A.plan = await api('/api/billing/agency/change', { plan: data.plan });
+          A.planAt = Date.now(); A.planChoosing = false;
+          A.data = await api('/api/agency');
+          msg = `Plano mudado para ${data.plan}.`;
+          break;
         case 'auto-recharge': await act('auto-recharge', { data }); msg = 'Regras de alerta de saldo salvas.'; break;
         case 'wallet': await act('wallet', { data }); msg = 'Lançamento na carteira registrado.'; break;
         case 'system-email': await act('system-email', { id, data }); msg = 'Modelo de e-mail salvo.'; break;

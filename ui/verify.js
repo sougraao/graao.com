@@ -1,8 +1,10 @@
 // Tela "Confirme seu celular": aparece quando a API responde 402 (agência sem celular confirmado,
 // convidado de agência ainda não ativada ou agência bloqueada). A confirmação é a pessoa mandando
 // "Confirmar graao XXXXXX" pelo WhatsApp; a tela consulta /api/verify/status até a mensagem chegar.
+// Depois dela vem "Escolha seu plano" (PLAN_REQUIRED) e, para quem paga, a tela de pagamento do bloqueio.
 import { qrSvg } from './qr.js';
 import { domainBrand } from './icons.js';
+import { choosePlanView, pickPlan, planWaitView, PLAN_KEY, PLAN_WAIT_MS } from './agency-plan.js';
 
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const POLL_MS = 3000;
@@ -35,7 +37,7 @@ export function verifyView(state = {}, marca = domainBrand()) {
   }
   return `<section class="vf-card">
     <h1>Confirme seu celular</h1>
-    <p>${marca ? 'Para continuar, confirme o celular com WhatsApp do responsável pela conta.' : 'Cada conta do graao fica ligada a um celular com WhatsApp. Depois da confirmação você tem 15 dias de teste grátis, sem cartão.'}</p>
+    <p>${marca ? 'Para continuar, confirme o celular com WhatsApp do responsável pela conta.' : 'Cada conta do graao fica ligada a um celular com WhatsApp. Depois da confirmação você escolhe o plano e ganha 15 dias grátis.'}</p>
     <form data-vf-form>
       <label>Celular com WhatsApp
         <input type="tel" name="phone" autocomplete="tel" inputmode="tel" required placeholder="(11) 91234-5678" value="${esc(state.phone || '')}">
@@ -47,7 +49,23 @@ export function verifyView(state = {}, marca = domainBrand()) {
   </section>`;
 }
 
-const titles = { AGENCY_BLOCKED: 'Agência bloqueada', SIGNUP_CLOSED: 'Cadastro fechado', NOT_INVITED: 'Acesso não liberado' };
+const titles = { AGENCY_BLOCKED: 'Agência bloqueada', PLAN_REQUIRED: 'Escolha seu plano', SIGNUP_CLOSED: 'Cadastro fechado', NOT_INVITED: 'Acesso não liberado' };
+const PLAN_CODES = ['PLAN_REQUIRED', 'AGENCY_BLOCKED'];
+const CLOSED = ['PlanRequired', 'Blocked'];
+
+/** O plano pedido pelo site: ?plano= na URL ou o que a tela de login guardou. */
+function wantedPlan() {
+  const fromUrl = new URLSearchParams(location.search).get('plano');
+  if (fromUrl) return fromUrl;
+  try { return localStorage.getItem(PLAN_KEY) || ''; } catch { return ''; }
+}
+/** Tira o ?assinatura=ok da barra de endereço, para o recarregar não voltar à espera. */
+function clearReturn() {
+  const url = new URL(location.href);
+  if (!url.searchParams.has('assinatura')) return;
+  url.searchParams.delete('assinatura');
+  history.replaceState(history.state, '', url.pathname + url.search + url.hash);
+}
 
 /** Convite de uma agência no primeiro login pelo graao.com: a pessoa escolhe antes de entrar. */
 function inviteView({ agency, error } = {}) {
@@ -60,10 +78,21 @@ function inviteView({ agency, error } = {}) {
   </section>`;
 }
 
-/** O que cobre o app enquanto a agência não pode usar: formulário para o dono, aviso para os outros casos. */
-export function gateView({ code, error, agency } = {}, state = { step: 'form' }, marca = domainBrand()) {
+/** A escolha do plano no portão: carregando, escolhendo ou esperando a volta do AbacatePay. */
+function planGate(plan) {
+  if (plan.step === 'loading') return '<section class="vf-card"><p class="vf-wait">Carregando os planos…</p></section>';
+  if (plan.step === 'wait' || plan.step === 'late') return planWaitView(plan.view, { late: plan.step === 'late', busy: plan.busy, error: plan.error });
+  return choosePlanView(plan.view, { plan: plan.plan, busy: plan.busy, error: plan.error });
+}
+
+/**
+ * O que cobre o app enquanto a agência não pode usar: formulário para o dono, aviso para os outros casos.
+ * `plan` ({ step, view, plan, busy, error }) só existe em PLAN_REQUIRED e AGENCY_BLOCKED quando a pessoa pode pagar.
+ */
+export function gateView({ code, error, agency } = {}, state = { step: 'form' }, marca = domainBrand(), plan = null) {
   const inner = code === 'PHONE_REQUIRED' ? verifyView(state, marca)
     : code === 'INVITE_PENDING' ? inviteView({ agency, error: state.error })
+    : plan ? planGate(plan)
     : `<section class="vf-card"><h1>${titles[code] || 'Quase lá'}</h1><p>${esc(error)}</p></section>`;
   // White Label: no domínio da agência, o topo mostra o logotipo ou o nome dela no lugar do graao.
   const brand = !marca ? 'graao' : marca.logo ? `<img class="vf-brand-logo" src="${esc(marca.logo)}" alt="${esc(marca.name)}">` : esc(marca.name);
@@ -71,15 +100,57 @@ export function gateView({ code, error, agency } = {}, state = { step: 'form' },
   return `<div class="vf-brand">${brand}</div>${inner}<button type="button" class="vf-logout" data-vf-logout>${leave}</button>`;
 }
 
-export function mountGate(root, { code, error, agency, api, onDone, open = link => window.open(link, '_blank', 'noopener') }) {
+export function mountGate(root, { code, error, agency, api, onDone, open = link => window.open(link, '_blank', 'noopener'), go = url => location.assign(url) }) {
   const box = document.createElement('div');
   box.className = 'vf-gate';
   box.setAttribute('role', 'dialog');
   box.setAttribute('aria-modal', 'true');
   root.append(box);
   let state = { step: 'form' }, timer = 0, started = 0;
-  const paint = () => { box.innerHTML = gateView({ code, error, agency }, state); box.querySelector('input,a.vf-open')?.focus(); };
+  // Escolha do plano: só para quem pode ver a cobrança (o dono e quem tem permissão de configurações).
+  let plan = PLAN_CODES.includes(code) ? { step: 'loading' } : null;
+  const paint = () => {
+    box.innerHTML = gateView({ code, error, agency }, state, domainBrand(), plan);
+    (box.querySelector('.pl-choices input:checked') || box.querySelector('input,a.vf-open,[data-vf-plan-go]'))?.focus();
+  };
   const stop = () => { clearInterval(timer); timer = 0; };
+  const finish = () => { stop(); clearReturn(); box.remove(); onDone(); };
+  async function loadPlan() {
+    try {
+      const view = await api('/api/billing/agency');
+      if (!CLOSED.includes(view.status)) return finish();
+      const returning = new URLSearchParams(location.search).get('assinatura') === 'ok';
+      plan = { view, plan: pickPlan(view, wantedPlan()), step: returning ? 'wait' : 'choose' };
+      if (returning) startWait();
+    } catch { plan = null; }
+    paint();
+  }
+  // Volta do AbacatePay: a cada 3 s por 2 min; depois, a cada 15 s por mais 13 min, com o Cadastrar de novo.
+  let waitStarted = 0, ticks = 0;
+  function startWait() { stop(); waitStarted = Date.now(); ticks = 0; timer = setInterval(waitPoll, POLL_MS); }
+  async function waitPoll() {
+    const waited = Date.now() - waitStarted;
+    if (waited > PLAN_WAIT_MS && plan.step === 'wait') { plan.step = 'late'; paint(); }
+    if (waited > LIMIT_MS) return stop();
+    if (waited > PLAN_WAIT_MS && ticks++ % 5) return;
+    try {
+      const view = await api('/api/billing/agency');
+      if (!CLOSED.includes(view.status)) return finish();
+      plan.view = view;
+    } catch { /* a rede volta; a próxima consulta tenta de novo */ }
+  }
+  async function subscribe(choice) {
+    plan.busy = true; plan.error = ''; paint();
+    try {
+      const { url } = await api('/api/billing/agency/subscribe', { plan: choice });
+      try { localStorage.removeItem(PLAN_KEY); } catch { /* sem armazenamento, nada a apagar */ }
+      go(url);
+    } catch (e) { plan.busy = false; plan.error = e.message; paint(); }
+  }
+  box.addEventListener('change', event => {
+    if (!plan || event.target.name !== 'plan') return;
+    plan.plan = event.target.value; plan.error = ''; paint();
+  });
   async function poll() {
     if (Date.now() - started > LIMIT_MS) { stop(); state = { step: 'form', phone: state.phone, error: statusMessage({ status: 'expired' }) }; return paint(); }
     try {
@@ -112,6 +183,9 @@ export function mountGate(root, { code, error, agency, api, onDone, open = link 
     }
   });
   box.addEventListener('click', async event => {
+    if (plan && !plan.busy && event.target.closest('[data-vf-plan-go]')) return subscribe(plan.plan);
+    if (plan && !plan.busy && event.target.closest('[data-vf-plan-again]')) return subscribe(plan.view.pending?.plan || plan.plan);
+    if (plan && event.target.closest('[data-vf-plan-back]')) { stop(); clearReturn(); plan.step = 'choose'; plan.error = ''; return paint(); }
     if (event.target.closest('[data-vf-reset]')) { stop(); state = { step: 'form', phone: state.phone }; paint(); }
     const choice = event.target.closest('[data-vf-invite]')?.dataset.vfInvite;
     if (choice && !state.busy) {
@@ -125,5 +199,6 @@ export function mountGate(root, { code, error, agency, api, onDone, open = link 
     }
   });
   paint();
+  if (plan) loadPlan();
   return { close: () => { stop(); box.remove(); } };
 }

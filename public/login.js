@@ -5,6 +5,12 @@
   const status = document.querySelector('#login-status');
   const params = new URLSearchParams(location.search);
   const next = params.get('next') || '/app#agency/dashboard';
+  // Plano escolhido no graao.com (/login?plano=growth): fica guardado até a tela de plano, depois do Google e do celular.
+  // O `unlimited` dos links antigos vale como Growth.
+  const plano = String(params.get('plano') || '').toLowerCase();
+  if (['starter', 'growth', 'agency-pro', 'unlimited'].includes(plano)) {
+    try { localStorage.setItem('graao.plano', plano === 'unlimited' ? 'growth' : plano); } catch { /* sem armazenamento, a tela marca o Growth */ }
+  }
   const failure = 'Não foi possível entrar com Google. Tente novamente.';
   let request;
 
