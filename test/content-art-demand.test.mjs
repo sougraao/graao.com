@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { artRequest } from '../content-model.mjs';
 import { blank, execute } from '../model.mjs';
 import { postOf } from '../production-model.mjs';
-import { flowDrafts } from '../ui/content-data.js';
+import { contentRecipes, fitContentRecipe, flowDrafts } from '../ui/content-data.js';
 import { presetFlows } from '../ui/production-data.js';
 import { actionSpec } from '../ui/workflow-data.js';
 
@@ -153,4 +153,37 @@ test('Criar post numa arte ligada põe a imagem no post da demanda', () => {
   const loose = run(s, 'prancheta-to-social', { data: PNG, name: 'Arte solta' });
   assert.notEqual(loose.postId, demand.postId, 'sem ligação, post novo como antes');
   assert.equal(s.socialPosts.find(row => row.id === loose.postId).media.length, 1);
+});
+
+// Revisão final, I4 (spec 4.3): a etapa que pede a arte é a do gatilho. Num fluxo de post sem "Design", a automação nasce
+// escutando a etapa da arte desse fluxo; se a pessoa troca a etapa no gatilho, a arte leva a demanda adiante dali.
+const social = () => ({ id: 'flow-social', name: 'Social', kind: 'post', archived: false, steps: [
+  ['s1', 'Ideias', 'todo', ''], ['s2', 'Texto', 'doing', ''], ['s3', 'Arte', 'doing', ''], ['s4', 'Conferir', 'doing', ''],
+  ['s5', 'Cliente', 'approval', 'client_approval'], ['s6', 'Agendado', 'done', 'scheduled'], ['s7', 'No ar', 'done', 'published']
+].map(([id, name, phase, marker]) => ({ id, name, phase, days: 1, marker })) });
+
+test('As automações do conteúdo nascem escutando a etapa da arte do fluxo de post da subconta', () => {
+  const s = studio();
+  s.productionFlows = [social()];
+  run(s, 'content-setup', {}, { key });
+  const art = s.workflows.find(row => row.contentFlow === 'art');
+  assert.deepEqual([art.triggers[0].config.flowId, art.triggers[0].config.to], ['flow-social', 's3']);
+  const recipe = fitContentRecipe(contentRecipes().find(item => item.id === 'conteudo_arte').recipe, [social()]);
+  assert.deepEqual(recipe.triggers[0].config, { flowId: 'flow-social', to: 's3' });
+});
+
+test('Com a etapa da arte trocada no gatilho, a arte pronta leva a demanda dessa etapa para a seguinte', () => {
+  const s = studio();
+  const flow = s.productionFlows.find(row => row.id === 'flow-post');
+  flow.steps.splice(flow.steps.findIndex(row => row.id === 'post-revisao'), 0, { id: 'post-ilustracao', name: 'Ilustração', phase: 'doing', days: 1, marker: '' });
+  execute(s, { type: 'save', key: 'workflows', data: { name: 'Conteúdo · Arte', active: true, contentFlow: 'art', aiKey: key,
+    triggers: [{ type: 'demand_moved', config: { to: 'post-ilustracao' } }], steps: [{ type: 'content_art', config: { demand: '{{trigger.demandId}}', images: 'none' } }] } });
+  const demand = written(s, 'Carvão ativado');
+  toDesign(s, demand);
+  run(s, 'demand-move', { from: 'post-design', to: 'post-ilustracao' }, { id: demand.id });
+  const queued = s.workflowOutbox.find(item => item.kind === 'ai' && item.action === 'content_art');
+  assert.ok(queued, 'a automação da arte rodou na Ilustração');
+  run(s, 'content-apply', { action: 'art', demandId: demand.id, images: [], config: queued.config });
+  assert.equal(demand.content.artStep, 'post-ilustracao');
+  assert.equal(demand.stepId, 'post-revisao');
 });

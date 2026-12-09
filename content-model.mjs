@@ -443,7 +443,10 @@ function writeTimeOf(value, researchTime) {
 function setupFlows(s, studio, d, { save, key }) {
   if (!save) fail('Não foi possível criar as automações agora.', 500);
   const time = clock(d.time) || '07:00';
-  const drafts = flowDrafts({ time, weekdays: d.weekdays === true, writeTime: writeTimeOf(d.writeTime, time) });
+  // O gatilho da arte escuta a etapa da arte do fluxo de post da subconta, não "Design" fixo.
+  const plan = contentPlan(s, {});
+  const artTrigger = plan.problem ? null : { flowId: plan.flow.id, to: plan.art.id };
+  const drafts = flowDrafts({ time, weekdays: d.weekdays === true, writeTime: writeTimeOf(d.writeTime, time), artTrigger });
   if (key) studio.aiKey = key;
   const ids = {};
   for (const flow of [...contentFlows, reviewFlow]) {
@@ -779,7 +782,7 @@ export function applyContent(s, d, ctx) {
       const record = pranchetaFileRecord(s, { name: art.document.name, format: art.format, width: art.width, height: art.height,
         document: art.document, tags: ['Conteúdo automático', demand.code] });
       const file = add(s, 'pranchetaFiles', { ...record, updated: stamp(now), source: 'content', contentDemandId: demand.id });
-      const plan = contentPlan(s, { ...config, flowId: demand.flowId, textStep: c.textStep || '' });
+      const plan = contentPlan(s, { ...contentConfig(s, 'art'), ...config, flowId: demand.flowId, textStep: c.textStep || '' });
       Object.assign(c, { pranchetaId: file.id, artStep: plan.problem ? '' : plan.art.id });
       const verdict = checkArt(art.document, { files: (s.files || []).map(row => row.id) });
       keepVerdict(c, verdict, now);

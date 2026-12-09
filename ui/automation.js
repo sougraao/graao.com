@@ -1,6 +1,6 @@
 import { icon } from './icons.js';
 import { fmt, h, pageShell, utabs } from './screens.js';
-import { contentRecipes } from './content-data.js';
+import { contentConfig, contentRecipes, fitContentRecipe } from './content-data.js';
 import { asTree, blankWorkflow, builderCanvas, builderClick, builderInput, canMoveStep, moveStep, nodeExists, pickerHtml, testReport, workflowTriggerText } from './workflow-builder.js';
 
 const triggers = [
@@ -1013,7 +1013,7 @@ export function installAutomation({ c, mutate, render, flash, dialog, close }) {
           c.workflowDraft = {
             workspace: c.workspace,
             key: '',
-            row: asTree({ ...recipeItem.recipe, folderId, active: false, allowReentry: true }),
+            row: asTree({ ...fitContentRecipe(recipeItem.recipe, c.s.productionFlows || [], contentConfig(c.s, 'research')), folderId, active: false, allowReentry: true }),
             node: null,
             zoom: 1,
             panX: 0,

@@ -34,7 +34,7 @@ export const reviewFlow = { key: 'review', name: 'Conteúdo · Lembrete da revis
  * Os rascunhos das quatro automações do conteúdo. A copy roda logo depois da pesquisa (padrão) ou num horário fixo
  * depois dela (`writeTime`), como no kit: pesquisa às 9h, copy às 9h30.
  */
-export function flowDrafts({ time = '07:00', weekdays = false, writeTime = '' } = {}) {
+export function flowDrafts({ time = '07:00', weekdays = false, writeTime = '', artTrigger = null } = {}) {
   const frequency = weekdays ? 'weekdays' : 'daily';
   return {
     research: { triggers: [{ type: 'daily_schedule', config: { frequency, time } }],
@@ -42,7 +42,7 @@ export function flowDrafts({ time = '07:00', weekdays = false, writeTime = '' } 
     write: { triggers: [writeTime ? { type: 'daily_schedule', config: { frequency, time: writeTime } } : { type: 'content_radar_ready', config: {} }],
       steps: [{ type: 'content_write', config: { count: 2, minHeat: 60, stopOnError: true } },
         { type: 'internal_notification', config: { body: 'Posts para revisar em Produção → Post para redes: {{vars.demandas_escritas}}. Aprove arrastando para Design ou diga no chat "aprovo o texto da D-0042".' } }] },
-    art: { triggers: [{ type: 'demand_moved', config: { to: 'post-design' } }],
+    art: { triggers: [{ type: 'demand_moved', config: artTrigger ? { ...artTrigger } : { to: 'post-design' } }],
       steps: [{ type: 'content_art', config: { demand: '{{trigger.demandId}}', images: 'none', stopOnError: true } },
         { type: 'internal_notification', config: { body: 'Arte da {{trigger.code}} pronta na Prancheta: {{vars.arte_link}}. Confira e use "Criar post" no editor: a imagem vai para o post da demanda.' } }] },
     review: { triggers: [{ type: 'daily_schedule', config: { frequency: 'weekly', weekday: '0', time: '18:00' } }],
@@ -56,6 +56,17 @@ const recipeLook = {
   art: ['conteudo_arte', 'spark', ['Conteúdo', 'Gatilho: Demanda em Design']],
   review: ['conteudo_revisao', 'clock', ['Conteúdo', 'Gatilho: Domingo 18h']]
 };
+/**
+ * A receita da arte escutando a etapa da arte do fluxo de post da subconta (o da pesquisa, senão o de fábrica), e não
+ * "Design" fixo: num fluxo sem essa etapa a automação nunca rodaria. As outras receitas voltam como vieram.
+ */
+export function fitContentRecipe(recipe, flows = [], config = {}) {
+  if (recipe?.contentFlow !== 'art') return recipe;
+  const steps = contentStepsOf(flows, { flowId: config.flowId || '' });
+  if (steps.problem) return recipe;
+  return { ...recipe, triggers: (recipe.triggers || []).map(trigger => trigger.type === 'demand_moved' ? { ...trigger, config: { flowId: steps.flowId, to: steps.art } } : trigger) };
+}
+
 /** As receitas do conteúdo no "Criar fluxo de trabalho" (ui/automation.js). */
 export const contentRecipes = () => {
   const drafts = flowDrafts();
@@ -198,7 +209,11 @@ const firstStepOf = (steps, type) => {
 export function contentConfig(s, key) {
   const flow = (s?.workflows || []).find(row => row.contentFlow === key);
   const step = flow && contentStepTypes[key] ? firstStepOf(flow.steps, contentStepTypes[key]) : null;
-  return step?.config && typeof step.config === 'object' ? { ...step.config } : {};
+  const config = step?.config && typeof step.config === 'object' ? { ...step.config } : {};
+  // A etapa que pede a arte é a do gatilho da automação da arte (spec 4.3).
+  const to = key === 'art' ? (flow?.triggers || []).find(trigger => trigger.type === 'demand_moved')?.config?.to : '';
+  if (to && !config.artStep) config.artStep = to;
+  return config;
 }
 
 const presetContentSteps = ['post-pauta', 'post-redacao', 'post-design', 'post-revisao'];
