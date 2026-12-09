@@ -39,7 +39,7 @@ test('Cards abertos viram demandas na etapa certa; postados e arquivados ficam',
   const [idea, review, approved] = s.demands;
   assert.equal(postOf(s, review).summary, 'Legenda 2', 'a legenda vai para o post');
   assert.equal(review.content.textStep, 'post-redacao');
-  assert.equal(idea.content.textStep, '', 'ideia sem texto não tem etapa do texto');
+  assert.equal(idea.content.textStep, 'post-redacao', 'a ideia é da IA: sem texto, não passa da Redação (spec 4.3)');
   assert.equal(idea.content.ai, true, 'a ideia continua para a IA escrever');
   assert.equal(approved.content.pranchetaId, 'pf1');
   assert.equal(s.pranchetaFiles[0].contentDemandId, approved.id, 'a arte da Prancheta fica ligada à demanda');

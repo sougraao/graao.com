@@ -267,6 +267,9 @@ export function contentCommand(s, command, { add, now, uid, run, save, workspace
       if ((s.productionFlows || []).find(flow => flow.id === demand.flowId)?.kind !== 'post') fail('Só demandas de post podem ser escritas pela IA.', 409);
       const ai = d.ai !== false;
       demand.content = demand.content ? { ...demand.content, ai } : freshContent({ origin: 'equipe', ai });
+      // Com a IA, a etapa do texto fica guardada (sem texto não passa dela); sem a IA e sem texto da IA, a demanda anda livre.
+      if (ai && !demand.content.textStep) demand.content.textStep = contentPlan(s, { flowId: demand.flowId }).text?.id || '';
+      if (!ai && !demand.content.writtenAt) demand.content.textStep = '';
       noteDemand(s, demand, ai ? 'marcada para a IA escrever' : 'a IA não escreve mais esta demanda', ctx);
       return demand.id;
     }

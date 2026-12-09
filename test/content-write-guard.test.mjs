@@ -67,3 +67,20 @@ test('A reescrita que chega depois de a demanda passar da Redação não muda o 
   assert.equal(demand.content.slides[0].title, 'O carvão não clareia');
   assert.equal(demand.content.adjustments.at(-1).done, false);
 });
+
+// Revisão final, I5 (spec 4.3): "sem texto não avança" vale também para a demanda marcada para a IA que ainda não foi
+// escrita, aberta pela pesquisa, pela ideia da equipe ou pelo "Escrever com IA".
+test('Demanda marcada para a IA, ainda sem texto, não pula a Redação', () => {
+  const s = studio();
+  const idea = run(s, 'content-idea', { title: 'Carvão ativado' });
+  assert.throws(() => run(s, 'demand-move', { from: 'post-pauta', to: 'post-design' }, { id: idea }), /ainda não tem texto/);
+  run(s, 'demand-move', { from: 'post-pauta', to: 'post-redacao' }, { id: idea });
+
+  const ahead = new Date(Date.now() + 12 * 864e5).toISOString();
+  const manual = run(s, 'demand-save', { title: 'Post da equipe', flowId: 'flow-post', due: ahead, accountIds: ['a1'] });
+  run(s, 'content-ai', { ai: true }, { id: manual });
+  assert.throws(() => run(s, 'demand-move', { from: 'post-pauta', to: 'post-design' }, { id: manual }), /ainda não tem texto/);
+  run(s, 'content-ai', { ai: false }, { id: manual });
+  run(s, 'demand-move', { from: 'post-pauta', to: 'post-design' }, { id: manual });
+  assert.equal(s.demands.find(row => row.id === manual).stepId, 'post-design');
+});

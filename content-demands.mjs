@@ -90,7 +90,8 @@ export function openContentDemand(s, { title, briefing = '', content = {}, confi
     due: contentDue(plan.flow, plan.entry.id, Date.parse(ctx.now()), zoneOf(s)) }, { ...ctx, person });
   const demand = s.demands.find(row => row.id === id);
   if (at.id !== demand.stepId) demand.stepId = at.id;
-  demand.content = freshContent(content);
+  // Marcada para a IA: a etapa do texto fica guardada desde já, e a demanda sem texto não passa dela (spec 4.3).
+  demand.content = freshContent({ ...content, textStep: content.textStep || (content.ai !== false ? plan.text.id : '') });
   return demand;
 }
 
