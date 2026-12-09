@@ -44,7 +44,7 @@ export const testimonialCount = data => approvedOf(data).length;
 export function testimonialsView(data, names, viewer, { moderator = false } = {}) {
   const approved = approvedOf(data), mine = (data.testimonials || []).find(row => row.authorId === viewer);
   return {
-    approved: approved.map(row => ({ id: row.id, name: names.get(row.authorId) || 'Membro', photo: names.photoOf?.(row.authorId) || '', body: row.body, created: row.created, mine: row.authorId === viewer })),
+    approved: approved.map(row => ({ id: row.id, memberId: row.authorId, name: names.get(row.authorId) || 'Membro', photo: names.photoOf?.(row.authorId) || '', body: row.body, created: row.created, mine: row.authorId === viewer })),
     mine: mine ? { body: mine.body, status: mine.status } : null,
     pending: moderator ? (data.testimonials || []).filter(row => row.status === 'pending' && inGroup(data, row)).sort(newest)
       .map(row => ({ id: row.id, name: names.get(row.authorId) || 'Membro', body: row.body, created: row.created })) : [],

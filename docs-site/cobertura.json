@@ -390,5 +390,12 @@
     "titulo": "Dar personalidade à comunidade com o estilo Nostálgico",
     "fase": "extra",
     "status": "escrito"
+  },
+  {
+    "grupo": "cursos",
+    "artigo": "perfil-do-membro",
+    "titulo": "Perfil do membro e Minhas comunidades",
+    "fase": "extra",
+    "status": "escrito"
   }
 ]

@@ -49,6 +49,9 @@ export function createAccountPurge({ store, r2, whatsapp }) {
     // Sem a tabela de vetores (migração não aplicada) não há o que apagar.
     try { await store.knowledge?.removeWorkspace?.(id); }
     catch (error) { if (error?.code !== 'knowledge_unavailable') throw error; }
+    // O índice de comunidades das contas de membro (a conta fica: pode estar em outras subcontas).
+    try { await store.profiles?.removeWorkspace?.(id); }
+    catch (error) { if (error?.code !== 'profiles_unavailable') throw error; }
   }
 
   return { external, local };

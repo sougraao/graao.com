@@ -1,10 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { communityPage, visitorPage } from '../ui/portal-community.js';
+import { readFileSync } from 'node:fs';
+import { communityPage, soloPage, visitorPage } from '../ui/portal-community.js';
 import { defaultLayout, defaultTabs, withTestimonialsTab } from '../ui/community-data.js';
 import { feedTab, filterFeed, relativeTime } from '../ui/portal-community-feed.js';
 import { academyTab } from '../ui/portal-community-academy.js';
 import { forumTopics, topicFromHash } from '../ui/portal-community-forum.js';
+import { relatedBlock } from '../ui/portal-community-personality.js';
 
 const NOW = Date.parse('2026-11-23T12:00:00Z');
 const ago = ms => new Date(NOW - ms).toISOString();
@@ -236,6 +238,23 @@ test('Nostalgic page: band, ficha, counters, luck, member grid, related and test
   assert.match(html, /<h1 tabindex="-1">Clube<\/h1>/);
 });
 
+test('Nostalgic header carries the numbers row; the side boxes put the count beside the title', () => {
+  const html = communityPage(nostalgic(), ui, NOW);
+  assert.match(html, /<ul class="cp-cm-numbers">[\s\S]*<small>Membros<\/small><b>[\s\S]*?3<\/b>[\s\S]*<small>Depoimentos<\/small><b>[\s\S]*?1<\/b>/);
+  assert.match(html, /<div class="cp-cm-profile-top">\s*<h1 tabindex="-1">Clube<\/h1>/);
+  assert.match(html, /<h2>Membros <span class="cp-cm-n">\(3\)<\/span><\/h2>/);
+  assert.match(html, /<h2>Comunidades relacionadas <span class="cp-cm-n">\(1\)<\/span><\/h2>/);
+  assert.doesNotMatch(communityPage(makeView(), ui, NOW), /cp-cm-numbers|cp-cm-n"/, 'the Moderno page has neither');
+});
+
+test('Related communities show their photo in the square, and the initial when there is none', () => {
+  const view = nostalgic();
+  view.group.related = [{ id: 'g2', name: 'Tráfego Pago', cover: 'data:image/png;base64,iVBORw0KGgo=' }, { id: 'g3', name: 'Vendas', cover: '' }];
+  const html = relatedBlock(view);
+  assert.match(html, /data-community="g2">\s*<img class="cp-cm-tile" src="data:image\/png;base64,iVBORw0KGgo=" alt="">/);
+  assert.match(html, /data-community="g3">\s*<span class="cp-cm-tile"[^>]*>V<\/span>/);
+});
+
 test('Luck shows only on the discussion list', () => {
   assert.doesNotMatch(communityPage(nostalgic(), { ...ui, tab: 'events' }, NOW), /cp-cm-luck/);
   const quiet = nostalgic(); quiet.luck = '';
@@ -280,4 +299,43 @@ test('Testimonials tab: form for the member, pending list only for moderators', 
   const queue = communityPage(moderator, { ...ui, tab: 'testimonials' }, NOW);
   assert.match(queue, /data-cm-public="testimonial-review" data-id="t9" data-value="approve"/);
   assert.match(queue, /data-cm-public="testimonial-review" data-id="t9" data-value="reject"/);
+});
+
+test('Names link to the profile only when profiles are on', () => {
+  const view = makeView({ posts: [post('p1', { author: { ...author('Ana'), memberId: 'm-ana' }, comments: [{ id: 'c1', body: 'Oi', created: ago(60e3), held: '', reports: 0, reported: false,
+    author: { ...author('Bia'), memberId: 'm-bia' }, likes: 0, liked: false, mine: false, canDelete: false }] })] });
+  view.members = view.members.map(row => ({ ...row, memberId: `m-${row.name.toLowerCase()}` }));
+  ui.openComments = new Set(['p1']);
+  const on = communityPage({ ...view, profiles: true }, ui, NOW);
+  for (const id of ['m-ana', 'm-bia']) assert.match(on, new RegExp(`href="#perfil=${id}"`));
+  assert.match(on, /href="#perfil=eu"/, 'Meu perfil');
+  assert.match(on, /class="cp-switcher"/);
+  const off = communityPage({ ...view, profiles: false }, ui, NOW);
+  assert.doesNotMatch(off, /#perfil=|cp-switcher/);
+  delete ui.openComments;
+});
+
+test('Nostalgic band carries the name and the member links, never the side tabs again', () => {
+  const html = communityPage(nostalgic(), ui, NOW);
+  const band = html.match(/<header class="cp-cm-band">[\s\S]*?<\/header>/)[0];
+  assert.match(band, /<strong>Clube<\/strong>/);
+  assert.doesNotMatch(band, /data-cm-public="tab"|Atalhos da comunidade/, 'the tabs live only in the side');
+  assert.match(html, /<nav class="cp-cm-nav" aria-label="Seções da comunidade">/);
+});
+
+test('Nostalgic band takes the place of the portal top: it carries Sair, and the CSS hides the top on a page with a band or on the visitor page', () => {
+  const band = communityPage(nostalgic(), ui, NOW).match(/<header class="cp-cm-band">[\s\S]*?<\/header>/)[0];
+  assert.match(band, /<button type="button" class="cp-public-link cp-cm-out" data-portal-public="logout">Sair<\/button>/);
+  assert.doesNotMatch(communityPage(makeView(), ui, NOW), /data-portal-public="logout"/, 'the modern page keeps the portal top with its own Sair');
+  // The visitor page has no Sair to lose: the top only repeated the sub-account's name above the community. A page
+  // opened from a Nostálgico community (profile, course) keeps it away too, so "Meu perfil" in the band never brings
+  // it back; those pages lead back with Voltar.
+  assert.match(readFileSync(new URL('../ui/portal-community.css', import.meta.url), 'utf8'),
+    /\.cp-public-shell:has\(\.cp-cm-band,\.cp-cm-visit,\.cp-cm-solo\[data-style="nostalgic"\]\)>\.cp-public-header\{display:none\}/);
+});
+
+test('A page opened from a community (profile, course) keeps its style and pattern', () => {
+  const html = soloPage({ style: 'nostalgic', pattern: 'dots' }, '<p>Aula</p>', 'learn');
+  assert.equal(html, '<div class="cp-cm cp-cm-solo cp-cm-learn" data-style="nostalgic" data-pattern="dots"><p>Aula</p></div>');
+  assert.match(soloPage({ pattern: 'nope' }, ''), /^<div class="cp-cm cp-cm-solo" data-style="modern" data-pattern="none">/);
 });
