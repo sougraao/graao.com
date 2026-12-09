@@ -86,3 +86,10 @@ test('Opções das automações pelo chat mudam o passo certo', () => {
   s.workflows = s.workflows.filter(row => row.contentFlow !== 'art');
   assert.throws(() => run(s, 'content-automation-options', { images: 'all' }), error => error.status === 409 && /Crie a automação Conteúdo · Arte em Automações/.test(error.message));
 });
+
+// A aba Marketing → Conteúdo automático saiu: o gatilho e as ações do conteúdo falam do lugar novo.
+test('gatilho e ações do conteúdo não citam a aba que saiu', async () => {
+  const { actionSpec, triggerSpec } = await import('../ui/workflow-data.js');
+  const specs = [triggerSpec('content_radar_ready'), ...['content_research', 'content_write', 'content_art'].map(actionSpec)];
+  for (const spec of specs) assert.doesNotMatch(spec.description, /Marketing → Conteúdo automático/, spec.label);
+});

@@ -288,7 +288,7 @@ export const triggerCatalog = [
       f('weekday', 'Dia da semana', 'select', { options: weekdays, when: { frequency: 'weekly' } }),
       f('time', 'Horário', 'time', { value: '07:00' })
     ] },
-    { type: 'content_radar_ready', label: 'Pesquisa do dia pronta', icon: 'spark', description: 'Quando a pesquisa do dia termina e grava as pautas em Marketing → Conteúdo automático (pela automação, pela tela ou pelo chat). Não tem contato. Use {{trigger.topics}} (quantas pautas), {{trigger.best}} (a mais quente) e {{trigger.heat}} (o calor dela, de 0 a 100).', fields: [
+    { type: 'content_radar_ready', label: 'Pesquisa do dia pronta', icon: 'spark', description: 'Quando a pesquisa do dia termina e grava as pautas, que aparecem na faixa da pesquisa em Produção → Post para redes (pela automação, pela tela ou pelo chat). Não tem contato. Use {{trigger.topics}} (quantas pautas), {{trigger.best}} (a mais quente) e {{trigger.heat}} (o calor dela, de 0 a 100).', fields: [
       f('minHeat', 'Só se a pauta mais quente tiver calor de pelo menos', 'number', { min: 0, max: 100, value: 0 })
     ] }
   ] },

@@ -103,7 +103,8 @@ export function defaultBrand(s, { now, uid }) {
   if (!board) {
     const at = now();
     board = { id: uid(), created: at, updated: at, name: s.profile?.name || 'Marca', isDefault: true, logo: '', logoDark: '', colors: [], fonts: { heading: 'Inter', body: 'Inter' }, source: '' };
-    (s.brandBoards ||= []).push(board);
+    s.brandBoards ||= [];
+    s.brandBoards.push(board);
   }
   const voice = board.voice && typeof board.voice === 'object' && !Array.isArray(board.voice) ? board.voice : {};
   board.voice = { summary: '', audience: '', traits: [], use: [], avoid: [], example: '', ...voice };

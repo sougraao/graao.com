@@ -1,6 +1,6 @@
-// Conteúdo automático (Marketing → Conteúdo automático): o perfil de conteúdo, as pesquisas do dia e o quadro de
-// cards da subconta, com as regras do kit Posts Automáticos: nada é postado sozinho, aprovar é da pessoa, nada é
-// apagado (descartar vai para o arquivo) e toda correção pode virar lição. A IA nunca muda o estado direto: o
+// Conteúdo automático: o perfil de conteúdo (seção Conteúdo da marca padrão), as pesquisas do dia e o texto de cada
+// demanda de post da Produção, com as regras do kit Posts Automáticos: nada é postado sozinho, aprovar é da pessoa,
+// nada é apagado e toda correção pode virar lição. A IA nunca muda o estado direto: o
 // servidor chama content-studio-ai.mjs e grava o resultado pelo comando interno `content-apply`.
 import { brandLimits, brandVoicePrompt, defaultBoard } from './ui/brand-data.js';
 import { artDocument, checkArt } from './content-art.mjs';

@@ -35,7 +35,10 @@ export function migrateContent(s, { add, now, uid, workspace = 'demo' }) {
     catch (error) { card.migrateError = String(error?.message || 'não deu para migrar').slice(0, 300); }
   }
   const workflows = migrateFlows(s, studio, plan);
-  if (!cards.some(isOpen)) (s.contentStudio ||= {}).migrated = CONTENT_MIGRATION;
+  if (!cards.some(isOpen)) {
+    s.contentStudio ||= {};
+    s.contentStudio.migrated = CONTENT_MIGRATION;
+  }
   return { demands, workflows };
 }
 
@@ -95,7 +98,8 @@ function migrateFlows(s, studio, plan) {
       if (!target && flow.contentFlow !== 'art') flow.active = false;
     }
     eachStep(flow.steps || [], step => {
-      const c = step.config = plain(step.config);
+      step.config = plain(step.config);
+      const c = step.config;
       if (step.type === 'content_research' && flow.contentFlow === 'research') {
         for (const field of ['terms', 'sites', 'youtube', 'reddit', 'instagram']) if (!c[field] && words(sources[field]).length) c[field] = words(sources[field]).join('\n');
         if (!c.avoid && text(sources.avoid)) c.avoid = text(sources.avoid, 1500);
