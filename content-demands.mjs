@@ -2,7 +2,7 @@
 // Abre demandas com `content`, grava o "Texto do post" na demanda e a legenda no post ligado, e devolve as linhas que a
 // revisão da semana e os ganchos que funcionam já sabem ler. A Produção (production-model.mjs) guarda as regras.
 import { contentHasText, noteDemand, openDemand, postOf, setPostCaption } from './production-model.mjs';
-import { contentFormats, contentGoals, contentLimits as max, contentStepsOf, cardText, voiceIssues } from './ui/content-data.js';
+import { contentConfig, contentFormats, contentGoals, contentLimits as max, contentStepsOf, cardText, voiceIssues } from './ui/content-data.js';
 import { stepOf } from './ui/production-data.js';
 import { zonedIso, zonedParts } from './ui/social-data.js';
 import { defaultBoard } from './ui/brand-data.js';
@@ -30,7 +30,8 @@ const zoneOf = s => s.profile?.timezone || 'America/Sao_Paulo';
 
 /** O fluxo e as etapas do conteúdo, como objetos. `{ problem }` quando falta fluxo ou etapa. */
 export function contentPlan(s, config = {}) {
-  const ids = contentStepsOf(s.productionFlows, config);
+  // Sem fluxo na config (a copy e a arte), vale o fluxo escolhido na pesquisa: as três olham as mesmas demandas.
+  const ids = contentStepsOf(s.productionFlows, { ...config, flowId: config.flowId || contentConfig(s, 'research').flowId || '' });
   if (ids.problem) return ids;
   const flow = (s.productionFlows || []).find(row => row.id === ids.flowId);
   return { flow, entry: stepOf(flow, ids.entry), text: stepOf(flow, ids.text), art: stepOf(flow, ids.art), after: stepOf(flow, ids.after) };

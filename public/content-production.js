@@ -21,7 +21,10 @@ const sourcesHtml = sources => sources?.length ? `<ul class="ct-sources">${sourc
 
 /** As etapas que o conteúdo usa num fluxo de post (entrada, texto, arte e depois), pelas opções das automações. */
 function contentSteps(c, flow, content = {}) {
-  const config = { ...contentConfig(c.s, 'research'), ...contentConfig(c.s, 'write'), ...contentConfig(c.s, 'art'), ...(flow ? { flowId: flow.id } : {}),
+  // As etapas escolhidas nas automações são do fluxo delas: numa demanda de outro fluxo de post, valem as deste fluxo.
+  const automation = { ...contentConfig(c.s, 'research'), ...contentConfig(c.s, 'write'), ...contentConfig(c.s, 'art') };
+  const own = flow ? Object.fromEntries(Object.entries(automation).filter(([key, id]) => !/^(entry|text|art|after)Step$/.test(key) || (flow.steps || []).some(step => step.id === id))) : automation;
+  const config = { ...own, ...(flow ? { flowId: flow.id } : {}),
     ...(content.textStep ? { textStep: content.textStep } : {}), ...(content.artStep ? { artStep: content.artStep } : {}) };
   const ids = contentStepsOf(c.s.productionFlows || [], config);
   return ids.problem || (flow && ids.flowId !== flow.id) ? null : ids;

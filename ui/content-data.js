@@ -207,17 +207,30 @@ const contentStepLabels = ['de entrada', 'do texto', 'da arte', 'depois da arte'
 
 /**
  * O fluxo de post e as quatro etapas que o conteúdo usa (entrada, texto, arte e depois da arte). Cada etapa: a da
- * config, senão a de fábrica, senão a posição entre as etapas antes da primeira marca. Faltou etapa: `problem`.
+ * config, senão a de fábrica, senão a posição entre as etapas antes da primeira marca. As quatro vêm nessa ordem e antes
+ * da aprovação do cliente (spec 4.3). Fluxo escolhido arquivado, etapa escolhida que sumiu, etapa faltando ou fora de
+ * ordem: `problem`, para a rodada parar com erro claro em vez de mover a demanda para o lugar errado.
  */
 export function contentStepsOf(flows = [], config = {}) {
-  const posts = (flows || []).filter(flow => flow?.kind === 'post' && !flow.archived);
+  const all = (flows || []).filter(flow => flow?.kind === 'post'), posts = all.filter(flow => !flow.archived);
+  if (config.flowId && !posts.some(row => row.id === config.flowId)) {
+    const gone = all.find(row => row.id === config.flowId);
+    return { problem: gone ? `o fluxo "${gone.name}" foi arquivado: escolha outro fluxo de post na automação` : 'o fluxo de post escolhido não existe mais: escolha outro na automação' };
+  }
   const flow = posts.find(row => row.id === config.flowId) || posts.find(row => row.id === 'flow-post') || posts[0];
   if (!flow) return { problem: 'nenhum fluxo de post na Produção desta subconta' };
-  const steps = flow.steps || [], has = id => Boolean(id) && steps.some(step => step.id === id);
-  const firstMark = steps.findIndex(step => step.marker), free = firstMark < 0 ? steps : steps.slice(0, firstMark);
-  const ids = contentStepKeys.map((key, index) => has(config[key]) ? config[key] : has(presetContentSteps[index]) ? presetContentSteps[index] : free[index]?.id || '');
+  const steps = flow.steps || [], index = id => (id ? steps.findIndex(step => step.id === id) : -1);
+  const firstMark = steps.findIndex(step => step.marker), limit = firstMark < 0 ? steps.length : firstMark, free = steps.slice(0, limit);
+  const ids = [];
+  for (const [i, key] of contentStepKeys.entries()) {
+    const chosen = config[key], at = index(chosen), preset = index(presetContentSteps[i]);
+    if (chosen && at < 0) return { problem: `o fluxo "${flow.name}" não tem mais a etapa ${contentStepLabels[i]} escolhida na automação` };
+    if (chosen && at >= limit) return { problem: `a etapa ${contentStepLabels[i]} ("${steps[at].name}") vem depois da aprovação do cliente no fluxo "${flow.name}": escolha uma etapa antes dela` };
+    ids.push(chosen || (preset >= 0 && preset < limit ? presetContentSteps[i] : free[i]?.id || ''));
+  }
   const missing = ids.findIndex(id => !id);
   if (missing >= 0) return { problem: `o fluxo "${flow.name}" não tem a etapa ${contentStepLabels[missing]}` };
+  if (ids.some((id, i) => i > 0 && index(id) <= index(ids[i - 1]))) return { problem: `no fluxo "${flow.name}", as etapas do conteúdo precisam vir nesta ordem: entrada, texto, arte e depois da arte` };
   const [entry, text, art, after] = ids;
   return { flowId: flow.id, entry, text, art, after };
 }

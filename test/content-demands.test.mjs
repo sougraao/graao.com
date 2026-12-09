@@ -33,7 +33,11 @@ test('contentPlan acha o fluxo e as etapas de fábrica, pela config e pela posi�
   const other = contentPlan(s);
   assert.equal(other.flow.id, 'flow-social');
   assert.deepEqual([other.entry.id, other.text.id, other.art.id, other.after.id], ['s1', 's2', 's3', 's4']);
-  assert.equal(contentPlan(s, { textStep: 's3' }).text.id, 's3');
+  const wide = social('flow-social', 'Social');
+  wide.steps.splice(2, 0, step('s2b', 'Revisar texto', 'doing', 1));
+  s.productionFlows = [{ ...presetFlows()[0], archived: true }, wide];
+  assert.deepEqual(contentStepsOf(s.productionFlows, { textStep: 's2b', artStep: 's3', afterStep: 's4' }), { flowId: 'flow-social', entry: 's1', text: 's2b', art: 's3', after: 's4' });
+  s.productionFlows = [{ ...presetFlows()[0], archived: true }, social('flow-social', 'Social')];
   assert.deepEqual(contentStepsOf(s.productionFlows, {}), { flowId: 'flow-social', entry: 's1', text: 's2', art: 's3', after: 's4' });
 
   const short = social('flow-curto', 'Curto');
@@ -106,4 +110,36 @@ test('contentRows junta demandas e cards antigos no formato da revisão', () => 
   const week = weeklyReview({ cards: rows });
   assert.equal(week.posted, 1);
   assert.equal(week.best.number, 4);
+});
+
+// Revisão final, I2 e I3 (spec 4.3): fluxo de post mexido pela agência. A rodada para com erro claro em vez de mover a
+// demanda para o lugar errado, e nenhuma etapa do conteúdo fica depois da aprovação do cliente.
+test('contentStepsOf recusa fluxo arquivado, etapa apagada, ordem trocada e etapa depois da aprovação do cliente', () => {
+  const preset = () => presetFlows()[0];
+  const archived = [{ ...preset(), archived: true }, social('flow-social', 'Social')];
+  assert.match(contentStepsOf(archived, { flowId: 'flow-post' }).problem, /o fluxo "Post para redes" foi arquivado/);
+  assert.match(contentStepsOf([preset()], { textStep: 'sumiu' }).problem, /não tem mais a etapa do texto/);
+  assert.match(contentStepsOf([preset()], { afterStep: 'post-agendado' }).problem, /depois da aprovação do cliente/);
+  assert.match(contentStepsOf([preset()], { entryStep: 'post-aprovacao' }).problem, /depois da aprovação do cliente/);
+
+  const swapped = preset();
+  const design = swapped.steps.findIndex(row => row.id === 'post-design');
+  swapped.steps.splice(1, 0, ...swapped.steps.splice(design, 1));
+  assert.match(contentStepsOf([swapped]).problem, /nesta ordem: entrada, texto, arte e depois da arte/);
+
+  // Design apagada e uma etapa "Arte" nova depois de Revisão: a arte cairia em Revisão, junto com o "depois".
+  const moved = preset();
+  moved.steps = moved.steps.filter(row => row.id !== 'post-design');
+  moved.steps.splice(moved.steps.findIndex(row => row.id === 'post-revisao') + 1, 0, step('arte', 'Arte', 'doing', 1));
+  assert.match(contentStepsOf([moved]).problem, /nesta ordem/);
+  assert.match(contentStepsOf([preset()], { textStep: 'post-design' }).problem, /nesta ordem/);
+});
+
+test('A copy e a arte usam o fluxo escolhido na pesquisa', () => {
+  const s = workspace();
+  s.productionFlows = [...presetFlows(), social('flow-social', 'Social')];
+  s.workflows = [{ id: 'w1', name: 'Conteúdo · Pesquisa do dia', contentFlow: 'research', steps: [{ type: 'content_research', config: { flowId: 'flow-social' } }] }];
+  assert.equal(contentPlan(s, {}).flow.id, 'flow-social');
+  assert.equal(contentPlan(s, { textStep: 's2' }).text.id, 's2');
+  assert.equal(contentPlan(s, { flowId: 'flow-post' }).flow.id, 'flow-post');
 });

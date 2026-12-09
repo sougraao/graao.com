@@ -145,3 +145,16 @@ test('Marketing não tem mais a aba Conteúdo automático', async () => {
   assert.equal(movedRoute('marketing', 'brand'), '');
   assert.equal(movedRoute('production', ''), '');
 });
+
+// Revisão final: as etapas escolhidas nas automações são do fluxo delas. Numa demanda de outro fluxo de post, o painel
+// usa as etapas desse fluxo em vez de sumir.
+test('O painel aparece numa demanda de outro fluxo de post mesmo com etapas escolhidas nas automações', () => {
+  const s = studio(), c = view(s);
+  const research = s.workflows.find(row => row.contentFlow === 'research');
+  research.steps[0].config.entryStep = 'post-pauta';
+  s.productionFlows.push({ ...structuredClone(flowOf(s)), id: 'flow-social', name: 'Social',
+    steps: flowOf(s).steps.map(step => ({ ...step, id: step.id.replace('post-', 'social-') })) });
+  const flow = s.productionFlows.at(-1);
+  const demand = { id: 'd9', code: 'D-0009', title: 'Do outro fluxo', flowId: 'flow-social', stepId: 'social-pauta', content: { ai: true, slides: [] }, history: [] };
+  assert.match(contentSectionHtml(c, demand, flow, null), /data-cp="ai"/);
+});
