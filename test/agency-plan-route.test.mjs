@@ -42,25 +42,25 @@ const subscribe = async (b, plan, who = b.nova) => {
   return r.body.url;
 };
 // Uma assinatura com o cartão já cadastrado (teste ou ativa), sem passar pela tela.
-const card = (status, extra = {}) => ({ status, plan: 'Unlimited', subscription: { provider: 'abacatepay', checkoutId: 'bill_card', subscriptionId: 'subs_card', url: '', plan: 'Unlimited', amount: 297, trial: true, status: status === 'Trial' ? 'Trial' : 'Active', createdAt: '' }, ...extra });
+const card = (status, extra = {}) => ({ status, plan: 'Growth', subscription: { provider: 'abacatepay', checkoutId: 'bill_card', subscriptionId: 'subs_card', url: '', plan: 'Growth', amount: 297, trial: true, status: status === 'Trial' ? 'Trial' : 'Active', createdAt: '' }, ...extra });
 
 test('Assinar devolve o link do AbacatePay; quem volta sem cadastrar vê o plano de novo, com o mesmo link e nada cobrado (Review Focus 1)', async t => {
   const b = await boot(t);
   await b.set({ status: 'PlanRequired' });
   assert.equal((await b.nova('/api/workspaces')).body.code, 'PLAN_REQUIRED');
-  const url = await subscribe(b, 'Unlimited');
+  const url = await subscribe(b, 'Growth');
   assert.match(url, /^https:\/\/app\.abacatepay\.com\/pay\/bill_/);
   // De volta sem cadastrar: a tela pergunta o estado (o gateway só uma vez a cada 10 s) e o plano continua pedido.
   const back = await b.nova('/api/billing/agency');
   await b.nova('/api/billing/agency');
-  assert.deepEqual([back.status, back.body.status, back.body.subscription.status, back.body.plan], [200, 'PlanRequired', 'Pending', 'Unlimited']);
+  assert.deepEqual([back.status, back.body.status, back.body.subscription.status, back.body.plan], [200, 'PlanRequired', 'Pending', 'Growth']);
   assert.equal(b.calls('/v2/subscriptions/list').length, 1);
-  assert.equal(await subscribe(b, 'Unlimited'), url, 'o mesmo link');
+  assert.equal(await subscribe(b, 'Growth'), url, 'o mesmo link');
   const creates = b.calls('/v2/subscriptions/create');
   assert.equal(creates.length, 1);
-  assert.deepEqual([creates[0].body.items[0].id, creates[0].body.methods, creates[0].body.metadata], ['graao-agency-unlimited-t15', ['CARD'], { agency: 'agency-u1', plan: 'Unlimited' }]);
+  assert.deepEqual([creates[0].body.items[0].id, creates[0].body.methods, creates[0].body.metadata], ['graao-agency-growth-t15', ['CARD'], { agency: 'agency-u1', plan: 'Growth' }]);
   const saved = await b.billing();
-  assert.deepEqual([saved.status, saved.plan, saved.subscription.status, saved.subscription.trial, saved.payments || []], ['PlanRequired', 'Unlimited', 'Pending', true, []]);
+  assert.deepEqual([saved.status, saved.plan, saved.subscription.status, saved.subscription.trial, saved.payments || []], ['PlanRequired', 'Growth', 'Pending', true, []]);
   assert.deepEqual(await b.rows('platform'), []);
   assert.equal((await b.nova('/api/workspaces')).body.code, 'PLAN_REQUIRED');
 });
@@ -81,17 +81,17 @@ test('Volta do AbacatePay antes do aviso: a consulta ao gateway libera o app', a
 test('Trocar de plano antes de cadastrar e pagar os links: fica uma assinatura e as outras são canceladas na API (Review Focus 2)', async t => {
   const b = await boot(t);
   await b.set({ status: 'PlanRequired' });
-  const links = [await subscribe(b, 'Unlimited'), await subscribe(b, 'Starter'), await subscribe(b, 'Unlimited')];
+  const links = [await subscribe(b, 'Growth'), await subscribe(b, 'Starter'), await subscribe(b, 'Growth')];
   assert.equal(new Set(links).size, 3);
   const saved = await b.billing();
-  assert.deepEqual(saved.previous.map(item => [item.plan, item.status]), [['Unlimited', 'Pending'], ['Starter', 'Pending']]);
-  assert.deepEqual([saved.plan, saved.subscription.url], ['Unlimited', links[2]]);
+  assert.deepEqual(saved.previous.map(item => [item.plan, item.status]), [['Growth', 'Pending'], ['Starter', 'Pending']]);
+  assert.deepEqual([saved.plan, saved.subscription.url], ['Growth', links[2]]);
   const [first, second, current] = [...saved.previous, saved.subscription].map(item => item.checkoutId);
   // O cartão cadastrado no link atual e, depois, nos dois antigos.
   for (const checkoutId of [current, first, second]) await b.deliver(b.event('subscription.trial_started', checkoutId, { payment: { id: `p_${checkoutId}`, amount: 0 } }));
   assert.deepEqual(b.calls('/v2/subscriptions/cancel').map(call => call.body.id), [`subs_${first}`, `subs_${second}`]);
   const after = await b.billing();
-  assert.deepEqual([after.status, after.plan, after.subscription.checkoutId, after.subscription.status], ['Trial', 'Unlimited', current, 'Trial']);
+  assert.deepEqual([after.status, after.plan, after.subscription.checkoutId, after.subscription.status], ['Trial', 'Growth', current, 'Trial']);
   assert.deepEqual(after.previous.map(item => item.status), ['Cancelled', 'Cancelled']);
   assert.equal(b.mails.length, 0, 'nada foi cobrado: não há o que devolver');
 });
@@ -99,7 +99,7 @@ test('Trocar de plano antes de cadastrar e pagar os links: fica uma assinatura e
 test('trial_started libera o app; renewed lança o plan_payment na camada platform uma vez; teste e reembolso', async t => {
   const b = await boot(t);
   await b.set({ status: 'PlanRequired' });
-  await subscribe(b, 'Unlimited');
+  await subscribe(b, 'Growth');
   const { checkoutId } = (await b.billing()).subscription;
   await b.deliver(b.event('subscription.trial_started', checkoutId, { payment: { id: 'p0', amount: 0 } }));
   assert.equal((await b.nova('/api/workspaces')).status, 200);
@@ -110,7 +110,7 @@ test('trial_started libera o app; renewed lança o plan_payment na camada platfo
   const rows = await b.rows('platform');
   assert.equal(rows.length, 1);
   assert.deepEqual([rows[0].key, rows[0].kind, rows[0].agency_id, rows[0].workspace_id, rows[0].amount_cents, rows[0].fee_cents, rows[0].method, rows[0].detail],
-    ['agency:platform:abacatepay:pay_1', 'plan_payment', 'agency', 'agency-u1', 29700, 500, 'Card', { agency: 'agency-u1', plan: 'Unlimited' }]);
+    ['agency:platform:abacatepay:pay_1', 'plan_payment', 'agency', 'agency-u1', 29700, 500, 'Card', { agency: 'agency-u1', plan: 'Growth' }]);
   const view = (await b.nova('/api/billing/agency')).body;
   assert.equal(view.status, 'Active');
   assert.deepEqual(view.payments[view.payments.length - 1], { at: view.payments.at(-1).at, amount: 297, refunded: false, receiptUrl: 'https://abacatepay.com/r/1' });
@@ -144,14 +144,14 @@ test('Link antigo pago depois do atual: a antiga é cancelada na API, o dinheiro
   const b = await boot(t);
   await b.set({ status: 'Blocked', blockedReason: 'cancelled', everPaid: true });
   await subscribe(b, 'Starter');
-  await subscribe(b, 'Unlimited');
+  await subscribe(b, 'Growth');
   const saved = await b.billing();
   const [old, current] = [saved.previous[0].checkoutId, saved.subscription.checkoutId];
   await b.deliver(b.event('subscription.completed', current, { payment: { id: 'pay_unl', amount: 29700 } }));
   await b.deliver(b.event('subscription.completed', old, { payment: { id: 'pay_old', amount: 9700 } }));
   assert.deepEqual(b.calls('/v2/subscriptions/cancel').map(call => call.body.id), [`subs_${old}`]);
   const after = await b.billing();
-  assert.deepEqual([after.status, after.plan, after.subscription.checkoutId], ['Active', 'Unlimited', current]);
+  assert.deepEqual([after.status, after.plan, after.subscription.checkoutId], ['Active', 'Growth', current]);
   const rows = await b.rows('platform');
   assert.deepEqual(rows.map(row => [row.key, row.amount_cents]).sort(), [['agency:platform:abacatepay:pay_old', 9700], ['agency:platform:abacatepay:pay_unl', 29700]]);
   assert.deepEqual(b.mails.map(mail => [mail.to, mail.key]), [['dona@graao.test', `agency-plan-twice-subs_${old}`]]);
@@ -161,7 +161,7 @@ test('Link antigo pago depois do atual: a antiga é cancelada na API, o dinheiro
 test('Recusa: quem nunca pagou é bloqueado com e-mail; quem já pagou fica em atraso com um e-mail por tentativa', async t => {
   const b = await boot(t);
   await b.set({ status: 'PlanRequired' });
-  await subscribe(b, 'Unlimited');
+  await subscribe(b, 'Growth');
   const { checkoutId } = (await b.billing()).subscription, subscriptionId = `subs_${checkoutId}`;
   await b.deliver(b.event('subscription.trial_started', checkoutId));
   await b.deliver(b.event('subscription.payment_failed', checkoutId));

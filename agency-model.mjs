@@ -154,6 +154,8 @@ export function hydrateAgency(state, id) {
   for (const [key] of rebillProducts) state.saas.rebilling[key] ??= 1;
   state.fiscal ??= null; state.ledgerOutbox ??= [];
   hydrateBilling(state.billing, { root: id === AGENCY_ID });
+  // Indicações gravadas com os nomes antigos (Unlimited, Pro) passam a ter os nomes da lista, para poderem ser editadas.
+  for (const r of state.referrals || []) if (r.plan === 'Unlimited' || r.plan === 'Pro') r.plan = r.plan === 'Pro' ? 'Agency Pro' : 'Growth';
   state.saas.unitCosts ??= {}; state.saas.rebill ??= {}; state.saas.lowBalance ??= 20;
   for (const [key, , , cost] of walletProducts) state.saas.unitCosts[key] ??= cost;
   for (const [key] of subFeatures) state.subFeatures[key] ??= { on: {}, rebill: [] };

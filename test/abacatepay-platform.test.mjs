@@ -29,20 +29,20 @@ const rootAccounts = p => JSON.stringify(p.store.load('agency').accounts || {});
 
 test('Assinar com teste cria o produto t15 uma vez, só cartão, com a política de tentativas', async t => {
   const p = await platform(t);
-  const first = await p.abacate.subscribeAgency('agency-x', 'Unlimited', { trialDays: 15, publicOrigin: ORIGIN });
-  await p.abacate.subscribeAgency('agency-x', 'Unlimited', { trialDays: 15, publicOrigin: ORIGIN, attempt: 1 });
+  const first = await p.abacate.subscribeAgency('agency-x', 'Growth', { trialDays: 15, publicOrigin: ORIGIN });
+  await p.abacate.subscribeAgency('agency-x', 'Growth', { trialDays: 15, publicOrigin: ORIGIN, attempt: 1 });
   assert.equal(p.gateway.products.size, 1);
-  const product = p.gateway.products.get('graao-agency-unlimited-t15');
+  const product = p.gateway.products.get('graao-agency-growth-t15');
   assert.deepEqual([product.trialDays, product.cycle, product.price], [15, 'MONTHLY', 29700]);
   const [call] = createCalls(p);
   assert.deepEqual(call.body.methods, ['CARD']);
   assert.deepEqual(call.body.retryPolicy, { maxRetry: 8, retryEvery: 3 });
-  assert.deepEqual(call.body.metadata, { agency: 'agency-x', plan: 'Unlimited' });
+  assert.deepEqual(call.body.metadata, { agency: 'agency-x', plan: 'Growth' });
   assert.equal(call.body.completionUrl, `${ORIGIN}/app?assinatura=ok`);
   assert.equal(call.body.returnUrl, `${ORIGIN}/app`);
-  assert.equal(call.body.items[0].id, 'graao-agency-unlimited-t15');
-  assert.equal(call.body.externalId, 'graao-agency-agency-x-unlimited-t15-0');
-  assert.deepEqual({ ...first, checkoutId: '', url: '', createdAt: '' }, { provider: 'abacatepay', checkoutId: '', url: '', plan: 'Unlimited', amount: 297, trial: true, status: 'Pending', subscriptionId: '', createdAt: '' });
+  assert.equal(call.body.items[0].id, 'graao-agency-growth-t15');
+  assert.equal(call.body.externalId, 'graao-agency-agency-x-growth-t15-0');
+  assert.deepEqual({ ...first, checkoutId: '', url: '', createdAt: '' }, { provider: 'abacatepay', checkoutId: '', url: '', plan: 'Growth', amount: 297, trial: true, status: 'Pending', subscriptionId: '', createdAt: '' });
   assert.match(first.checkoutId, /^bill_/);
 });
 
@@ -89,7 +89,7 @@ test('Sem conexão na raiz: 409 com a frase do graao', async t => {
 
 test('readAgencySubscription: PENDING, TRIAL, ACTIVE e CANCELLED', async t => {
   const p = await platform(t);
-  const { checkoutId } = await p.abacate.subscribeAgency('agency-x', 'Unlimited', { trialDays: 15, publicOrigin: ORIGIN });
+  const { checkoutId } = await p.abacate.subscribeAgency('agency-x', 'Growth', { trialDays: 15, publicOrigin: ORIGIN });
   assert.equal((await p.abacate.readAgencySubscription({ checkoutId })).status, 'PENDING');
   assert.equal((await p.abacate.readAgencySubscription({ subscriptionId: 'subs_9' })).status, 'PENDING', 'não achada');
   const future = new Date(Date.now() + 5 * 86400000).toISOString(), next = new Date(Date.now() + 20 * 86400000).toISOString();

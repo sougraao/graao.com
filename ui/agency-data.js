@@ -104,7 +104,7 @@ export const collections = {
     ['features', 'Recursos inclusos (um por linha)', 'textarea']
   ] },
   referrals: { label: 'Indicação', max: 500, fields: [
-    ['name', 'Empresa indicada', 'text', true], ['email', 'E-mail', 'email'], ['plan', 'Plano', 'select', true, ['Starter', 'Unlimited', 'Pro']],
+    ['name', 'Empresa indicada', 'text', true], ['email', 'E-mail', 'email'], ['plan', 'Plano', 'select', true, ['Starter', 'Growth', 'Agency Pro']],
     ['amount', 'Assinatura mensal (R$)', 'number', true], ['status', 'Status', 'select', true, ['Trial', 'Active', 'Cancelled']]
   ] }
 };
@@ -133,14 +133,29 @@ export const addOns = [
   { key: 'advanced-setup', group: 'Setup & support', name: 'Advanced account setup', price: 1000, period: ' one-time', points: ['Five consulting sessions', 'Done-with-you CRM and dashboard setup', 'Team onboarding'] }
 ];
 
-export const agencyPlans = [['Starter', 97], ['Unlimited', 297], ['Agency Pro', 497]];
-export const planSlugs = { Starter: 'starter', Unlimited: 'unlimited', 'Agency Pro': 'agency-pro' };
-// O que cada plano libera. Infinity = sem limite de subcontas.
+export const agencyPlans = [['Starter', 97], ['Growth', 297], ['Agency Pro', 497]];
+export const planSlugs = { Starter: 'starter', Growth: 'growth', 'Agency Pro': 'agency-pro' };
+// Nomes antigos (o plano do meio se chamava Unlimited até 09/12/2026) e slugs que chegam pelo link do site.
+const planNames = { starter: 'Starter', growth: 'Growth', unlimited: 'Growth', 'agency-pro': 'Agency Pro', 'agency pro': 'Agency Pro' };
+/** Nome do plano a partir do nome, do slug ou do nome antigo; '' quando não é um plano. */
+export const planName = value => planNames[String(value || '').trim().toLowerCase()] || '';
+
+// O que cada plano libera (desenho de 09/12/2026: nada é ilimitado). Estrutura trava a criação; `monthly` é a cota
+// do mês somando as subcontas, e o excedente sai da carteira da agência pelo preço de `overagePrices`.
 export const planLimits = {
-  Starter: { subaccounts: 3, desktop: false, rebilling: false, saas: false, apiCreate: false },
-  Unlimited: { subaccounts: Infinity, desktop: true, rebilling: true, saas: false, apiCreate: false },
-  'Agency Pro': { subaccounts: Infinity, desktop: true, rebilling: true, saas: true, apiCreate: true }
+  Starter: { subaccounts: 3, users: 10, contacts: 7500, apiPerMinute: 60, desktop: false, mobile: false, rebilling: false, saas: false, apiCreate: false,
+    monthly: { emails: 5000, whatsapp: 10000, actions: 20000, searches: 50, storageGb: 10 } },
+  Growth: { subaccounts: 15, users: 50, contacts: 75000, apiPerMinute: 120, desktop: true, mobile: true, rebilling: true, saas: false, apiCreate: false,
+    monthly: { emails: 15000, whatsapp: 50000, actions: 100000, searches: 200, storageGb: 50 } },
+  'Agency Pro': { subaccounts: 50, users: 200, contacts: 500000, apiPerMinute: 300, desktop: true, mobile: true, rebilling: true, saas: true, apiCreate: true,
+    monthly: { emails: 25000, whatsapp: 150000, actions: 300000, searches: 300, storageGb: 200 } }
 };
+// Teto técnico de contatos numa subconta só, igual em todos os planos (cada subconta é um documento no banco).
+export const contactsPerSubaccount = 10000;
+// Excedente: R$ por mil (e-mails, mensagens, ações, contatos por mês), por busca e por GB por mês.
+export const overagePrices = { emails: 6, whatsapp: 10, actions: 2, contacts: 15, searches: 0.4, storageGb: 0.5 };
+// No teste de 15 dias vale a estrutura do plano e esta fração de cada cota do mês, sem excedente.
+export const trialQuotaShare = 0.2;
 
 export const integrationCatalog = [
   ['abacatepay', 'AbacatePay', 'pay', 'Payments', 'Collect invoices, store orders and SaaS subscriptions by Pix or card.'],

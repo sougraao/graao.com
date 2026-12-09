@@ -39,8 +39,13 @@ test('Sem celular ou bloqueada não usa; teste vencido ainda usa até a varredur
 test('A agência raiz carregada pelo id fica isenta; as outras esperam o celular', () => {
   assert.equal(hydrateAgency(blankAgency(), AGENCY_ID).billing.status, 'Exempt');
   assert.equal(hydrateAgency(blankAgency(), 'agency-123').billing.status, 'Unverified');
-  const old = blankAgency(); old.billing = { plan: 'Unlimited', wallet: [], autoRecharge: { enabled: false, threshold: 10, amount: 25 } };
-  assert.equal(hydrateAgency(old, 'agency-123').billing.plan, 'Unlimited');
+  // O plano do meio se chamava Unlimited até 09/12/2026: o nome antigo gravado lê como Growth.
+  const old = blankAgency(); old.billing = { plan: 'Unlimited', wallet: [], autoRecharge: { enabled: false, threshold: 10, amount: 25 },
+    subscription: { plan: 'Unlimited', checkoutId: 'c' }, previous: [{ plan: 'Unlimited', checkoutId: 'p' }] };
+  old.referrals = [{ id: 'r', plan: 'Pro' }, { id: 's', plan: 'Unlimited' }];
+  const read = hydrateAgency(old, 'agency-123');
+  assert.deepEqual([read.billing.plan, read.billing.subscription.plan, read.billing.previous[0].plan], ['Growth', 'Growth', 'Growth']);
+  assert.deepEqual(read.referrals.map(r => r.plan), ['Agency Pro', 'Growth']);
 });
 
 test('Confirmar o celular leva a PlanRequired e não mexe nos outros estados', () => {
@@ -61,7 +66,7 @@ test('Plano efetivo: raiz sem limite, teste antigo como Agency Pro, demais pelo 
   assert.equal(effectivePlan({ ...base, status: 'Exempt' }), null);
   assert.equal(effectivePlan({ status: 'Trial', subscription: null, plan: 'Starter' }), 'Agency Pro');
   assert.equal(effectivePlan({ status: 'Trial', subscription: { trial: true }, plan: 'Starter' }), 'Starter');
-  assert.equal(effectivePlan({ status: 'Active', subscription: { id: 's' }, plan: 'Unlimited' }), 'Unlimited');
+  assert.equal(effectivePlan({ status: 'Active', subscription: { id: 's' }, plan: 'Growth' }), 'Growth');
   assert.equal(legacyTrial({ status: 'Trial', subscription: null }), true);
   assert.equal(legacyTrial({ status: 'Trial', subscription: { trial: true } }), false);
   assert.equal(legacyTrial({ status: 'Active', subscription: null }), false);
@@ -71,8 +76,12 @@ test('Plano efetivo: raiz sem limite, teste antigo como Agency Pro, demais pelo 
 test('Cabe no plano: lista o que impede', () => {
   const use = { subaccounts: 5, saas: true, rebilling: false, desktop: false };
   assert.deepEqual(planFit('Starter', use), ['subaccounts:2', 'saas']);
-  assert.deepEqual(planFit('Unlimited', { ...use, rebilling: true, desktop: true }), ['saas']);
-  assert.deepEqual(planFit('Agency Pro', { subaccounts: 99, saas: true, rebilling: true, desktop: true }), []);
+  assert.deepEqual(planFit('Growth', { ...use, rebilling: true, desktop: true }), ['saas']);
+  assert.deepEqual(planFit('Agency Pro', { subaccounts: 50, users: 200, saas: true, rebilling: true, desktop: true, mobile: true }), []);
+  // Nada é ilimitado: o Agency Pro também tem teto de subcontas e de usuários, e o Starter não tem os apps com a marca.
+  assert.deepEqual(planFit('Agency Pro', { subaccounts: 51, users: 201 }), ['subaccounts:1', 'users:1']);
+  assert.deepEqual(planFit('Growth', { subaccounts: 15, users: 51, mobile: true }), ['users:1']);
+  assert.deepEqual(planFit('Starter', { subaccounts: 1, users: 10, mobile: true }), ['mobile']);
   assert.deepEqual(planFit('Starter', { subaccounts: 3, saas: false, rebilling: true, desktop: true }), ['rebilling', 'desktop']);
 });
 
@@ -84,19 +93,19 @@ test('hydrateBilling aceita os novos estados e os campos novos', () => {
   assert.deepEqual([b.cancelAt, b.everPaid, b.previous, b.courtesy, b.warned], ['', false, [], null, {}]);
 });
 
-test('Uso da agência: subcontas ativas, SaaS, repasse e app desktop', () => {
+test('Uso da agência: subcontas ativas, usuários, SaaS, repasse e apps com a marca', () => {
   const agency = { accounts: { a: { status: 'Active' }, b: {}, c: { status: 'Paused' }, d: { status: 'Closed' }, e: { status: 'Active', trash: '2026-01-01' } },
-    saas: { enabled: true, rebill: { a: ['sms'] } }, subFeatures: { x: { on: {}, rebill: [] } }, desktopApp: { status: 'draft' } };
-  assert.deepEqual(usageOf(agency), { subaccounts: 2, saas: true, rebilling: true, desktop: false });
-  assert.deepEqual(usageOf({ accounts: { a: {} }, saas: { enabled: false, rebill: {} }, subFeatures: { x: { rebill: ['a'] } }, desktopApp: { status: 'published' } }), { subaccounts: 1, saas: false, rebilling: true, desktop: true });
-  assert.deepEqual(usageOf({}), { subaccounts: 0, saas: false, rebilling: false, desktop: false });
+    saas: { enabled: true, rebill: { a: ['sms'] } }, subFeatures: { x: { on: {}, rebill: [] } }, desktopApp: { status: 'draft' }, users: [{ id: 'u1' }, { id: 'u2' }] };
+  assert.deepEqual(usageOf(agency), { subaccounts: 2, users: 3, saas: true, rebilling: true, desktop: false, mobile: false });
+  assert.deepEqual(usageOf({ accounts: { a: {} }, saas: { enabled: false, rebill: {} }, subFeatures: { x: { rebill: ['a'] } }, desktopApp: { status: 'published' }, mobileApp: { status: 'published' } }), { subaccounts: 1, users: 1, saas: false, rebilling: true, desktop: true, mobile: true });
+  assert.deepEqual(usageOf({}), { subaccounts: 0, users: 1, saas: false, rebilling: false, desktop: false, mobile: false });
 });
 
 test('A cobrança pública traz plano efetivo, datas, cortesia e o que cabe', () => {
-  const b = hydrateBilling({ status: 'Courtesy', plan: 'Starter', courtesy: { plan: 'Unlimited', reason: 'parceiro' }, everPaid: true, cancelAt: '2027-02-01', blockedReason: 'x', subscription: { status: 'ACTIVE', nextChargeAt: '2027-01-01' } }, { root: false });
+  const b = hydrateBilling({ status: 'Courtesy', plan: 'Starter', courtesy: { plan: 'Growth', reason: 'parceiro' }, everPaid: true, cancelAt: '2027-02-01', blockedReason: 'x', subscription: { status: 'ACTIVE', nextChargeAt: '2027-01-01' } }, { root: false });
   const v = publicBilling(b, now, { usage: { subaccounts: 5, saas: false, rebilling: false, desktop: false } });
-  assert.deepEqual([v.effectivePlan, v.cancelAt, v.nextChargeAt, v.blockedReason, v.everPaid, v.courtesy], ['Starter', '2027-02-01', '2027-01-01', 'x', true, { plan: 'Unlimited', reason: 'parceiro' }]);
-  assert.deepEqual(v.fit, { Starter: ['subaccounts:2'], Unlimited: [], 'Agency Pro': [] });
+  assert.deepEqual([v.effectivePlan, v.cancelAt, v.nextChargeAt, v.blockedReason, v.everPaid, v.courtesy], ['Starter', '2027-02-01', '2027-01-01', 'x', true, { plan: 'Growth', reason: 'parceiro' }]);
+  assert.deepEqual(v.fit, { Starter: ['subaccounts:2'], Growth: [], 'Agency Pro': [] });
   assert.equal('fit' in publicBilling(b, now), false);
 });
 
@@ -256,9 +265,9 @@ test('Aviso CANCELLED com reembolso bloqueia; agência esperando plano continua 
 
 test('Link antigo pago primeiro com o novo pendente: o antigo vira o atual e o novo vai para previous; o outro pago depois é duplicate', () => {
   const b = hydrateBilling({ status: 'PlanRequired', plan: 'Starter', subscription: sub({ checkoutId: 'bill_starter', plan: 'Starter' }),
-    previous: [sub({ checkoutId: 'bill_unl', plan: 'Unlimited', amount: 29700 })] }, { root: false });
+    previous: [sub({ checkoutId: 'bill_unl', plan: 'Growth', amount: 29700 })] }, { root: false });
   const out = platformEvent(b, 'renewed', { subscription: { id: 'subs_unl', method: 'CARD', status: 'ACTIVE' }, checkout: { id: 'bill_unl' }, payment: { id: 'pu', amount: 29700 } }, now);
-  assert.deepEqual([out.effect, out.payment.id, out.payment.cents, b.status, b.plan, b.subscription.checkoutId, b.subscription.subscriptionId], ['active', 'pu', 29700, 'Active', 'Unlimited', 'bill_unl', 'subs_unl']);
+  assert.deepEqual([out.effect, out.payment.id, out.payment.cents, b.status, b.plan, b.subscription.checkoutId, b.subscription.subscriptionId], ['active', 'pu', 29700, 'Active', 'Growth', 'bill_unl', 'subs_unl']);
   assert.deepEqual(b.previous.map(item => item.checkoutId), ['bill_starter']);
   const dup = platformEvent(b, 'trial_started', { subscription: { id: 'subs_starter' }, checkout: { id: 'bill_starter' }, payment: { id: 'ps', amount: 0 } }, now);
   assert.deepEqual(dup, { effect: 'duplicate', cancelSubscriptionId: 'subs_starter' });
@@ -268,9 +277,9 @@ test('Link antigo pago primeiro com o novo pendente: o antigo vira o atual e o n
 
 test('Teste antigo com assinatura pendente: o link antigo pago é adotado, não duplicate', () => {
   const b = hydrateBilling({ status: 'Trial', trialEndsAt: '2026-12-20T00:00:00.000Z', plan: 'Starter', subscription: sub({ checkoutId: 'bill_starter', plan: 'Starter' }),
-    previous: [sub({ checkoutId: 'bill_unl', plan: 'Unlimited', amount: 29700 })] }, { root: false });
+    previous: [sub({ checkoutId: 'bill_unl', plan: 'Growth', amount: 29700 })] }, { root: false });
   const out = platformEvent(b, 'renewed', { subscription: { id: 'subs_unl', method: 'CARD', status: 'ACTIVE' }, checkout: { id: 'bill_unl' }, payment: { id: 'pu', amount: 29700 } }, now);
-  assert.deepEqual([out.effect, out.payment.id, b.status, b.plan, b.subscription.checkoutId], ['active', 'pu', 'Active', 'Unlimited', 'bill_unl']);
+  assert.deepEqual([out.effect, out.payment.id, b.status, b.plan, b.subscription.checkoutId], ['active', 'pu', 'Active', 'Growth', 'bill_unl']);
   assert.deepEqual(b.previous.map(item => item.checkoutId), ['bill_starter']);
   assert.deepEqual(platformEvent(b, 'trial_started', { subscription: { id: 'subs_starter' }, checkout: { id: 'bill_starter' }, payment: { id: 'ps', amount: 0 } }, now), { effect: 'duplicate', cancelSubscriptionId: 'subs_starter' });
 });

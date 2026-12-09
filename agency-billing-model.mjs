@@ -1,7 +1,7 @@
 // Estado da agência perante o graao: celular confirmado, teste, plano pago, bloqueio.
 // Puro: o servidor decide quando gravar; aqui só as regras.
 export const TRIAL_DAYS = 15;
-import { planLimits } from './ui/agency-data.js';
+import { planLimits, planName } from './ui/agency-data.js';
 import { paymentOf } from './gateway-events.mjs';
 const DAY = 86400000;
 const STATUSES = ['Unverified', 'PlanRequired', 'Trial', 'Active', 'PastDue', 'Courtesy', 'Blocked', 'Exempt'];
@@ -25,6 +25,9 @@ export function hydrateBilling(billing, { root = false } = {}) {
   b.previous ??= [];
   b.courtesy ??= null;
   b.warned ??= {};
+  // O Unlimited virou Growth (09/12/2026): o nome antigo gravado passa a ler como o novo.
+  const rename = item => { if (item?.plan && planName(item.plan) && item.plan !== planName(item.plan)) item.plan = planName(item.plan); };
+  for (const item of [b, b.subscription, b.courtesy, ...b.previous]) rename(item);
   return b;
 }
 
@@ -63,18 +66,22 @@ export function planFit(plan, usage) {
   const limit = planLimits[plan];
   if (!limit) return [];
   const out = [];
-  if (usage.subaccounts > limit.subaccounts) out.push(`subaccounts:${usage.subaccounts - limit.subaccounts}`);
-  for (const key of ['saas', 'rebilling', 'desktop']) if (usage[key] && !limit[key]) out.push(key);
+  for (const key of ['subaccounts', 'users']) if (usage[key] > limit[key]) out.push(`${key}:${usage[key] - limit[key]}`);
+  for (const key of ['saas', 'rebilling', 'desktop', 'mobile']) if (usage[key] && !limit[key]) out.push(key);
   return out;
 }
 
-/** Uso da agência: subcontas ativas (fora da lixeira), SaaS, repasse de carteira e app desktop publicado. */
+/**
+ * Uso da agência: subcontas ativas (fora da lixeira), usuários com login (o dono e a equipe da agência e dos clientes),
+ * SaaS, repasse de carteira e apps com a marca publicados.
+ */
 export function usageOf(agency) {
   const metas = Object.values(agency?.accounts || {});
   const subaccounts = metas.filter(m => (m?.status || 'Active') === 'Active' && !m?.trash).length;
   const rebilling = Object.values(agency?.saas?.rebill || {}).some(list => list?.length)
     || Object.values(agency?.subFeatures || {}).some(f => f?.rebill?.length);
-  return { subaccounts, saas: Boolean(agency?.saas?.enabled), rebilling, desktop: agency?.desktopApp?.status === 'published' };
+  return { subaccounts, users: 1 + (agency?.users || []).length, saas: Boolean(agency?.saas?.enabled), rebilling,
+    desktop: agency?.desktopApp?.status === 'published', mobile: agency?.mobileApp?.status === 'published' };
 }
 
 /** O que a tela da agência pode ver da própria cobrança (sem hash do código, sem celular inteiro). */
