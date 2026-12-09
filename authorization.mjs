@@ -7,14 +7,21 @@ const moduleKeys = new Set(subAccountModules.map(([key]) => key));
 const readModules = {
   ...moduleOfRecord, fiscal: 'settings',
   messages: 'conversations', manualActions: 'conversations', threads: 'conversations',
-  teamMessages: 'conversations', inboxViews: 'conversations', conversationSla: 'conversations',
+  teamMessages: 'team-chat', inboxViews: 'conversations', conversationSla: 'conversations',
   linkTickets: 'conversations', linkClicks: 'conversations',
   runs: 'automation', deletedWorkflows: 'automation', submissions: 'sites',
   eventSendSettings: 'marketing', socialAccounts: 'marketing', socialPosts: 'marketing', socialImports: 'marketing',
   dashboards: 'dashboard', defaultDashboard: 'dashboard', onboarding: 'dashboard',
   dashboardReports: 'reporting', customReports: 'reporting', integrations: 'settings',
-  seo: 'reputation', seoAudits: 'reputation', visibility: 'reputation', visibilityRuns: 'reputation', wallet: 'settings'
+  seo: 'reputation', seoAudits: 'reputation', visibility: 'reputation', visibilityRuns: 'reputation', wallet: 'settings',
+  // Só leitura: demanda e equipe mudam só pelos comandos abaixo, nunca pelo `save` genérico (fora de writeModules).
+  demands: 'production', productionFlows: 'production', productionTeam: 'production',
+  // A contagem de demandas e a versão dos fluxos também são da Produção: quem não a tem não as recebe.
+  demandSeq: 'production', productionFlowsVersion: 'production',
+  // Conteúdo automático: só leitura; o perfil, as pesquisas e o quadro mudam só pelos comandos content-* abaixo.
+  contentStudio: 'marketing', contentRadars: 'marketing', contentCards: 'marketing'
 };
+const productionRecords = Object.keys(readModules).filter(key => readModules[key] === 'production');
 
 const writeModules = {
   ...moduleOfRecord,
@@ -38,7 +45,10 @@ const commandModules = {
   'event-plan-duplicate': 'marketing', 'event-plan-orchestrate': 'marketing',
   'event-message-preview': 'marketing', 'event-message-schedule': 'marketing', 'event-message-cancel': 'marketing', 'event-message-retry': 'marketing', 'event-groups-save': 'marketing', 'event-send-settings': 'marketing',
   'prancheta-export-media': 'marketing', 'prancheta-to-social': 'marketing', 'prancheta-template': 'marketing',
-  message: 'conversations', thread: 'conversations', 'team-message': 'conversations',
+  'content-settings': 'marketing', 'content-idea': 'marketing', 'content-card': 'marketing', 'content-move': 'marketing', 'content-adjust': 'marketing',
+  'content-priority': 'marketing', 'content-lesson': 'marketing', 'content-lesson-remove': 'marketing', 'content-run': 'marketing', 'content-setup': 'marketing',
+  'content-photo': 'marketing', 'content-photo-remove': 'marketing', 'content-results': 'marketing', 'content-check': 'marketing', 'content-style-test': 'marketing', 'content-style-confirm': 'marketing', 'content-review': 'marketing',
+  message: 'conversations', thread: 'conversations', 'team-message': 'team-chat',
   'manual-action': 'conversations', 'conversation-sla': 'conversations', 'dismiss-sla': 'conversations',
   pipeline: 'opportunities', stage: 'opportunities', import: 'contacts',
   'opportunity-import': 'opportunities', 'opportunity-move': 'opportunities',
@@ -49,14 +59,18 @@ const commandModules = {
   'chat-start': 'sites', 'chat-send': 'sites', 'blog-view': 'sites',
   'store-checkout': 'payments', 'payment-link-checkout': 'payments', 'webinar-register': 'sites', 'webinar-attend': 'sites',
   'webinar-reminders': 'sites', 'qr-scan': 'sites',
+  'live-superchat-create': 'lives', 'live-superchat-state': 'lives', 'live-overlay-control': 'lives', 'live-qr-create': 'lives',
+  'live-poll-save': 'lives', 'live-raffle-draw': 'lives', 'live-alert': 'lives', 'live-raffle-clear': 'lives', 'live-goal-adjust': 'lives', 'live-payment-link-create': 'lives',
   'community-event-ticket': 'memberships', 'community-event-joined': 'memberships', 'community-event-reminders': 'memberships',
   'community-plan-invoice': 'memberships', 'community-welcome': 'memberships', 'community-newsletter': 'memberships', 'community-activity': 'memberships', 'portal-login': 'memberships', 'course-activity': 'memberships', 'offer-access': 'memberships', 'credential-issue': 'memberships', 'credential-revoke': 'memberships',
   'ticket-create': 'conversations', 'ticket-update': 'conversations', 'ticket-note': 'conversations', 'ticket-reply': 'conversations', 'ticket-settings': 'conversations', 'sequence-enroll': 'marketing', 'sequence-remove': 'marketing', 'seo-settings': 'reputation', 'seo-audit': 'reputation', 'visibility-settings': 'reputation', 'visibility-run': 'reputation', 'meeting-transcript': 'calendars', 'meeting-summary': 'calendars', 'meeting-tasks': 'calendars', 'meeting-note': 'calendars', 'scheduling-settings': 'calendars', 'scheduling-book': 'calendars', 'field-status': 'calendars', 'loyalty-settings': 'marketing', 'loyalty-adjust': 'marketing', 'loyalty-redeem': 'marketing', 'preferences-settings': 'settings', 'preferences-link': 'contacts', 'preferences-save': 'contacts', 'contact-restore': 'contacts', 'contact-trash-purge': 'contacts', 'contact-trash-empty': 'contacts',
-  onboarding: 'dashboard', profile: 'settings', 'labs-toggle': 'settings',
+  onboarding: 'dashboard', profile: 'settings', 'labs-toggle': 'settings', launchpad: 'settings',
   'workflow-enroll': 'automation', 'workflow-restore': 'automation', 'workflow-move': 'automation',
   'document-send': 'payments', 'document-void': 'payments', 'document-link': 'payments',
   'estimate-send': 'payments', 'estimate-link': 'payments', 'estimate-revise': 'payments', 'estimate-status': 'payments', 'estimate-invoice': 'payments',
-  'payment-settings': 'payments', 'catalog-inventory': 'payments', 'catalog-giftcard-products': 'payments', 'catalog-giftcard-send': 'payments', 'catalog-giftcard-adjust': 'payments', 'catalog-reviews': 'payments', 'checkout-settings': 'payments', 'checkout-remind': 'payments', 'invoice-from-template': 'payments', 'invoice-send': 'payments', 'invoice-recurring-start': 'payments', 'invoice-recurring-pause': 'payments', 'invoice-recurring-cancel': 'payments'
+  'payment-settings': 'payments', 'catalog-inventory': 'payments', 'catalog-giftcard-products': 'payments', 'catalog-giftcard-send': 'payments', 'catalog-giftcard-adjust': 'payments', 'catalog-reviews': 'payments', 'checkout-settings': 'payments', 'checkout-remind': 'payments', 'invoice-from-template': 'payments', 'invoice-send': 'payments', 'invoice-recurring-start': 'payments', 'invoice-recurring-pause': 'payments', 'invoice-recurring-cancel': 'payments',
+  'demand-save': 'production', 'demand-move': 'production', 'demand-comment': 'production', 'demand-checklist': 'production', 'demand-delete': 'production', 'demand-plan': 'production',
+  'production-team-save': 'production'
 };
 
 const agencySettingsCommands = new Set([
@@ -64,15 +78,20 @@ const agencySettingsCommands = new Set([
   'sub-feature', 'email-domain', 'email-domain-status', 'email-domain-accounts', 'email-domain-remove', 'affiliate-pixel', 'profile',
   'company', 'fiscal', 'wallet', 'auto-recharge', 'system-email', 'labs', 'ai-defaults', 'compliance',
   'api-key', 'api-key-delete', 'private-integration', 'private-integration-delete', 'resell',
-  'addon-request', 'addon-cancel', 'affiliate-pay', 'mobile-app', 'mobile-app-store', 'mobile-app-publish', 'desktop-app', 'desktop-app-publish', 'integration',
-  'app-install', 'app-uninstall', 'app-resell'
+  'addon-request', 'addon-cancel', 'affiliate-pay', 'mobile-app', 'mobile-app-icon', 'mobile-app-publish', 'desktop-app', 'desktop-app-publish', 'integration',
+  'app-install', 'app-uninstall', 'app-resell', 'production-flow-save', 'production-flow-duplicate', 'production-flow-archive', 'production-flow-delete'
 ]);
 const agencySettingsRecords = new Set(['users', 'plans', 'menuLinks', 'announcements']);
 const snapshotSources = ['contacts', 'opportunities', 'conversations', 'calendars', 'automation', 'payments', 'marketing', 'reputation', 'sites', 'settings'];
 const contactDirectory = ['conversations', 'opportunities', 'calendars', 'payments', 'automation', 'memberships'];
 
 export const denies = (message, status = 403) => Object.assign(new Error(message), { status });
-export const hasModule = (access, module) => access.modules === null || access.modules?.includes(module) === true;
+// Avisos das automações no Chat interno ("Lead pago: …"): trazem nome de lead, então ficam só com quem tem Conversas com
+// clientes. Os antigos não têm `kind`; o autor 'Automação' é o que o fluxo sempre gravou.
+export const isAutomationNotice = row => row?.kind === 'automation' || row?.author === 'Automação';
+// A Produção não segue a lista de módulos: vale só o `production` que userAccess e effectiveAccess calcularam (spec 11.1).
+export const hasModule = (access, module) => module === 'production' ? access.production === true
+  : access.modules === null || access.modules?.includes(module) === true;
 
 export function requireModule(access, ...modules) {
   if (modules.some(module => !hasModule(access, module))) throw denies('Seu usuário não tem permissão para este módulo.');
@@ -92,7 +111,13 @@ export function effectiveAccess(agency, rawActor, workspaceId, personal = false)
   const plan = personal ? null : agency.plans?.find(row => row.id === agency.accounts?.[workspaceId]?.plan);
   const planModules = Array.isArray(plan?.modules) ? merged(plan.modules).filter(module => moduleKeys.has(module)) : null;
   const modules = planModules === null ? actor.modules : planModules.filter(module => hasModule(actor, module));
-  return { ...actor, modules, account, support: account.status !== 'Active' && actor.settings === true };
+  // O Chat interno também é da equipe da agência: o plano SaaS não o corta.
+  if (planModules !== null && !planModules.includes('team-chat') && hasModule(actor, 'team-chat')) modules.push('team-chat');
+  // A Produção é ferramenta interna da agência: o plano SaaS não a corta. Some numa subconta que não está ativa
+  // ou que a pessoa (função de conta) não tem em `accounts`.
+  const member = personal || actor.accounts == null || (Array.isArray(actor.accounts) && actor.accounts.includes(workspaceId));
+  const production = rawActor.production === true && account.status === 'Active' && member;
+  return { ...actor, modules, account, production, support: account.status !== 'Active' && actor.settings === true };
 }
 
 export function requireAgencyCommand(actor, command, agency) {
@@ -109,6 +134,20 @@ export function requireAgencyCommand(actor, command, agency) {
       (command.data?.role === 'Agency Owner' || agency.users.find(user => user.id === command.id)?.role === 'Agency Owner')) {
     throw denies('Somente o proprietário pode conceder ou alterar o papel de proprietário.');
   }
+  // O Chat com IA das subcontas usa a chave da OpenAI do dono: só o dono libera ou tira.
+  if (command.type === 'save' && command.key === 'users' && actor.role !== 'Agency Owner' && command.data?.askAi !== undefined) {
+    const wanted = [true, 'on', 'true'].includes(command.data.askAi);
+    if (wanted !== (agency.users.find(user => user.id === command.id)?.askAi === true)) {
+      throw denies('Só o dono da agência libera o Chat com IA das subcontas.');
+    }
+  }
+  // As ações pelo chat também valem pela chave da OpenAI do dono: só ele libera ou tira.
+  if (command.type === 'save' && command.key === 'users' && actor.role !== 'Agency Owner' && command.data?.askAct !== undefined) {
+    const wanted = [true, 'on', 'true'].includes(command.data.askAct);
+    if (wanted !== (agency.users.find(user => user.id === command.id)?.askAct === true)) {
+      throw denies('Só o dono da agência libera ações pelo chat.');
+    }
+  }
 }
 
 export function requireWorkspaceCommand(access, command) {
@@ -120,6 +159,8 @@ export function requireWorkspaceCommand(access, command) {
   requireModule(access, module);
   if (type === 'dashboard-report') requireModule(access, 'reporting', ...snapshotSources);
   if (type === 'event-plan-orchestrate') requireModule(access, 'contacts', 'calendars');
+  // Ligar os fluxos de Conteúdo automático grava fluxos: precisa também de Automações.
+  if (type === 'content-setup') requireModule(access, 'automation');
   // O envio sai pelo WhatsApp da subconta.
   if (/^event-(message|send|groups)-/.test(type)) requireModule(access, 'conversations');
 }
@@ -180,19 +221,21 @@ const knowledgeView = bases => (bases || []).map(({ indexKey: _key, ...base }) =
 export function workspaceView(access, state) {
   // A fila de envios tem nome e telefone: só a parte que a tela usa, e só para quem planeja e conversa.
   const eventSends = hasModule(access, 'marketing') && hasModule(access, 'conversations') ? eventSendsView(state.eventSends) : [];
-  // The ledger outbox is plumbing between the state and the ledger table; browsers never get it.
+  // The ledger and production outboxes are plumbing between the state and their tables; browsers never get them.
   if (access.modules === null) {
-    const { ledgerOutbox: _outbox, ...visible } = state;
+    const { ledgerOutbox: _outbox, productionOutbox: _queue, menuOrders: _menuOrders, ...visible } = state;
+    if (!hasModule(access, 'production')) for (const key of productionRecords) delete visible[key];
     if (visible.knowledgeBases) visible.knowledgeBases = knowledgeView(visible.knowledgeBases);
     return { state: state.eventSends?.length ? { ...visible, eventSends } : visible, metrics: metrics(state) };
   }
-  const { ledgerOutbox: _empty, ...view } = blank();
+  const { ledgerOutbox: _empty, productionOutbox: _none, ...view } = blank();
   view.eventSends = eventSends;
   const { name, timezone, currency } = state.profile;
   view.profile = hasModule(access, 'settings') ? state.profile : { name, timezone, currency };
   for (const [key, module] of Object.entries(readModules)) {
     if (hasModule(access, module) && Object.hasOwn(state, key)) view[key] = state[key];
   }
+  if (!hasModule(access, 'conversations') && Array.isArray(view.teamMessages)) view.teamMessages = view.teamMessages.filter(row => !isAutomationNotice(row));
   if (!hasModule(access, 'contacts') && contactDirectory.some(module => hasModule(access, module))) {
     const messaging = hasModule(access, 'conversations');
     view.contacts = state.contacts.map(({ id, name, email, phone, company, tags }) =>
@@ -205,6 +248,8 @@ export function workspaceView(access, state) {
   if (!snapshotSources.every(module => hasModule(access, module))) view.dashboardReports = [];
   // Every screen needs to know which Labs features are on (Conversas shows the AI buttons, for one).
   view.labs = state.labs || view.labs;
+  // Todo usuário precisa saber se o Guia de configuração foi desativado, para tirá-lo do menu.
+  if (state.launchpad) view.launchpad = state.launchpad;
   for (const key of ['bulkActions', 'imports']) {
     view[key] = state[key].filter(row => hasModule(access, row.object === 'opportunities' ? 'opportunities' : 'contacts'));
   }

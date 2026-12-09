@@ -1,10 +1,12 @@
 import {tabAccountId} from './account-guard.js';
+import {askLabels, askTitle} from './account-ask-data.js';
 import {rodapeHtml} from './rodape.js';
-import {icon as i, logo, brandName, bootScreen, domainBrand} from './icons.js';
-import {nav,h,avatar,screens,publicView,money} from './screens.js';
-import { conversationSections, manualQueue, manualType, slaRecords, SLA_CHANNELS } from './conversations.js';
+import {icon as i, logo, brandName, bootScreen, domainBrand, rememberBrand} from './icons.js';
+import {nav,h,avatar,screens,publicView,money,fitLogo,setTabGate} from './screens.js';
+import { mergeState, stateMarks } from './state-diff.js';
+import { chatScope, conversationSections, manualQueue, manualType, slaRecords, SLA_CHANNELS } from './conversations.js';
 import { createInboxFollower, patchInbox } from './inbox-live.js';
-import { deliveryFailures, inboxChange, inboxClick, inboxPage, inboxSubmit, mediaFailed, mediaLoaded, threadMoved } from './inbox.js';
+import { deliveryFailures, inboxChange, inboxClick, inboxPage, inboxSubmit, installTeamChat, mediaFailed, mediaLoaded, teamEnterSends, threadMoved } from './inbox.js';
 import { dashboardPreferences, installDashboardControls, reportGrid } from './dashboard-controls.js';
 import { drawDashboardGauges } from './dashboard.js';
 import { launchpadGuide } from './launchpad.js';
@@ -20,7 +22,7 @@ import { installLedger } from './ledger.js';
 import { formatTaxId } from './tax-id.js';
 import { afterStudioRender, exportStudioProject, installStudio, studioBlock } from './studio.js';
 import { studioTemplates } from './studio-data.js';
-import { sidebar, sideBrand } from './sidebar.js';
+import { installNavReorder, orderedNavItems, rememberNav, savedNav, sidebar, sideBrand } from './sidebar.js';
 import { topbar } from './topbar.js';
 import { crmEntityNames, crmEvents, crmForm, crmTabs, customInputs } from './crm.js';
 import { socialEvents } from './social.js';
@@ -29,6 +31,8 @@ import { mountAgentScreen } from './agents.js';
 import { mountAgentHub } from './agent-hub.js';
 import { installContentAI } from './content-ai.js';
 import { installReputation, reputationTabs } from './reputation.js';
+import { demandToFetch, installProduction, myDemandsHref, myTurnCount, panelSpot, productionTabs, restorePanelSpot } from './production.js';
+import { bindMyDemands } from './production-agency.js';
 import { afterSitesRender, installSites } from './sites.js';
 import { afterFormsRender, installForms } from './forms.js';
 import { installChat } from './chat-widgets.js';
@@ -36,6 +40,7 @@ import { installBlogs } from './blogs.js';
 import { installStores } from './stores.js';
 import { installWebinars } from './webinars.js';
 import { installQr } from './qr-codes.js';
+import { installLive, liveStudioHash } from './live.js';
 import { installMedia } from './media.js';
 import { installAnalytics } from './sites-analytics.js';
 import { unmountDesignStage } from './design-workspace.js';
@@ -50,6 +55,7 @@ import { installCertificates } from './certificates.js';
 import { installTickets } from './tickets.js';
 import { installSequences } from './sequences.js';
 import { installLoyalty } from './loyalty.js';
+import { installContentStudio } from './content-studio.js';
 import { installScheduling } from './scheduling.js';
 import { installMeetings } from './meetings.js';
 import { installSeo } from './seo.js';
@@ -72,7 +78,7 @@ import { contactScore, installTracking } from './tracking.js';
 import { installOrders } from './orders.js';
 import { installCatalog } from './catalog.js';
 import { installPrancheta } from './prancheta.js';
-import { applyBrandColor, setThemeAccount } from './graao.js';
+import { applyBrandColor, setFaviconLogo, setThemeAccount } from './graao.js';
 import { installReports } from './reports.js';
 import './phone-input.js';
 import { clickWith, mountBeautifulUI } from './bui-mounts.js';
@@ -83,7 +89,7 @@ import { installAccounts } from './accounts.js';
 const app=document.querySelector('#app'), overlay=document.querySelector('#overlay');
 const isAppPath=['/','/index.html','/app','/app/','/painel','/painel/'].includes(location.pathname);
 const viewPath=!isAppPath ? location.pathname : '';
-const c={workspace:new URLSearchParams(location.search).get('workspace')||localStorage.getItem('go.workspace')||'demo',view:'dashboard',tab:'',query:'',tag:'',thread:'',chat:[],month:new Date(),choice:'',askOpen:false,navOpen:false,workspaces:[],conversationFilters:{},wa:null,waPairOpen:false};
+const c={workspace:new URLSearchParams(location.search).get('workspace')||localStorage.getItem('go.workspace')||'demo',view:'dashboard',tab:'',query:'',tag:'',thread:'',chat:[],month:new Date(),choice:'',askOpen:false,navOpen:savedNav('subconta',false),workspaces:[],conversationFilters:{},wa:null,waPairOpen:false};
 let waSubPoll=null;
 function stopSubWaPoll(){ if(waSubPoll){ clearInterval(waSubPoll); waSubPoll=null; } }
 function startSubWaPoll(){
@@ -124,24 +130,6 @@ async function refreshConnectors(){
   try{ const live=await api(url('/api/connectors/status')); if(c.workspace===ws) c.connectorStatus={...live,workspace:ws}; }
   catch(e){ if(c.workspace===ws) c.connectorStatus={error:e.message,workspace:ws}; }
   if(c.workspace===ws&&c.mode!=='agency'&&c.view==='settings'&&c.tab==='connectors') render();
-}
-// Telefonia: the sub-account's Twilio numbers (Configurações → Telefonia).
-async function refreshPhone(){
-  const ws=c.workspace;
-  try{ const live=await api(url('/api/phone/status')); if(c.workspace===ws) c.phoneSetup={...live,workspace:ws}; }
-  catch(e){ if(c.workspace===ws) c.phoneSetup={error:e.message,workspace:ws}; }
-  if(c.workspace===ws&&c.mode!=='agency'&&c.view==='settings'&&c.tab==='phone') render();
-}
-// Conversas → Discador: while a session is open, the screen follows the current call (unless a form is being filled).
-let dialerPoll=null;
-function followDialer(){
-  if(dialerPoll) return;
-  dialerPoll=setInterval(async()=>{
-    const open=(c.s?.dialer?.sessions||[]).some(row=>row.status!=='ended');
-    if(c.mode==='agency'||c.view!=='conversations'||c.tab!=='dialer'||!open){ clearInterval(dialerPoll); dialerPoll=null; return; }
-    if(document.activeElement?.closest?.('form[data-form="dialer-disposition"]')) return;
-    try{ await load(); render(); }catch{}
-  },4000);
 }
 // Serviços de e-mail: the sub-account's sending domain and its DNS records (re-checked with Resend while pending).
 async function refreshEmail(){
@@ -199,7 +187,7 @@ async function api(path,body){
       await load();
       if (c.account) { close(); render(); }
     }
-    throw Object.assign(Error(data.error||'The request failed.'),{status:response.status,code:data.code,account:data.account});
+    throw Object.assign(Error(data.error||'The request failed.'),{status:response.status,code:data.code,account:data.account,demands:data.demands});
   }
   if (isAppPath && data.access) { setThemeAccount(data.access.session?.id); accounts.seen(data.access.session); }
   // A tela da agência abre mesmo fechada (marca e nome atrás); `gate` diz o que cobre o app.
@@ -208,15 +196,44 @@ async function api(path,body){
 }
 async function load(){
   const workspace = c.workspace;
+  const previousMenuOrder = c.menuOrder;
   try {
     const data = await api(url('/api/state'));
-    if (workspace === c.workspace) Object.assign(c,{s:data.state,m:data.metrics,workspaces:data.workspaces,features:data.features,agency:data.agency,access:data.access,account:data.account,billingNotice:data.billingNotice||''});
+    if (workspace === c.workspace) {
+      Object.assign(c,{s:data.state,m:data.metrics,workspaces:data.workspaces,features:data.features,agency:data.agency,access:data.access,account:data.account,billingNotice:data.billingNotice||''});
+      if (c.menuOrder === previousMenuOrder) c.menuOrder = data.menuOrder || [];
+      // A próxima abertura já carrega com a marca desta agência (app.html).
+      rememberBrand(c.agency);
+    }
   } catch (e) {
     if (e.code !== 'ACCOUNT_SUSPENDED') throw e;
     if (workspace === c.workspace) Object.assign(c,{s:null,m:null,account:e.account});
   }
 }
-const allowedView = id => id === 'launchpad' || id === 'home' ? !c.access?.modules || c.access.modules.length > 0 : !c.access?.modules || c.access.modules.includes(id) || (id === 'prancheta' && (!c.access?.modules || c.access.modules.includes('marketing') || c.access.modules.includes('prancheta')));
+// Guia de configuração desativado na subconta (Configurações › Perfil da empresa): some do menu.
+const launchpadOff = () => c.s?.launchpad?.hidden === true;
+const can = module => !c.access?.modules || c.access.modules.includes(module);
+setTabGate((key, id) => key !== 'sites' || can(id === 'lives' ? 'lives' : 'sites'));
+const pendingMenuOrders = new Map();
+const currentMenuOrder = () => pendingMenuOrders.get(c.workspace) ?? c.menuOrder;
+const homeHash = () => orderedNavItems(workspaceNav().defaults, currentMenuOrder())[0]?.href || '';
+const entryHash = () => {
+  const mobileStart = mobileShell.start();
+  return mobileStart && allowedView(mobileStart) ? `#${mobileStart}` : homeHash();
+};
+// A Produção não segue a lista de módulos (spec 11.1): vale o `production` que o servidor calculou.
+// O Chat com IA (Pergunte ao <subconta>) também não: vale o `ask` que o dono da agência liberou para a pessoa.
+// A página Conversas serve a dois módulos: as conversas com clientes (`client-chats`) e o Chat interno (`team-chat`).
+const chatView = id => { const scope = chatScope(c.access?.modules); return id === 'conversations' ? scope.clients || scope.team : id === 'client-chats' ? scope.clients : id === 'team-chat' ? scope.team : undefined; };
+const allowedView = id => {
+  const chat = chatView(id);
+  if (chat !== undefined) return chat;
+  if (id === 'ask' || id === 'production') return c.access?.[id] === true;
+  if (id === 'my-demands') return c.access?.agency !== true;
+  if (id === 'launchpad' && launchpadOff()) return false;
+  if (id === 'launchpad' || id === 'home') return !c.access?.modules || c.access.modules.length > 0;
+  return can(id) || (id === 'prancheta' && can('marketing'));
+};
 // The agency's installed app (mobile-shell.js); outside it nothing changes.
 let mobileShell = { active: () => false, start: () => '', header: () => '', paint() {} };
 let agencyUI, agencyEnv, agencyLoading, openingWorkspace;
@@ -225,11 +242,41 @@ let agencyUI, agencyEnv, agencyLoading, openingWorkspace;
 const loadAgency = () => agencyLoading ??= import('./agency.js')
   .then(({ startAgency }) => (agencyUI = startAgency(agencyEnv)))
   .catch(error => { agencyLoading = null; throw error; });
+// Pergunte ao <subconta>: o componente de chat do Pergunte ao Graao (graao-chat.js), baixado na primeira vez que a
+// tela abre. Uma instância só; ao trocar de subconta ela recomeça, porque as conversas são de cada subconta e pessoa.
+let accountChat = null, accountChatLoading = null, accountChatWorkspace = '';
+async function mountAccountChat(host) {
+  const workspace = c.workspace;
+  if (!accountChat) {
+    const { createGraaoChat } = await (accountChatLoading ??= import('./graao-chat.js').catch(error => { accountChatLoading = null; throw error; }));
+    accountChat ??= createGraaoChat({
+      api, flash,
+      base: '/api/account-ask',
+      params: () => ({ workspace: c.workspace }),
+      hashBase: '#ask',
+      storageKey: 'graao.ask.account.settings',
+      labels: () => askLabels({ name: c.s?.profile?.name, modules: c.access?.modules }),
+      avatar: () => c.agency?.logo ? `<img class="sc-brand-logo" src="${h(c.agency.logo)}" alt="">` : logo,
+      // A IA usa a chave da OpenAI do dono da agência: só ele vê o atalho para conectá-la.
+      onOpenOpenAISettings: c.access?.person === 'owner' && c.access?.agency ? () => { location.hash = '#agency/settings/openai'; } : null,
+      getHeaders: () => c.access?.session ? {} : { 'X-Go-User': actingUser() },
+      // Ações pelo chat (askAct): o cartão "Confirmar ações"; depois de confirmar, os dados da subconta são lidos de novo
+      // para o "Abrir" de cada item achar o que as ações criaram ou mudaram.
+      proposals: { canAct: () => c.access?.act === true, onDecided: () => { void load().catch(() => {}); } }
+    });
+  }
+  if (!host.isConnected || workspace !== c.workspace || c.view !== 'ask') return;
+  // Trocou de subconta com uma conversa aberta: a conversa era da outra, então começa um chat novo.
+  const switched = accountChatWorkspace && accountChatWorkspace !== c.workspace;
+  if (accountChatWorkspace !== c.workspace) { accountChat.reset(); accountChatWorkspace = c.workspace; }
+  accountChat.mount(host, { conversationId: switched ? '' : c.tab });
+}
 const sessionDismissed=new Set();
 const inboxContext=()=>({c,mutate,render,flash,dialog,close});
-async function mutate(command){ const workspace=c.workspace;const d=await api(url('/api/action'),command);if(workspace===c.workspace){c.s=d.state;c.m=d.metrics;}return d.id; }
+// A resposta traz só as partes do estado que mudaram (ui/state-diff.js): as impressões vão com o comando.
+async function mutate(command){ const workspace=c.workspace;const d=await api(url('/api/action'),{...command,stateMarks:stateMarks(c.s)});if(workspace===c.workspace){c.s=d.changes?mergeState(c.s,d.changes,d.drop):d.state;c.m=d.metrics;}return d.id; }
 const go=(view,tab='')=>{const next=`#${view}${tab?`/${tab}`:''}`; if(location.hash===next) route(); else location.hash=next;};
-const validTabs={media:['trash','folder'],launchpad:['initial','marketing','sales','website','commerce'],contacts:crmTabs.contacts.map(t=>t[0]),conversations:['all','unread','recent','starred',...conversationSections],calendars:['calendar','appointments','services','resources','field','booking','meetings'],opportunities:crmTabs.opportunities.map(t=>t[0]),automation:['workflows','folder','smart','review','deleted','overview','builder','settings','enrollments','logs'],payments:[...crmTabs.payments.map(t=>t[0]),'document','estimate',...invoiceTabs],sites:['funnels','websites','forms','submissions','funnel','form','form-analytics','surveys','survey-analytics','survey-submissions','quizzes','quiz-analytics','quiz-submissions','chat-widget','chat-insights','chat','blogs','blog','post','blog-settings','stores','store','webinars','webinar','qr-codes','qr','analytics','editor','build'],marketing:['social','events',...emailTabs,'countdown','affiliates','ads','loyalty','brand','prancheta'],prancheta:['files','editor','templates'],memberships:['portal','portal-members','portal-settings','courses','course','communities','community','offers','certificates'],reporting:['reports','attribution','google-ads','meta-ads','overview','calls','snapshots','new','editor'],studio:['recent','projects','starred','templates','project','build'],reputation:reputationTabs,'ai-agents':['agent','edit','knowledge','base','templates','logs','usage'],settings:crmTabs.settings.map(t=>t[0])};
+const validTabs={media:['trash','folder'],launchpad:['initial','marketing','sales','website','commerce'],contacts:crmTabs.contacts.map(t=>t[0]),conversations:['all','unread','recent','starred',...conversationSections],calendars:['calendar','appointments','services','resources','field','booking','meetings'],opportunities:crmTabs.opportunities.map(t=>t[0]),automation:['workflows','folder','smart','review','deleted','overview','builder','settings','enrollments','logs'],payments:[...crmTabs.payments.map(t=>t[0]),'document','estimate',...invoiceTabs],sites:['funnels','websites','forms','submissions','funnel','form','form-analytics','surveys','survey-analytics','survey-submissions','quizzes','quiz-analytics','quiz-submissions','chat-widget','chat-insights','chat','blogs','blog','post','blog-settings','stores','store','webinars','webinar','qr-codes','qr','analytics','editor','build'],lives:['live'],marketing:['social','content','events',...emailTabs,'countdown','affiliates','ads','loyalty','brand','prancheta'],prancheta:['files','editor','templates'],memberships:['portal','portal-members','portal-settings','courses','course','communities','community','offers','certificates'],reporting:['reports','attribution','google-ads','meta-ads','overview','calls','snapshots','new','editor'],studio:['recent','projects','starred','templates','project','build'],reputation:reputationTabs,production:productionTabs,'ai-agents':['agent','edit','knowledge','base','templates','logs','usage'],settings:crmTabs.settings.map(t=>t[0])};
 function leaveAgentEditor() {
   if (editor) void editor.flush();
   editor = null;
@@ -271,13 +318,7 @@ function route(){ const [key,tab,project]=location.hash.slice(1).split('/');
     app.innerHTML = bootScreen('Abrindo o graao…');
     openingWorkspace ??= openInitialWorkspace()
       .then(() => {
-        if ((c.s || c.account) && c.mode !== 'agency') {
-          if ((!location.hash || location.hash === '#' || location.hash === '') && c.access?.agency && !mobileShell.active()) {
-            location.replace('#agency/dashboard');
-            return;
-          }
-          route();
-        }
+        if ((c.s || c.account) && c.mode !== 'agency') route();
       })
       .catch(e => {
         if (c.mode !== 'agency') app.innerHTML = `<div class="boot boot-error" role="alert"><h1>Não foi possível abrir o workspace</h1><p>${h(e.message)}</p><a class="primary" href="${h(location.pathname + location.search + location.hash)}">Tentar de novo</a></div>`;
@@ -285,22 +326,34 @@ function route(){ const [key,tab,project]=location.hash.slice(1).split('/');
       .finally(() => { openingWorkspace = null; });
     return;
   }
-  if ((!location.hash || location.hash === '#' || location.hash === '') && c.access?.agency && !mobileShell.active()) {
-    location.replace('#agency/dashboard');
-    return;
+  if (!key) {
+    const agencyHome = c.access?.agency && !mobileShell.active() && !new URLSearchParams(location.search).has('workspace');
+    const initial = agencyHome ? '#agency/dashboard' : entryHash();
+    if (initial) { location.replace(initial); return; }
   }
   if (key === 'ask-ai' || key === 'marketplace') { location.hash = '#dashboard'; return; }
+  // Quem tem só o Chat interno não tem as abas do atendimento: um link antigo (#conversations/tickets) volta para o chat.
+  if (key === 'conversations' && tab && !allowedView('client-chats') && allowedView('team-chat')) { location.replace('#conversations'); return; }
+  // Minhas demandas de quem abre a agência fica no painel da agência (spec 11.3).
+  if (key === 'my-demands' && c.access?.agency) { location.replace('#agency/my-demands'); return; }
   // The AI Studio now lives inside Sites: old links keep working.
   if (key === 'studio') { location.replace(tab === 'project' && project ? `#sites/editor/${project}` : tab === 'build' ? '#sites/build' : '#sites/funnels'); return; }
-  const requested = key || mobileShell.start() || 'launchpad';
-  const view = key === 'link' && allowedView('conversations') ? 'link'
-    : Object.hasOwn(screens,requested) && allowedView(requested) ? requested
-      : nav.find(([item]) => allowedView(item))?.[0];
+  if (key === 'sites') {
+    if (tab === 'lives' || tab === 'live') {
+      location.replace(can('lives') ? tab === 'live' && project ? liveStudioHash(project) : '#lives' : can('sites') ? '#sites' : '#lives');
+      return;
+    }
+    if (!can('sites') && can('lives')) { location.replace('#lives'); return; }
+  }
+  const view = key === 'link' && allowedView('client-chats') ? 'link'
+    : Object.hasOwn(screens,key) && allowedView(key) ? key : '';
   if (!view) {
+    const initial = entryHash();
+    if (initial && initial !== location.hash) { location.replace(initial); return; }
     app.innerHTML = `<main class="boot boot-error"><h1>Nenhum módulo disponível</h1><p>Seu acesso a esta subconta está ativo. Solicite as permissões necessárias à sua agência.</p><div class="inline-gap"><button class="secondary" data-act="workspaces">Trocar de workspace</button>${c.access?.agency ? '<a class="secondary" href="#agency/dashboard">Visão da agência</a>' : ''}</div></main>`;
     return;
   }
-  const nextTab=view==='link'?tab||'':view==='reporting'?(validTabs.reporting.includes(tab)?tab:'reports'):validTabs[view]?.includes(tab)?tab:'';
+  const nextTab=view==='link'?tab||'':view==='ask'?(/^[\w-]{4,80}$/.test(tab||'')?tab:''):view==='reporting'?(validTabs.reporting.includes(tab)?tab:'reports'):validTabs[view]?.includes(tab)?tab:'';
   const automationId = view === 'automation' ? project || '' : '';
   const opportunityViews = ['', 'pipeline', 'list'];
   const switchingOpportunityView = c.view === 'opportunities' && view === c.view &&
@@ -311,34 +364,96 @@ function route(){ const [key,tab,project]=location.hash.slice(1).split('/');
   c.reportId=view==='reporting'&&nextTab==='editor'?project||'':'';
   c.emailId=view==='marketing'&&['email-campaign','email-template','email-report'].includes(nextTab)?project||'':'';
   c.agentId=view==='ai-agents'&&['agent','edit','base'].includes(nextTab)?project:'';
+  // #production/<id> abre o painel da demanda por cima da última aba da Produção.
+  c.demandId=view==='production'&&tab&&!validTabs.production.includes(tab)?tab:'';
+  // A demanda não está no estado carregado (o Abrir de uma demanda recém-criada na mesma subconta só troca o #):
+  // lê a subconta de novo uma vez, com "Abrindo a demanda…" no painel, antes de dizer que ela não existe.
+  if(view==='production'&&demandToFetch(c)){
+    const id=c.demandId, workspace=c.workspace;
+    c.demandFetched=id; c.demandLoading=id; render();
+    void load().catch(()=>{}).finally(()=>{ if(c.demandLoading===id) c.demandLoading=''; if(c.workspace===workspace&&c.view==='production'&&c.demandId===id) render(); });
+    return;
+  }
   if(view==='launchpad'){ render(); if(allowedView('settings')) void refreshSubWa(); return; }
   if(view==='settings'&&nextTab==='whatsapp'){ render(); void refreshSubWa(); return; }
   stopSubWaPoll();
   if(view==='payments'&&!nextTab||view==='settings'&&nextTab==='abacatepay'||view==='payments'&&nextTab==='document'&&!c.pay){ render(); void refreshPay(); return; }
   if(view==='dashboard'&&c.google?.workspace!==c.workspace||view==='settings'&&nextTab==='google'){ render(); void refreshGoogle(); return; }
   if(view==='settings'&&nextTab==='email'){ if(c.emailDomain?.workspace!==c.workspace) c.emailDomain=null; render(); void refreshEmail(); return; }
-  if(view==='conversations'&&nextTab==='dialer'){ render(); followDialer(); return; }
   if(view==='settings'&&nextTab==='connectors'){ if(c.connectorStatus?.workspace!==c.workspace) c.connectorStatus=null; render(); void refreshConnectors(); return; }
-  if(view==='settings'&&nextTab==='phone'){ if(c.phoneSetup?.workspace!==c.workspace){ c.phoneSetup=null; c.phoneSearch=null; } render(); void refreshPhone(); return; }
   render(); }
 const iconBtn=(name,label,attributes='',cls='icon-btn')=>`<button class="${cls}" aria-label="${tr(label)}" title="${tr(label)}" ${attributes}>${i(name,17)}</button>`;
-const navItem=([id,pt,ico])=>({href:`#${id}`,label:tr(pt),icon:ico,current:c.view===id});
-function appSidebar(brand){
+// Quem tem só o Chat interno vê o item Conversas com o nome do que ele abre (menu, título e busca).
+const navLabel=([id,pt])=>id==='conversations'&&!allowedView('client-chats')?'Chat interno':pt;
+const navItem=n=>({href:`#${n[0]}`,label:tr(navLabel(n)),icon:n[2],current:c.view===n[0],reorderable:true});
+// Pergunte ao <subconta> entra logo depois do Painel, para quem o dono da agência liberou o Chat com IA.
+const askName=()=>askTitle(c.s?.profile?.name);
+const withAsk=list=>{
+  if(!allowedView('ask')) return list;
+  const item={href:'#ask',label:tr(askName()),icon:'spark',current:c.view==='ask',reorderable:true};
+  const at=list.findIndex(row=>row.href==='#dashboard');
+  return at<0?[item,...list]:[...list.slice(0,at+1),item,...list.slice(at+1)];
+};
+function workspaceNav(){
   const items=nav.slice(0,-1).map((n,k)=>[n,k]).filter(([n])=>allowedView(n[0]));
-  const links=(c.agency?.menuLinks||[]).map(l=>l.openIn==='Inside the app'?{href:`#link/${l.id}`,label:tr(l.title),icon:l.icon,current:c.view==='link'&&c.tab===l.id}:{href:l.url,label:tr(l.title),icon:l.icon,external:true});
-  return sidebar({label:tr('Navegação'),home:c.access?.agency?'#agency/dashboard':'#launchpad',brand,mark:c.agency?.logo?`<img class="ag-logo" src="${h(c.agency.logo)}" alt="">`:logo,show:sideBrand(brand!==brandName(c.agency?.brand)||c.agency?.logo?c.agency:null),
+  // Um link aberto dentro do app só abre para quem atende clientes (veja `route`): só ele entra na ordem dos menus.
+  const links=(c.agency?.menuLinks||[]).map(l=>l.openIn==='Inside the app'?{href:`#link/${l.id}`,label:tr(l.title),icon:l.icon,current:c.view==='link'&&c.tab===l.id,reorderable:allowedView('client-chats')}:{href:l.url,label:tr(l.title),icon:l.icon,external:true});
+  const primary=withAsk(items.filter(([,k])=>k<7).map(([n])=>navItem(n)));
+  const growth=items.filter(([,k])=>k>=7).map(([n])=>navItem(n));
+  const settings=allowedView('settings')?[navItem(nav.at(-1))]:[];
+  const shortcuts=links.filter(link=>link.external);
+  const internal=links.filter(link=>link.reorderable);
+  return {primary,growth,settings,links,shortcuts,defaults:[...primary,...growth,...internal,...settings]};
+}
+const workspaceBrand = () => c.agency?.name && !['My Agency','Minha agência'].includes(c.agency.name) ? c.agency.name : brandName(c.agency?.brand);
+function appSidebar(brand){
+  const {primary,growth,settings,links,shortcuts,defaults}=workspaceNav();
+  const order=currentMenuOrder();
+  const ordered=Boolean(order?.length);
+  const groups=ordered
+    ? [{title:'Módulos',items:orderedNavItems(defaults,order)},{title:'Atalhos',items:shortcuts}]
+    : [{title:'Principal',items:primary},{title:'Crescimento',items:growth},{title:'Atalhos',items:links}];
+  return sidebar({label:tr('Navegação'),home:c.access?.agency?'#agency/dashboard':homeHash(),brand,mark:c.agency?.logo?`<img class="ag-logo" src="${h(c.agency.logo)}" alt="">`:logo,show:sideBrand(brand!==brandName(c.agency?.brand)||c.agency?.logo?c.agency:null),
     account:{name:c.s.profile.name,caption:tr('Subconta · trocar'),attr:'data-act="workspaces"',tip:tr('Trocar de workspace')},
-    toggle:'data-act="nav"',open:c.navOpen,
-    groups:[{title:tr('Principal'),items:items.filter(([,k])=>k<7).map(([n])=>navItem(n))},{title:tr('Crescimento'),items:items.filter(([,k])=>k>=7).map(([n])=>navItem(n))},{title:tr('Atalhos'),items:links}],
-    footer:[...(c.access?.agency?[{href:'#agency/dashboard',label:tr('Visão da agência'),icon:'users'}]:[]),...(allowedView('settings')?[navItem(nav.at(-1))]:[])]});
+    toggle:'data-act="nav"',open:c.navOpen,groups,
+    footer:[...(c.access?.agency?[{href:'#agency/dashboard',label:tr('Visão da agência'),icon:'users'}]:[]),...(ordered?[]:settings)]});
+}
+function repaintMenuOrder(focus){
+  const side=app.querySelector(':scope > .shell > .g-side');
+  if (!side || c.mode==='agency') return;
+  const scroll=side.querySelector('.side-nav').scrollTop;
+  side.outerHTML=appSidebar(workspaceBrand());
+  const current=app.querySelector(':scope > .shell > .g-side');
+  current.querySelector('.side-nav').scrollTop=scroll;
+  app.querySelector('.crumbs a.crumb')?.setAttribute('href',homeHash());
+  if (focus) current.querySelector(`a[data-menu-item][href="${CSS.escape(focus)}"]`)?.focus({preventScroll:true});
+}
+async function saveNavOrder(order,focus){
+  const workspace=c.workspace;
+  const defaults=workspaceNav().defaults;
+  const isDefault=order.length===defaults.length&&order.every((href,index)=>href===defaults[index].href);
+  const next=isDefault?[]:order;
+  pendingMenuOrders.set(workspace,next);
+  repaintMenuOrder(focus);
+  try {
+    const {menuOrder}=await api(url('/api/workspace/menu-order'),{order:next});
+    if(c.workspace===workspace) c.menuOrder=menuOrder;
+  } catch (error) {
+    if(c.workspace===workspace){
+      pendingMenuOrders.delete(workspace);
+      repaintMenuOrder();
+      flash(tr('Não foi possível salvar a ordem dos menus.'),true);
+    }
+  } finally { pendingMenuOrders.delete(workspace); }
 }
 function appTopbar(){
   const session = c.access?.session;
-  const active=nav.find(x=>x[0]===c.view), page=c.view==='link'?c.agency?.menuLinks.find(l=>l.id===c.tab)?.title||'Link':tr(active?.[1]);
+  const active=nav.find(x=>x[0]===c.view), page=c.view==='link'?c.agency?.menuLinks.find(l=>l.id===c.tab)?.title||'Link':c.view==='my-demands'?tr('Minhas demandas'):c.view==='ask'?tr(askName()):tr(active&&navLabel(active));
   const profileLabel = session?.name || tr('Perfil do workspace');
   const profileText = session?.name?.slice(0, 2).toUpperCase() || 'gr';
-  return topbar({crumbs:[{label:c.s.profile.name,href:'#launchpad'},{label:page}],search:'data-act="search"',
-    tools:[{icon:'bell',label:tr('Notificações'),attr:'data-act="notifications"'}],
+  return topbar({crumbs:[{label:c.s.profile.name,href:homeHash()},{label:page}],search:'data-act="search"',
+    // Quem não abre a agência (cliente, freelancer) chega a Minhas demandas pelo topo (spec 14).
+    tools:[...(!c.access?.agency&&c.access?.production?[{icon:'check',label:tr('Minhas demandas'),attr:'data-go="my-demands"'}]:[]),{icon:'bell',label:tr('Notificações'),attr:'data-act="notifications"'}],
     profile:{text:profileText,picture:session?.picture||'',label:profileLabel,attr:session?'data-act="account" aria-haspopup="dialog"':'data-go="settings"'}});
 }
 function renderAccountLifecycle() {
@@ -368,19 +483,25 @@ function render(){
   const kanbanScroll = renderedView === viewKey ? G('.kanban')?.scrollLeft || 0 : 0;
   const timelineScroll = renderedView === viewKey ? G('[data-ep-tl-scroll]') : null, timelineAt = timelineScroll && [timelineScroll.scrollLeft, timelineScroll.scrollTop];
   renderedView = viewKey;
-  const agencyName=c.agency?.name&&!['My Agency','Minha agência'].includes(c.agency.name)?c.agency.name:'';
-  const brand=agencyName||brandName(c.agency?.brand), customLink=c.agency?.menuLinks.find(l=>l.id===c.tab);
+  // Painel da demanda: guarda o campo com foco, o texto não salvo e a rolagem para devolver depois do desenho.
+  const productionSpot = c.view === 'production' ? panelSpot(document) : null;
+  const brand=workspaceBrand(), customLink=c.agency?.menuLinks.find(l=>l.id===c.tab);
   const active=nav.find(x=>x[0]===c.view);
   document.title=brand;
   // In the agency's app the colors come from the app's theme.
   if (mobileShell.active()) applyBrandColor();
   else applyBrandColor(c.agency?.primary, c.agency?.secondary, c.agency?.accent);
+  // White Label: o logotipo da agência no ícone da aba, como no topo do menu.
+  setFaviconLogo(mobileShell.active() ? '' : c.agency?.logo);
   const notices=(c.agency?.announcements||[]).filter(a=>!sessionDismissed.has(a.id)).map(a=>`<div class="ag-banner ${a.tone==='Warning'?'warn':a.tone==='Success'?'ok':''}" role="status"><b>${h(a.title)}</b><span>${h(a.body)}</span><button class="icon-btn" data-dismiss-notice="${h(a.id)}" aria-label="Dispensar aviso">${i('close',15)}</button></div>`).join('');
   const screenHtml=c.view==='link'?(customLink?`<div class="ag-frame"><iframe src="${h(customLink.url)}" title="${h(customLink.title)}" referrerpolicy="no-referrer" sandbox="allow-scripts allow-forms allow-same-origin allow-popups"></iframe><p class="dim">Se a página ficar em branco, o site não permite incorporação. <a class="text-link" href="${h(customLink.url)}" target="_blank" rel="noopener">Abrir em nova aba</a></p></div>`:'<div class="page"><p>Este link não está mais disponível.</p></div>'):screens[c.view](c);
-  app.innerHTML=`<div class="shell ${c.navOpen?'wide':''}">${mobileShell.active()?'':appSidebar(brand)}<div class="workspace">${mobileShell.active()?mobileShell.header():appTopbar()}${c.access?.name&&!c.access.session&&actingUser()?`<div class="ag-banner acting" role="status"><b>Agindo como ${h(c.access.name)}</b><span>Módulos e subcontas seguem as permissões deste usuário.</span><button class="secondary" data-act="stop-acting">Parar</button></div>`:''}${notices}${c.launchpadReturn && c.view!=='launchpad' ? `<div class="lp-return"><a href="#launchpad/${h(c.launchpadReturn)}">${i('left',14)} Voltar ao guia</a><span>Continue a configuração. Seu progresso será reconhecido ao voltar.</span><button class="icon-btn" aria-label="Fechar lembrete do guia" data-act="launchpad-dismiss">${i('close',14)}</button></div>` : ''}<main id="screen" class="screen">${c.billingNotice==='past_due'?`<div class="page-notice"><p class="surface padded ag-warn" role="status">${h(tr('O pagamento do plano desta subconta foi recusado. Confira o cartão ou fale com a sua agência para não perder o acesso.'))}</p></div>`:''}${screenHtml}${rodapeHtml(brand)}</main></div></div>`;
+  app.innerHTML=`<div class="shell ${c.navOpen?'wide':''}">${mobileShell.active()?'':appSidebar(brand)}<div class="workspace">${mobileShell.active()?mobileShell.header():appTopbar()}${c.access?.name&&!c.access.session&&actingUser()?`<div class="ag-banner acting" role="status"><b>Agindo como ${h(c.access.name)}</b><span>Módulos e subcontas seguem as permissões deste usuário.</span><button class="secondary" data-act="stop-acting">Parar</button></div>`:''}${notices}${c.launchpadReturn && c.view!=='launchpad' && allowedView('launchpad') ?`<div class="lp-return"><a href="#launchpad/${h(c.launchpadReturn)}">${i('left',14)} Voltar ao guia</a><span>Continue a configuração. Seu progresso será reconhecido ao voltar.</span><button class="icon-btn" aria-label="Fechar lembrete do guia" data-act="launchpad-dismiss">${i('close',14)}</button></div>` : ''}<main id="screen" class="screen${c.view==='ask'?' screen-ask-chat':''}">${c.billingNotice==='past_due'?`<div class="page-notice"><p class="surface padded ag-warn" role="status">${h(tr('O pagamento do plano desta subconta foi recusado. Confira o cartão ou fale com a sua agência para não perder o acesso.'))}</p></div>`:''}${screenHtml}${rodapeHtml(brand)}</main></div></div>`;
   mobileShell.paint();
   if (getLanguage() === 'es') translateDom(app);
   mountBeautifulUI(G('#screen'), c, { render });
+  if (c.view === 'production') restorePanelSpot(document, productionSpot);
+  const chatHost = G('[data-graao-chat-host]');
+  if (chatHost) void mountAccountChat(chatHost); else accountChat?.unmount();
   if(c.view==='conversations'&&c.thread) {const area=G('.thread-messages');if(area)area.scrollTop=area.scrollHeight;}
   if(c.view==='dashboard') { G('#screen').scrollTop=previousScroll; }
   if(c.view==='marketing'&&c.tab==='events') placeTimeline(...(timelineAt||[]));
@@ -544,21 +665,45 @@ function workspaces(){
   const ini = s => String(s || '').trim().split(/\s+/).slice(0, 2).map(w => w[0]?.toUpperCase() || '').join('') || '·';
   const agencyTile = c.agency?.logo ? `<span class="ws-tile ws-tile-logo" aria-hidden="true"><img src="${h(c.agency.logo)}" alt="" decoding="async"></span>` : `<span class="ws-tile" aria-hidden="true">${i('users',18)}</span>`;
   const agency = c.access?.agency ? `<p class="ws-label">${tr('Agência')}</p><button class="choice ws-choice ws-agency" data-act="agency-view">${agencyTile}<span class="ws-text"><strong>${tr('Visão da agência')}</strong><span>${tr('Painel da agência com todas as subcontas')}</span></span>${i('right',16)}</button>` : '';
-  const choices = c.workspaces.map(w => { const here = w.id === c.workspace; return `<button class="choice ws-choice${here ? ' ws-here' : ''}" data-workspace="${w.id}"${here ? ' aria-current="true"' : ''}><span class="ws-tile" aria-hidden="true">${h(ini(w.name))}</span><span class="ws-text"><strong>${h(w.name)}</strong><span>${tr('Subconta')}</span></span>${here ? `<span class="ws-current">${i('check',13)} ${tr('Atual')}</span>` : ''}</button>`; }).join('');
+  const choices = c.workspaces.map(w => { const here = w.id === c.workspace; return `<button class="choice ws-choice${here ? ' ws-here' : ''}" data-workspace="${w.id}"${here ? ' aria-current="true"' : ''}><span class="ws-tile" aria-hidden="true" data-initials="${h(ini(w.name))}">${h(ini(w.name))}</span><span class="ws-text"><strong>${h(w.name)}</strong><span>${tr('Subconta')}</span></span>${here ? `<span class="ws-current">${i('check',13)} ${tr('Atual')}</span>` : ''}</button>`; }).join('');
   const create = c.access?.agency ? `<button class="secondary" data-act="new-workspace">${i('plus',16)} Novo workspace</button>` : '';
   dialog('Trocar de workspace', `<div class="ws-switch">${agency}${choices ? `<p class="ws-label">${tr('Subcontas')}</p>${choices}` : ''}${create}</div>`);
-  // As iniciais aparecem na hora; os logos entram quando chegam. Se uma imagem falhar, as iniciais voltam.
-  if (c.workspaces.length) api('/api/agency/account-logos').then(({ logos = {} }) => {
-    for (const button of document.querySelectorAll('#dialog .ws-choice[data-workspace]')) {
-      const version = logos[button.dataset.workspace], box = button.querySelector('.ws-tile');
-      if (!version || !box) continue;
-      const initials = box.textContent, img = new Image();
-      img.alt = ''; img.decoding = 'async';
-      img.addEventListener('error', () => { box.classList.remove('ws-tile-logo'); box.textContent = initials; }, { once: true });
-      img.src = `/api/agency/account-logo?id=${encodeURIComponent(button.dataset.workspace)}&v=${encodeURIComponent(version)}`;
-      box.classList.add('ws-tile-logo'); box.replaceChildren(img);
-    }
-  }).catch(() => {});
+  for (const img of document.querySelectorAll('#dialog .ws-agency .ws-tile-logo img')) fitLogo(img);
+  if (!c.workspaces.length) return;
+  // Os logos da última vez entram junto com o diálogo; a lista nova chega depois e troca só o que mudou.
+  paintLogos(savedLogos());
+  fetchLogos().then(paintLogos, () => {});
+}
+// Versões dos logos das subcontas (Trocar de workspace). A lista é cara no servidor (abre o estado de cada subconta),
+// então fica guardada entre aberturas e visitas: com ela os logos aparecem na hora (a imagem, com a versão no
+// endereço, vem do cache do navegador) e a lista é conferida em segundo plano.
+const logoKey = 'go.workspaceLogos';
+let logoRequest = null;
+function savedLogos() {
+  try { const saved = JSON.parse(localStorage.getItem(logoKey) || '{}'); return saved && typeof saved === 'object' ? saved : {}; }
+  catch { return {}; }
+}
+function fetchLogos() {
+  logoRequest ||= api('/api/agency/account-logos').then(({ logos = {} }) => {
+    try { localStorage.setItem(logoKey, JSON.stringify(logos)); } catch { /* sem espaço: só não fica guardado */ }
+    return logos;
+  }).finally(() => { logoRequest = null; });
+  return logoRequest;
+}
+/** Sem versão, as iniciais; com versão, o logo. Se a imagem falhar, as iniciais voltam. */
+function paintLogos(logos) {
+  for (const button of document.querySelectorAll('#dialog .ws-choice[data-workspace]')) {
+    const box = button.querySelector('.ws-tile[data-initials]'), version = String(logos[button.dataset.workspace] || '');
+    if (!box || (box.dataset.logo || '') === version) continue;
+    const initials = () => { box.classList.remove('ws-tile-logo'); box.textContent = box.dataset.initials; };
+    box.dataset.logo = version;
+    if (!version) { initials(); continue; }
+    const img = new Image();
+    img.alt = ''; img.decoding = 'async';
+    img.addEventListener('error', () => { if (box.dataset.logo === version) initials(); }, { once: true });
+    img.src = `/api/agency/account-logo?id=${encodeURIComponent(button.dataset.workspace)}&v=${encodeURIComponent(version)}`;
+    box.classList.add('ws-tile-logo'); box.replaceChildren(img); fitLogo(img);
+  }
 }
 function switchingCover(name){
   const cover=document.createElement('div');
@@ -567,11 +712,11 @@ function switchingCover(name){
   document.body.append(cover);
   return cover;
 }
-async function useWorkspace(id, view=mobileShell.start()||'launchpad', name){
+async function useWorkspace(id, view, name){
   const cover=switchingCover(name||c.workspaces.find(w=>w.id===id)?.name);
   try { await enterWorkspace(id, view); } finally { cover.remove(); }
 }
-async function enterWorkspace(id, view){ leaveAgentEditor();stopSubWaPoll();c.reportDraft=null;c.workspace=id;c.launchpadReturn='';c.wa=null;c.pay=null;c.waPairOpen=false;c.choice='';c.thread='';c.chat=[];c.query='';c.tag='';c.conversationFilters={};c.inbox=undefined;c.dash=dashboardPreferences(id);c.pipeline='';c.opportunityFilters=undefined;c.opportunitySort=undefined;c.opportunityCard=undefined;c.opportunityList='';c.studio={brief:'',template:'landing',project:''};await load(); localStorage.setItem('go.workspace',id);const address=new URL(location.href);address.searchParams.set('workspace',id);history.replaceState(null,'',address);close();go(view); }
+async function enterWorkspace(id, view){ leaveAgentEditor();stopSubWaPoll();c.reportDraft=null;c.workspace=id;c.launchpadReturn='';c.wa=null;c.pay=null;c.waPairOpen=false;c.choice='';c.thread='';c.chat=[];c.query='';c.tag='';c.conversationFilters={};c.inbox=undefined;c.dash=dashboardPreferences(id);c.pipeline='';c.opportunityFilters=undefined;c.opportunitySort=undefined;c.opportunityCard=undefined;c.opportunityList='';c.studio={brief:'',template:'landing',project:''};await load(); localStorage.setItem('go.workspace',id);const address=new URL(location.href);address.searchParams.set('workspace',id);address.hash=view ? `#${view}` : entryHash();history.replaceState(null,'',address);close();route(); }
 function downloads(name,content,type='text/csv;charset=utf-8'){
   const data=typeof content==='string'?new Blob([content],{type}):content, a=document.createElement('a'), u=URL.createObjectURL(data);
   a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),3000);
@@ -587,10 +732,20 @@ function parseCSV(csv){
   return rows.map(row=>Object.fromEntries(keys.map((k,n)=>[k,row[n]||''])));
 }
 async function thread(id){ c.thread=id;await mutate({type:'thread',data:{contactId:id,read:true}});close();go('conversations',c.view==='conversations' && !conversationSections.includes(c.tab) ? c.tab : ''); }
+// O cartão muda de coluna na hora e o servidor confirma depois; recusado, ele volta e a mensagem aparece.
 async function move(id,stage){
   const record=c.s.opportunities.find(item=>item.id===id);
   if(!record || record.stage===stage)return;
-  await mutate({type:'opportunity-move',id,data:{stage}});
+  const before=record.stage;
+  record.stage=stage;
+  render();
+  try { await mutate({type:'opportunity-move',id,data:{stage}}); }
+  catch(problem){
+    const now=c.s.opportunities.find(item=>item.id===id);
+    if(now?.stage===stage) now.stage=before;
+    render();
+    throw problem;
+  }
   render();
   flash('Oportunidade movida.');
 }
@@ -829,6 +984,11 @@ document.addEventListener('click',async ev=>{
     if ('studioRemoveBlock' in d) { b.closest('.studio-block').remove(); return; }
     if(d.launchpadHelp){const guide=launchpadGuide(c,d.launchpadHelp);if(guide)dialog(guide.title,guide.body);return;}
     if(d.act==='launchpad-dismiss'){c.launchpadReturn='';render();return;}
+    if(d.act==='launchpad-hide'){
+      dialog('Desativar o guia de configuração?','<p>O Launchpad sai do menu de todos os usuários desta subconta, e ela passa a abrir no Painel de controle. O progresso das tarefas continua salvo.</p><p class="dim">Para reativar, vá em Configurações › Perfil da empresa.</p>',
+        {form:'launchpad-hide',buttons:'<button class="secondary" type="button" data-act="close">Cancelar</button><button class="primary">Desativar guia</button>'});
+      return;
+    }
     if (d.dashboardReport) { viewReport(d.dashboardReport); return; }
     if (d.reportDownload) { downloadReport(d.reportDownload); return; }
     if (d.stageNew || d.stageEdit) { editStage(d.stageEdit,d.stageNew); return; }
@@ -866,7 +1026,7 @@ document.addEventListener('click',async ev=>{
       case 'insert-snippet': pickComposerItem('snippet'); break;
       case 'insert-link': pickComposerItem('link'); break;
       case 'close':close();break;
-      case 'nav':c.navOpen=!c.navOpen;render();G('[data-act="nav"]')?.focus();break;
+      case 'nav':c.navOpen=!c.navOpen;rememberNav('subconta',c.navOpen);render();G('[data-act="nav"]')?.focus();break;
       case 'ask-rail':c.askOpen=!c.askOpen;render();G('[data-act="ask-rail"]').focus();break;
       case 'continue-onboarding': {
         if(busy||!c.choice)break;busy=true;b.disabled=true;
@@ -875,6 +1035,8 @@ document.addEventListener('click',async ev=>{
       }
       case 'workspaces':
         if (c.account && !c.account.support) {
+          // A lista dos logos sai junto com a das subcontas, não depois que o diálogo abre.
+          fetchLogos().catch(() => {});
           const available = await api('/api/workspaces');
           c.workspaces = available.workspaces;
         }
@@ -885,9 +1047,13 @@ document.addEventListener('click',async ev=>{
       case 'account':await accounts.toggle(b);break;
       case 'new-workspace':dialog('Criar workspace',input('Nome do workspace','name','',true),{form:'workspace',buttons:'<button class="secondary" type="button" data-act="close">Cancelar</button><button class="primary">Criar workspace</button>'});break;
       case 'search':dialog('Buscar no workspace','<div id="search-results" class="bui-search-host"></div>');mountGlobalSearch();break;
-      case 'dialer':dialog('Discador','<p>O discador não está conectado. Chamadas de voz exigem a configuração de um provedor de telefonia autorizado.</p>');break;
       case 'updates':dialog('Novidades','<p>O graao está rodando localmente com tudo atualizado.</p>');break;
-      case 'notifications':dialog('Notificações',`<p>${c.m.unread} mensage${c.m.unread===1?'m não lida':'ns não lidas'}.</p><button class="secondary" data-go="conversations">Abrir conversas</button>`);break;
+      case 'notifications':{
+        // O sino conta também as demandas na vez da pessoa neste cliente (spec 9), com o atalho para Minhas demandas.
+        const turns=c.access?.production?myTurnCount(c.s,c.access.person):0;
+        const production=c.access?.production?`<p>${turns} demanda${turns===1?'':'s'} na sua vez neste cliente.</p><div class="inline-gap"><button class="secondary" data-go="production">Abrir a Produção</button><a class="secondary" href="${myDemandsHref(c.access)}" data-act="close">Minhas demandas</a></div>`:'';
+        dialog('Notificações',`<p>${c.m.unread} mensage${c.m.unread===1?'m não lida':'ns não lidas'}.</p><button class="secondary" data-go="conversations">Abrir conversas</button>${production}`);break;
+      }
       case 'help':dialog('Ajuda','<p>Gerencie contatos, oportunidades, agendamentos, formulários e automações. Acesse Configurações para gerenciar workspaces.</p><button class="secondary" data-go="dashboard">Abrir painel</button>');break;
       case 'reload':await load();render();flash('Workspace atualizado.');break;
       case 'import':dialog('Importar contatos',`<p>Escolha um arquivo CSV com a coluna <b>name</b>. Opcional: email, phone, company, tags e notes. Até 500 contatos.</p><label>Arquivo CSV<input name="file" type="file" accept=".csv,text/csv" required></label><div class="bui-import-preview" data-import-preview></div><input type="hidden" name="previewRows">`,{form:'import',buttons:'<button class="secondary" type="button" data-act="close">Cancelar</button><button class="primary">Importar contatos</button>'});mountImportPreview();break;
@@ -928,44 +1094,11 @@ document.addEventListener('click',async ev=>{
       case 'abacate-refresh': c.pay=null; render(); await refreshPay(); break;
       case 'abacate-hooks': c.pay=await api(url('/api/abacatepay/workspace/refresh-webhook'),{}); render(); flash('Avisos do AbacatePay atualizados.'); break;
       case 'google-refresh': c.google=null; render(); await refreshGoogle(); break;
-      case 'dialer-next': {
-        const next=await api(url('/api/phone/dialer/next'),{});
-        await load(); render(); flash(next.done?tr('A fila acabou.'):tr('Chamando o próximo contato.')); followDialer();
-        break;
-      }
-      case 'dialer-hangup': await api(url('/api/phone/dialer/hangup'),{}); flash(tr('Ligação encerrada.')); setTimeout(async()=>{ await load(); render(); },1500); break;
-      case 'dialer-stop': await api(url('/api/phone/dialer/stop'),{}); await load(); render(); flash(tr('Discador encerrado.')); break;
-      case 'dialer-remove': await mutate({type:'dialer-queue-remove',data:{contactId:d.dialerContact}}); render(); break;
-      case 'dialer-clear': if(!await ask('Tirar todos os contatos pendentes da fila?', { ok: 'Esvaziar fila' })) break; await mutate({type:'dialer-queue-remove',data:{all:true}}); render(); break;
       case 'connectors-refresh': c.connectorStatus=null; render(); await refreshConnectors(); break;
       case 'connector-copy': await navigator.clipboard.writeText(d.connectorValue).then(()=>flash(tr('URL copiada.')),()=>flash(tr('Selecione a URL e copie.'),true)); break;
       case 'connector-disconnect': {
         if(!await ask('Desconectar este app?', { text: 'Os fluxos que usam os gatilhos e ações dele param de funcionar.', ok: 'Desconectar' })) break;
         c.connectorStatus={...await api(url('/api/connectors/disconnect'),{id:d.connectorId}),workspace:c.workspace}; await load(); render(); flash(tr('App desconectado.'));
-        break;
-      }
-      case 'phone-refresh': c.phoneSetup=null; render(); await refreshPhone(); break;
-      case 'phone-buy': {
-        const number=d.phoneNumber;
-        if(!await ask('Comprar este número?', { text: 'A Twilio cobra a mensalidade do número na conta da plataforma.', ok: 'Comprar', danger: false })) break;
-        c.phoneSetup={...c.phoneSetup,...await api(url('/api/phone/buy'),{number,name:''}),workspace:c.workspace}; c.phoneSearch=null;
-        await load(); render(); flash(tr('Número comprado. Escolha onde as ligações tocam.'));
-        break;
-      }
-      case 'phone-release': {
-        if(!await ask('Liberar este número?', { text: 'Ele volta para a Twilio e pode não ser recuperado.', ok: 'Liberar' })) break;
-        c.phoneSetup={...c.phoneSetup,...await api(url('/api/phone/release'),{id:d.phoneId}),workspace:c.workspace};
-        await load(); render(); flash(tr('Número liberado.'));
-        break;
-      }
-      case 'phone-call': {
-        let agentPhone='';
-        try{ agentPhone=localStorage.getItem('graao-agent-phone')||''; }catch{}
-        agentPhone=await askText('Qual é o seu telefone?',{text:'O Graao liga primeiro para o seu telefone e, quando você atender, completa a ligação com o contato.',value:agentPhone,type:'tel',ok:'Ligar agora'});
-        if(!agentPhone) break;
-        try{ localStorage.setItem('graao-agent-phone',agentPhone); }catch{}
-        await api(url('/api/phone/call'),{contactId:c.thread,agentPhone});
-        await load(); render(); flash(tr('Ligando para você. Atenda para falar com o contato.'));
         break;
       }
       case 'email-refresh': c.emailDomain=null; render(); await refreshEmail(); break;
@@ -1028,7 +1161,7 @@ function mountGlobalSearch(){
     try{accounts=JSON.parse(localStorage.getItem('ag_db_v1')||'{}').accounts||[];}catch{}
     items=[...agNavList.map(([k,label])=>({label,keywords:k,run:{agGo:k}})),...accounts.map(a=>({label:a.name||'Subconta',keywords:'subconta',searchOnly:true,run:{agGo:'accounts'}}))];
   }else{
-    items=[...nav.filter(x=>allowedView(x[0])).map(([k,label])=>({label:tr(label),keywords:k,run:{go:k}})),
+    items=[...nav.filter(x=>allowedView(x[0])).map(n=>({label:tr(navLabel(n)),keywords:n[0],run:{go:n[0]}})),
       ...(allowedView('contacts')?c.s.contacts.map(x=>({label:x.name,keywords:`${x.email||''} ${x.phone||''} contato`,searchOnly:true,run:{edit:'contacts',id:x.id}})):[])];
   }
   const list=searchList({items,placeholder:'Buscar módulos e contatos…',label:'Buscar no workspace',limit:8,empty:['Nada encontrado','Tente outro nome de módulo ou contato'],onSelect:item=>clickWith(host,item.run)});
@@ -1090,7 +1223,7 @@ function globalSearch(value){
     G('#search-results').innerHTML = `<div class="quick-list">${navHits.map(([k, pt, ico]) => `<button class="secondary" data-ag-go="${k}">${i(ico, 17)} ${pt}</button>`).join('')}${accHits.map(a => `<button class="secondary" data-ag-go="accounts">${avatar(a.name)} ${h(a.name)}</button>`).join('')}</div>`;
     return;
   }
-  G('#search-results').innerHTML=`<div class="quick-list">${nav.filter(x=>allowedView(x[0])&&x.join(' ').toLowerCase().includes(q)).slice(0,8).map(([k,pt,ico])=>`<button class="secondary" data-go="${k}">${i(ico,17)} ${pt}</button>`).join('')}${q&&allowedView('contacts')?c.s.contacts.filter(x=>`${x.name} ${x.email}`.toLowerCase().includes(q)).slice(0,5).map(x=>`<button class="secondary" data-edit="contacts" data-id="${x.id}">${avatar(x.name)} ${h(x.name)}</button>`).join(''):''}</div>`;
+  G('#search-results').innerHTML=`<div class="quick-list">${nav.filter(x=>allowedView(x[0])&&x.join(' ').toLowerCase().includes(q)).slice(0,8).map(n=>`<button class="secondary" data-go="${n[0]}">${i(n[2],17)} ${tr(navLabel(n))}</button>`).join('')}${q&&allowedView('contacts')?c.s.contacts.filter(x=>`${x.name} ${x.email}`.toLowerCase().includes(q)).slice(0,5).map(x=>`<button class="secondary" data-edit="contacts" data-id="${x.id}">${avatar(x.name)} ${h(x.name)}</button>`).join(''):''}</div>`;
 }
 document.addEventListener('input', e => {
   const el = e.target;
@@ -1104,6 +1237,17 @@ document.addEventListener('input', e => {
 });
 document.addEventListener('change', async e => {
   const el = e.target;
+  if (el.matches?.('[data-launchpad-toggle]')) {
+    el.disabled = true;
+    try {
+      await mutate({ type:'launchpad', data:{ hidden:!el.checked } });
+      if (!el.checked) c.launchpadReturn = '';
+      flash(el.checked ? 'Guia de configuração reativado. Ele voltou ao menu como Launchpad.' : 'Guia de configuração desativado.');
+    } catch (error) { flash(error.message,true); }
+    render();
+    G('[data-launchpad-toggle]')?.focus();
+    return;
+  }
   conversationFormControls(el);
   try { if (await inboxChange(el,inboxContext())) return; } catch (error) { render(); flash(error.message,true); return; }
   if (el.name === 'template' && el.form?.dataset.form === 'studio-create') {
@@ -1151,7 +1295,8 @@ for(const name of ['wheel','touchmove','pointerdown','keydown'])document.addEven
 document.addEventListener('dragstart',ev=>{const el=ev.target.closest('[data-drag]');if(el){ev.dataTransfer.effectAllowed='move';ev.dataTransfer.setData('text/plain',el.dataset.drag);}});
 document.addEventListener('dragover',ev=>{if(ev.target.closest('[data-drop]'))ev.preventDefault();});
 document.addEventListener('drop',async ev=>{const el=ev.target.closest('[data-drop]');if(!el)return;ev.preventDefault();try{await move(ev.dataTransfer.getData('text/plain'),el.dataset.drop);}catch(e){flash(e.message,true);}});
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&c.inbox?.sortOpen&&c.view==='conversations'){c.inbox.sortOpen=false;render();G('[data-inbox-sort]')?.focus();return;}if(!viewPath&&c.s&&c.mode!=='agency'&&(e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();G('[data-act="search"]').click();}});
+// Enter envia no Chat interno (Shift+Enter quebra a linha); campo vazio não envia nem quebra a linha.
+document.addEventListener('keydown',e=>{if(teamEnterSends(e,matchMedia('(pointer: coarse)').matches)){e.preventDefault();if(e.target.value.trim())e.target.form.requestSubmit();return;}if(e.key==='Escape'&&c.inbox?.sortOpen&&c.view==='conversations'){c.inbox.sortOpen=false;render();G('[data-inbox-sort]')?.focus();return;}if(!viewPath&&c.s&&c.mode!=='agency'&&(e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();G('[data-act="search"]').click();}});
 
 document.addEventListener('submit',async ev=>{
   const f=ev.target;if(!f.dataset.form || f.dataset.form.startsWith('report:'))return;ev.preventDefault();if(f.dataset.pending)return;f.dataset.pending='true';
@@ -1168,6 +1313,12 @@ document.addEventListener('submit',async ev=>{
     } else if(name==='delete'){await mutate({type:'delete',key:f.dataset.key,id:f.dataset.id});msg='Registro excluído.';}
     else if(name==='fiscal'){await mutate({type:'fiscal',data:readFiscal(data)});msg='Cadastro fiscal salvo.';}
     else if(name==='profile'){await mutate({type:'profile',data});await load();msg='Perfil da empresa salvo.';}
+    else if(name==='launchpad-hide'){
+      await mutate({type:'launchpad',data:{hidden:true}});c.launchpadReturn='';
+      close();flash('Guia de configuração desativado. Para reativar, vá em Configurações › Perfil da empresa.');
+      go('dashboard');
+      return;
+    }
     else if(name==='wa-pair'){
       stopSubWaPoll();
       const live=await api(url('/api/whatsapp/workspace/connect'),{phone:data.phone});
@@ -1183,30 +1334,6 @@ document.addEventListener('submit',async ev=>{
       const {connectorId,...fields}=data;
       c.connectorStatus={...await api(url('/api/connectors/connect'),{id:connectorId,fields}),workspace:c.workspace};
       await load(); render(); flash(tr('App conectado. Os gatilhos e as ações dele já aparecem no editor de fluxos.')); return;
-    }
-    else if(name==='dialer-start'){
-      c.dialerAgent=data.agentPhone||'';
-      await api(url('/api/phone/dialer/start'),{numberId:data.numberId||'',agentPhone:data.agentPhone||''});
-      await load(); render(); flash(tr('Ligando para você. Atenda para abrir o discador.')); followDialer(); return;
-    }
-    else if(name==='dialer-add-tag'){
-      const added=await mutate({type:'dialer-queue-add',data:{tag:data.tag||''}});
-      render(); flash(`${tr('Contatos adicionados à fila')}: ${Number(added)||0}`); return;
-    }
-    else if(name==='dialer-disposition'){
-      await mutate({type:'dialer-disposition',data:{callId:data.callId,disposition:data.disposition,note:data.note||''}});
-      if(data.next==='1'){ const next=await api(url('/api/phone/dialer/next'),{}); await load(); render(); flash(next.done?tr('Resultado salvo. A fila acabou.'):tr('Resultado salvo. Chamando o próximo contato.')); return; }
-      await load(); render(); flash(tr('Resultado salvo.')); return;
-    }
-    else if(name==='phone-search'){
-      c.phoneSearchArea=data.areaCode||'';
-      c.phoneSearch=(await api(url('/api/phone/search'),{areaCode:data.areaCode||'',contains:data.contains||''})).numbers;
-      render(); return;
-    }
-    else if(name==='phone-number'){
-      await mutate({type:'phone-number-save',data:{id:data.id,name:data.name||'',forward:data.forward||'',timeout:Number(data.timeout)||20,record:data.record==='on',voicemail:data.voicemail==='on',greeting:data.greeting||'',mode:data.mode||'forward',
-        voiceAgentId:data.voiceAgentId||'',voiceWelcome:data.voiceWelcome||'',voice:data.voice||'',voiceTransfer:data.voiceTransfer||'',voiceServiceId:data.voiceServiceId||'',voiceMaxMinutes:Number(data.voiceMaxMinutes)||10}});
-      await refreshPhone(); flash(tr('Número salvo.')); return;
     }
     else if(name==='email-domain-add'){
       c.emailDomain={...await api(url('/api/email/workspace/add'),{domain:data.domain,localPart:data.localPart}),workspace:c.workspace};
@@ -1309,6 +1436,7 @@ if(viewPath){
   catch(e){app.innerHTML=`<div class="boot"><h1>Página indisponível</h1><p>${h(e.message)}</p><a href="/app">Voltar para a plataforma</a></div>`;}
 }else{
   installDashboardControls({ c,dialog,close,render,load,mutate,flash,go,download:downloads });
+  installNavReorder(app,{enabled:()=>!pendingMenuOrders.has(c.workspace),save:saveNavOrder});
   agencyEnv = { app, overlay, api, flash, openWorkspace: useWorkspace, onBrandColorChange: (primary, secondary, accent) => {
     if (!c.agency || c.workspace.startsWith('user-')) return;
     c.agency.primary = primary;
@@ -1328,6 +1456,7 @@ if(viewPath){
   installStores({ c, api, url, mutate, flash, render });
   installWebinars({ c, api, url, mutate, flash, render });
   installQr({ c, api, url, mutate, flash, render });
+  installLive({ c, api, url, mutate, flash, render });
   installMedia({ c, api, url, mutate, flash, dialog, close, render });
   installAnalytics({ c, render });
   installBuilder({ c, api, url, flash, render });
@@ -1340,6 +1469,7 @@ if(viewPath){
   installTickets({ c, mutate, flash, dialog, close, render });
   installSequences({ c, mutate, flash, dialog, close, render });
   installLoyalty({ c, mutate, flash, dialog, close, render });
+  installContentStudio({ c, mutate, flash, dialog, close, render, load });
   installScheduling({ c, mutate, flash, dialog, close, render });
   installMeetings({ c, mutate, flash, dialog, close, render });
   installPreferences({ c, mutate, flash, render });
@@ -1350,6 +1480,9 @@ if(viewPath){
   installPaymentSettings({ c, mutate, flash, render });
   installEmailMarketing({ c, mutate, flash, dialog, close, render, api, url, load });
   installReputation({ c, api, url, mutate, flash, dialog, close, render });
+  installProduction({ c, api, url, mutate, flash, dialog, close, render });
+  installTeamChat({ c, api, flash, render });
+  bindMyDemands({ api, flash, rerender: () => { if (c.mode !== 'agency' && c.view === 'my-demands') render(); } });
   installSeo({ c, api, url, mutate, flash, dialog, close, render });
   installLedger('account', { api, render });
   installWallet({ c, api, url, flash, render });

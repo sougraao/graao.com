@@ -14,7 +14,7 @@ export const mobileLabels = { dashboard: 'Painel', conversations: 'Conversas', c
 export const mobileIcons = { dashboard: 'grid', conversations: 'chat', contacts: 'contacts', opportunities: 'leads', calendars: 'cal', payments: 'pay', reputation: 'star' };
 // The bar is narrow: the longest names get a shorter one there only.
 const barLabels = { calendars: 'Agenda', opportunities: 'Negócios' };
-const barLabel = item => item.key === 'conversations' && getLanguage() === 'es' ? 'Chats' : tr(barLabels[item.key] || item.label);
+const barLabel = item => item.key === 'conversations' && !item.chatOnly && getLanguage() === 'es' ? 'Chats' : tr(barLabels[item.key] || item.label);
 const homeTab = { key: 'home', label: 'Início', route: 'home', icon: 'home' };
 
 /** The CSS variables of the app's theme in one mode ('light' | 'dark' | '' keeps the theme's own). */
@@ -25,7 +25,10 @@ export function appStyle(theme, mode = '') {
 
 /** The tab bar holds four tabs (Início first, when it is on); the other modules go to the "Mais" sheet. */
 export function barSplit(config, allowed = _route => true) {
-  const modules = (config.modules || []).filter(module => allowed(module.route));
+  // Quem tem só o Chat interno: a aba de Conversas abre o chat e leva o nome dele, como no menu do computador.
+  const chatOnly = !allowed('client-chats');
+  const modules = (config.modules || []).filter(module => allowed(module.route))
+    .map(module => module.key === 'conversations' && chatOnly ? { ...module, label: 'Chat interno', chatOnly: true } : module);
   const room = config.home === false ? 4 : 3;
   return { tabs: [...(config.home === false ? [] : [homeTab]), ...modules.slice(0, room)], more: modules.slice(room) };
 }
@@ -58,7 +61,7 @@ export function headerView({ name, icon: picture, account, unread = 0, profile }
 
 /** What the + button creates, only what this person can open: a conversation, a contact, an appointment. */
 export function quickActions(allowed = _route => true) {
-  return [allowed('conversations') && { act: 'new-thread', label: 'Nova conversa', icon: 'chat' },
+  return [allowed('client-chats') && { act: 'new-thread', label: 'Nova conversa', icon: 'chat' },
     allowed('contacts') && { edit: 'contacts', label: 'Contato', icon: 'contacts' },
     allowed('calendars') && { edit: 'appointments', label: 'Agendar', icon: 'cal' }].filter(Boolean);
 }

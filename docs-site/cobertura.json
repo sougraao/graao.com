@@ -50,13 +50,6 @@
   },
   {
     "grupo": "agencia",
-    "artigo": "templates-de-setup",
-    "titulo": "Templates de setup",
-    "fase": "F2",
-    "status": "escrito"
-  },
-  {
-    "grupo": "agencia",
     "artigo": "importar-do-ghl",
     "titulo": "Importar do GHL",
     "fase": "F2",
@@ -154,6 +147,13 @@
     "status": "escrito"
   },
   {
+    "grupo": "automacoes",
+    "artigo": "comentario-vira-direct",
+    "titulo": "Responder no Direct quem comentou",
+    "fase": "extra",
+    "status": "escrito"
+  },
+  {
     "grupo": "agendas",
     "artigo": "pagina-de-agendamento",
     "titulo": "Página de agendamento",
@@ -204,6 +204,13 @@
   },
   {
     "grupo": "ia",
+    "artigo": "agente-na-automacao",
+    "titulo": "Colocar um agente de IA numa automação",
+    "fase": "extra",
+    "status": "escrito"
+  },
+  {
+    "grupo": "ia",
     "artigo": "base-de-conhecimento",
     "titulo": "Base de conhecimento",
     "fase": "F2",
@@ -217,9 +224,23 @@
     "status": "escrito"
   },
   {
+    "grupo": "ia",
+    "artigo": "pergunte-a-subconta",
+    "titulo": "Conversar com a IA dentro da subconta",
+    "fase": "extra",
+    "status": "escrito"
+  },
+  {
     "grupo": "marketing",
     "artigo": "planejador-social",
     "titulo": "Planejador social",
+    "fase": "F2",
+    "status": "escrito"
+  },
+  {
+    "grupo": "marketing",
+    "artigo": "conteudo-automatico",
+    "titulo": "Conteúdo automático",
     "fase": "F2",
     "status": "escrito"
   },
@@ -256,6 +277,13 @@
     "artigo": "formularios",
     "titulo": "Formulários",
     "fase": "F2",
+    "status": "escrito"
+  },
+  {
+    "grupo": "sites",
+    "artigo": "lives-youtube-superchat",
+    "titulo": "Transmissões ao vivo no YouTube, SuperChat PIX e QR Code na tela",
+    "fase": "extra",
     "status": "escrito"
   },
   {
@@ -297,6 +325,83 @@
     "grupo": "relatorios",
     "artigo": "paineis",
     "titulo": "Ler os painéis da agência e da subconta",
+    "fase": "extra",
+    "status": "escrito"
+  },
+  {
+    "grupo": "marketing",
+    "artigo": "producao",
+    "titulo": "Organizar a produção de cada cliente",
+    "fase": "extra",
+    "status": "escrito"
+  },
+  {
+    "grupo": "agencia",
+    "artigo": "fluxos-de-producao",
+    "titulo": "Montar os fluxos de produção da agência",
+    "fase": "extra",
+    "status": "escrito"
+  },
+  {
+    "grupo": "agencia",
+    "artigo": "minhas-demandas",
+    "titulo": "Ver o que é da sua vez em todos os clientes",
+    "fase": "extra",
+    "status": "escrito"
+  },
+  {
+    "grupo": "comece-aqui",
+    "artigo": "guia-de-configuracao",
+    "titulo": "Usar ou desativar o guia de configuração da subconta",
+    "fase": "extra",
+    "status": "escrito"
+  },
+  {
+    "grupo": "conversas",
+    "artigo": "ligacoes",
+    "titulo": "Registrar ligações e ver o histórico",
+    "fase": "extra",
+    "status": "escrito"
+  },
+  {
+    "grupo": "ia",
+    "artigo": "pergunte-ao-graao",
+    "titulo": "Criar demandas e mencionar pessoas pelo Pergunte ao Graao",
+    "fase": "extra",
+    "status": "escrito"
+  },
+  {
+    "grupo": "agencia",
+    "artigo": "grupos-de-marcas",
+    "titulo": "Juntar várias subcontas num relatório de grupo de marcas",
+    "fase": "extra",
+    "status": "escrito"
+  },
+  {
+    "grupo": "cursos",
+    "artigo": "entrada-pelo-link-da-comunidade",
+    "titulo": "Divulgar o link da comunidade para quem ainda não é membro",
+    "fase": "extra",
+    "status": "escrito"
+  },
+  {
+    "grupo": "cursos",
+    "artigo": "personalidade-da-comunidade",
+    "titulo": "Dar personalidade à comunidade com o estilo Nostálgico",
+    "fase": "extra",
+    "status": "escrito"
+  },
+  {
+    "grupo": "cursos",
+    "artigo": "perfil-do-membro",
+    "titulo": "Perfil do membro e Minhas comunidades",
+    "fase": "extra",
+    "status": "escrito"
+  },
+  {
+    "grupo": "cursos",
+    "artigo": "recados-depoimentos-e-fas",
+    "titulo": "Recados, depoimentos e fãs no perfil do membro",
     "fase": "extra",
     "status": "escrito"
   }

@@ -142,7 +142,6 @@ export const PT = {
   'Conversation and content AI': 'IA de conversas e conteúdo', 'WhatsApp messages': 'Mensagens de WhatsApp', 'Voice AI minutes': 'Minutos de IA de voz',
   'Contact enrichment': 'Enriquecimento de contatos', Cash: 'Dinheiro', Pix: 'Pix', Card: 'Cartão', Manual: 'Manual', 'Domain purchases': 'Compra de domínios',
   'Workflow - Premium Features': 'Workflow: recursos premium', 'Workflow - External AI Models': 'Workflow: modelos de IA externos', 'Domain Purchase': 'Compra de domínios',
-  'Look up the line type and carrier of phone numbers before sending SMS.': 'Consulta o tipo de linha e a operadora do número antes de enviar SMS.',
   'Premium triggers and actions in the workflow builder of each sub-account.': 'Gatilhos e ações premium no construtor de workflows de cada subconta.',
   'Workflow actions that call external AI models from a sub-account.': 'Ações de workflow que chamam modelos de IA externos a partir da subconta.',
   'Let sub-accounts buy domains from inside Sites settings.': 'Permite que as subcontas comprem domínios nas configurações de Sites.'
@@ -203,7 +202,6 @@ export const ES = {
   'Conversation and content AI': 'IA de conversaciones y contenido', 'WhatsApp messages': 'Mensajes de WhatsApp', 'Voice AI minutes': 'Minutos de IA de voz',
   'Contact enrichment': 'Enriquecimiento de contactos', Cash: 'Efectivo', Pix: 'Pix', Card: 'Tarjeta', Manual: 'Manual', 'Domain purchases': 'Compra de dominios',
   'Workflow - Premium Features': 'Workflow: funciones premium', 'Workflow - External AI Models': 'Workflow: modelos de IA externos', 'Domain Purchase': 'Compra de dominios',
-  'Look up the line type and carrier of phone numbers before sending SMS.': 'Consulta el tipo de línea y operadora del número antes de enviar SMS.',
   'Premium triggers and actions in the workflow builder of each sub-account.': 'Disparadores y acciones premium en el constructor de workflows de cada subcuenta.',
   'Workflow actions that call external AI models from a sub-account.': 'Acciones de workflow que invocan modelos de IA externos desde la subcuenta.',
   'Let sub-accounts buy domains from inside Sites settings.': 'Permite a las subcuentas comprar dominios desde la configuración de Sitios.'
@@ -256,6 +254,8 @@ export const DYNAMIC_PATTERNS = [
   [/^criado em\s+(.+)$/i, 'creado el $1'],
   [/^agindo como\s+(.+)$/i, 'actuando como $1'],
   [/^subconta\s+(.+)$/i, 'subcuenta $1'],
+  // Pergunte ao <subconta>: o nome da subconta fica como está.
+  [/^pergunte ao\s+(.+)$/i, 'Pregunta a $1'],
   [/^(\d+)\s+de\s+(\d+)\s+aulas concluídas$/i, '$1 de $2 lecciones completadas'],
   [/^(\d+)\s+pausada(s)\s+·\s+(\d+)\s+encerrada(s)$/i, '$1 pausada(s) · $2 cerrada(s)'],
   [/^(\d+)\s+selecionada(s)$/i, '$1 seleccionada(s)'],

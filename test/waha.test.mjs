@@ -153,9 +153,10 @@ test('WAHA integration seals X-Api-Key, controls session/QR/pairing, sends test 
   assert.equal((await local.call('/api/waha/test', { phone: '5511988887777', text: 'Do not send' })).body.code, 'ACCOUNT_SUSPENDED');
   assert.equal((await local.call('/api/waha/session', { action: 'start' })).status, 403);
   assert.equal(waha.calls.length, callsBeforeTest);
-  const { ledgerOutbox, ...kept } = local.store.load('demo');
+  const { ledgerOutbox, productionOutbox, ...kept } = local.store.load('demo');
   assert.deepEqual(ledgerOutbox, []);
-  assert.deepEqual(kept, demo, 'the browser gets everything but the ledger outbox');
+  assert.deepEqual(productionOutbox, []);
+  assert.deepEqual(kept, demo, 'the browser gets everything but the ledger and production outboxes');
   assert.equal(local.store.load('agency').accounts.demo.ignoredWebhooks.waha.count, 1);
 });
 

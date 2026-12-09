@@ -5,8 +5,8 @@
 // (sai em 730 dias) e os arquivos media-asset-<hash>, que podem ser de outras subcontas.
 
 // Linhas `<tipo>-<subconta>` em go_workspaces: tokens de anúncios, Google e redes sociais, domínio de e-mail,
-// portal do cliente e comunidade.
-export const SATELLITE_KINDS = ['ads', 'google', 'social', 'email', 'portal', 'community'];
+// portal do cliente, comunidade e as conversas do Chat com IA (Pergunte à subconta).
+export const SATELLITE_KINDS = ['ads', 'google', 'social', 'email', 'portal', 'community', 'ask', 'mural'];
 
 // Quanto esperar entre tentativas quando o R2 ou o WuzAPI falham, e quando desistir deles.
 export const PURGE_RETRY_MS = 60 * 60 * 1000;
@@ -49,6 +49,9 @@ export function createAccountPurge({ store, r2, whatsapp }) {
     // Sem a tabela de vetores (migração não aplicada) não há o que apagar.
     try { await store.knowledge?.removeWorkspace?.(id); }
     catch (error) { if (error?.code !== 'knowledge_unavailable') throw error; }
+    // O índice de comunidades das contas de membro (a conta fica: pode estar em outras subcontas).
+    try { await store.profiles?.removeWorkspace?.(id); }
+    catch (error) { if (error?.code !== 'profiles_unavailable') throw error; }
   }
 
   return { external, local };

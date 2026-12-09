@@ -1,6 +1,7 @@
 // Sites → Funis e Sites. Each funnel or website is an AI Studio project (multi-page HTML site),
 // so pages are built, edited and published with the same engine, including AI generation.
 import { icon } from './icons.js';
+import { clientOrigin } from './app-link.js';
 import { h, pageShell } from './screens.js';
 import { siteTemplateCategories, siteTemplates } from './site-template-data.js';
 import { startBuild } from './studio-builder.js';
@@ -148,7 +149,7 @@ function settingsSection(c, project, w) {
         <option value="website" ${kindOf(project) === 'website' ? 'selected' : ''}>Site: o formulário mostra a confirmação na mesma página</option></select></label>
       <button class="primary">Salvar</button></form>
     <dl class="site-facts">
-      <div><dt>Endereço</dt><dd>${project.publishedAt ? `<a class="text-link" href="${siteBase(c, project)}" target="_blank" rel="noopener">${h(location.origin + siteBase(c, project))}</a>` : 'Publique para gerar o endereço.'}</dd></div>
+      <div><dt>Endereço</dt><dd>${project.publishedAt ? `<a class="text-link" href="${siteBase(c, project)}" target="_blank" rel="noopener">${h(clientOrigin(c) + siteBase(c, project))}</a>` : 'Publique para gerar o endereço.'}</dd></div>
       <div><dt>Formulário que recebe os leads</dt><dd>${form ? `<a class="text-link" href="#sites/forms">${h(form.name)}</a>` : 'Criado automaticamente na primeira publicação.'}</dd></div>
       <div><dt>Domínio próprio</dt><dd>Indisponível nesta versão: o ${w.one} é servido pelo endereço do graao.</dd></div>
     </dl>

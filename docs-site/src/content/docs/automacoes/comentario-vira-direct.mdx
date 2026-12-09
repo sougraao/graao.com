@@ -1,0 +1,101 @@
+---
+title: Responder no Direct quem comentou
+description: Quando alguém comenta num post do Instagram ou da página do Facebook, o fluxo manda a mensagem no Direct ou no Messenger, mesmo para quem nunca escreveu para a conta.
+modulo: automacoes
+sidebar:
+  order: 4
+  badge: { text: Novo, variant: tip }
+---
+
+import { Steps, Aside, CardGrid, LinkCard } from '@astrojs/starlight/components';
+import Requisitos from '../../../components/Requisitos.astro';
+import Automacao from '../../../components/Automacao.astro';
+import Print from '../../../components/Print.astro';
+
+Alguém comenta "QUERO" num post e recebe o link na mensagem privada, sem a equipe responder um por um. Num fluxo que começa por um comentário, a primeira mensagem do Direct (ou do Messenger) vai como **resposta privada** ao comentário. É o jeito que a Meta permite de escrever para quem só comentou e nunca mandou mensagem para a conta.
+
+<Requisitos permissao="Acesso ao módulo Automações na subconta" integracoes={['Instagram profissional ou página do Facebook conectada no Planejador social']} />
+
+## Passo a passo
+
+<Steps>
+
+1. No menu da subconta, abra **Automações**, clique em **Criar fluxo de trabalho** e escolha **Iniciar do zero**.
+
+2. Clique em **Adicionar gatilho** e escolha **Comentário em post social (ManyChat)**. Configure:
+   - **Rede**: **Instagram** ou **Facebook**.
+   - **Post**: um post que o Planejador social publicou, ou **Qualquer post**. O mesmo post publicado no Instagram e no Facebook vale nas duas redes.
+   - **Palavras-chave**: as palavras que a pessoa deve comentar, separadas por vírgula, por exemplo QUERO, PREÇO. Vale qualquer uma delas. Maiúsculas, acentos e a pontuação em volta não fazem diferença: "Preço!!" vale como PRECO. Em branco, vale qualquer comentário.
+   - **Como comparar**:
+     - **Palavra inteira** (o padrão): a palavra aparece sozinha em qualquer parte do comentário. "Eu quero!" vale para QUERO; "boi" não vale para OI.
+     - **É igual a**: o comentário é só a palavra, como "Quero!".
+     - **Começa com**: o comentário começa pela palavra, como "quero o link".
+     - **Contém em qualquer parte**: vale até dentro de outra palavra. É como os gatilhos criados antes desta opção continuam funcionando.
+   - **Ignorar comentários com**: palavras que tiram o comentário do fluxo, mesmo com a palavra-chave, por exemplo golpe, spam.
+   - **Quais comentários**: **Só comentários principais** deixa de fora as respostas a outros comentários.
+
+   <Print src="docs/automacoes/comentario-vira-direct/01-gatilho.d5fa8dbd.webp" alt="Painel do gatilho Comentário em post social com a palavra-chave TREINO e Como comparar em Palavra inteira." />
+
+3. Clique em **Adicionar ação** e escolha **Enviar Direct no Instagram** (ou **Enviar mensagem no Messenger**, para a página do Facebook). Escreva a mensagem com o link, por exemplo "Oi, `{{contact.first_name}}`! Aqui está o link: https://…". Essa primeira mensagem vai como resposta privada ao comentário.
+
+   <Print src="docs/automacoes/comentario-vira-direct/02-direct.69ed1a39.webp" alt="Painel da ação Enviar Direct no Instagram com a mensagem privada e o link do treino." />
+
+4. Se quiser responder também no post, adicione a ação **Responder comentário público**, por exemplo "Enviamos no seu Direct!". Em **Outras versões**, escreva mais frases, uma por linha: o graao sorteia uma a cada comentário, para a mesma resposta não se repetir embaixo de todos. Para a conta também curtir o comentário logo depois de responder, mude o campo **Curtir o comentário** de **Não curtir** para **Curtir o comentário**.
+
+   <Print src="docs/automacoes/comentario-vira-direct/03-resposta-publica.cf6e05cb.webp" alt="Painel da ação Responder comentário público com a resposta, duas outras versões e o campo Curtir o comentário em destaque." />
+
+5. Clique em **Publicar**. Cada comentário com a palavra dispara o fluxo.
+
+</Steps>
+
+Para conferir o envio, abra o fluxo e a aba **Registros de execução**. Quando a Meta aceita, a linha diz **Meta: Direct: enviada como resposta privada ao comentário** (ou **Messenger**, no Facebook).
+
+<Aside type="caution">
+A Meta aceita **uma** resposta privada por comentário, até **7 dias** depois do comentário, e **só com o texto**: os botões de resposta rápida dessa primeira mensagem não vão. As mensagens seguintes do mesmo fluxo só chegam depois que a pessoa responder, porque aí abre a janela de 24 horas da conversa.
+</Aside>
+
+<Aside type="tip">
+Para continuar a conversa, termine a resposta privada com um pedido, como "Responda SIM para receber o cupom", e monte outro fluxo com o gatilho **Mensagem direta / DM recebida**, a palavra SIM e **Como comparar** em **É igual a**.
+</Aside>
+
+## Quando várias automações casam com a mesma mensagem
+
+Cada comentário e cada DM é respondido por **uma** automação de palavra-chave só: a de regra mais específica. A ordem é **É igual a**, depois **Palavra inteira**, **Começa com** e **Contém em qualquer parte**. Se duas têm a mesma regra, responde a criada primeiro. Assim, uma automação de "quero" com **É igual a** e outra com **Contém em qualquer parte** não mandam duas mensagens para quem comentou "Quero!".
+
+As automações sem palavra-chave (que valem para qualquer comentário ou qualquer DM) continuam rodando todas, junto com a que respondeu.
+
+Para as DMs que nenhuma palavra-chave pegou, use o gatilho **Resposta padrão no Direct e no Messenger**: ele dispara só quando nenhuma automação de palavra-chave casou com a mensagem, por exemplo para avisar a equipe ou deixar o nó **Agente de IA** responder.
+
+## Automações ligadas
+
+<Automacao gatilhos={['Comentário em post social (ManyChat)', 'Mensagem direta / DM recebida', 'Resposta padrão no Direct e no Messenger']} acoes={['Enviar Direct no Instagram', 'Enviar mensagem no Messenger', 'Responder comentário público']} />
+
+## Perguntas frequentes
+
+**E se a pessoa já conversa com a conta no Direct?**
+A primeira mensagem vai do mesmo jeito como resposta privada ao comentário. A conversa continua a mesma no Instagram.
+
+**O que acontece se dois fluxos responderem ao mesmo comentário?**
+Entre os fluxos com palavra-chave, só o de regra mais específica roda (veja acima). Se um fluxo sem palavra-chave também mandar Direct, só a primeira resposta privada é aceita: na segunda, o graao tenta mandar na conversa normal e, se a pessoa nunca escreveu para a conta, o registro mostra **não enviada (fora da janela de 24 horas)**.
+
+**O agente de IA responde comentários?**
+Só quando a automação do comentário chama o agente. Com o gatilho de comentário seguido do nó **Agente de IA**, a primeira resposta do agente vai no Direct, como resposta privada ao comentário, e a conversa segue por lá. Um agente que já conversa com o contato não responde os comentários dele, e uma DM que uma automação de palavra-chave pegou fica com essa automação. Veja [Colocar um agente de IA numa automação](/ia/agente-na-automacao/).
+
+**A curtida não apareceu no comentário. O que houve?**
+A curtida é uma tentativa: a Meta pode recusar, principalmente no Instagram. Quando recusa, o registro da execução mostra **curtida não aceita pela Meta**, e a resposta pública continua lá normalmente.
+
+**Os botões funcionam?**
+Não na resposta privada, que a Meta documenta só com texto. Nas mensagens depois que a pessoa responder, os botões viram respostas rápidas normalmente.
+
+**Posso escolher um post que não foi publicado pelo graao?**
+Ainda não. A lista de **Post** mostra os posts que o Planejador social publicou no Instagram ou no Facebook. Para outros posts, deixe **Qualquer post** e use uma palavra-chave própria da campanha.
+
+## Veja também
+
+<CardGrid>
+  <LinkCard title="Criar o primeiro fluxo de trabalho" href="/automacoes/primeiro-workflow/" />
+  <LinkCard title="Planejar e publicar posts nas redes sociais" href="/marketing/planejador-social/" />
+  <LinkCard title="Gatilhos" href="/automacoes/gatilhos/" />
+  <LinkCard title="Ações" href="/automacoes/acoes/" />
+  <LinkCard title="Colocar um agente de IA numa automação" href="/ia/agente-na-automacao/" />
+</CardGrid>

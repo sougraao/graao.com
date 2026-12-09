@@ -6,12 +6,13 @@ import { isDeepStrictEqual } from 'node:util';
 import { hydrateWorkspace, uid } from './model.mjs';
 import { auditOptions, auditPage, storedEntry } from './agency-audit.mjs';
 import { listedEvent, pageOf, pageOptions, storedEvent } from './tracking-events.mjs';
+import { sqliteProfiles, supabaseProfiles } from './member-profiles-store.mjs';
 
 export function workspaceMissing() {
   return Object.assign(new Error('Workspace not found.'), { status: 404 });
 }
 
-export const isDocument = id => id === 'agency' || /^(agency|studio|setup|ghl|social|openai|chat|portal|community|waha|whatsapp|abacatepay|marketplace|google|ads|email|media|platform|phone)-/.test(id);
+export const isDocument = id => id === 'agency' || /^(agency|studio|setup|ghl|social|openai|chat|ask|portal|community|waha|whatsapp|abacatepay|marketplace|google|ads|email|media|platform|phone|mural)-/.test(id);
 
 // Livro da cobrança: só inclusão, com chave única por fato (ledger-model.mjs monta as linhas).
 const ledgerLayers = ['platform', 'agency', 'account'];
@@ -28,6 +29,24 @@ const ledgerSchema = `CREATE TABLE IF NOT EXISTS go_billing_ledger (key TEXT PRI
   CREATE INDEX IF NOT EXISTS go_billing_ledger_workspace ON go_billing_ledger (workspace_id, layer, occurred_at DESC, key DESC);
   CREATE TRIGGER IF NOT EXISTS go_billing_ledger_no_update BEFORE UPDATE ON go_billing_ledger BEGIN SELECT RAISE(ABORT, 'livro imutável'); END;
   CREATE TRIGGER IF NOT EXISTS go_billing_ledger_no_delete BEFORE DELETE ON go_billing_ledger BEGIN SELECT RAISE(ABORT, 'livro imutável'); END;`;
+// Índice de produção (spec 7.1): uma linha por demanda, trocada por key e apagada quando a demanda sai. Sem gatilho de imutável.
+const productionText = ['agency_id', 'workspace_id', 'demand_id', 'code', 'title', 'flow_id', 'flow_name', 'kind', 'step_id', 'step_name', 'phase', 'person_id', 'owner_id', 'post_status'];
+const productionTimes = ['step_due', 'due', 'closed_at', 'updated_at'];
+const productionColumns = ['key', ...productionText, ...productionTimes];
+const productionValue = (row, column) => productionTimes.includes(column) ? (row[column] ? new Date(row[column]).toISOString() : null) : String(row[column] ?? (column === 'phase' ? 'todo' : ''));
+const productionRow = row => Object.fromEntries(productionColumns.map(column => [column, productionValue(row, column)]));
+const productionFromDb = row => Object.fromEntries(productionColumns.map(column => [column, productionTimes.includes(column) ? (row[column] ? new Date(row[column]).toISOString() : null) : row[column]]));
+const productionSchema = `CREATE TABLE IF NOT EXISTS go_production_index (key TEXT PRIMARY KEY, ${productionText.map(column => `${column} TEXT NOT NULL DEFAULT ''`).join(', ')},
+  ${productionTimes.map(column => `${column} TEXT`).join(', ')}) STRICT;
+  CREATE INDEX IF NOT EXISTS go_production_index_person ON go_production_index (agency_id, person_id, phase, step_due);
+  CREATE INDEX IF NOT EXISTS go_production_index_owner ON go_production_index (agency_id, owner_id, phase, step_due);
+  CREATE INDEX IF NOT EXISTS go_production_index_workspace ON go_production_index (workspace_id);`;
+const productionPage = (rows, limit) => ({ rows: rows.slice(0, limit), next: rows.length > limit ? `${rows[limit - 1].step_due}|${rows[limit - 1].key}` : '' });
+/** personId e ownerId são as duas abas de Minhas demandas: uma ou outra. */
+function productionQuery({ personId, ownerId, limit = 200 }) {
+  if (personId !== undefined && ownerId !== undefined) throw Object.assign(new Error('Escolha a pessoa da vez ou o dono, não os dois.'), { status: 400 });
+  return Math.max(1, Math.min(Number(limit) || 200, 999));
+}
 const readCursor = after => {
   const cut = String(after).indexOf('|'), at = Date.parse(String(after).slice(0, Math.max(cut, 0)));
   if (Number.isNaN(at)) throw Object.assign(new Error('Página inválida.'), { status: 400 });
@@ -140,7 +159,17 @@ export function createSqliteStore(path) {
   const db = new DatabaseSync(path);
   db.exec('PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS workspaces (id TEXT PRIMARY KEY, state TEXT NOT NULL) STRICT;');
   db.exec(ledgerSchema);
+  db.exec(productionSchema);
   let ledgerInsert = null;
+  const productionUpsert = db.prepare(`INSERT INTO go_production_index (${productionColumns.join(', ')}) VALUES (${productionColumns.map(() => '?').join(', ')})
+    ON CONFLICT(key) DO UPDATE SET ${productionColumns.slice(1).map(column => `${column} = excluded.${column}`).join(', ')}`);
+  const productionDelete = db.prepare('DELETE FROM go_production_index WHERE key = ?');
+  const productionDeleteWorkspace = db.prepare('DELETE FROM go_production_index WHERE workspace_id = ?');
+  const inTransaction = work => {
+    db.exec('BEGIN IMMEDIATE');
+    try { work(); db.exec('COMMIT'); }
+    catch (error) { db.exec('ROLLBACK'); throw error; }
+  };
   const get = db.prepare('SELECT state FROM workspaces WHERE id = ?');
   const list = db.prepare("SELECT id, json_extract(state, '$.profile.name') AS name FROM workspaces ORDER BY rowid");
   const listByAgency = db.prepare("SELECT id, json_extract(state, '$.profile.name') AS name FROM workspaces WHERE json_extract(state, '$.agencyId') IS ? ORDER BY rowid");
@@ -162,6 +191,7 @@ export function createSqliteStore(path) {
     tracking: sqliteTracking(db),
     knowledge: sqliteKnowledge(db),
     audit: sqliteAudit(db),
+    profiles: sqliteProfiles(db),
     load,
     list: agencyId => agencyId === undefined ? list.all() : listByAgency.all(agencyId),
     belongsToAgency: (id, agencyId) => Boolean(owned.get(id, agencyId)),
@@ -213,6 +243,38 @@ export function createSqliteStore(path) {
       if (after) { const c = readCursor(after); where.push('(occurred_at < ? OR (occurred_at = ? AND key < ?))'); values.push(c.at, c.at, c.key); }
       const rows = db.prepare(`SELECT * FROM go_billing_ledger WHERE ${where.join(' AND ')} ORDER BY occurred_at DESC, key DESC LIMIT ?`).all(...values, limit + 1);
       return page(rows.map(row => ({ ...row, ...Object.fromEntries(ledgerJson.map(column => [column, JSON.parse(row[column])])) })), limit);
+    },
+    async productionUpsert(rows) {
+      if (!rows.length) return;
+      inTransaction(() => { for (const row of rows) productionUpsert.run(...productionColumns.map(column => productionValue(row, column))); });
+    },
+    async productionRemove(keys) {
+      if (!keys.length) return;
+      inTransaction(() => { for (const key of keys) productionDelete.run(String(key)); });
+    },
+    async productionReplace(workspaceId, rows) {
+      inTransaction(() => {
+        productionDeleteWorkspace.run(String(workspaceId));
+        for (const row of rows) productionUpsert.run(...productionColumns.map(column => productionValue(row, column)));
+      });
+    },
+    async productionList({ agencyId, workspaceIds = null, personId, ownerId, open = true, limit: wanted = 200, after = '' }) {
+      const limit = productionQuery({ personId, ownerId, limit: wanted });
+      if (Array.isArray(workspaceIds) && !workspaceIds.length) return { rows: [], next: '' };
+      const where = ['agency_id = ?'], values = [String(agencyId)];
+      if (Array.isArray(workspaceIds)) { where.push(`workspace_id IN (${workspaceIds.map(() => '?').join(', ')})`); values.push(...workspaceIds.map(String)); }
+      if (personId !== undefined) { where.push('person_id = ?'); values.push(String(personId)); }
+      if (ownerId !== undefined) { where.push('owner_id = ?'); values.push(String(ownerId)); }
+      if (open) where.push("phase <> 'done'");
+      if (after) { const c = readCursor(after); where.push('(step_due > ? OR (step_due = ? AND key > ?))'); values.push(c.at, c.at, c.key); }
+      const rows = db.prepare(`SELECT ${productionColumns.join(', ')} FROM go_production_index WHERE ${where.join(' AND ')} ORDER BY step_due ASC, key ASC LIMIT ?`).all(...values, limit + 1);
+      return productionPage(rows.map(row => ({ ...row })), limit);
+    },
+    /** Linhas do índice por key (cartões das menções), abertas e fechadas, só da agência. */
+    async productionRows(agencyId, keys) {
+      const wanted = [...new Set((keys || []).map(String))].slice(0, 100);
+      if (!wanted.length) return [];
+      return db.prepare(`SELECT ${productionColumns.join(', ')} FROM go_production_index WHERE agency_id = ? AND key IN (${wanted.map(() => '?').join(', ')})`).all(String(agencyId), ...wanted).map(row => ({ ...row }));
     },
     close: () => db.close()
   };
@@ -282,6 +344,12 @@ export function createSupabaseStore({ projectUrl, publishableKey, storageKey, re
     };
   }
   const ledger = optionalTable('billing ledger', 'ledger_unavailable');
+  const production = optionalTable('production index', 'production_unavailable');
+  const upsertProduction = async rows => {
+    for (let start = 0; start < rows.length; start += 500) {
+      await production('go_production_index', { on_conflict: 'key' }, { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: rows.slice(start, start + 500).map(productionRow) });
+    }
+  };
   const events = optionalTable('tracking events', 'tracking_unavailable');
   const tracking = {
     async append(workspace, rows) {
@@ -374,9 +442,8 @@ export function createSupabaseStore({ projectUrl, publishableKey, storageKey, re
     kept.delete(id);
     keptSize -= old.text.length;
   }
-  function keep(id, { revision, state }) {
+  function keep(id, { revision, state }, text = JSON.stringify(state)) {
     forget(id);
-    const text = JSON.stringify(state);
     if (!revision || text.length > KEEP_ONE) return text;
     kept.set(id, { revision, text, at: clock() });
     keptSize += text.length;
@@ -413,27 +480,54 @@ export function createSupabaseStore({ projectUrl, publishableKey, storageKey, re
     return found;
   }
 
-  const agencyFilter = agencyId => agencyId === null ? 'is.null' : `eq.${agencyId}`;
+  // Subcontas de uma agência pela coluna gerada agency_id (migração 20261202120000_go_workspaces_agency_id.sql), que não
+  // abre o state. Com state->>agencyId o Postgres lia o documento de toda linha da tabela (subcontas, setups, linhas do
+  // GHL) e, com o cache frio, passava dos 3 s da chave anon (500 em GET /api/agency). Até a migração ser aplicada, o
+  // PostgREST responde 42703 (ou PGRST204) e o filtro volta a ser o antigo; a falta da coluna fica lembrada por cinco minutos.
+  const noColumnCodes = new Set(['42703', 'PGRST204']);
+  let noAgencyColumnUntil = 0;
+  async function byAgency(query, agencyId) {
+    const filter = agencyId === null ? 'is.null' : `eq.${agencyId}`;
+    if (clock() >= noAgencyColumnUntil) {
+      try { return await table({ ...query, agency_id: filter }); }
+      catch (error) {
+        if (!noColumnCodes.has(error.dataApiCode)) throw error;
+        noAgencyColumnUntil = clock() + 5 * 60_000;
+      }
+    }
+    return table({ ...query, 'state->>agencyId': filter });
+  }
   return {
     kind: 'Supabase',
     tracking,
     knowledge,
     audit,
+    profiles: supabaseProfiles(optionalTable('member profiles', 'profiles_unavailable')),
     load: async id => (await read(id)).state,
     unchanged,
-    list: agencyId => table({ select: 'id,name', order: 'created_at.asc,id.asc',
-      ...(agencyId !== undefined && { 'state->>agencyId': agencyFilter(agencyId) }) }),
+    list: agencyId => {
+      const query = { select: 'id,name', order: 'created_at.asc,id.asc' };
+      return agencyId === undefined ? table(query) : byAgency(query, agencyId);
+    },
     // Página Plataforma: tamanho do banco, do Storage e usuários ativos no mês (função go_platform_usage).
     async platformUsage() {
       return (await api('rpc/go_platform_usage', {}, { method: 'POST', body: {} })).json();
     },
     async belongsToAgency(id, agencyId) {
-      const rows = await table({ select: 'id', id: `eq.${id}`, 'state->>agencyId': agencyFilter(agencyId) });
+      const rows = await byAgency({ select: 'id', id: `eq.${id}` }, agencyId);
       return rows.length !== 0;
     },
+    // Só as linhas de agência podem abrir o state. O Postgres testa os filtros do mais barato para o mais caro: com
+    // state=cs.{…} (um operador) na frente do OR do id (dois), ele lia o documento de toda linha da tabela (subcontas,
+    // setups, pedaços do GHL) e, com o cache frio, passava dos 3 s que o Supabase dá à chave anon (500). id LIKE
+    // 'agency%' custa um operador e state->chave @> valor custa dois, então o id vem antes. Valor simples no topo fica
+    // em state=cs.{…}: com ->, um array conteria o valor e a resposta mudaria.
     async findAgency(filter) {
-      const [row] = await table({ select: 'id,state', or: '(id.eq.agency,id.like.agency-*)',
-        state: 'cs.' + JSON.stringify(filter), order: 'created_at.asc,id.asc', limit: 1 });
+      const keys = Object.keys(filter);
+      const byKey = keys.length > 0 && keys.every(key => /^[A-Za-z_]\w*$/.test(key) && filter[key] && typeof filter[key] === 'object');
+      const contains = byKey ? Object.fromEntries(keys.map(key => [`state->${key}`, 'cs.' + JSON.stringify(filter[key])])) : { state: 'cs.' + JSON.stringify(filter) };
+      const [row] = await table({ select: 'id,state', id: 'like.agency*', or: '(id.eq.agency,id.like.agency-*)',
+        ...contains, order: 'created_at.asc,id.asc', limit: 1 });
       return row || null;
     },
     async insert(id, state) {
@@ -463,15 +557,19 @@ export function createSupabaseStore({ projectUrl, publishableKey, storageKey, re
         const { state, revision, text } = await read(id);
         const result = mutate(state);
         // Nothing to save (the cron asks every minute): writing it again would only make everyone read it again.
-        if (sameJson(JSON.stringify(state), text)) return result;
+        const written = JSON.stringify(state);
+        if (sameJson(written, text)) return result;
+        const next = uid();
         const saved = await table({ select: 'id', id: `eq.${id}`, revision: `eq.${revision}` }, {
           method: 'PATCH',
           headers: { Prefer: 'return=representation' },
-          body: { state, revision: uid() }
+          body: { state, revision: next }
         });
-        // Saved (the next read brings it as the database keeps it) or changed by someone else: the copy is not good.
+        // Saved: what was sent is the document under the new revision, so the next read (the index of the Produção,
+        // the next click) asks only whether the revision is still this one instead of downloading the whole state again.
+        // Changed by someone else: the copy is not good.
+        if (saved.length === 1) { keep(id, { revision: next, state }, written); return result; }
         forget(id);
-        if (saved.length === 1) return result;
       }
       throw Object.assign(new Error('The workspace changed concurrently. Please retry.'), { status: 409 });
     },
@@ -488,6 +586,34 @@ export function createSupabaseStore({ projectUrl, publishableKey, storageKey, re
       const rows = await (await ledger('go_billing_ledger', { select: '*', layer: `eq.${layer}`, agency_id: `eq.${agencyId}`, ...(workspaceId !== undefined && { workspace_id: `eq.${workspaceId}` }),
         ...(kind && { kind: `eq.${kind}` }), and: `(${both.join(',')})`, order: 'occurred_at.desc,key.desc', limit: limit + 1 }, {})).json();
       return page(rows.map(row => ({ ...row, occurred_at: new Date(row.occurred_at).toISOString() })), limit);
+    },
+    productionUpsert: upsertProduction,
+    async productionRemove(keys) {
+      for (let start = 0; start < keys.length; start += 100) {
+        await production('go_production_index', { key: `in.(${keys.slice(start, start + 100).map(key => quoted(String(key))).join(',')})` }, { method: 'DELETE', headers: { Prefer: 'return=minimal' } });
+      }
+    },
+    async productionReplace(workspaceId, rows) {
+      await production('go_production_index', { workspace_id: `eq.${workspaceId}` }, { method: 'DELETE', headers: { Prefer: 'return=minimal' } });
+      await upsertProduction(rows);
+    },
+    async productionList({ agencyId, workspaceIds = null, personId, ownerId, open = true, limit: wanted = 200, after = '' }) {
+      const limit = productionQuery({ personId, ownerId, limit: wanted });
+      if (Array.isArray(workspaceIds) && !workspaceIds.length) return { rows: [], next: '' };
+      const query = { select: productionColumns.join(','), agency_id: `eq.${agencyId}`, order: 'step_due.asc,key.asc', limit: String(limit + 1) };
+      if (Array.isArray(workspaceIds)) query.workspace_id = `in.(${workspaceIds.map(id => quoted(String(id))).join(',')})`;
+      if (personId !== undefined) query.person_id = `eq.${personId}`;
+      if (ownerId !== undefined) query.owner_id = `eq.${ownerId}`;
+      if (open) query.phase = 'neq.done';
+      if (after) { const c = readCursor(after); query.or = `(step_due.gt.${c.at},and(step_due.eq.${c.at},key.gt.${quoted(String(c.key))}))`; }
+      const rows = await (await production('go_production_index', query, {})).json();
+      return productionPage(rows.map(productionFromDb), limit);
+    },
+    async productionRows(agencyId, keys) {
+      const wanted = [...new Set((keys || []).map(String))].slice(0, 100);
+      if (!wanted.length) return [];
+      const rows = await (await production('go_production_index', { select: productionColumns.join(','), agency_id: `eq.${agencyId}`, key: `in.(${wanted.map(quoted).join(',')})` }, {})).json();
+      return rows.map(productionFromDb);
     },
     close() {}
   };

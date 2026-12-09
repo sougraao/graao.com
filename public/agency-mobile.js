@@ -14,7 +14,6 @@ const h = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp
 const t = text => h(tr(text));
 const MAX_LINKS = 5;
 const sections = [['identity', 'Identidade', 'palette'], ['entry', 'Entrada', 'mobile'], ['modules', 'Módulos', 'grid'], ['links', 'Links próprios', 'link'], ['publish', 'Publicação', 'send']];
-const storeKeys = ['developer', 'supportEmail', 'supportUrl', 'privacyUrl', 'androidPackage', 'iosBundle', 'domain'];
 
 // ---- The draft (pure) ------------------------------------------------------
 /** Everything the creator edits, from the saved app. `icon` and `cover` hold what is shown; `icons` a newly sent icon. */
@@ -22,8 +21,7 @@ export function creatorDraft(app) {
   const known = mobileModules.map(row => row[0]);
   return { appName: app.appName || '', loginTitle: app.loginTitle || '', theme: app.theme ? { preset: app.theme.preset, tokens: { ...app.theme.tokens } } : null, primary: app.primary,
     home: app.home !== false, order: [...new Set([...(app.order || []).filter(key => known.includes(key)), ...known])], hidden: (app.hidden || []).filter(key => known.includes(key)),
-    custom: (app.custom || []).map(row => ({ label: row.label, url: row.url })), cover: app.cover || '', icon: app.icon || '', icons: null,
-    store: { ...Object.fromEntries(storeKeys.map(key => [key, app.store?.[key] || ''])), fingerprints: (app.store?.fingerprints || []).join('\n') } };
+    custom: (app.custom || []).map(row => ({ label: row.label, url: row.url })), cover: app.cover || '', icon: app.icon || '', icons: null };
 }
 export const draftTheme = draft => draft.theme || themeFromColor(draft.primary);
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -38,17 +36,9 @@ export function lookChanges(base, draft) {
   if (base.appName !== draft.appName) data.appName = draft.appName;
   return Object.keys(data).length ? { appName: draft.appName, ...data } : null;
 }
-/** The 'mobile-app-store' payload (store data and the icon), or null. */
-export function storeChanges(base, draft) {
-  const icons = draft.icons || (base.icon && !draft.icon ? { icon: 'remove', icon512: 'remove', icon192: 'remove' } : null);
-  return same(base.store, draft.store) && !icons ? null : { ...draft.store, ...icons };
-}
-/** What Apple and Google still need, each with the section and field that solves it. */
-export function storeChecklist(app, draft) {
-  return [['Ícone do app', Boolean(draft.icon), 'identity', 'icon'], ['App publicado', app.status === 'published', 'publish', 'publish'], ['Nome do desenvolvedor', Boolean(draft.store.developer.trim()), 'publish', 'developer'],
-    ['E-mail de suporte', Boolean(draft.store.supportEmail.trim()), 'publish', 'supportEmail'], ['Política de privacidade', Boolean(draft.store.privacyUrl.trim()), 'publish', 'privacyUrl'],
-    ['Pacote Android', Boolean(draft.store.androidPackage.trim()), 'publish', 'androidPackage'], ['Impressão SHA-256 da chave Android', Boolean(draft.store.fingerprints.trim()), 'publish', 'fingerprints'],
-    ['Bundle ID do iOS', Boolean(draft.store.iosBundle.trim()), 'publish', 'iosBundle']].map(([label, done, section, field]) => ({ label, done, section, field }));
+/** The 'mobile-app-icon' payload (a new icon, or 'remove'), or null. */
+export function iconChanges(base, draft) {
+  return draft.icons || (base.icon && !draft.icon ? { icon: 'remove', icon512: 'remove', icon192: 'remove' } : null);
 }
 /** The short status of each section: [text, done]. */
 export function sectionStatus(app, draft) {
@@ -80,12 +70,13 @@ const coverPicture = dataUrl => new Promise((resolve, reject) => {
 });
 
 // ---- The screen ------------------------------------------------------------
-export function createMobileCreator({ getApp, agencyId, origin, head, act, flash, download, rerender }) {
+export function createMobileCreator({ getApp, agencyId, origin, head, act, flash, rerender }) {
   let base = null, draft = null, section = 'identity', shown = 'home', mode = '', root = null, busy = false, custom = false;
   const app = () => getApp();
   const start = () => { base = creatorDraft(app()); draft = creatorDraft(app()); custom = false; };
-  const dirty = () => Boolean(draft && (lookChanges(base, draft) || storeChanges(base, draft)));
-  const link = () => `${origin}/mobile/${agencyId()}/`;
+  const dirty = () => Boolean(draft && (lookChanges(base, draft) || iconChanges(base, draft)));
+  // origin(): o domínio White Label da agência ou o endereço aberto (app-link.js), lido a cada vez.
+  const link = () => `${origin()}/mobile/${agencyId()}/`;
   const isCustom = () => custom || !draft.theme || draft.theme.preset === 'custom';
   const open = () => Boolean(root?.isConnected);
   const $ = selector => root.querySelector(selector);
@@ -122,23 +113,10 @@ export function createMobileCreator({ getApp, agencyId, origin, head, act, flash
     : `<div class="mc-empty"><span>${i('link', 20)}</span><b>${t('Nenhum link próprio')}</b><p class="dim">${t('Crie botões que abrem um endereço seu, como a central de ajuda ou o site. Eles aparecem em Mais.')}</p></div>`}
     ${draft.custom.length < MAX_LINKS ? `<button type="button" class="secondary" data-mc="link-add">${i('plus', 15)}${t('Adicionar link')}</button>` : `<p class="dim">${t('Limite de cinco links.')}</p>`}`;
   const drawPublish = () => {
-    const published = app().status === 'published', list = storeChecklist(app(), draft), done = list.filter(row => row.done).length;
+    const published = app().status === 'published';
     return `${published ? `<div class="mc-link"><code>${h(link())}</code><span class="inline-gap"><button type="button" class="secondary" data-mc="copy">${i('copy', 15)}${t('Copiar link')}</button><a class="secondary" href="${h(link())}" target="_blank" rel="noopener">${i('external', 15)}${t('Abrir')}</a></span></div>`
       : `<div class="mc-empty"><span>${i('send', 20)}</span><b>${t('O app ainda não está no ar')}</b><p class="dim">${t('Publique para receber o link de instalação e enviar à equipe dos seus clientes.')}</p><button type="button" class="primary" data-mc="publish">${i('send', 16)}${t('Publicar app')}</button></div>`}
-      <p class="dim">${t('Incluso no plano da agência. O app é instalável no Android e no iPhone por esse link e abre a plataforma com a sua marca, os módulos que você escolheu e notificações.')}</p>
-      <div class="mc-check"><header><b>${t('Apple e Google')}</b><small class="dim">${done} ${t('de')} ${list.length}</small></header><ul>${list.map(row => `<li class="${row.done ? 'ok' : ''}"><i aria-hidden="true">${row.done ? i('check', 13) : ''}</i><span>${t(row.label)}${row.done ? `<span class="mc-sr"> (${t('Pronto')})</span>` : ''}</span>${row.done ? '' : `<button type="button" class="mc-go" data-mc="go" data-section="${row.section}" data-field="${row.field}">${t(row.field === 'publish' ? 'Publicar' : 'Preencher')}</button>`}</li>`).join('')}</ul></div>`;
-  };
-  const drawStore = () => {
-    const field = (name, label, attrs = '') => `<label>${t(label)}<input name="${name}" data-store value="${h(draft.store[name])}" ${attrs}></label>`;
-    return `<div class="field-grid">${field('developer', 'Desenvolvedor (como aparece nas lojas)', 'maxlength="80"')}${field('supportEmail', 'E-mail de suporte', 'type="email" maxlength="120"')}${field('supportUrl', 'Site de suporte', 'type="url" placeholder="https://"')}${field('privacyUrl', 'Política de privacidade', 'type="url" placeholder="https://"')}
-      ${field('androidPackage', 'Pacote Android', 'placeholder="br.com.suaagencia.app"')}${field('iosBundle', 'Bundle ID do iOS', 'placeholder="br.com.suaagencia.app"')}${field('domain', 'Domínio do app (opcional, apontado para o graao)', 'placeholder="app.suaagencia.com.br"')}</div>
-      <label>${t('Impressões SHA-256 da chave de assinatura Android (Play Console → Integridade do app), uma por linha')}<textarea name="fingerprints" data-store rows="2" placeholder="AB:CD:…">${h(draft.store.fingerprints)}</textarea></label>
-      <button type="button" class="secondary" data-mc="package">${i('download', 15)}${t('Baixar pacote das lojas')}</button>
-      <details><summary>${t('Como publicar nas lojas')}</summary><ol>
-        <li>Google Play: instale o Bubblewrap (<code>npm i -g @bubblewrap/cli</code>), coloque o <code>twa-manifest.json</code> do pacote numa pasta e rode <code>bubblewrap build</code>. Envie o arquivo .aab no Play Console da agência.</li>
-        <li>Cole aqui a impressão SHA-256 da chave de assinatura; o graao passa a servir <code>/.well-known/assetlinks.json</code> no domínio do app e ele abre em tela cheia.</li>
-        <li>App Store: em pwabuilder.com, abra o link de instalação, baixe o pacote iOS com o Bundle ID acima, assine no Xcode com a conta Apple Developer da agência e envie pelo App Store Connect.</li>
-        <li>${t('Cada nova publicação no graao atualiza o app instalado, sem novo envio às lojas.')}</li></ol></details>`;
+      <p class="dim">${t('Incluso no plano da agência. O app é instalável no Android e no iPhone por esse link e abre a plataforma com a sua marca, os módulos que você escolheu e notificações.')}</p>`;
   };
 
   // ---- Columns
@@ -169,7 +147,7 @@ export function createMobileCreator({ getApp, agencyId, origin, head, act, flash
         ${sec('entry', 'Entrada', 'A primeira tela, onde a pessoa entra e instala o app.', `<label>${t('Frase de boas-vindas')}<input name="loginTitle" maxlength="60" value="${h(draft.loginTitle)}" placeholder="${t('Bem-vindo de volta')}"></label><div data-mc-part="cover">${drawPicture('cover')}</div>`)}
         ${sec('modules', 'Módulos', 'O que aparece no app e em que ordem. Os primeiros ficam na barra; os outros, em Mais.', `<div data-mc-part="modules" class="mc-part">${drawModules()}</div>`)}
         ${sec('links', 'Links próprios', 'Botões do app que abrem um endereço seu.', `<div data-mc-part="links" class="mc-part">${drawLinks()}</div>`)}
-        ${sec('publish', 'Publicação', 'O link de instalação e o que a Apple e o Google pedem para publicar o app nas lojas.', `<div data-mc-part="publish" class="mc-part">${drawPublish()}</div>${drawStore()}`)}
+        ${sec('publish', 'Publicação', 'O link de instalação que você envia para a equipe dos seus clientes.', `<div data-mc-part="publish" class="mc-part">${drawPublish()}</div>`)}
         <footer class="set-foot mc-foot"${dirty() ? '' : ' hidden'}>${drawFoot()}</footer></form>
       <aside class="mc-preview" aria-label="${t('Prévia do app')}">${drawPreview()}</aside></div></div>`;
   }
@@ -205,20 +183,18 @@ export function createMobileCreator({ getApp, agencyId, origin, head, act, flash
       if (!row.label.trim()) return invalid('links', root.querySelectorAll('[name=linkLabel]')[k], tr('Dê um nome a cada link próprio.'));
       if (!/^https?:\/\/\S+\.\S+/i.test(row.url.trim())) return invalid('links', root.querySelectorAll('[name=linkUrl]')[k], tr('Use um endereço que comece com https://.'));
     }
-    const wrong = [...root.querySelectorAll('[data-store]')].find(el => !el.checkValidity());
-    if (wrong) return invalid('publish', wrong, `${wrong.closest('label').firstChild.textContent.trim()}: ${wrong.validationMessage}`);
     return true;
   }
   async function save() {
     if (!valid()) return false;
-    const look = lookChanges(base, draft), store = storeChanges(base, draft);
+    const look = lookChanges(base, draft), icon = iconChanges(base, draft);
     try {
       if (look) { await act('mobile-app', { data: look }); }
-      if (store) await act('mobile-app-store', { data: store });
+      if (icon) await act('mobile-app-icon', { data: icon });
     } catch (error) {
       // What was saved before the failure is the new starting point; the rest stays in the draft.
       base = creatorDraft(app());
-      if (look && base.appName === look.appName) draft = { ...draft, ...base, icon: draft.icon, icons: draft.icons, store: draft.store };
+      if (look && base.appName === look.appName) draft = { ...draft, ...base, icon: draft.icon, icons: draft.icons };
       if (open()) { refresh(); $('.mc-foot .form-status').textContent = error.message; }
       throw error;
     }
@@ -256,7 +232,6 @@ export function createMobileCreator({ getApp, agencyId, origin, head, act, flash
     else if (el.name === 'loginTitle') draft.loginTitle = el.value;
     else if (el.name === 'linkLabel') draft.custom[el.dataset.k].label = el.value;
     else if (el.name === 'linkUrl') draft.custom[el.dataset.k].url = el.value;
-    else if (el.matches('[data-store]')) { draft.store[el.name] = el.value; part('publish', drawPublish()); }
     else if (el.name === 'ownColor' || el.name?.startsWith('token.')) {
       // o campo HEX do seletor emite input a cada tecla: só uma cor completa entra no rascunho
       if (!/^#[0-9a-f]{6}$/i.test(el.value)) return;
@@ -310,17 +285,9 @@ export function createMobileCreator({ getApp, agencyId, origin, head, act, flash
     else if (mc === 'link-remove') { draft.custom.splice(Number(k), 1); part('links', drawLinks()); refresh(); $('[data-mc="link-add"]')?.focus(); }
     else if (mc === 'icon-remove') { draft.icon = ''; draft.icons = null; part('icon', drawPicture('icon')); refresh(); }
     else if (mc === 'cover-remove') { draft.cover = ''; part('cover', drawPicture('cover')); refresh(); }
-    else if (mc === 'go') { if (button.dataset.field === 'publish') await guarded(publish); else { showSection(button.dataset.section); focusField(button.dataset.field); } }
     else if (mc === 'copy') await navigator.clipboard.writeText(link()).then(() => flash(tr('Link copiado.')), () => flash(tr('Selecione o link e copie.'), true));
     else if (mc === 'discard') { start(); rerender(); }
     else if (mc === 'publish') await guarded(publish);
-    else if (mc === 'package') await guarded(async () => {
-      const response = await fetch('/api/mobile-app/package'), pack = await response.json();
-      if (!response.ok) throw new Error(pack.error || tr('Não foi possível gerar o pacote.'));
-      download('twa-manifest.json', JSON.stringify(pack.twaManifest, null, 2), 'application/json');
-      download('graao-app-lojas.json', JSON.stringify(pack, null, 2), 'application/json');
-      flash(pack.ready ? tr('Pacote baixado: twa-manifest.json e graao-app-lojas.json.') : `${tr('Pacote baixado. Ainda falta:')} ${pack.missing.join(', ')}.`, !pack.ready);
-    });
   }
 
   function mount(el) {
@@ -350,5 +317,5 @@ export function createMobileCreator({ getApp, agencyId, origin, head, act, flash
   });
   addEventListener('beforeunload', event => { if (open() && dirty()) event.preventDefault(); });
 
-  return { page, mount, dirty };
+  return { page, mount, dirty, link };
 }

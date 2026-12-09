@@ -148,7 +148,8 @@ export function disputeTopup(s, { checkoutId, opened, at = new Date().toISOStrin
   return true;
 }
 
-export function walletSummary(s, month = new Date().toISOString().slice(0, 7)) {
+/** `month` is the sub-account's calendar month (its time zone), the same calendar as the `day` of each usage line. */
+export function walletSummary(s, month = localDay(Date.now(), s?.profile?.timezone).slice(0, 7)) {
   const w = s?.wallet || walletDefaults();
   const usage = (w.entries || []).filter(entry => entry.kind === 'usage' && entry.day?.startsWith(month));
   const sum = (list, key) => cents(list.reduce((total, entry) => total + (entry[key] || 0), 0));

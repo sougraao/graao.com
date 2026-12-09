@@ -78,7 +78,7 @@ function postFields(s, d, prior) {
     location: str(d.location, 120), userTags: str(d.userTags, 240), tiktok: tiktokOptions(d.tiktok),
     categoryId: d.categoryId ? (s.socialCategories.find(c => c.id === d.categoryId)?.id ?? fail('Escolha uma categoria válida.')) : '',
     tags: [...new Set(list(d.tags).map(t => str(t, 40)).filter(Boolean))].slice(0, 20),
-    needsApproval: Boolean(d.needsApproval), source: prior?.source || one(d.source || 'post', ['post', 'csv', 'rss', 'recurring', 'queue', 'event-planner'], 'uma origem')
+    needsApproval: Boolean(d.needsApproval), source: prior?.source || one(d.source || 'post', ['post', 'csv', 'rss', 'recurring', 'queue', 'event-planner', 'demand'], 'uma origem')
   };
   const mode = one(d.mode || 'draft', ['draft', 'schedule', 'now'], 'como publicar');
   post.scheduleDate = mode === 'now' ? new Date().toISOString() : instant(d.scheduleDate, 'uma data de publicação');
@@ -211,7 +211,11 @@ export function socialCommand(s, command, { add, now }) {
     case 'social-post': {
       const prior = id ? findPost(s, id) : null;
       if (prior) { editable(prior); if (prior.status === 'published') fail('Posts publicados não podem ser editados. Duplique para reutilizar.', 409); }
-      const fields = postFields(s, d, prior);
+      // Spec 5.4 da Produção: o post de uma demanda é um só, com a data da demanda.
+      if (prior?.demandId && d.recurrence?.freq) fail('Posts de uma demanda não se repetem.');
+      // O editor do planejador manda o rascunho sem data; o rascunho de uma demanda fica na data dela.
+      const keepDate = prior?.demandId && !d.scheduleDate && (d.mode || 'draft') === 'draft';
+      const fields = postFields(s, keepDate ? { ...d, scheduleDate: prior.scheduleDate } : d, prior);
       if (prior) { Object.assign(prior, fields, { updated: now(), results: prior.results || [], error: '' }); return prior.id; }
       if (s.socialPosts.length >= 3000) fail('O planejador guarda até 3.000 posts. Exclua posts antigos.');
       return add(s, 'socialPosts', { ...fields, results: [], createdBy: str(command.actor, 120), error: '' }).id;

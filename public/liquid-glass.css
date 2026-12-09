@@ -117,6 +117,11 @@
   box-shadow:var(--lg-rim),var(--lg-shadow-float);
 }
 :root:root dialog::backdrop{background:var(--lg-scrim);-webkit-backdrop-filter:none;backdrop-filter:none}
+/* Perguntas (ui/ask.js) abrem por cima de outra folha, como Excluir dentro de Editar serviço. Com vidro e fundo
+   sem desfoque, a folha de baixo aparecia nítida através da pergunta e ela parecia estar atrás. A pergunta é sólida
+   e o fundo dela escurece e desfoca o que está embaixo. */
+:root:root dialog.ask{background:var(--ask-bg)}
+:root:root dialog.ask::backdrop{background:rgba(15,19,26,.5);-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)}
 :root:root dialog>header,:root:root dialog form>header{border-bottom:0;padding:20px 22px 8px}
 :root:root dialog>footer,:root:root dialog form>footer{border-top:0;padding:10px 22px 22px}
 :root:root dialog .modal-body{padding:10px 22px 14px}
@@ -346,6 +351,7 @@
 /* ───────── 10. Acessibilidade ───────── */
 @media (prefers-reduced-transparency:reduce),(prefers-contrast:more){
   :root:root :is(.g-side,.top-search,.tool-group,.lang-switcher,.g-menu-surface,.inbox-menu,.toast,.ask-composer,dialog,.g-select-trigger,.wf-canvas-controls,.wf-dock,.dashboard-toolbar,.report-editor-toolbar){-webkit-backdrop-filter:none !important;backdrop-filter:none !important}
+  :root:root dialog.ask::backdrop{-webkit-backdrop-filter:none;backdrop-filter:none;background:rgba(15,19,26,.7)}
   :root:root .workspace>.topbar.g-top::before{-webkit-backdrop-filter:none;backdrop-filter:none;background:var(--g-canvas);-webkit-mask-image:none;mask-image:none;inset:0}
 }
 @media (prefers-contrast:more){

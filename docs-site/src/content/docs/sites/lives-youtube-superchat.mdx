@@ -1,0 +1,107 @@
+---
+title: Transmissões ao vivo no YouTube, SuperChat PIX e QR Code na tela
+description: Crie um estúdio de live dentro da subconta para transmitir no YouTube, receber SuperChats via PIX, personalizar som/voz e visual no OBS e ativar metas, ranking, enquetes, sorteios e vitrine.
+modulo: lives
+sidebar:
+  order: 4
+  badge: { text: Novo, variant: tip }
+---
+
+import { Steps, Aside, CardGrid, LinkCard } from '@astrojs/starlight/components';
+import Print from '../../../components/Print.astro';
+import Requisitos from '../../../components/Requisitos.astro';
+import Automacao from '../../../components/Automacao.astro';
+
+Em **Lives**, no menu da subconta, você tem um estúdio completo para transmissões do **YouTube**, recebimento de **SuperChats por PIX**, **editor visual e de áudio em tempo real para OBS Studio** e módulos interativos de **Barra de Meta**, **Top Apoiadores**, **Enquete ao vivo**, **Sorteio** e **Vitrine de Produtos/Ofertas**.
+
+<Requisitos permissao="Acesso ao módulo Lives na subconta" />
+
+## Passo a passo
+
+<Steps>
+
+1. No menu da subconta, abra **Lives**, logo abaixo de **Sites**, e clique em **Nova live**. Informe o título, a URL ou ID da live no YouTube e o valor mínimo do SuperChat.
+
+   <Print src="docs/sites/lives-youtube-superchat/01-lives.6f84c30a.webp" alt="Página Lives aberta pelo menu da subconta, ainda sem lives, com o botão Nova live em destaque." />
+
+   <Print src="docs/sites/lives-youtube-superchat/02-nova-live.d3006004.webp" alt="Janela Nova live no YouTube com o título, o link da live, o apresentador e o SuperChat mínimo preenchidos." />
+
+2. Na aba **YouTube & Transmissão**, confira a prévia do player incorporado, copie o link público (`/ao-vivo/...`) e conecte o **AbacatePay** em **Configurações → AbacatePay** para receber SuperChats por PIX (cada envio cria ou marca o contato no CRM com a tag `live-superchat`).
+
+   <Print src="docs/sites/lives-youtube-superchat/03-youtube-e-transmissao.8d55b0bc.webp" alt="Aba YouTube & Transmissão com a prévia do player, o link público da live em destaque e a configuração da transmissão." />
+
+3. Na aba **QR Code na Tela**, ative o QR Code flutuante, selecione a página pública da live ou crie um QR dinâmico com um clique em **Criar QR Code dinâmico** para medir leituras em **Sites → QR Codes**.
+
+   <Print src="docs/sites/lives-youtube-superchat/04-qr-code-na-tela.e92910d9.webp" alt="Aba QR Code na Tela com o botão Criar QR Code dinâmico em destaque e a prévia do QR Code no canto da transmissão." />
+
+4. Na aba **Interações**, configure os widgets opcionais da transmissão:
+   - **Barra de Meta ao vivo**: soma SuperChats automaticamente (ou por ajuste manual) em valor ou quantidade.
+   - **Ranking Top Apoiadores**: lista os maiores apoiadores da transmissão em tempo real.
+   - **Enquete / Votação ao vivo**: publique perguntas com até 5 opções para a audiência votar direto na página `/ao-vivo/...`.
+   - **Sorteio ao vivo**: sorteie entre participantes de SuperChats ou lista manual com animação e confetes no OBS.
+   - **Vitrine de Produto / Oferta**: conecte um produto, oferta ou link de pagamento da subconta com botão de compra e mini QR Code na tela.
+
+   <Print src="docs/sites/lives-youtube-superchat/05-interacoes.e85f1bd8.webp" alt="Aba Interações com a Barra de Meta, o Ranking Top Apoiadores, a Enquete e o Sorteio da live." />
+
+5. Na aba **Overlays OBS & Som**, personalize em tempo real com a **prévia 16:9 ao vivo**:
+   - **Som & Voz (TTS)**: escolha um efeito embutido, suba um MP3/WAV/OGG personalizado, regule o volume (até 150%) e ative a leitura em voz alta. Em **Voz**, escolha **Voz da IA** para a mensagem ser lida dentro do OBS e, em **Quem fala**, uma das vozes. Salve a live com a OpenAI conectada para a voz funcionar.
+   - **Visual & Posição**: ajuste tema, escala, arredondamento, opacidade, blur, cores, margens finas, texto fixado e animação de entrada.
+   - **Faixas de Valor (Tiers)**: defina cores, sons, confetes e segundos extras diferentes por valor recebido.
+   - **Links para OBS Studio**: copie o overlay completo ou cada widget separado (`only=alerts|qr|goal|ranking|poll|raffle|showcase`) como fonte **Navegador (1920 × 1080)** no OBS.
+
+   <Print src="docs/sites/lives-youtube-superchat/06-overlays-obs-e-som.649e528a.webp" alt="Aba Overlays OBS & Som com a prévia em tempo real mostrando um alerta, a meta, o ranking, a enquete e o QR Code, ao lado do editor de Som & Voz." />
+
+</Steps>
+
+<Aside type="note">
+Para conferir som e animação com a live aberta, use **Enviar SuperChat / Teste** na aba **SuperChats** com a opção **Só um teste** marcada (ela já vem marcada). O teste toca no OBS, mas não entra na arrecadação, na meta, no ranking, no sorteio, no CRM nem na lista da página pública. Desmarque a opção só para registrar um apoio real recebido fora do PIX, como dinheiro ou transferência.
+</Aside>
+
+<Aside type="tip">
+Use **Testar Som & Alerta** na aba **Overlays OBS & Som** para validar áudio, voz TTS, animação e confetes dentro do próprio estúdio antes de entrar no ar. Para ver no navegador fora do OBS, clique em **Testar** ao lado do link (abre em modo prévia com fundo quadriculado).
+</Aside>
+
+## Automações ligadas
+
+As lives conversam com **Automações**. Três gatilhos começam um fluxo:
+
+- **SuperChat recebido na live**: quando um SuperChat é pago pelo PIX ou lançado à mão. Dá para filtrar a live, o valor mínimo e a origem. Quem enviou com e-mail vira o contato do fluxo; use `{{trigger.name}}`, `{{trigger.amount}}` e `{{trigger.message}}` para agradecer no WhatsApp ou no e-mail.
+- **Meta da live atingida**: uma vez quando a meta chega ao alvo. O contato é quem mandou o SuperChat que completou a meta.
+- **Live começou ou terminou**: quando a live passa a **Ao vivo** ou a **Encerrada**. Não tem contato, então use ações internas, como **Notificação interna**.
+
+E a ação **Mostrar alerta na live** coloca uma mensagem na tela do OBS de uma live ao vivo, como `{{contact.first_name}} acabou de comprar o curso!`, a partir de qualquer gatilho (uma venda, uma inscrição, uma tag). O alerta aparece com a etiqueta **Automação**, sem valor, e não entra na arrecadação, na meta nem no ranking.
+
+<Automacao gatilhos={['SuperChat recebido na live', 'Meta da live atingida', 'Live começou ou terminou']} acoes={['Mostrar alerta na live']} />
+
+## Perguntas frequentes
+
+**Onde ficaram as Lives que estavam em Sites?**
+Saíram de **Sites** e ganharam item próprio no menu da subconta, logo abaixo de **Sites**. Links antigos para a aba Lives de Sites ou para o estúdio de uma live continuam funcionando e abrem a página nova.
+
+**Quem envia um SuperChat entra no CRM da subconta?**
+Sim. Todo SuperChat pago ou manual com e-mail localiza ou cria o contato em **Contatos** com a tag `live-superchat`.
+
+**O SuperChat de teste dispara as automações?**
+Não. Testes e alertas vindos de automação nunca disparam fluxos, para não mandar agradecimento a quem não pagou nem criar um alerta que chama outro.
+
+**Preciso recarregar a fonte do OBS quando troco cores, som ou abro uma enquete?**
+Não. As alterações salvas e os votos chegam sozinhos ao OBS em poucos segundos. Se a conexão cair, o overlay volta a se conectar sozinho.
+
+**Por que a voz não toca no OBS?**
+A **Voz do computador** usa o navegador e costuma ficar muda dentro do OBS. Escolha **Voz da IA** em **Overlays OBS & Som → Som & Voz** e salve a live. O áudio é gerado uma vez por SuperChat com a OpenAI de quem salvou a live e entra no consumo de IA da subconta (cerca de R$ 0,01 por mensagem). Se quem salvou perder o acesso ou desconectar a OpenAI, salve a live de novo.
+
+**Posso conduzir a live pelo Claude ou pelo ChatGPT?**
+Sim, pelo [servidor MCP](/ia/servidor-mcp/): a IA lê a arrecadação e os SuperChats e, com a sua confirmação, muda a situação da live, mostra alertas no OBS, abre a enquete e faz o sorteio.
+
+**De quem é a marca que aparece na página pública da live?**
+Da subconta: o logo da marca padrão em **Marketing → Marca** (ou, sem ela, o logo do perfil da empresa) e o nome da subconta aparecem acima do título da live.
+
+**Preciso recarregar o estúdio ou a página pública para ver um SuperChat novo?**
+Não. O estúdio mostra os SuperChats pagos por PIX assim que chegam, e a página pública atualiza meta, enquete, ranking, oferta e SuperChats recentes enquanto a live está aberta.
+
+## Veja também
+
+<CardGrid>
+  <LinkCard title="Conectar o gateway de pagamento" href="/pagamentos/conectar-gateway/" description="Configure o AbacatePay da subconta para receber SuperChats por PIX." />
+  <LinkCard title="Cadastrar e organizar contatos" href="/crm/contatos/" description="Acompanhe quem enviou SuperChat pela tag live-superchat no CRM." />
+</CardGrid>

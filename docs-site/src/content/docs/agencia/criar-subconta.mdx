@@ -22,23 +22,23 @@ Cada cliente da agência ganha uma subconta: um espaço próprio com CRM, conver
 
 1. No painel da agência, abra **Subcontas**. A lista mostra cada subconta com o status, a data de criação, o último acesso e o número de contatos e negócios abertos. Clique em **Criar subconta**.
 
-   <Print src="docs/agencia/criar-subconta/01-lista-de-subcontas.0d5de203.webp" alt="Lista de subcontas da Agência Demo com o botão Criar subconta em destaque." />
+   <Print src="docs/agencia/criar-subconta/01-lista-de-subcontas.5bc46c96.webp" alt="Lista de subcontas da Agência Demo com o botão Criar subconta em destaque." />
 
-2. Preencha **Nome da empresa**, **E-mail** e **Telefone** do cliente. Se quiser, informe o **Endereço** e confira o **Fuso horário**, que define os horários de agenda e automações.
+2. Preencha **Nome da empresa**, **E-mail** e **Telefone** do cliente. O **Identificador** vem preenchido pelo nome (`pet-shop-amigo-fiel`): é o que a equipe digita depois do `@` para citar o cliente no Pergunte ao Graao. Encurte se quiser, como `amigo-fiel`. Se quiser, informe o **Endereço** e confira o **Fuso horário**, que define os horários de agenda e automações.
 
-   <Print src="docs/agencia/criar-subconta/02-dados-da-subconta.2ff3760a.webp" alt="Janela Criar nova subconta com nome, e-mail, telefone e endereço do Pet Shop Amigo Fiel." />
+   <Print src="docs/agencia/criar-subconta/02-dados-da-subconta.bf5f049c.webp" alt="Janela Criar nova subconta com nome, identificador @pet-shop-amigo-fiel, e-mail, telefone e endereço do Pet Shop Amigo Fiel." />
 
 3. Em **Setup inicial**, escolha **Começar em branco** ou um setup de conta da agência, que já traz pipelines, fluxos de trabalho, calendários e modelos prontos. Em **Plano SaaS**, escolha o plano do cliente, se você vende o graao com planos. Clique em **Criar subconta**.
 
-   <Print src="docs/agencia/criar-subconta/03-setup-inicial.3fea88e6.webp" alt="Campo Setup inicial aberto, com a opção Começar em branco." />
+   <Print src="docs/agencia/criar-subconta/03-setup-inicial.60c79dac.webp" alt="Campo Setup inicial aberto, com as opções Começar em branco e o setup Clínica odontológica da agência." />
 
 4. O graao confirma que a subconta está pronta. Clique em **Acessar subconta agora** para entrar nela.
 
-   <Print src="docs/agencia/criar-subconta/04-subconta-criada.5b321767.webp" alt="Mensagem Subconta criada com sucesso com o botão Acessar subconta agora em destaque." />
+   <Print src="docs/agencia/criar-subconta/04-subconta-criada.9db87411.webp" alt="Mensagem Subconta criada com sucesso com o botão Acessar subconta agora em destaque." />
 
 5. A subconta abre no **Launchpad**, o guia de configuração: uma lista de tarefas para deixar o cliente funcionando, como criar o primeiro contato, importar a base, conectar o WhatsApp e montar a primeira automação. Clique em **Ir para o workspace** para usar a subconta direto.
 
-   <Print src="docs/agencia/criar-subconta/05-launchpad-da-subconta.1f16b31a.webp" alt="Guia de configuração da subconta Pet Shop Amigo Fiel, com as tarefas de configuração inicial." />
+   <Print src="docs/agencia/criar-subconta/05-launchpad-da-subconta.48dbfca8.webp" alt="Guia de configuração da subconta Pet Shop Amigo Fiel, com as tarefas de configuração inicial." />
 
 </Steps>
 
@@ -52,10 +52,13 @@ Se você atende vários clientes do mesmo ramo, monte uma subconta modelo e salv
 Em **Subcontas**, clique em **Acessar subconta** no cliente. Para voltar, use **Visão da agência** no menu da subconta.
 
 **De onde vem o logo que aparece em Trocar para uma subconta e em Trocar de workspace?**
-Da marca padrão da subconta, em **Marketing → Marca**. Sem marca com logo, vale o logo do perfil da empresa (o mesmo das faturas). Sem nenhum dos dois, aparecem as iniciais do nome. A linha da agência mostra o logotipo do White Label.
+Da marca padrão da subconta, em **Marketing → Marca**. Sem marca com logo, vale o logo do perfil da empresa (o mesmo das faturas). Sem nenhum dos dois, aparecem as iniciais do nome. A linha da agência mostra o logotipo do White Label. Um logo quadrado (ou quase) preenche o quadradinho inteiro; um logo comprido, só com o nome, aparece inteiro sobre fundo branco, sem cortes. Para o melhor encaixe, use um logo quadrado.
 
 **Posso pausar ou encerrar uma subconta?**
 Sim. Em **Subcontas**, clique em **Editar** no cliente para mudar o status. O filtro **Todos os status** mostra as subcontas ativas, pausadas e encerradas.
+
+**Posso trocar o identificador de uma subconta?**
+Pode. Em **Subcontas**, clique em **Editar** no cliente e mude o **Identificador**. Ele usa letras minúsculas sem acento, números e hífen e não pode repetir o de outro cliente nem o de uma pessoa da equipe. As menções antigas continuam apontando para o mesmo cliente. Uma subconta encerrada ou na lixeira mantém o identificador até ser apagada de vez.
 
 **E para apagar uma subconta?**
 Clique em **Excluir** no cartão dela. A subconta fica 30 dias na lixeira antes de ser apagada. Veja [como excluir uma subconta](/agencia/excluir-subconta/).
@@ -65,4 +68,5 @@ Clique em **Excluir** no cartão dela. A subconta fica 30 dias na lixeira antes 
 <CardGrid>
   <LinkCard title="Conceitos" href="/comece-aqui/conceitos/" description="Agência, subconta, usuários e papéis." />
   <LinkCard title="Conectar o WhatsApp das subcontas" href="/agencia/servidor-whatsapp/" description="Ligue o número de cada subconta por QR Code." />
+  <LinkCard title="Criar demandas e mencionar pelo Pergunte ao Graao" href="/ia/pergunte-ao-graao/" description="Cite o cliente com @ e peça a demanda no chat." />
 </CardGrid>

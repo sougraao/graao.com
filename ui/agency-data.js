@@ -7,8 +7,8 @@ export const agencyLevel = role => role.startsWith('Agency');
 // Menu lateral da agência: [chave, rótulo, ícone, grupo]. O grupo decide a seção do menu (agencyNavGroups);
 // a ordem dentro da seção é a desta lista. 'rodape' fica embaixo, fora das seções.
 export const agencyNav = [
-  ['dashboard', 'Painel da agência', 'grid', 'inicio'], ['ask', 'Pergunte ao Graao', 'spark', 'inicio'], ['ai-suite', 'Central de IA', 'studio', 'inicio'],
-  ['accounts', 'Subcontas', 'users', 'clientes'], ['brand-groups', 'Grupos de marcas', 'tag', 'clientes'], ['snapshots', 'Setups de conta', 'box', 'clientes'], ['saas', 'Configurador SaaS', 'sliders', 'clientes'],
+  ['dashboard', 'Painel da agência', 'grid', 'inicio'], ['my-demands', 'Minhas demandas', 'check', 'inicio'], ['ask', 'Pergunte ao Graao', 'spark', 'inicio'], ['ai-suite', 'Central de IA', 'studio', 'inicio'],
+  ['accounts', 'Subcontas', 'users', 'clientes'], ['brand-groups', 'Grupos de marcas', 'tag', 'clientes'], ['production-flows', 'Fluxos de produção', 'flow', 'clientes'], ['snapshots', 'Setups de conta', 'box', 'clientes'], ['saas', 'Configurador SaaS', 'sliders', 'clientes'],
   ['prospecting', 'Prospecção', 'search', 'vendas'], ['presentations', 'Apresentações', 'play', 'vendas'], ['prancheta', 'Prancheta', 'palette', 'vendas'], ['affiliate', 'Portal de afiliados', 'link', 'vendas'], ['partners', 'Parceiros', 'award', 'vendas'],
   ['mobile-app', 'Aplicativo móvel', 'mobile', 'apps'], ['desktop-app', 'Aplicativo desktop', 'monitor', 'apps'],
   ['ideas', 'Ideias e sugestões', 'bulb', 'ajuda'],
@@ -21,11 +21,12 @@ export const agencyNavGroups = [['inicio', 'Início'], ['clientes', 'Clientes'],
 export const helpCenterUrl = 'https://doc.graao.com/';
 
 export const subAccountModules = [
-  ['dashboard', 'Painel'], ['conversations', 'Conversas'], ['calendars', 'Calendários'], ['contacts', 'Contatos'],
+  ['dashboard', 'Painel'], ['conversations', 'Conversas com clientes'], ['team-chat', 'Chat interno'],
+  ['calendars', 'Calendários'], ['contacts', 'Contatos'],
   ['opportunities', 'Oportunidades'], ['payments', 'Pagamentos'], ['ai-agents', 'Agentes de IA'],
-  ['marketing', 'Marketing'], ['automation', 'Automação'], ['sites', 'Sites e Funis'], ['memberships', 'Área de Membros'],
+  ['marketing', 'Marketing'], ['automation', 'Automação'], ['sites', 'Sites e Funis'], ['lives', 'Lives'], ['memberships', 'Área de Membros'],
   ['media', 'Arquivos e Mídia'], ['reputation', 'Reputação'], ['reporting', 'Relatórios'],
-  ['settings', 'Configurações']
+  ['production', 'Produção'], ['settings', 'Configurações']
 ];
 
 // [scope, label]: what a private integration may do, in the public API (contacts and sub-accounts) and in the MCP server.
@@ -36,14 +37,15 @@ export const apiScopes = [
   ['calendars.read', 'Ver compromissos'], ['calendars.write', 'Marcar e cancelar compromissos'],
   ['marketing.read', 'Ver redes e posts'], ['marketing.write', 'Criar, aprovar e agendar posts'],
   ['automation.read', 'Ver fluxos'], ['automation.write', 'Inscrever contatos em fluxos'],
-  ['payments.read', 'Ver faturas'], ['sites.read', 'Ver sites']
+  ['payments.read', 'Ver faturas'], ['sites.read', 'Ver sites'],
+  ['lives.read', 'Ver lives e SuperChats'], ['lives.write', 'Controlar lives (situação, alertas, enquete, sorteio e overlay)']
 ];
 
 // Record key of a sub-account mutation → module that must be permitted for the acting user.
 export const moduleOfRecord = {
   contacts: 'contacts', tasks: 'contacts', opportunities: 'opportunities', appointments: 'calendars', services: 'calendars', resources: 'calendars', meetings: 'calendars', workflows: 'automation',
   workflowFolders: 'automation', workflowLists: 'automation',
-  invoices: 'payments', campaigns: 'marketing', emailTemplates: 'marketing', emailCampaigns: 'marketing', emailSequences: 'marketing', loyaltyRewards: 'marketing', loyaltyLedger: 'marketing', loyalty: 'marketing', preferences: 'settings', countdownTimers: 'marketing', pages: 'sites', forms: 'sites', chatWidgets: 'sites', chatSessions: 'sites', blogs: 'sites', blogPosts: 'sites', blogAuthors: 'sites', blogCategories: 'sites', stores: 'sites', orders: 'payments', webinars: 'sites', webinarRegistrations: 'sites', qrCodes: 'sites', courses: 'memberships', communities: 'memberships', communityEvents: 'memberships', credentialsIssued: 'memberships', certificateTemplates: 'memberships', offers: 'memberships', reviews: 'reputation',
+  invoices: 'payments', campaigns: 'marketing', emailTemplates: 'marketing', emailCampaigns: 'marketing', emailSequences: 'marketing', loyaltyRewards: 'marketing', loyaltyLedger: 'marketing', loyalty: 'marketing', preferences: 'settings', countdownTimers: 'marketing', pages: 'sites', forms: 'sites', chatWidgets: 'sites', chatSessions: 'sites', blogs: 'sites', blogPosts: 'sites', blogAuthors: 'sites', blogCategories: 'sites', stores: 'sites', orders: 'payments', webinars: 'sites', webinarRegistrations: 'sites', qrCodes: 'sites', liveSessions: 'lives', liveSuperchats: 'lives', courses: 'memberships', communities: 'memberships', communityEvents: 'memberships', credentialsIssued: 'memberships', certificateTemplates: 'memberships', offers: 'memberships', reviews: 'reputation',
   agents: 'ai-agents', agentRuns: 'ai-agents', knowledgeBases: 'ai-agents', agentTemplatesCustom: 'ai-agents', ai: 'ai-agents', brandBoards: 'marketing', affiliateSettings: 'marketing', affiliateCampaigns: 'marketing', affiliates: 'marketing', affiliateCommissions: 'marketing', affiliatePayouts: 'marketing',
   reputation: 'reputation', listings: 'reputation', reviewRequests: 'reputation', reviewWidgets: 'reputation', videoCollectors: 'reputation', videoTestimonials: 'reputation', videoUploads: 'reputation', files: 'media', mediaFolders: 'media', snippetFolders: 'conversations', tickets: 'conversations', contactTrash: 'contacts', snippets: 'conversations', triggerLinks: 'conversations',
   studioProjects: 'sites', pipelines: 'opportunities', stages: 'opportunities',
@@ -87,9 +89,15 @@ export const collections = {
     ['accounts', 'Subcontas (nenhuma selecionada = todas)', 'multi', false, '@accounts'], ['published', 'Publicado', 'check']
   ] },
   users: { label: 'Usuário', max: 100, fields: [
-    ['first', 'Nome', 'text', true], ['last', 'Sobrenome', 'text', true], ['email', 'E-mail', 'email', true], ['phone', 'Telefone', 'tel'],
+    ['first', 'Nome', 'text', true], ['last', 'Sobrenome', 'text', true], ['handle', 'Identificador', 'handle'], ['email', 'E-mail', 'email', true], ['phone', 'Telefone', 'tel'],
     ['role', 'Função', 'select', true, agencyRoles], ['accounts', 'Acesso a subcontas (funções de conta)', 'multi', false, '@accounts'],
-    ['permissions', 'Permissões de módulos', 'multi', false, '@modules']
+    ['permissions', 'Permissões de módulos', 'multi', false, '@modules'],
+    // Só vale para funções de conta: elas nunca recebem a Produção por herança (spec 11.1).
+    ['production', 'Acessa a Produção', 'check'],
+    // Pergunte ao <subconta>: só o dono da agência marca (a IA usa a chave da OpenAI dele).
+    ['askAi', 'Acessa o Chat com IA nas subcontas', 'check'],
+    // Ações pelo chat (criar e alterar dados): também só o dono marca, e só vale com o Chat com IA.
+    ['askAct', 'Pode executar ações pelo chat', 'check']
   ] },
   plans: { label: 'Plano SaaS', max: 20, fields: [
     ['name', 'Nome do plano', 'text', true], ['price', 'Preço mensal (R$)', 'number', true], ['trialDays', 'Dias de teste', 'number'],
@@ -138,7 +146,6 @@ export const integrationCatalog = [
   ['abacatepay', 'AbacatePay', 'pay', 'Payments', 'Collect invoices, store orders and SaaS subscriptions by Pix or card.'],
   ['google', 'Google Workspace', 'cal', 'Calendars', 'Calendar sync and Business Profile reviews.'],
   ['meta', 'Meta', 'send', 'Social', 'Facebook and Instagram messages, leads and posts.'],
-  ['twilio', 'Twilio', 'chat', 'Phone', 'SMS and voice through your own carrier account.'],
   ['mailgun', 'Mailgun', 'mail', 'Email', 'Transactional and campaign email delivery.'],
   ['quickbooks', 'QuickBooks', 'chart', 'Accounting', 'Sync invoices and payments to accounting.'],
   ['slack', 'Slack', 'chat', 'Team', 'Send workflow notifications to channels.'],
@@ -188,8 +195,8 @@ export const marketplaceCategories = [
 
 // SaaS Configurator: wallet products whose usage the agency can rebill with a markup (1× = at cost, up to 10×).
 export const rebillProducts = [
-  ['phone', 'Phone calls and SMS'], ['email', 'Email sending'], ['automations', 'Premium workflow actions'], ['ai', 'Conversation and content AI'],
-  ['whatsapp', 'WhatsApp messages'], ['voice-ai', 'Voice AI minutes'], ['enrichment', 'Contact enrichment'], ['domains', 'Domain purchases']
+  ['email', 'Email sending'], ['automations', 'Premium workflow actions'], ['ai', 'Conversation and content AI'],
+  ['whatsapp', 'WhatsApp messages'], ['enrichment', 'Contact enrichment'], ['domains', 'Domain purchases']
 ];
 export const maxMarkup = 10;
 // Products whose usage is metered and charged to the sub-account wallets (7.1):
@@ -197,13 +204,11 @@ export const maxMarkup = 10;
 export const walletProducts = [
   ['ai', 'IA (agentes, conteúdo, resumos)', 'R$ por US$ 1 de consumo da OpenAI', 5.8, 'US$ de consumo'],
   ['email', 'E-mails enviados', 'R$ por 1.000 e-mails', 0.6, 'e-mail'],
-  ['whatsapp', 'Mensagens de WhatsApp enviadas', 'R$ por mensagem', 0, 'mensagem'],
-  ['phone', 'Ligações (Twilio)', 'R$ por minuto de ligação', 0.12, 'minuto']
+  ['whatsapp', 'Mensagens de WhatsApp enviadas', 'R$ por mensagem', 0, 'mensagem']
 ];
 
 // Per-sub-account switches shown on Settings tabs: [key, title, description, enabled by default].
 export const subFeatures = [
-  ['number-intelligence', 'Number Intelligence', 'Look up the line type and carrier of phone numbers before sending SMS.', false],
   ['workflow-premium', 'Workflow - Premium Features', 'Premium triggers and actions in the workflow builder of each sub-account.', true],
   ['external-ai', 'Workflow - External AI Models', 'Workflow actions that call external AI models from a sub-account.', true],
   ['domain-purchase', 'Domain Purchase', 'Let sub-accounts buy domains from inside Sites settings.', true]

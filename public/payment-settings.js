@@ -2,6 +2,7 @@
 // message with variables, plus a preview of the e-mail) and the tax list used on the lines of invoices,
 // templates, recurring invoices and estimates. Follows GoHighLevel's /payments/settings/receipts.
 import { icon } from './icons.js';
+import { clientOrigin } from './app-link.js';
 import { h, pageShell } from './screens.js';
 import { crmTabs } from './crm.js';
 import { paymentDefaults, receiptVariables } from './invoice-data.js';
@@ -24,7 +25,7 @@ function previewMail(c, r) {
   const values = { numero_recibo: nextReceipt(c, r), titulo: r.title, fatura: 'FAT-0001 · Gestão de redes sociais', valor: money(1200), cliente: 'Ana Souza',
     empresa: c.s.profile.name, data_pagamento: new Date().toLocaleDateString('pt-BR') };
   return `<div class="ps-mail" data-no-translate="1"><p class="ps-mail-head"><b>De:</b> ${h(r.fromName || c.s.profile.name)}${r.replyTo ? ` · <b>Responder para:</b> ${h(r.replyTo)}` : ''}</p>
-    <p class="ps-mail-head"><b>Assunto:</b> ${h(fill(r.subject, values))}</p><div class="ps-mail-body">${h(fill(r.message, values)).replace(/\n/g, '<br>')}<br><br>Veja o recibo e a fatura:<br><span class="ps-link">${h(location.origin)}/fatura/…</span></div></div>`;
+    <p class="ps-mail-head"><b>Assunto:</b> ${h(fill(r.subject, values))}</p><div class="ps-mail-body">${h(fill(r.message, values)).replace(/\n/g, '<br>')}<br><br>Veja o recibo e a fatura:<br><span class="ps-link">${h(clientOrigin(c))}/fatura/…</span></div></div>`;
 }
 
 export function paymentSettingsScreen(c) {

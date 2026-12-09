@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { createSocialRoutes } from './routes/social.mjs';
 import { createPortalRoutes } from './routes/portal.mjs';
 import { createPranchetaRoutes } from './routes/prancheta.mjs';
@@ -18,6 +19,7 @@ import { createReputationRoutes } from './routes/reputation.mjs';
 import { createSiteRoutes } from './routes/sites.mjs';
 import { createWebinarRoutes } from './routes/webinars.mjs';
 import { createQrRoutes } from './routes/qr.mjs';
+import { createLiveRoutes } from './routes/live.mjs';
 import { createAffiliateRoutes } from './routes/affiliates.mjs';
 import { createOfferApiRoutes, createOfferPageRoutes } from './routes/offers.mjs';
 import { createPaymentLinkRoutes } from './routes/payment-links.mjs';
@@ -53,9 +55,11 @@ import { jobView } from './ghl-import-model.mjs';
 import { createFaviconRoutes, createPageRoutes } from './routes/pages.mjs';
 import { createWorkspaceRoutes } from './routes/workspace.mjs';
 import { createConnectorHookRoutes, createConnectorRoutes } from './routes/connectors.mjs';
-import { createPhoneRoutes, createTwilioWebhookRoutes } from './routes/phone.mjs';
+import { createPhoneRoutes } from './routes/phone.mjs';
 import { createAuthRoutes } from './routes/auth.mjs';
 import { createPushRoutes } from './routes/push.mjs';
+import { createProductionRoutes } from './routes/production.mjs';
+import { createMentionRoutes } from './routes/mentions.mjs';
 import { NEXT_ROUTE } from './routes/next-route.mjs';
 import { createServer } from 'node:http';
 import { checkEmailAddress } from './email-verify.mjs';
@@ -69,6 +73,7 @@ import { createSqliteStore, supabaseFromEnv } from './storage.mjs';
 import { accountProfile, authFromEnv } from './auth.mjs';
 import { generatePage, revisePage, suggestSeo } from './studio-ai.mjs';
 import { validDesign } from './ui/studio-design.js';
+import { appOrigin } from './ui/app-link.js';
 import { designAgent, replyAsAgent } from './agent-ai.mjs';
 import { createOpenAI, openAIEmbeddings, openAIModel, questionEmbedMs } from './openai.mjs';
 import { dropVectors, indexBase, indexError, indexMessages, indexTarget, pendingIndexes, retrievalRun, searchKnowledge, settleIndex, staleIndexMs } from './knowledge-index.mjs';
@@ -79,16 +84,21 @@ import { writeConversationReply, writeConversationSummary } from './conversation
 import { transformText, writeBrandVoice, writeEmail, writeReviewReply } from './content-ai.mjs';
 import { brandVoicePrompt, defaultBoard } from './ui/brand-data.js';
 import { runWorkflowAI } from './workflow-ai.mjs';
+import { contentStudioAI } from './content-studio-ai.mjs';
+import { artRequest, researchRequest, rewriteRequest, writeRequest } from './content-model.mjs';
+import { slidesWithImages } from './content-art.mjs';
 import { mediaRowId } from './reputation-media.mjs';
 import { loadSetupSites, removeSetupSites, saveSetupSites } from './setup-sites-store.mjs';
 import { addPage, chatEntry, designedPage, deletePage, duplicatePage, findPage, movePage, resetStats, setSeo, setSlug, newSiteDoc, pageFromStructure, publish, renamePage, restoreVersion, savePage, siteRowId } from './studio-site.mjs';
-import { AGENCY_ID, agencyOverview, applySnapshot, blankAgency, executeAgency, extractSnapshot, hash, hydrateAgency, previewSnapshot, userAccess, canReactivate, inTrash, trashList, trashExpired } from './agency-model.mjs';
+import { AGENCY_ID, agencyOverview, applySnapshot, blankAgency, executeAgency, extractSnapshot, hash, hydrateAgency, previewSnapshot, userAccess, canReactivate, inTrash, trashList, trashExpired, productionPushGone, assignHandles, claimHandle, handlesMissing } from './agency-model.mjs';
 import { createAccountPurge, PURGE_GIVE_UP_MS, PURGE_RETRY_MS } from './account-purge.mjs';
 import { agencyAccess, publicBilling } from './agency-billing-model.mjs';
-import { MARKETPLACE_DOC_ID, emptyMarketplace, findMarketplaceSetup, hydrateMarketplace, publicMarketplaceList, publishToMarketplace, recordMarketplaceInstall, templateGallery, unpublishFromMarketplace } from './setup-marketplace.mjs';
+import { MARKETPLACE_DOC_ID, emptyMarketplace, findMarketplaceSetup, hydrateMarketplace, publicMarketplaceList, publishToMarketplace, recordMarketplaceInstall, unpublishFromMarketplace } from './setup-marketplace.mjs';
 import { runProspectingAction } from './prospecting-model.mjs';
 import { collectProspectAudit, fetchPage, marketingAuditVars } from './prospect-audit.mjs';
 import { r2FromEnv } from './r2-storage.mjs';
+import { makeMemberAccounts } from './member-accounts.mjs';
+import { makeMemberWall } from './member-wall.mjs';
 import { mapsEmbedKey, placeSummaries, placesConfigured, placesSearch } from './prospecting-places.mjs';
 import { isGooglePlace } from './ui/prospect-report.js';
 import { osmLookup, osmSearch } from './prospecting-osm.mjs';
@@ -98,6 +108,7 @@ import { hasPixels, injectPixels, widenCsp } from './tracking.mjs';
 import { createTrackingLog } from './tracking-events.mjs';
 import { scopedReads } from './read-scope.mjs';
 import { createLedgerFlush, isAgencyRow, watchLedger } from './ledger-flush.mjs';
+import { createProductionFlush, watchProduction } from './production-flush.mjs';
 import { localScheduler, startupLines } from './local-scheduler.mjs';
 import { AUDIT_IN_DOCUMENT, createAuditLog } from './agency-audit.mjs';
 import { adSettingsOf, storeAdSync } from './ads-model.mjs';
@@ -105,6 +116,8 @@ import { cleanTouch, touchFromVisit } from './ui/ads-data.js';
 import { freshSecret, googleConfigured, googleError, googleReports, listLocations, locationDetails } from './google-integrations.mjs';
 import { gbpChecklist } from './ui/gbp-data.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { EventEmitter } from 'node:events';
+import { settleLiveSuperchat } from './live-model.mjs';
 
 // Per request: the affiliate referral cookies a public visitor carries (one per workspace).
 const requestScope = new AsyncLocalStorage();
@@ -132,16 +145,19 @@ function referralsOf(req) {
   return refs;
 }
 // Visitor-facing requests (pages, forms, store, chat, webinar, offers). App screens never attribute.
-const publicRequest = path => !path.startsWith('/api/') || /^\/api\/(store|chat|webinar|offer|avaliar|depoimento)\//.test(path);
+const publicRequest = path => !path.startsWith('/api/') || /^\/api\/(store|chat|webinar|offer|live|avaliar|depoimento)\//.test(path);
 import { folded, prospectSearchText } from './ui/prospecting-data.js';
 import { snapshotAssets } from './ui/agency-data.js';
 import { effectiveAccess, hasModule, requireAgencyCommand, requireCapability, requireModule, requireRecordEffects, requireSetupModules, workspaceView } from './authorization.mjs';
 import { attachAccounts, claimDue, evergreenDue, feedPosts, parseFeed, settle } from './social-model.mjs';
+import { applyFlows, demandMarks, dropFlowDemands, enqueueDemand, reconcileDemands } from './production-model.mjs';
+import { confirmFlowDelete } from './production-flows.mjs';
+import { canProduce } from './production-access.mjs';
+import { canChat } from './mentions.mjs';
 import { authUrl, createOAuthVerifier, publish as socialPublish, seal, unseal } from './social-providers.mjs';
-import { quickReplies, sendMetaCommentReply, sendMetaMessage, subscribeMetaPage } from './meta-messaging.mjs';
-import { generateImage, startVideo, videoContent, videoStatus } from './openai-media.mjs';
+import { likeMetaComment, quickReplies, sendMetaCommentReply, sendMetaMessage, subscribeMetaPage } from './meta-messaging.mjs';
+import { generateImage, speak, startVideo, videoContent, videoStatus } from './openai-media.mjs';
 import { inboundAddress } from './email-inbound.mjs';
-import { createPhoneHandler } from './phone-server.mjs';
 import { CHUNK_BYTES } from './reputation-media.mjs';
 import { network } from './ui/social-data.js';
 import { writeCaption } from './social-ai.mjs';
@@ -196,15 +212,15 @@ export const staticFiles = new Map([
   ['/dashboard.js','text/javascript; charset=utf-8'], ['/dashboard-data.js','text/javascript; charset=utf-8'],
   ['/dashboard-controls.js','text/javascript; charset=utf-8'], ['/dashboard-metrics.js','text/javascript; charset=utf-8'], ['/dashboard.css','text/css; charset=utf-8'],
   ['/reports.js','text/javascript; charset=utf-8'], ['/report-data.js','text/javascript; charset=utf-8'], ['/reports.css','text/css; charset=utf-8'],
-  ['/studio.js','text/javascript; charset=utf-8'], ['/sites.js','text/javascript; charset=utf-8'], ['/forms.js','text/javascript; charset=utf-8'], ['/form-fields.js','text/javascript; charset=utf-8'], ['/forms.css','text/css; charset=utf-8'], ['/blogs.js','text/javascript; charset=utf-8'], ['/stores.js','text/javascript; charset=utf-8'], ['/webinars.js','text/javascript; charset=utf-8'], ['/webinar-data.js','text/javascript; charset=utf-8'], ['/qr.js','text/javascript; charset=utf-8'], ['/verify.js','text/javascript; charset=utf-8'], ['/verify.css','text/css; charset=utf-8'], ['/qr-codes.js','text/javascript; charset=utf-8'], ['/sites-analytics.js','text/javascript; charset=utf-8'], ['/marketing-sites.css','text/css; charset=utf-8'], ['/stores.css','text/css; charset=utf-8'], ['/store-data.js','text/javascript; charset=utf-8'], ['/blogs.css','text/css; charset=utf-8'], ['/blog-data.js','text/javascript; charset=utf-8'], ['/chat-widgets.js','text/javascript; charset=utf-8'], ['/chat-widgets.css','text/css; charset=utf-8'], ['/chat-widget-data.js','text/javascript; charset=utf-8'], ['/studio-builder.js','text/javascript; charset=utf-8'], ['/resposta-da-api.js','text/javascript; charset=utf-8'], ['/studio-design.js','text/javascript; charset=utf-8'], ['/studio-builder.css','text/css; charset=utf-8'], ['/sites.css','text/css; charset=utf-8'], ['/studio-data.js','text/javascript; charset=utf-8'], ['/studio-blocks.js','text/javascript; charset=utf-8'], ['/site-template-data.js','text/javascript; charset=utf-8'], ['/studio.css','text/css; charset=utf-8'],
+  ['/studio.js','text/javascript; charset=utf-8'], ['/sites.js','text/javascript; charset=utf-8'], ['/forms.js','text/javascript; charset=utf-8'], ['/form-fields.js','text/javascript; charset=utf-8'], ['/forms.css','text/css; charset=utf-8'], ['/blogs.js','text/javascript; charset=utf-8'], ['/stores.js','text/javascript; charset=utf-8'], ['/webinars.js','text/javascript; charset=utf-8'], ['/webinar-data.js','text/javascript; charset=utf-8'], ['/live.js','text/javascript; charset=utf-8'], ['/live-data.js','text/javascript; charset=utf-8'], ['/live.css','text/css; charset=utf-8'], ['/qr.js','text/javascript; charset=utf-8'], ['/verify.js','text/javascript; charset=utf-8'], ['/verify.css','text/css; charset=utf-8'], ['/qr-codes.js','text/javascript; charset=utf-8'], ['/sites-analytics.js','text/javascript; charset=utf-8'], ['/marketing-sites.css','text/css; charset=utf-8'], ['/stores.css','text/css; charset=utf-8'], ['/store-data.js','text/javascript; charset=utf-8'], ['/blogs.css','text/css; charset=utf-8'], ['/blog-data.js','text/javascript; charset=utf-8'], ['/chat-widgets.js','text/javascript; charset=utf-8'], ['/chat-widgets.css','text/css; charset=utf-8'], ['/chat-widget-data.js','text/javascript; charset=utf-8'], ['/studio-builder.js','text/javascript; charset=utf-8'], ['/resposta-da-api.js','text/javascript; charset=utf-8'], ['/studio-design.js','text/javascript; charset=utf-8'], ['/studio-builder.css','text/css; charset=utf-8'], ['/sites.css','text/css; charset=utf-8'], ['/studio-data.js','text/javascript; charset=utf-8'], ['/studio-blocks.js','text/javascript; charset=utf-8'], ['/site-template-data.js','text/javascript; charset=utf-8'], ['/studio.css','text/css; charset=utf-8'],
   ['/design-workspace.js','text/javascript; charset=utf-8'], ['/design-workspace.css','text/css; charset=utf-8'],
   ['/automation.js','text/javascript; charset=utf-8'], ['/automation.css','text/css; charset=utf-8'], ['/expressions.js','text/javascript; charset=utf-8'], ['/workflow-data.js','text/javascript; charset=utf-8'], ['/workflow-builder.js','text/javascript; charset=utf-8'],
-  ['/client-portal.js','text/javascript; charset=utf-8'], ['/media.js','text/javascript; charset=utf-8'], ['/media.css','text/css; charset=utf-8'], ['/scheduling.js','text/javascript; charset=utf-8'], ['/meetings.js','text/javascript; charset=utf-8'], ['/seo.js','text/javascript; charset=utf-8'], ['/wallet.js','text/javascript; charset=utf-8'], ['/wallet.css','text/css; charset=utf-8'], ['/labs.js','text/javascript; charset=utf-8'], ['/conversation-ai.js','text/javascript; charset=utf-8'], ['/labs-data.js','text/javascript; charset=utf-8'], ['/labs.css','text/css; charset=utf-8'], ['/seo.css','text/css; charset=utf-8'], ['/scheduling.css','text/css; charset=utf-8'], ['/portal-page.js','text/javascript; charset=utf-8'], ['/portal-community.js','text/javascript; charset=utf-8'], ['/portal-community-feed.js','text/javascript; charset=utf-8'], ['/portal-community-academy.js','text/javascript; charset=utf-8'], ['/portal-community.css','text/css; charset=utf-8'], ['/portal-smooth-scroll.js','text/javascript; charset=utf-8'],['/portal-loyalty.js','text/javascript; charset=utf-8'], ['/portal-course-extra.js','text/javascript; charset=utf-8'], ['/phone-input.js','text/javascript; charset=utf-8'], ['/locales/es.js','text/javascript; charset=utf-8'], ['/client-portal.css','text/css; charset=utf-8'], ['/courses.js','text/javascript; charset=utf-8'], ['/courses.css','text/css; charset=utf-8'], ['/communities.js','text/javascript; charset=utf-8'], ['/community-events.js','text/javascript; charset=utf-8'], ['/community-data.js','text/javascript; charset=utf-8'], ['/community-admin.js','text/javascript; charset=utf-8'], ['/course-builder-extra.js','text/javascript; charset=utf-8'], ['/certificates.js','text/javascript; charset=utf-8'], ['/tickets.js','text/javascript; charset=utf-8'], ['/sequences.js','text/javascript; charset=utf-8'], ['/loyalty.js','text/javascript; charset=utf-8'], ['/preferences.js','text/javascript; charset=utf-8'], ['/contact-trash.js','text/javascript; charset=utf-8'], ['/ticket-data.js','text/javascript; charset=utf-8'], ['/agency-desktop.js','text/javascript; charset=utf-8'], ['/certificate-data.js','text/javascript; charset=utf-8'],['/offers.js','text/javascript; charset=utf-8'], ['/documents.js','text/javascript; charset=utf-8'], ['/document-render.js','text/javascript; charset=utf-8'], ['/document-sign.js','text/javascript; charset=utf-8'], ['/document-sign.css','text/css; charset=utf-8'], ['/estimate-render.js','text/javascript; charset=utf-8'], ['/estimate-view.js','text/javascript; charset=utf-8'], ['/estimates.js','text/javascript; charset=utf-8'], ['/estimates.css','text/css; charset=utf-8'], ['/invoices.js','text/javascript; charset=utf-8'], ['/invoices.css','text/css; charset=utf-8'], ['/invoice-data.js','text/javascript; charset=utf-8'], ['/fiscal.js','text/javascript; charset=utf-8'], ['/tax-id.js','text/javascript; charset=utf-8'], ['/ledger.js','text/javascript; charset=utf-8'], ['/invoice-render.js','text/javascript; charset=utf-8'], ['/invoice-view.js','text/javascript; charset=utf-8'], ['/payment-settings.js','text/javascript; charset=utf-8'], ['/email-services.js','text/javascript; charset=utf-8'], ['/phone-settings.js','text/javascript; charset=utf-8'], ['/call-report.js','text/javascript; charset=utf-8'], ['/dialer.js','text/javascript; charset=utf-8'], ['/mobile-shell.js','text/javascript; charset=utf-8'], ['/agency-mobile.js','text/javascript; charset=utf-8'], ['/connectors.js','text/javascript; charset=utf-8'], ['/connectors-data.js','text/javascript; charset=utf-8'], ['/email-blocks.js','text/javascript; charset=utf-8'], ['/email-marketing.js','text/javascript; charset=utf-8'], ['/countdown-data.js','text/javascript; charset=utf-8'], ['/countdowns.js','text/javascript; charset=utf-8'], ['/checkout-data.js','text/javascript; charset=utf-8'], ['/catalog.js','text/javascript; charset=utf-8'], ['/orders.js','text/javascript; charset=utf-8'], ['/line-items.js','text/javascript; charset=utf-8'], ['/document-data.js','text/javascript; charset=utf-8'], ['/documents.css','text/css; charset=utf-8'], ['/communities.css','text/css; charset=utf-8'],
-  ['/agents.js','text/javascript; charset=utf-8'], ['/agents-data.js','text/javascript; charset=utf-8'], ['/ai-data.js','text/javascript; charset=utf-8'], ['/content-ai.js','text/javascript; charset=utf-8'], ['/content-ai-data.js','text/javascript; charset=utf-8'], ['/content-ai.css','text/css; charset=utf-8'], ['/reputation.js','text/javascript; charset=utf-8'], ['/gbp-data.js','text/javascript; charset=utf-8'], ['/affiliates.js','text/javascript; charset=utf-8'], ['/ads.js','text/javascript; charset=utf-8'], ['/ads-data.js','text/javascript; charset=utf-8'], ['/ads.css','text/css; charset=utf-8'], ['/affiliates.css','text/css; charset=utf-8'], ['/brand-data.js','text/javascript; charset=utf-8'], ['/brand.js','text/javascript; charset=utf-8'], ['/brand.css','text/css; charset=utf-8'], ['/tracking.js','text/javascript; charset=utf-8'], ['/tracking.css','text/css; charset=utf-8'], ['/scoring-data.js','text/javascript; charset=utf-8'],['/destination-field.js','text/javascript; charset=utf-8'],['/reputation.css','text/css; charset=utf-8'], ['/agent-hub.js','text/javascript; charset=utf-8'], ['/agents.css','text/css; charset=utf-8'],
+  ['/client-portal.js','text/javascript; charset=utf-8'], ['/app-link.js','text/javascript; charset=utf-8'], ['/media.js','text/javascript; charset=utf-8'], ['/media.css','text/css; charset=utf-8'], ['/scheduling.js','text/javascript; charset=utf-8'], ['/meetings.js','text/javascript; charset=utf-8'], ['/seo.js','text/javascript; charset=utf-8'], ['/wallet.js','text/javascript; charset=utf-8'], ['/wallet.css','text/css; charset=utf-8'], ['/labs.js','text/javascript; charset=utf-8'], ['/conversation-ai.js','text/javascript; charset=utf-8'], ['/labs-data.js','text/javascript; charset=utf-8'], ['/labs.css','text/css; charset=utf-8'], ['/seo.css','text/css; charset=utf-8'], ['/scheduling.css','text/css; charset=utf-8'], ['/portal-page.js','text/javascript; charset=utf-8'], ['/portal-community.js','text/javascript; charset=utf-8'], ['/portal-community-feed.js','text/javascript; charset=utf-8'], ['/portal-community-forum.js','text/javascript; charset=utf-8'], ['/portal-community-personality.js','text/javascript; charset=utf-8'], ['/portal-profile.js','text/javascript; charset=utf-8'], ['/portal-wall.js','text/javascript; charset=utf-8'], ['/portal-community-academy.js','text/javascript; charset=utf-8'], ['/portal-community.css','text/css; charset=utf-8'], ['/portal-smooth-scroll.js','text/javascript; charset=utf-8'],['/portal-loyalty.js','text/javascript; charset=utf-8'], ['/portal-course-extra.js','text/javascript; charset=utf-8'], ['/phone-input.js','text/javascript; charset=utf-8'], ['/locales/es.js','text/javascript; charset=utf-8'], ['/client-portal.css','text/css; charset=utf-8'], ['/courses.js','text/javascript; charset=utf-8'], ['/courses.css','text/css; charset=utf-8'], ['/communities.js','text/javascript; charset=utf-8'], ['/community-events.js','text/javascript; charset=utf-8'], ['/community-data.js','text/javascript; charset=utf-8'], ['/community-admin.js','text/javascript; charset=utf-8'], ['/course-builder-extra.js','text/javascript; charset=utf-8'], ['/certificates.js','text/javascript; charset=utf-8'], ['/tickets.js','text/javascript; charset=utf-8'], ['/sequences.js','text/javascript; charset=utf-8'], ['/loyalty.js','text/javascript; charset=utf-8'], ['/preferences.js','text/javascript; charset=utf-8'], ['/contact-trash.js','text/javascript; charset=utf-8'], ['/ticket-data.js','text/javascript; charset=utf-8'], ['/agency-desktop.js','text/javascript; charset=utf-8'], ['/certificate-data.js','text/javascript; charset=utf-8'],['/offers.js','text/javascript; charset=utf-8'], ['/documents.js','text/javascript; charset=utf-8'], ['/document-render.js','text/javascript; charset=utf-8'], ['/document-sign.js','text/javascript; charset=utf-8'], ['/document-sign.css','text/css; charset=utf-8'], ['/estimate-render.js','text/javascript; charset=utf-8'], ['/estimate-view.js','text/javascript; charset=utf-8'], ['/estimates.js','text/javascript; charset=utf-8'], ['/estimates.css','text/css; charset=utf-8'], ['/invoices.js','text/javascript; charset=utf-8'], ['/invoices.css','text/css; charset=utf-8'], ['/invoice-data.js','text/javascript; charset=utf-8'], ['/fiscal.js','text/javascript; charset=utf-8'], ['/tax-id.js','text/javascript; charset=utf-8'], ['/ledger.js','text/javascript; charset=utf-8'], ['/invoice-render.js','text/javascript; charset=utf-8'], ['/invoice-view.js','text/javascript; charset=utf-8'], ['/payment-settings.js','text/javascript; charset=utf-8'], ['/email-services.js','text/javascript; charset=utf-8'], ['/call-report.js','text/javascript; charset=utf-8'], ['/mobile-shell.js','text/javascript; charset=utf-8'], ['/agency-mobile.js','text/javascript; charset=utf-8'], ['/connectors.js','text/javascript; charset=utf-8'], ['/connectors-data.js','text/javascript; charset=utf-8'], ['/email-blocks.js','text/javascript; charset=utf-8'], ['/email-marketing.js','text/javascript; charset=utf-8'], ['/countdown-data.js','text/javascript; charset=utf-8'], ['/countdowns.js','text/javascript; charset=utf-8'], ['/checkout-data.js','text/javascript; charset=utf-8'], ['/catalog.js','text/javascript; charset=utf-8'], ['/orders.js','text/javascript; charset=utf-8'], ['/line-items.js','text/javascript; charset=utf-8'], ['/document-data.js','text/javascript; charset=utf-8'], ['/documents.css','text/css; charset=utf-8'], ['/communities.css','text/css; charset=utf-8'],
+  ['/agents.js','text/javascript; charset=utf-8'], ['/agents-data.js','text/javascript; charset=utf-8'], ['/ai-data.js','text/javascript; charset=utf-8'], ['/content-ai.js','text/javascript; charset=utf-8'], ['/content-ai-data.js','text/javascript; charset=utf-8'], ['/content-ai.css','text/css; charset=utf-8'], ['/reputation.js','text/javascript; charset=utf-8'], ['/gbp-data.js','text/javascript; charset=utf-8'], ['/affiliates.js','text/javascript; charset=utf-8'], ['/ads.js','text/javascript; charset=utf-8'], ['/ads-data.js','text/javascript; charset=utf-8'], ['/ads.css','text/css; charset=utf-8'], ['/affiliates.css','text/css; charset=utf-8'], ['/brand-data.js','text/javascript; charset=utf-8'], ['/brand.js','text/javascript; charset=utf-8'], ['/brand.css','text/css; charset=utf-8'], ['/content-data.js','text/javascript; charset=utf-8'], ['/content-studio.js','text/javascript; charset=utf-8'], ['/content-studio.css','text/css; charset=utf-8'], ['/tracking.js','text/javascript; charset=utf-8'], ['/tracking.css','text/css; charset=utf-8'], ['/scoring-data.js','text/javascript; charset=utf-8'],['/destination-field.js','text/javascript; charset=utf-8'],['/reputation.css','text/css; charset=utf-8'], ['/production.js','text/javascript; charset=utf-8'], ['/production.css','text/css; charset=utf-8'], ['/production-data.js','text/javascript; charset=utf-8'], ['/state-diff.js','text/javascript; charset=utf-8'], ['/production-agency.js','text/javascript; charset=utf-8'], ['/agent-hub.js','text/javascript; charset=utf-8'], ['/agents.css','text/css; charset=utf-8'],
   ['/agency.js','text/javascript; charset=utf-8'], ['/agency-data.js','text/javascript; charset=utf-8'], ['/platform.js','text/javascript; charset=utf-8'], ['/ghl-import-view.js','text/javascript; charset=utf-8'], ['/agency-charts.js','text/javascript; charset=utf-8'], ['/fluid-chart.js','text/javascript; charset=utf-8'], ['/platform-format.js','text/javascript; charset=utf-8'], ['/setup-art.js','text/javascript; charset=utf-8'], ['/agency.css','text/css; charset=utf-8'],
   ['/deck-model.js','text/javascript; charset=utf-8'], ['/deck-render.js','text/javascript; charset=utf-8'], ['/deck-editor.js','text/javascript; charset=utf-8'], ['/deck.css','text/css; charset=utf-8'],
   ['/presentations.js','text/javascript; charset=utf-8'], ['/presentation-data.js','text/javascript; charset=utf-8'], ['/presentations.css','text/css; charset=utf-8'],
-  ['/graao-chat.js','text/javascript; charset=utf-8'], ['/graao-chat.css','text/css; charset=utf-8'],
+  ['/graao-chat.js','text/javascript; charset=utf-8'], ['/graao-chat.css','text/css; charset=utf-8'], ['/mention-format.js','text/javascript; charset=utf-8'], ['/handle-field.js','text/javascript; charset=utf-8'], ['/mentions.js','text/javascript; charset=utf-8'], ['/mentions.css','text/css; charset=utf-8'], ['/mention-input.js','text/javascript; charset=utf-8'], ['/person-push.js','text/javascript; charset=utf-8'], ['/account-ask-data.js','text/javascript; charset=utf-8'], ['/proposal-card.js','text/javascript; charset=utf-8'],
   ['/beautiful-ui.js','text/javascript; charset=utf-8'], ['/beautiful-ui.css','text/css; charset=utf-8'],
   ['/beautiful-ui-more.js','text/javascript; charset=utf-8'], ['/beautiful-ui.html','text/html; charset=utf-8'], ['/bui-mounts.js','text/javascript; charset=utf-8'],
   ['/highlight.js','text/javascript; charset=utf-8'], ['/toast.js','text/javascript; charset=utf-8'], ['/toast.css','text/css; charset=utf-8'], ['/rodape.js','text/javascript; charset=utf-8'], ['/rodape.css','text/css; charset=utf-8'], ['/ask.js','text/javascript; charset=utf-8'], ['/ask.css','text/css; charset=utf-8'], ['/accounts.js','text/javascript; charset=utf-8'], ['/accounts.css','text/css; charset=utf-8'], ['/account-guard.js','text/javascript; charset=utf-8'], ['/scope.css','text/css; charset=utf-8'],
@@ -249,7 +265,7 @@ const deliveryFailure = reason => ({ 'not-connected': 'not_connected', 'invalid-
 const personalId = session => `user-${session.id}`;
 const workspaceSegment = '(demo|(?:user-)?[0-9a-f-]{36})';
 const portalPage = new RegExp(`^/portal/${workspaceSegment}/?$`);
-const portalApi = new RegExp(`^/api/client-portal/${workspaceSegment}/(admin|home|exchange|logout|course|progress|community-admin|community|offer-grant|loyalty|admin-enter|files|push)(?:/([0-9a-f-]{36}))?$`);
+const portalApi = new RegExp(`^/api/client-portal/${workspaceSegment}/(admin|home|exchange|logout|course|progress|community-admin|community-visit|community|offer-grant|loyalty|admin-enter|files|push|profile|my-communities|switch|wall-admin|wall)(?:/([0-9a-f-]{36}))?$`);
 const storePath = new RegExp(`^/loja/${workspaceSegment}/([0-9a-f-]{36})(?:/(carrinho)|/p/([a-z0-9-]{1,80}))?/?$`);
 const storeApi = new RegExp(`^/api/store/${workspaceSegment}/([0-9a-f-]{36})/(quote|checkout|cart|restore|review|view)$`);
 const socialFilePath = new RegExp(`^/m/${workspaceSegment}/([0-9a-f-]{36})$`);
@@ -265,7 +281,7 @@ function safeBilling({ verify: _verify, phone, ...billing } = {}) {
 }
 function publicAgency(agency, who) {
   // The audit log has its own endpoint (GET /api/agency/audit).
-  const { audit: _audit, ledgerOutbox: _outbox, mcpGrants: _grants, ...shared } = agency;
+  const { audit: _audit, ledgerOutbox: _outbox, mcpGrants: _grants, productionPush: _push, ...shared } = agency;
   const view = { ...shared,
     snapshots: agency.snapshots.map(({ studioSites: _studioSites, ...rest }) => rest),
     ghlImports: (agency.ghlImports || []).map(jobView),
@@ -311,18 +327,24 @@ const defaultDbPath = process.env.GO_DB_PATH ? resolve(process.env.GO_DB_PATH) :
 
 export function makeServer({
   pushEnv=process.env, pushRequest=fetch, connectorRequest=fetch, dbPath=defaultDbPath, port=defaultPort, store=createSqliteStore(dbPath), socialScheduler=localScheduler(store.kind), cronConcurrency=4, cronBudgetMs=45_000,
-  auth=authFromEnv(), agencyOwnerId=process.env.GO_AGENCY_OWNER_ID, agentModel=openAIModel, generateAgentReply=replyAsAgent, contentAI=null, workflowAI=null, mediaAI=null, brandFetch=fetch, ghlFetch=fetch, ghlResolve=null, metaFetch=fetch, inboundFetch=fetch, twilioRequest=fetch, phoneEnv=process.env, brandResolve=null, designAgentConfig=designAgent,
+  auth=authFromEnv(), agencyOwnerId=process.env.GO_AGENCY_OWNER_ID, agentModel=openAIModel, generateAgentReply=replyAsAgent, contentAI=null, contentStudio=null, workflowAI=null, mediaAI=null, brandFetch=fetch, ghlFetch=fetch, ghlResolve=null, metaFetch=fetch, inboundFetch=fetch, brandResolve=null, designAgentConfig=designAgent,
   emailResolver=undefined, openAISecret=process.env.GO_STORAGE_KEY, openAIRequest=fetch, embedTexts=null, fetchMedia=fetchPage, wahaRequest=fetch, whatsappRequest=fetch, abacatePayRequest=fetch,
   wuzapiBaseUrl=process.env.WUZAPI_BASE_URL || '', wuzapiAdminToken=process.env.WUZAPI_ADMIN_TOKEN || '',
   phoneVerify={ number: process.env.GRAAO_VERIFY_WHATSAPP || '', instance: process.env.GRAAO_VERIFY_INSTANCE || '', secret: process.env.GRAAO_VERIFY_SECRET || '' },
   portalOptions={}, prospectAudit=collectProspectAudit, reportMail=reportMailer(), documentMail=documentMailer(), emailDomainApi=emailDomains(), campaignMail=campaignMailer(),
-  signupOpen=undefined, allowLocalAccess=process.env.GO_DEV_NO_AUTH === '1', r2=r2FromEnv(), platformEnv=process.env, platformRequest=fetch, hosting=hostingDomains()
+  signupOpen=undefined, allowLocalAccess=process.env.GO_DEV_NO_AUTH === '1', r2=r2FromEnv(), platformEnv=process.env, platformRequest=fetch, hosting=hostingDomains(),
+  build=undefined
 }={}) {
   const cronReads = scopedReads(store);
   store = cronReads.store;
   // Any write that leaves billing facts in a document's outbox sends them to the ledger right after.
   const ledgerFlush = createLedgerFlush({ store });
   store = watchLedger(store, id => inBackground(`Livro (${id})`, () => ledgerFlush.any(id)));
+  // Toda gravação que deixa demandas na fila do índice de produção as envia logo depois (spec 7.2).
+  const productionFlush = createProductionFlush({ store });
+  // Depois de cada gravação a tabela recebe as demandas da fila na hora, sem regravar a subconta; a fila em si esvazia na
+  // rodada do cron (productionFlush.workspace), fora do caminho dos cliques.
+  store = watchProduction(store, id => inBackground(`Índice de produção (${id})`, () => productionFlush.send(id)));
   const localAccess = !auth && !process.env.VERCEL && allowLocalAccess;
   const content = { transformText, writeEmail, writeReviewReply, writeBrandVoice, writeCaption, writePost, postSeo, transcribeAudio, summarizeMeeting, askAssistant, writeConversationReply, writeConversationSummary, ...contentAI };
   // The default brand board's voice, added by the server to every AI writer (never taken from the browser).
@@ -345,29 +367,6 @@ export function makeServer({
   }
   // Toda IA da plataforma é da OpenAI, com a chave que o dono da agência conectou (Visão da agência → Configurações → OpenAI).
   const openAI = createOpenAI({ store, model: agentModel, secret: openAISecret, request: openAIRequest });
-  // `query` is what the caller said (phone-server.mjs, agentTurn): the knowledge is searched with it, not the prompt.
-  async function voiceAgentReply(workspace, { agentId, input, query = '', workflowId = '', voiceKey = null }) {
-    const state = await store.load(workspace);
-    const connection = localAccess && generateAgentReply !== replyAsAgent ? { model: agentModel }
-      : workflowId ? await workflowConnection(workspace, state, workflowId)
-      : await keyConnection(workspace, state, voiceKey, 'Voice AI: salve o número de novo, com a OpenAI conectada', 'quem ligou o Voice AI não tem mais acesso a esta subconta; salve o número de novo', 'conecte a OpenAI de quem ligou o Voice AI (Visão da agência → Configurações → OpenAI)');
-    checkAiBudget(state);
-    const meter = usageMeter();
-    const { knowledge, ...request } = agentWorkflowRequest(state, agentId, input, { query });
-    const metered = { ...connection, onUsage: meter.onUsage };
-    const found = await searchKnowledge({ knowledge: store.knowledge, workspace, state, ...knowledge, embed: questionEmbed(metered) });
-    request.retrieved = found.retrieved;
-    const reply = String(await generateAgentReply({ ...request, model: request.model || agentModel }, metered) || '');
-    await store.change(workspace, current => {
-      meter.charge(current, 'workflow', '');
-      recordAgentRun(current, { agent: agentId, version: 'published', input, output: reply, kind: 'voice', model: request.model || agentModel, ...retrievalRun(found) });
-    });
-    return reply;
-  }
-  // Telefonia (2.4): Twilio numbers, calls and IVR (phone-server.mjs).
-  const phone = createPhoneHandler({ store, change: (workspace, command) => change(workspace, command), flushLater: workspace => flushLater(workspace), request: twilioRequest, env: phoneEnv,
-    accountActive: workspace => publicAccountPolicy(workspace, false, 'conversations'), agentReply: (workspace, options) => voiceAgentReply(workspace, options) });
-  const phoneOrigin = () => String(phoneEnv.PHONE_PUBLIC_ORIGIN || phoneEnv.SOCIAL_PUBLIC_URL || phoneEnv.PORTAL_PUBLIC_ORIGIN || '').replace(/\/+$/, '');
   const handleAsk = createAskHandler({ store, openAI, openAIRequest });
   const waha = createWahaHandler({ store, secret: openAISecret, request: wahaRequest });
   const abacate = createAbacatePayHandler({ store, secret: openAISecret, request: abacatePayRequest });
@@ -383,8 +382,21 @@ export function makeServer({
   const onCourseActivity = async (workspace, data) => { await change(workspace, { type: 'course-activity', data }); flushLater(workspace); };
   // A member signed in to the portal: "Login no portal do cliente" (first sign-in = signup).
   const onPortalLogin = async (workspace, data) => { await change(workspace, { type: 'portal-login', data }); flushLater(workspace); };
-  const clientPortal = makeClientPortal({ ...portalOptions, store, onCourseActivity, onLogin: onPortalLogin, loadState: workspace => store.load(workspace),
-    extraCourses: (workspace, state, memberId) => community.includedCourses(workspace, state, memberId) });
+  // White Label: the address the sub-account's clients get (the portal, signing and payment pages, offers, forms,
+  // widgets...): its agency's domain (Configurações › Dados da empresa), or '' without one.
+  const clientOrigin = async state => state ? appOrigin((await loadAgency(state.agencyId || AGENCY_ID).catch(() => null))?.company?.domain, '') : '';
+  // The same for a sub-account by id. A personal space has no agency of its own: it keeps the platform address.
+  const workspaceOrigin = async (workspace, state) => {
+    if (privateSpace.test(workspace)) return '';
+    try { return await clientOrigin(state || await store.load(workspace)); } catch { return ''; }
+  };
+  // A member who signs in gets their account (one per e-mail across the platform); `accounts` is set up below.
+  const onPortalSignIn = async (workspace, memberId) => {
+    const member = (await clientPortal.directory(workspace)).members?.find(row => row.id === memberId);
+    if (member) await accounts.link(workspace, member, { signIn: true });
+  };
+  const clientPortal = makeClientPortal({ ...portalOptions, store, onCourseActivity, onLogin: onPortalLogin, onSignIn: onPortalSignIn, loadState: workspace => store.load(workspace),
+    extraCourses: (workspace, state, memberId) => community.includedCourses(workspace, state, memberId), linkOrigin: clientOrigin });
   // A member confirmed or paid an event: find or create the contact and fire "Inscrição em evento da comunidade".
   const onEventJoin = async (workspace, { eventId, memberId, paid }) => {
     const member = (await clientPortal.directory(workspace)).members?.find(row => row.id === memberId);
@@ -408,7 +420,24 @@ export function makeServer({
     await change(workspace, { type: 'community-activity', id: groupId, data: { ...data, email: member.email, name: member.name, contactId: member.contactId || '' } });
     flushLater(workspace);
   };
-  const community = makeCommunity({ store, onEventJoin, onMemberJoin, onActivity: onCommunityActivity });
+  const community = makeCommunity({ store, onEventJoin, onMemberJoin, onActivity: onCommunityActivity, onMembership: (workspace, memberIds) => accounts.sync(workspace, memberIds) });
+  const accounts = makeMemberAccounts({ store, clientPortal, community, r2 });
+  // O mural do perfil: o aviso de recado novo entra na fila de envio da subconta e sai logo.
+  const wall = makeMemberWall({ store, clientPortal, community, accounts, change: async (workspace, command) => {
+    const { id: queued } = await change(workspace, command);
+    if (queued) flushLater(workspace);
+  } });
+  const liveBus = new EventEmitter();
+  liveBus.setMaxListeners(0);
+  // A paid SuperChat invoice: unlocks the SuperChat message into the live queue + OBS alert stream.
+  async function grantLiveSuperchat(workspace, invoice) {
+    let settled = false;
+    await store.change(workspace, current => {
+      const sc = settleLiveSuperchat(current, invoice, new Date().toISOString(), emitWorkflow);
+      if (sc) settled = true;
+    });
+    if (settled) liveBus.emit(`ws:${workspace}`);
+  }
   // A paid ticket invoice: the member gets the seat (once per invoice).
   async function grantEventTicket(workspace, invoice) {
     await community.grantTicket(workspace, invoice.eventTicket, invoice.id);
@@ -625,6 +654,13 @@ export function makeServer({
       if (w.name) agency.accounts[w.id].name = w.name;
     }
   };
+  // Agência antiga ou subconta criada por fora: dá identificador a quem não tem e grava uma vez (spec 5.0).
+  async function handlesReady(agencyId, agency, workspaces) {
+    ensureAccounts(agency, workspaces);
+    if (!handlesMissing(agency)) return agency;
+    await changeAgency(agencyId, a => { ensureAccounts(a, workspaces); assignHandles(a); });
+    return loadAgency(agencyId);
+  }
   const requestUsers = new WeakMap();
   function verifiedUser(req, res) {
     if (!auth) return null;
@@ -826,14 +862,15 @@ export function makeServer({
     return personalWorkspace ? [...visible, personalWorkspace] : visible;
   }
   async function agencyPayload(req, res, extra = {}) {
-    const { agency, who } = await accessContext(req,await verifiedUser(req,res),{ gate: false });
+    const context = await accessContext(req,await verifiedUser(req,res),{ gate: false });
+    const { who } = context;
     requireCapability(who, 'agency', 'Seu usuário não pode abrir a visualização da agência.');
     const [workspaces, personalWorkspace, marketplaceDoc] = await Promise.all([
       listWorkspaces(who.agencyId),
       existingPersonalWorkspace(who),
       loadMarketplace()
     ]);
-    ensureAccounts(agency, workspaces);
+    const agency = await handlesReady(who.agencyId, context.agency, workspaces);
     const states = await agencyWorkspaceViews(agency, who, workspaces);
     const gateway = await abacate.status(who.agencyId, abacate.AGENCY_SCOPE, publicBase(req));
     return { agency: { ...publicAgency(agency, who), abacatepay: { connected: gateway.connected, storeName: gateway.storeName || '', devMode: Boolean(gateway.devMode) } }, overview: agencyOverview(agency, states), marketplace: publicMarketplaceList(marketplaceDoc, who.agencyId), workspaces, personalWorkspace, access: who,
@@ -859,6 +896,63 @@ export function makeServer({
     const agency = await loadAgency(agencyId);
     for (const w of workspaces) await store.change(w.id, s => { setLabsOffer(s, agency.labs); });
   }
+  /**
+   * Fluxos de produção (spec 4.4): a agência grava primeiro; depois cada subconta recebe a cópia, dentro da requisição.
+   * `gone` = fluxo excluído: a demanda criada nele depois da limpeza (em outra aba) sai junto com a cópia do fluxo.
+   */
+  async function syncFlows(agencyId, workspaces, gone = '') {
+    const agency = await loadAgency(agencyId);
+    for (const w of workspaces) await store.change(w.id, s => {
+      applyFlows(s, agency.productionFlows, agency.productionFlowsVersion, { now: stamp });
+      if (gone) dropFlowDemands(s, gone, stamp());
+    });
+  }
+  /**
+   * Antes de excluir um fluxo: as demandas que o usam em todas as subcontas, inclusive as da lixeira (restaurar uma
+   * subconta traz as demandas de volta). Uma subconta que não abre faz a exclusão falhar, em vez de passar sem conferir.
+   */
+  async function flowDemands(agencyId, flowId) {
+    const use = { demands: 0, accounts: [], ids: [] };
+    for (const w of await ownedWorkspaces(agencyId)) {
+      const count = ((await store.load(w.id))?.demands || []).filter(demand => demand.flowId === flowId).length;
+      if (count) { use.demands += count; use.accounts.push(w.name || w.id); use.ids.push(w.id); }
+    }
+    return use;
+  }
+  /**
+   * Uma pessoa mudou de papel, de subcontas ou de acesso, ou saiu da agência (spec 6.3): as demandas abertas em que ela
+   * é dona ou pessoa de etapa voltam para a fila do índice, para a vez ser resolvida de novo. Só grava as subcontas
+   * que têm alguma demanda dela.
+   */
+  async function requeuePerson(agencyId, personId) {
+    const mine = demand => !demand.closedAt && (demand.owner === personId || Object.values(demand.people || {}).includes(personId));
+    for (const w of await listWorkspaces(agencyId)) {
+      let state = null;
+      try { state = await store.load(w.id); } catch { continue; }
+      if (!state?.demands?.some(mine)) continue;
+      await store.change(w.id, s => { const at = stamp(); for (const demand of s.demands.filter(mine)) enqueueDemand(s, demand.id, at); });
+    }
+  }
+  // Subcontas que já estavam na versão atual dos fluxos, conferidas há menos de FLOWS_CHECK_MS: todo comando da Produção
+  // passa por aqui, e reler a subconta a cada clique custava uma ida ao banco só para achar a mesma versão.
+  const flowsChecked = new Map();
+  const FLOWS_CHECK_MS = 5 * 60_000;
+  /** Subcontas que ainda não têm a versão atual dos fluxos (criadas antes da Produção, ou que perderam uma cópia) recebem agora. */
+  async function ensureFlows(agencyId, workspaceId) {
+    let agency = await loadAgency(agencyId);
+    const checked = flowsChecked.get(workspaceId), now = Date.now();
+    if (checked && checked.version === agency.productionFlowsVersion && now - checked.at < FLOWS_CHECK_MS) return;
+    if (flowsChecked.size > 5000) flowsChecked.clear();
+    if ((await store.load(workspaceId))?.productionFlowsVersion === agency.productionFlowsVersion) {
+      flowsChecked.set(workspaceId, { version: agency.productionFlowsVersion, at: now });
+      return;
+    }
+    // O cache de 30 s pode ser de antes de outra instância gravar os fluxos: a subconta só chega a uma versão depois de a
+    // agência estar nela, então a leitura nova nunca é mais velha que a subconta e nunca desfaz uma versão nova.
+    agency = await loadFresh(agencyId);
+    const version = agency.productionFlowsVersion;
+    await store.change(workspaceId, s => { if (s.productionFlowsVersion !== version) applyFlows(s, agency.productionFlows, version, { now: stamp }); });
+  }
   /** A loose entry goes straight to the table; only without it is the agency document written again. */
   async function writeAudit(who, action, target, details) {
     const entry = auditEntry(who, action, target, details);
@@ -883,12 +977,13 @@ export function makeServer({
       if (!agency.plans.some(p => p.id === input.plan)) throw error('Escolha um plano válido.',400);
     }
     const newId = uid();
+    // Identificador (spec 5.0): confere antes de criar; dentro do changeAgency, um concorrente que pegou o mesmo vira sugestão.
+    claimHandle(agency, input.handle, { kind: 'cliente', id: newId, name });
     let loaded = null;
     const studioMap = new Map();
-    if (input.snapshotId || input.templateId) {
-      // A setup from the agency library, or a segment template straight from the gallery (like GHL snapshot templates).
-      const template = input.templateId ? findMarketplaceSetup(await loadMarketplace(), input.templateId) : null;
-      const found = template?.template ? { id: template.id, name: template.title, assets: template.assets, studioSites: template.studioSites || {} } : agency.snapshots.find(item => item.id === input.snapshotId);
+    if (input.snapshotId) {
+      // A setup from the agency library.
+      const found = agency.snapshots.find(item => item.id === input.snapshotId);
       if (!found) throw error('Choose a valid snapshot.',400);
       const snap = await withStoredSites(found);
       const planned = { ...agency, accounts: { [newId]: { plan: input.plan } } };
@@ -900,11 +995,12 @@ export function makeServer({
     state.ai = { ...state.ai, limit: Number(aiDefaults.limit) || 0, alertAt: Number(aiDefaults.alertAt) || 0.8 };
     setAiAccess(state, aiDefaults.enabled !== false);
     setLabsOffer(state, agency.labs);
+    applyFlows(state, agency.productionFlows, agency.productionFlowsVersion, { now: stamp });
     await store.insert(newId, state);
     if (loaded) await applyStudioSites(loaded.snap, studioMap, newId);
-    if (loaded && input.templateId && loaded.snap.id === input.templateId) await changeMarketplace(doc => recordMarketplaceInstall(doc, input.templateId));
     await changeAgency(who.agencyId, a => {
-      a.accounts[newId] = { name, status: 'Active', created: stamp(), lastLogin: '', plan: input.plan || '', address: String(input.address || '').slice(0,240), phone: state.profile.phone, website: '' };
+      a.accounts[newId] = { name, status: 'Active', created: stamp(), lastLogin: '', plan: input.plan || '', address: String(input.address || '').slice(0,240), phone: state.profile.phone, website: '',
+        handle: claimHandle(a, input.handle, { kind: 'cliente', id: newId, name, fallback: true }) };
       logTo(a, who, 'Sub-account created', name, loaded ? `Snapshot ${loaded.snap.name}` : '');
       if (loaded) a.snapshotLoads.push({ id: uid(), snapshotId: loaded.snap.id, snapshot: loaded.snap.name, workspace: newId, account: name, at: stamp(), mode: 'skip', ...loaded.report });
     });
@@ -1169,6 +1265,22 @@ export function makeServer({
         requireAgencyCommand(actor, input, agency);
         priorMail = agency.emailServices || {};
       }
+      // Excluir um fluxo de produção: confere a permissão antes de abrir as subcontas para contar as demandas dele. Com a
+      // contagem confirmada, as demandas saem das subcontas antes do fluxo sair da agência: se uma subconta falhar, o
+      // fluxo fica e a pessoa tenta de novo, sem deixar demanda sem fluxo para trás.
+      let flowUse;
+      if (input.type === 'production-flow-delete') {
+        const agency = await loadAgency(who.agencyId), actor = userAccess(agency, who.userId), flowId = String(input.id || '');
+        if (!actor) throw error('The selected user no longer exists.',403);
+        requireCapability(actor, 'agency', 'Your user cannot open the agency view.');
+        requireAgencyCommand(actor, input, agency);
+        // O cache de 30 s pode ser de antes de outra instância criar o fluxo: confere na leitura nova antes de recusar.
+        const known = a => a.productionFlows?.some(flow => flow.id === flowId);
+        if (!known(agency) && !known(await loadFresh(who.agencyId))) throw error('Fluxo não encontrado.', 400);
+        flowUse = await flowDemands(who.agencyId, flowId);
+        confirmFlowDelete(flowUse, input.data?.demands);
+        for (const id of flowUse.ids) await store.change(id, s => { dropFlowDemands(s, flowId, stamp()); });
+      }
       if (input.type === 'email-domain') {
         normalizeLocalPart(input.data?.localPart || 'contato');
         emailDomain = await emailDomainApi.add(input.data?.domain);
@@ -1178,6 +1290,10 @@ export function makeServer({
         await emailDomainApi.verify(priorMail.resendId).catch(() => {});
         emailDomain = await emailDomainApi.get(priorMail.resendId);
       }
+      // Produção: quem muda de papel, de subcontas ou de acesso (ou sai) tem as demandas resolvidas de novo no índice.
+      const accessOf = user => JSON.stringify(user ? [user.role, user.accounts, user.permissions, user.permissionMode, user.production, user.status, user.loginEnabled] : null);
+      const priorAccess = input.key === 'users' && ['save', 'delete'].includes(input.type) && input.id
+        ? accessOf((await loadAgency(who.agencyId)).users?.find(user => user.id === input.id)) : null;
       const outcome = await changeAgency(who.agencyId, agency => {
         const currentActor = userAccess(agency, who.userId);
         if (!currentActor) throw error('The selected user no longer exists.',403);
@@ -1186,7 +1302,7 @@ export function makeServer({
         if (sharedSnapshot) requireSetupModules(currentActor, Object.keys(sharedSnapshot.assets || {}));
         ensureAccounts(agency, workspaces);
         const priorEmail = input.type === 'save' && input.key === 'users' && input.id ? agency.users.find(user => user.id === input.id)?.email : undefined;
-        const result = executeAgency(agency, input, { accountIds: workspaces.map(w => w.id), actor: who.name, sharedSnapshot, emailDomain });
+        const result = executeAgency(agency, input, { accountIds: workspaces.map(w => w.id), actor: who.name, sharedSnapshot, emailDomain, flowUse });
         if (who.session && input.type === 'save' && input.key === 'users') {
           const row = agency.users.find(user => user.id === result);
           row.loginEnabled = true;
@@ -1205,6 +1321,10 @@ export function makeServer({
       // Reselling prices are copied into each sub-account's wallet.
       if (['saas-rebilling', 'rebill-account'].includes(input.type)) await syncWallets(who.agencyId, workspaces);
       if (input.type === 'labs') await syncLabs(who.agencyId, workspaces);
+      if (String(input.type || '').startsWith('production-flow-')) await syncFlows(who.agencyId, workspaces, input.type === 'production-flow-delete' ? String(input.id || '') : '');
+      if (priorAccess !== null && priorAccess !== accessOf((await loadAgency(who.agencyId)).users?.find(user => user.id === input.id))) {
+        inBackground(`Índice de produção (pessoa ${input.id})`, () => requeuePerson(who.agencyId, String(input.id)));
+      }
       // O domínio de envio trocado ou removido sai da Resend.
       if (['email-domain', 'email-domain-remove'].includes(input.type) && priorMail.resendId && priorMail.resendId !== emailDomain?.id) {
         await emailDomainApi.remove(priorMail.resendId).catch(problem => console.error('agency email domain:', priorMail.domain, problem.message));
@@ -1219,7 +1339,14 @@ export function makeServer({
     // White Label: o domínio das subcontas está na hospedagem e o DNS já aponta para cá?
     if (op === 'domain-status') {
       requireCapability(who, 'settings', 'Seu usuário não pode ver as configurações da agência.');
-      return hosting.status((await loadAgency(who.agencyId)).company?.domain || '');
+      const domain = (await loadAgency(who.agencyId)).company?.domain || '';
+      const status = await hosting.status(domain);
+      // Saved while the hosting connection was off, or its add failed: saving the same address again changes nothing,
+      // so checking it is what puts it on the project.
+      if (!domain || !status.hosting || status.added) return status;
+      // The hosting's own reason goes back to the screen: a domain in another Vercel account is fixed there, not by waiting.
+      const problem = await hosting.add(domain).then(() => '', problem => { console.error('white-label domain:', domain, problem.message); return problem.message; });
+      return { ...await hosting.status(domain), ...problem ? { problem } : {} };
     }
     // Central de IA: usage over a period, and the agency's limit and switch for each sub-account.
     if (op === 'ai-usage') {
@@ -1378,7 +1505,6 @@ export function makeServer({
       });
       return removed.id;
     }
-    if (op === 'setup-templates') return templateGallery(await loadMarketplace());
     if (op === 'marketplace-install') {
       const listing = findMarketplaceSetup(await loadMarketplace(), input.id);
       if (!listing) throw error('Setup não encontrado no marketplace.',404);
@@ -1429,7 +1555,7 @@ export function makeServer({
       if (who) requireRecordEffects(who, state, command);
       const result = execute(state, command, { workspace: id, affiliate, attribution });
       return { id:result, state };
-    });
+    }).then(out => { liveBus.emit(`ws:${id}`); return out; });
   }
   // ---- Social Planner: OAuth secrets, scheduler and media ------------------------------------
   const socialRow = async rowId => {
@@ -1440,6 +1566,9 @@ export function makeServer({
   const socialSecrets = async (workspace, mutate) => { await socialRow(`social-${workspace}`); return store.change(`social-${workspace}`, mutate); };
   // No trailing slash: OAuth providers compare redirect_uri byte for byte, and "//api/..." never matches the registered one.
   const publicBase = req => (process.env.SOCIAL_PUBLIC_URL || `${req.headers['x-forwarded-proto'] || 'http'}://${req.headers['x-forwarded-host'] || req.headers.host}`).replace(/\/+$/, '');
+  // The base of a link the sub-account sends to its clients: its agency's White Label domain and, without one, this
+  // server's public address. OAuth callbacks, webhooks and the team's own links keep publicBase.
+  const clientBase = async (req, workspace, state) => (await workspaceOrigin(workspace, state)) || publicBase(req);
   // A Vercel alias may send the OAuth callback through the apex while the app is open on www.
   // Keep the opener origin in the short-lived OAuth state, but never accept an arbitrary target.
   const socialPopupOrigin = (req, requested = '') => {
@@ -1500,6 +1629,8 @@ export function makeServer({
     };
   };
   const allowPurchase = windowLimit(20), allowQuote = windowLimit(30);
+  // Visitors asking for the e-mail link of a community (each request can send an e-mail): 10 per connection every 10 minutes.
+  const allowVisit = windowLimit(10);
   const callbackPath = provider => `/api/social/callback/${provider === 'instagram' ? 'facebook' : provider}`;
   const validateInvite = (row, key) => {
     const invite = row.invite;
@@ -1642,7 +1773,10 @@ export function makeServer({
       const publishedOk = results.filter(r => r.ok);
       const publishedFail = results.filter(r => !r.ok);
       const queued = await store.change(workspace, s => {
+        // Produção (spec 5.4): publicar fecha a demanda ligada; falhar marca postFailed. Na mesma mudança de estado.
+        const marks = demandMarks(s);
         const outcome = settle(s, post.id, results, { uid, now: stamp });
+        reconcileDemands(s, marks, { now: stamp, uid, actor: 'Publicação', workspace });
         for (const [accountId, message] of Object.entries(broken)) { const a = s.socialAccounts.find(x => x.id === accountId); if (a) Object.assign(a, { status: 'expired', error: message }); }
         // "Post social publicado" workflows run here, outside a member's command.
         if (outcome && s.workflows?.some(w => w.active)) emitWorkflow(s, 'social_post_published', outcome);
@@ -1686,8 +1820,9 @@ export function makeServer({
     const due = await community.dueReminders(workspace, state, at);
     if (!due.length) return 0;
     const members = new Map(((await clientPortal.directory(workspace)).members || []).map(row => [row.id, row]));
+    const origin = await clientOrigin(state) || base;
     const items = due.map(row => { const member = members.get(row.memberId);
-      return member && { eventId: row.eventId, start: row.start, email: member.email, name: member.name, contactId: member.contactId || '', link: `${base}/portal/${workspace}` }; }).filter(Boolean);
+      return member && { eventId: row.eventId, start: row.start, email: member.email, name: member.name, contactId: member.contactId || '', link: `${origin}/portal/${workspace}` }; }).filter(Boolean);
     if (!items.length) return 0;
     const result = await change(workspace, { type: 'community-event-reminders', data: { items } });
     return Number(result.id) || 0;
@@ -1699,10 +1834,11 @@ export function makeServer({
     const due = await community.dueNewsletters(workspace, state, at);
     if (!due.length) return 0;
     const members = new Map(((await clientPortal.directory(workspace)).members || []).map(row => [row.id, row]));
+    const origin = await clientOrigin(state) || base;
     const items = due.flatMap(digest => digest.memberIds.map(id => members.get(id)).filter(member => member?.email && !member.revokedAt).map(member => ({
       email: member.email, name: member.name, contactId: member.contactId || '', subject: `Novidades da comunidade ${digest.groupName}`,
       body: [`Oi${member.name ? `, ${member.name.split(' ')[0]}` : ''}! Veja o que movimentou a comunidade ${digest.groupName}:`, '',
-        ...digest.posts.map(post => `• ${post.title} (${post.likes} curtidas, ${post.comments} comentários)`), '', `Entre para participar: ${base}/portal/${workspace}`].join('\n') })));
+        ...digest.posts.map(post => `• ${post.title} (${post.likes} curtidas, ${post.comments} comentários)`), '', `Entre para participar: ${origin}/portal/${workspace}`].join('\n') })));
     if (!items.length) return 0;
     const result = await change(workspace, { type: 'community-newsletter', data: { items } });
     return Number(result.id) || 0;
@@ -1764,7 +1900,7 @@ export function makeServer({
   // for it, with the OpenAI of whoever saved (or published). Tests inject `embedTexts` and run locally with no key.
   const embedWith = embedTexts || ((inputs, connection) => openAIEmbeddings(inputs, { ...connection, request: openAIRequest }));
   // The question of an agent reply is embedded with the key and the meter of that reply; without a key, words only.
-  // A live turn (a phone call inside Twilio's webhook window, the bot) waits at most 3 s for it, then goes on by words.
+  // A live turn (the bot) waits at most 3 s for it, then goes on by words.
   function questionEmbed(connection) {
     return embedTexts || connection?.apiKey ? inputs => embedWith(inputs, { ...connection, timeout: questionEmbedMs }) : null;
   }
@@ -1845,11 +1981,30 @@ export function makeServer({
     if (!connection) throw error(disconnected, 409);
     return connection;
   }
+  // Voz dos SuperChats (Lives): o áudio sai da OpenAI de quem ligou a voz e salvou a live, respeita o limite de IA
+  // da subconta e fica guardado nesta instância, para o replay e as várias fontes do OBS não pagarem de novo.
+  const liveVoiceCache = new Map();
+  async function liveVoice(workspace, state, live, { text, voice }) {
+    const cacheKey = `${workspace}:${live.id}:${createHash('sha256').update(`${voice}|${text}`).digest('base64url')}`;
+    if (liveVoiceCache.has(cacheKey)) return liveVoiceCache.get(cacheKey);
+    const connection = localAccess && mediaAI?.speech ? { model: 'gpt-4o-mini-tts' }
+      : await keyConnection(workspace, state, live.voiceKey, 'salve a live de novo, com a OpenAI conectada, para ligar a voz da IA', 'quem ligou a voz da IA não tem mais acesso a esta subconta; salve a live de novo', 'conecte a OpenAI de quem ligou a voz da IA (Visão da agência → Configurações → OpenAI)');
+    checkAiBudget(state);
+    const meter = usageMeter();
+    let audio;
+    try { audio = await (mediaAI?.speech || speak)({ ...connection, request: openAIRequest, onUsage: meter.onUsage }, { text, voice }); }
+    catch (problem) { await store.change(workspace, current => { meter.charge(current, 'live-voice', '', problem.message); }); throw problem; }
+    await store.change(workspace, current => { meter.charge(current, 'live-voice', ''); });
+    liveVoiceCache.set(cacheKey, audio);
+    if (liveVoiceCache.size > 80) liveVoiceCache.delete(liveVoiceCache.keys().next().value);
+    return audio;
+  }
   async function workflowAIStep(workspace, state, item) {
     // The bot switched on in a conversation has no run: its answer goes back by contact.
     const base = item.bot ? { runId: '', stepId: '', bot: true, contactId: item.contactId } : { runId: item.runId, stepId: item.stepId };
     try {
-      // An agent answering by itself ("Cliente respondeu", no workflow) uses the OpenAI of who published it.
+      // A contact an agent was answering by itself before agents lost their triggers (no workflow) uses the OpenAI of who
+      // published it; every other answer, the OpenAI of who saved the workflow.
       const connection = item.bot && !item.workflowId
         ? await agentConnection(workspace, state, item.agentId)
         : await workflowConnection(workspace, state, item.workflowId);
@@ -1870,9 +2025,10 @@ export function makeServer({
           await store.change(workspace, current => { meter.charge(current, 'workflow', ''); });
           return null;
         }
-        if (item.action === 'ai_agent' || item.action === 'conversation_ai') {
-          // "Rodar agente de IA" and the bot of Conversas: the published agent answers; the run shows in the agent's history.
-          const { knowledge, ...request } = agentWorkflowRequest(state, item.agentId, item.input, item.action === 'conversation_ai' ? { limit: 12000, query: item.query } : {});
+        if (item.action === 'ai_agent' || item.action === 'conversation_ai' || item.action === 'ai_agent_step') {
+          // "Rodar agente de IA", "Agente de IA" and the bot of Conversas: the published agent answers; the run shows in the agent's history.
+          const conversation = item.action !== 'ai_agent';
+          const { knowledge, ...request } = agentWorkflowRequest(state, item.agentId, item.input, conversation ? { limit: 12000, query: item.query } : {});
           const metered = { ...connection, onUsage: meter.onUsage };
           const found = await searchKnowledge({ knowledge: store.knowledge, workspace, state, ...knowledge, embed: questionEmbed(metered) });
           request.retrieved = found.retrieved;
@@ -1894,6 +2050,77 @@ export function makeServer({
       return { ...base, error: problem.status === 402 ? 'limite mensal de IA da subconta atingido' : problem.message };
     }
   }
+  // Conteúdo automático: a pesquisa, a copy, o ajuste e a arte rodam em segundo plano (levam de segundos a minutos,
+  // com busca na web e imagens), como a auditoria de marketing. Num fluxo usam a OpenAI de quem salvou o fluxo; pedidos
+  // da tela e do chat, a de quem pediu (content-model.mjs guarda a chave no item). O resultado volta ao estado pelo
+  // comando interno content-apply e, num fluxo, retoma a execução com as variáveis da etapa.
+  const studioAI = { ...contentStudioAI, ...contentStudio };
+  const contentSteps = { content_research: 'research', content_write: 'write', content_art: 'art' };
+  async function contentConnection(workspace, state, item) {
+    if (localAccess && contentStudio) return { model: agentModel };
+    if (item.kind === 'ai') return workflowConnection(workspace, state, item.workflowId);
+    return keyConnection(workspace, state, item.aiKey, 'conecte a OpenAI (Visão da agência → Configurações → OpenAI) e peça de novo', 'quem pediu não tem mais acesso a esta subconta; peça de novo', 'conecte a OpenAI de quem pediu (Visão da agência → Configurações → OpenAI)');
+  }
+  // O horário marcado no gatilho da automação que rodou a etapa (vazio quando foi pedido na tela ou no chat).
+  const scheduledOf = (state, item) => item.kind !== 'ai' ? '' : (state.workflows || []).find(row => row.id === item.workflowId)?.triggers?.find(row => row.type === 'daily_schedule')?.config?.time || '';
+  async function contentStep(workspace, item) {
+    const fromRun = item.kind === 'ai', action = fromRun ? contentSteps[item.action] : item.action;
+    const step = action === 'rewrite' ? 'write' : action;
+    const cardId = item.cardId || '';
+    const meter = usageMeter();
+    let vars = null, error = '', last = null, called = false;
+    const apply = async data => { last = await change(workspace, { type: 'content-apply', data }); return last.id; };
+    try {
+      const state = await store.load(workspace);
+      // Pedido da tela ou do chat: o que a IA recebe sai do estado de agora. Num fluxo, já veio montado na inscrição.
+      const built = fromRun ? { request: item.request } : action === 'research' ? researchRequest(state, item.options) : action === 'write' ? writeRequest(state, item.options)
+        : action === 'rewrite' ? rewriteRequest(state, cardId, item.note) : action === 'art' ? artRequest(state, cardId) : { problem: 'etapa desconhecida' };
+      if (built.done) { await apply({ action: 'skip', step, message: `nada a escrever: ${built.done}` }); vars = { cards_escritos: '' }; }
+      else {
+        if (built.problem || !built.request) throw Object.assign(new Error(built.problem || 'pedido vazio'), { status: 409 });
+        const connection = await contentConnection(workspace, state, item);
+        checkAiBudget(state);
+        const metered = { ...connection, onUsage: meter.onUsage };
+        called = true;
+        const request = built.request;
+        if (action === 'research') {
+          const { radar } = await studioAI.research(metered, request);
+          const out = await apply({ action: 'research', radar, ideaHeat: item.ideaHeat ?? 70, maxIdeas: item.maxIdeas ?? 3, origin: fromRun ? 'automação' : 'pedido', scheduled: scheduledOf(state, item) });
+          vars = { pesquisa_pautas: String(out.topics), pesquisa_melhor: out.best, pesquisa_calor: String(out.heat), ideias_criadas: out.ideas.map(n => `#${n}`).join(', ') };
+        } else if (action === 'write') {
+          const { posts } = await studioAI.write(metered, request);
+          const out = await apply({ action: 'write', posts, auto: fromRun, scheduled: scheduledOf(state, item) });
+          if (!out.cards.length) throw new Error('a IA não devolveu post com texto');
+          vars = { cards_escritos: out.cards.map(n => `#${n}`).join(', ') };
+        } else if (action === 'rewrite') {
+          const { post } = await studioAI.rewrite(metered, request);
+          await apply({ action: 'rewrite', cardId, post });
+        } else if (action === 'art') {
+          const target = fromRun ? item.cardId : cardId;
+          // A capa com a foto real da pessoa não passa pela IA: a foto vai como está.
+          const wanted = slidesWithImages(request.card, request.images).filter(slide => !(request.personPhoto && slide === 0));
+          const images = request.personPhoto ? [{ slide: 0, src: `/m/${workspace}/${request.personPhoto}` }] : [];
+          if (wanted.length) {
+            const { prompts } = await studioAI.artPlan(metered, { ...request, slides: wanted });
+            for (const { slide, prompt } of prompts) {
+              const data = await (mediaAI?.image || generateImage)(metered, { prompt, size: '1024x1536', quality: request.quality });
+              const fileId = (await change(workspace, { type: 'content-art-file', data: { name: `conteudo-${request.number}-slide-${slide + 1}.webp`, data } })).id;
+              images.push({ slide, src: `/m/${workspace}/${fileId}` });
+            }
+          }
+          const out = await apply({ action: 'art', cardId: target, images, blocked: request.blocked || '' });
+          vars = { arte_link: documentMail.linkOf({ path: `/app?workspace=${workspace}#prancheta/editor/${out.pranchetaId}` }), arte_id: out.pranchetaId };
+        }
+      }
+    } catch (problem) {
+      error = problem.status === 402 ? 'limite mensal de IA da subconta atingido' : String(problem.message || 'falha da IA').slice(0, 300);
+      await apply({ action: 'error', step, message: error, cardId: fromRun ? item.cardId || '' : cardId }).catch(() => {});
+    }
+    if (called) await store.change(workspace, current => { meter.charge(current, 'content', '', error); });
+    if (fromRun) last = await change(workspace, { type: 'workflow-ai-result', data: { results: [{ runId: item.runId, stepId: item.stepId, ...(error ? { error } : { vars: vars || {} }) }] } });
+    if (last?.state?.workflowOutbox?.length) flushLater(workspace);
+  }
+  const contentLater = (workspace, item) => { inBackground(`Conteúdo automático (${workspace})`, () => contentStep(workspace, item)); };
   // Workflows: deliver what the engine queued (outbound webhooks, WhatsApp) and record the outcome on each run.
   async function flushWorkflows(workspace) {
     const state = await store.load(workspace);
@@ -1901,10 +2128,15 @@ export function makeServer({
     const items = (await change(workspace, { type: 'workflow-outbox-take' })).id || [];
     const results = [], aiResults = [];
     const fromAddress = items.some(item => ['document', 'document-owner', 'review-email', 'email'].includes(item.kind)) ? await sendingAddress(workspace) : '';
-    const absolute = item => (item.path && !item.origin ? String(item.body || '').split(item.path).join(documentMail.linkOf(item)) : item.body);
+    // White Label: links go out with the agency's domain when it has one, also those queued by automations (no address)
+    // and those built with an address saved before the domain existed (review and booking settings).
+    const origin = items.some(item => item.path) ? await workspaceOrigin(workspace, state) : '';
+    const linkOf = item => documentMail.linkOf(origin ? { ...item, origin } : item);
+    const absolute = item => (item.path ? String(item.body || '').split(item.origin ? `${item.origin}${item.path}` : item.path).join(linkOf(item)) : item.body);
     for (const item of items) {
       if (item.kind === 'webhook') results.push({ runId: item.runId, kind: 'webhook', text: await deliverWebhook(item) });
-      if (item.kind === 'ai') { const answered = await workflowAIStep(workspace, state, item); if (answered) aiResults.push(answered); }
+      if (item.kind === 'content' || (item.kind === 'ai' && contentSteps[item.action])) contentLater(workspace, item);
+      else if (item.kind === 'ai') { const answered = await workflowAIStep(workspace, state, item); if (answered) aiResults.push(answered); }
       if (item.kind === 'marketing-audit') auditLater(workspace, item);
       if (item.kind === 'ga4-event') results.push({ runId: item.runId, kind: 'ga4', text: await workflowGa4(workspace, item).catch(problem => `erro: ${problem.message}`) });
       if (item.kind === 'google-ads-conversion') results.push({ runId: item.runId, kind: 'google', text: await workflowGoogleAds(workspace, item).catch(problem => `erro: ${problem.message}`) });
@@ -1923,15 +2155,22 @@ export function makeServer({
         if (gone.length) await change(workspace, { type: 'push-gone', data: { endpoints: gone } });
         if (item.runId) results.push({ runId: item.runId, kind: 'push', text: devices.length ? `enviada para ${sent.filter(row => row.ok).length} de ${devices.length} aparelho(s)` : 'nenhum aparelho com notificações ativadas' });
       }
-      if (item.kind === 'phone-call' || item.kind === 'voicemail-drop' || item.kind === 'voice-ai-call') {
-        const text = !phoneOrigin() ? 'erro: defina PHONE_PUBLIC_ORIGIN para a Twilio chamar o Graao'
-          : await phone.workflowItem(workspace, item, phoneOrigin()).catch(problem => `erro: ${problem.message}`);
-        results.push({ runId: item.runId, kind: 'phone', text });
-      }
-      if (item.kind === 'phone-lookup') {
-        const found = await phone.workflowItem(workspace, item, phoneOrigin()).catch(problem => ({ error: problem.message }));
-        aiResults.push({ runId: item.runId, stepId: item.stepId, ...found });
-      }
+      // Avisos de produção (spec 9): os aparelhos da pessoa ficam no documento da agência, não na subconta. Só sai para
+      // quem ainda tem a Produção nesta subconta; as inscrições de mensagens da subconta nunca recebem.
+      // Os itens já saíram da fila: uma falha aqui (agência fora do ar) perde só este aviso, nunca os itens seguintes do lote.
+      // Menção no Chat interno: os mesmos aparelhos da pessoa, só se ela ainda lê o Chat interno desta subconta.
+      if (item.kind === 'production-push' || item.kind === 'chat-push') try {
+        const agencyId = state.agencyId || AGENCY_ID, agency = await loadAgency(agencyId);
+        if ((item.kind === 'chat-push' ? canChat : canProduce)(agency, item.personId, workspace)) {
+          const devices = (agency.productionPush || []).filter(device => device.personId === item.personId);
+          const sent = await Promise.all(devices.map(device => sendPush(device, { title: item.title, body: item.body, url: item.url, tag: item.tag }, { env: pushEnv, request: pushRequest }).catch(() => ({ ok: false }))));
+          const gone = devices.filter((device, index) => sent[index].gone).map(device => device.endpoint);
+          if (gone.length) await changeAgency(agencyId, current => productionPushGone(current, gone));
+        }
+      } catch (problem) { console.error(`Aviso ${item.kind === 'chat-push' ? 'do chat' : 'de produção'} (${workspace}): ${problem?.message || problem}`); }
+      // A telefonia saiu do graao: um pedido de ligação ou de consulta que ficou na fila termina com erro.
+      if (item.kind === 'phone-call' || item.kind === 'voicemail-drop' || item.kind === 'voice-ai-call') results.push({ runId: item.runId, kind: 'phone', text: 'erro: as ligações saíram do graao' });
+      if (item.kind === 'phone-lookup') aiResults.push({ runId: item.runId, stepId: item.stepId, error: 'as ligações saíram do graao' });
       if (item.kind === 'email-verify') {
         const checked = await checkEmailAddress(item.email, emailResolver).catch(() => ({ status: 'unknown', reason: 'não foi possível consultar o domínio agora' }));
         aiResults.push({ runId: item.runId, stepId: item.stepId, vars: { email_status: checked.status, email_motivo: checked.reason } });
@@ -1943,7 +2182,7 @@ export function makeServer({
         results.push({ runId: item.runId, kind: 'email', text: typeof outcome === 'string' ? outcome : 'pedido de avaliação enviado' });
       }
       if (item.kind === 'document' || item.kind === 'document-owner') {
-        const message = documentMessage(item, documentMail.linkOf(item)), outcomes = [];
+        const message = documentMessage(item, linkOf(item)), outcomes = [];
         if (item.kind === 'document-owner' || item.channels?.includes('email')) {
           outcomes.push(await documentMail.email(item.email, message, `doc-${workspace}-${item.docId || item.estimateId || item.invoiceId || item.checkoutId || item.giftCardId}-${item.recipientId || 'owner'}-${item.event || (item.final ? 'final' : 'request')}-${String(item.path || '').slice(-12)}`, { fromName: item.fromName || (fromAddress ? state.profile?.name || '' : ''), replyTo: item.replyTo, fromAddress }));
         }
@@ -1995,13 +2234,15 @@ export function makeServer({
         const sent = await deliverMetaCommentReply(workspace, state, item).catch(() => ({ sent: false, reason: 'provider_error' }));
         const channel = item.network === 'facebook' ? 'Facebook' : 'Instagram';
         const why = { not_connected: 'conta não conectada no Social Planner', suspended: 'subconta suspensa' }[sent.reason] || 'erro da Meta';
-        results.push({ runId: item.runId, kind: 'meta', text: sent.sent ? `Comentário do ${channel}: respondido` : `Comentário do ${channel}: não respondido (${why})`, ...(sent.sent ? {} : { failed: sent.reason, messageId: item.messageId || '' }) });
+        // A refused like shows in the run's log, but the reply was sent: it never becomes a failed message.
+        const like = sent.sent && item.like ? (sent.liked ? '' : ' · curtida não aceita pela Meta') : '';
+        results.push({ runId: item.runId, kind: 'meta', text: sent.sent ? `Comentário do ${channel}: respondido${like}` : `Comentário do ${channel}: não respondido (${why})`, ...(sent.sent ? {} : { failed: sent.reason, messageId: item.messageId || '' }) });
       }
       if (item.kind === 'meta-message') {
         const sent = await deliverMetaMessage(workspace, state, item).catch(() => ({ sent: false, reason: 'provider_error' }));
         const place = item.network === 'facebook' ? 'Messenger' : 'Direct';
         const why = { not_connected: 'conta não conectada no Social Planner', no_recipient: 'o contato ainda não escreveu nesse canal', window_closed: 'fora da janela de 24 horas', suspended: 'subconta suspensa' }[sent.reason] || 'erro da Meta';
-        results.push({ runId: item.runId, kind: 'meta', text: sent.sent ? `${place}: enviada` : `${place}: não enviada (${why})`, ...(sent.sent ? {} : { failed: sent.reason, messageId: item.messageId || '' }) });
+        results.push({ runId: item.runId, kind: 'meta', text: sent.sent ? `${place}: enviada${sent.privateReply ? ' como resposta privada ao comentário' : ''}` : `${place}: não enviada (${why})`, ...(sent.sent ? {} : { failed: sent.reason, messageId: item.messageId || '' }) });
       }
     }
     if (results.length) {
@@ -2239,6 +2480,8 @@ export function makeServer({
         leftOut = failures;
         await accountPurge.local(id);
         await store.remove(id);
+        // As linhas da subconta saem do índice de produção (spec 7.3). Sem a tabela, ficam até o próximo Refazer índice.
+        await store.productionReplace?.(id, []).catch(e => console.error(`Índice de produção (${id}): ${e.message}`));
       }
       await changeAgency(agencyId, current => {
         const name = current.accounts[id]?.name || id;
@@ -2269,11 +2512,14 @@ export function makeServer({
       try { await runNewsletters(w.id, base); } catch (e) { console.error(`Community newsletters (${w.id}): ${e.message}`); }
       try { await runWorkflows(w.id); } catch (e) { console.error(`Workflows (${w.id}): ${e.message}`); }
       try { await runReportMail(w.id); } catch (e) { console.error(`Report e-mail (${w.id}): ${e.message}`); }
+      let loaded = null;
       try {
-        const state = await store.load(w.id), today = usageToClose(state, at);
+        const state = loaded = await store.load(w.id), today = usageToClose(state, at);
         if (today) await store.change(w.id, s => closeUsage(s, today));
         else if (state.ledgerOutbox?.length) await ledgerFlush.workspace(w.id);
       } catch (e) { console.error(`Livro (${w.id}): ${e.message}`); }
+      // A fila do índice de produção que sobrou (tabela fora do ar, por exemplo) sai aqui, com o estado já lido.
+      try { if (loaded?.productionOutbox?.length) await productionFlush.workspace(w.id); } catch (e) { console.error(`Índice de produção (${w.id}): ${e.message}`); }
       try { await runRecurringInvoices(w.id); } catch (e) { console.error(`Recurring invoices (${w.id}): ${e.message}`); }
       try { await runAbandonedCheckouts(w.id); } catch (e) { console.error(`Abandoned checkouts (${w.id}): ${e.message}`); }
       try { await runExpiredOrders(w.id); } catch (e) { console.error(`Expired orders (${w.id}): ${e.message}`); }
@@ -2368,18 +2614,28 @@ if (window.opener) { window.opener.postMessage(m, ${JSON.stringify(base)}); wind
     return { token: secret.token, pageId: network === 'instagram' ? secret.pageId : externalId };
   }
   // One public reply on the exact Facebook or Instagram comment that triggered the workflow.
-  async function deliverMetaCommentReply(workspace, state, { network, accountId, commentId, body }) {
+  // With `like`, the comment is liked too, once the reply went out.
+  async function deliverMetaCommentReply(workspace, state, { network, accountId, commentId, body, like = false }) {
     if (privateSpace.test(workspace)) return { sent: false, reason: 'not_connected' };
     if (!await accountIsActive(state.agencyId || AGENCY_ID, workspace, 'conversations')) return { sent: false, reason: 'suspended' };
     const sender = await metaSender(workspace, state, network + ':' + accountId);
     if (!sender) return { sent: false, reason: 'not_connected' };
-    return sendMetaCommentReply({ token: sender.token, commentId, network, text: body }, metaFetch);
+    const sent = await sendMetaCommentReply({ token: sender.token, commentId, network, text: body }, metaFetch);
+    if (!sent.sent || !like) return sent;
+    const liked = await likeMetaComment({ token: sender.token, network, accountId, commentId }, metaFetch).catch(() => ({ liked: false }));
+    return { ...sent, liked: liked.liked };
   }
   // One message to a contact on Messenger or Direct, trying each connected account the contact has written to.
-  async function deliverMetaMessage(workspace, state, { network, recipients, body, buttons = [] }) {
+  // With `commentId` it first goes as the private reply to that comment; if Meta refuses it, it goes on in the conversation.
+  async function deliverMetaMessage(workspace, state, { network, recipients, body, buttons = [], commentId = '', accountId = '' }) {
     if (privateSpace.test(workspace)) return { sent: false, reason: 'not_connected' };
     if (!await accountIsActive(state.agencyId || AGENCY_ID, workspace, 'conversations')) return { sent: false, reason: 'suspended' };
     let last = { sent: false, reason: 'no_recipient' };
+    if (commentId) {
+      const sender = await metaSender(workspace, state, `${network}:${accountId}`);
+      last = sender ? await sendMetaMessage({ ...sender, commentId, text: body }, metaFetch) : { sent: false, reason: 'not_connected' };
+      if (last.sent) return { ...last, privateReply: true };
+    }
     for (const [key, recipientId] of Object.entries(recipients || {}).filter(([key]) => key.startsWith(`${network}:`))) {
       const sender = await metaSender(workspace, state, key);
       if (!sender) { last = { sent: false, reason: 'not_connected' }; continue; }
@@ -2505,12 +2761,12 @@ if (window.opener) { window.opener.postMessage(m, ${JSON.stringify(base)}); wind
   // Rotas por domínio (P2.1): cada módulo recebe o que vive neste fechamento e devolve NEXT_ROUTE quando a rota não é dele.
   const platformMonitor = createPlatformMonitor({ store, env: platformEnv, request: platformRequest, mailer: documentMail, pushEnv, pushRequest });
   const platformRoute = createPlatformRoutes({ monitor: platformMonitor, verifiedUser, agencyOwnerId, auth, localAccess, error, payload });
-  const socialRoute = createSocialRoutes({ platformMonitor, store, auth, localAccess, redirectToR2, ready, root, error, spaceId, privateSpace, stamp, socialFilePath, socialInvitePath, socialApprovePath, accountIsActive, approvalView, brandVoiceOf, callbackPath, change, content, fileBytes, inviteAttach, meteredAI, openAI, payload, publicAccountPolicy, publicBase, routeMetaAccounts, runAllSocial, runSocial, socialActor, socialPopup, socialRow, socialSecrets, startSocialOAuth, validateApproval, validateInvite, whatsapp, workspaceAccess });
+  const socialRoute = createSocialRoutes({ platformMonitor, store, auth, localAccess, redirectToR2, ready, root, error, spaceId, privateSpace, stamp, socialFilePath, socialInvitePath, socialApprovePath, accountIsActive, approvalView, brandVoiceOf, callbackPath, change, content, fileBytes, inviteAttach, meteredAI, openAI, payload, publicAccountPolicy, publicBase, clientBase, routeMetaAccounts, runAllSocial, runSocial, socialActor, socialPopup, socialRow, socialSecrets, startSocialOAuth, validateApproval, validateInvite, whatsapp, workspaceAccess });
   const adsRoute = createAdsRoutes({ store, localAccess, error, spaceId, privateSpace, stamp, adsAccess, adsCallbackPath, adsPopup, adsView, payload, publicBase, recordAudit, runAds, socialActor, socialPopupOrigin, socialRow, workspaceAccess });
-  const runCommand = createCommandRunner({ store, r2, messageMedia, clearVideoChunks, documentMail, error, privateSpace, mailSent, deliveryFailure, accountIsActive, change, deliverMetaMessage, emailLater, eventSendsLater, flushLater, listWorkspaces, publicBase, recordAudit, sendingAddress, whatsapp, workspaceAccess });
+  const runCommand = createCommandRunner({ store, r2, messageMedia, clearVideoChunks, documentMail, error, privateSpace, mailSent, deliveryFailure, accountIsActive, change, deliverMetaMessage, emailLater, eventSendsLater, flushLater, listWorkspaces, publicBase, clientBase, recordAudit, sendingAddress, whatsapp, workspaceAccess, ensureFlows, loadAgency });
   const actionRoute = createActionRoutes({ error, spaceId, privateSpace, payload, workspaceAccess, runCommand });
   const mcpRoute = createMcpRoutes({ store, ready, root, auth, localAccess, error, spaceId, privateSpace, payload, runCommand, publicBase, stamp, recordAudit, listWorkspaces, access, apiCredential, changeAgency, loadAgency, requireWorkspaceAccess, workspaceAccess, agencyGate });
-  const emailRoute = createEmailRoutes({ store, ready, error, spaceId, privateSpace, stamp, campaignMail, emailDomainApi, flushLater, inboundFetch, payload, publicAccountPolicy, publicBase, recordAudit, sendingAddress, socialRow, testHits, workspaceAccess });
+  const emailRoute = createEmailRoutes({ store, ready, error, spaceId, privateSpace, stamp, campaignMail, emailDomainApi, flushLater, inboundFetch, payload, publicAccountPolicy, publicBase, clientBase, recordAudit, sendingAddress, socialRow, testHits, workspaceAccess });
   const metaRoute = createMetaRoutes({ store, ready, error, change, flushLater, metaFetch, metaRoutesRow, metaSender, publicAccountPolicy });
   const googleRoute = createGoogleRoutes({ store, ready, localAccess, error, spaceId, privateSpace, stamp, workspaceSegment, flushLater, googleCache, googleCallbackPath, googleData, googlePopup, googleView, payload, publicAccountPolicy, publicBase, recordAudit, searchCache, socialActor, socialRow, workspaceAccess });
   const gbpRoute = createGbpRoutes({ store, error, spaceId, change, flushLater, gbpAccess, gbpStatus, payload, recordAudit, workspaceAccess });
@@ -2519,20 +2775,20 @@ if (window.opener) { window.opener.postMessage(m, ${JSON.stringify(base)}); wind
   const billingRoute = createBillingRoutes({ abacate, accessContext, verifiedUser, canOpen, changeAgency, recordAudit, error, pausedError, publicBase, retryPolicyOf, spaceId,
     store, access, requireCapability, workspaceAccess, listWorkspaces });
   const storePageRoute = createStorePageRoutes({ store, ready, error, publicAccountPolicy, publicPreview, storePath, withPixels });
-  const storeApiRoute = createStoreApiRoutes({ store, ready, error, abacate, allowSign, allowTracking, allowPurchase, allowQuote, change, flushLater, payload, publicAccountPolicy, publicBase, storeApi });
+  const storeApiRoute = createStoreApiRoutes({ store, ready, error, abacate, allowSign, allowTracking, allowPurchase, allowQuote, change, flushLater, payload, publicAccountPolicy, publicBase, clientBase, storeApi });
   const pranchetaRoute = createPranchetaRoutes({ store, error, access, change, changeAgency, loadAgency, payload, requireActiveAccount, workspaceAccess });
-  const portalRoute = createPortalRoutes({ store, auth, ready, root, error, portalApi, portalPage, abacate, change, clientPortal, community, flushLater, grantOffer, payload, publicAccountPolicy, publicBase, requireActiveAccount, workspaceAccess });
-  const documentRoute = createDocumentRoutes({ store, ready, root, error, workspaceSegment, abacate, allowSign, change, flushLater, payload, publicAccountPolicy, publicBase });
-  const affiliateRoute = createAffiliateRoutes({ store, ready, error, workspaceSegment, allowSign, change, flushLater, payload, publicAccountPolicy, publicBase, referralsOf });
+  const portalRoute = createPortalRoutes({ store, auth, ready, root, error, portalApi, portalPage, abacate, change, clientPortal, community, accounts, wall, flushLater, grantOffer, payload, publicAccountPolicy, publicBase, clientBase, redirectToR2, requireActiveAccount, workspaceAccess, allowVisit });
+  const documentRoute = createDocumentRoutes({ store, ready, root, error, workspaceSegment, abacate, allowSign, change, flushLater, payload, publicAccountPolicy, publicBase, clientBase });
+  const affiliateRoute = createAffiliateRoutes({ store, ready, error, workspaceSegment, allowSign, change, flushLater, payload, publicAccountPolicy, publicBase, clientBase, referralsOf });
   const offerPageRoute = createOfferPageRoutes({ store, ready, error, workspaceSegment, clientPortal, publicAccountPolicy, withPixels });
-  const offerApiRoute = createOfferApiRoutes({ store, ready, error, workspaceSegment, abacate, change, grantOffer, payload, publicAccountPolicy, publicBase });
-  const paymentLinkRoute = createPaymentLinkRoutes({ store, ready, error, workspaceSegment, abacate, allowPurchase, change, payload, publicAccountPolicy, publicBase, clientPortal, withPixels });
+  const offerApiRoute = createOfferApiRoutes({ store, ready, error, workspaceSegment, abacate, change, grantOffer, payload, publicAccountPolicy, publicBase, clientBase });
+  const paymentLinkRoute = createPaymentLinkRoutes({ store, ready, error, workspaceSegment, abacate, allowPurchase, change, payload, publicAccountPolicy, publicBase, clientBase, clientPortal, withPixels });
   const bookingRoute = createBookingRoutes({ store, ready, error, workspaceSegment, allowSign, change, flushLater, formBody, leave, publicAccountPolicy, withPixels });
   const preferenceRoute = createPreferenceRoutes({ store, ready, error, workspaceSegment, change, flushLater, formBody, publicAccountPolicy });
   const agencyAppRoute = createAgencyAppRoutes({ store, auth, ready, error, loadAgency });
   const certificateRoute = createCertificateRoutes({ store, ready, error, workspaceSegment, publicAccountPolicy });
   const shareRoute = createShareRoutes({ store, ready, error, workspaceSegment, brandWorkspaces, publicAccountPolicy });
-  const blogRoute = createBlogRoutes({ store, ready, error, workspaceSegment, brandVoiceOf, change, content, meteredAI, openAI, payload, publicAccountPolicy, publicBase, publicPreview, withPixels, workspaceAccess });
+  const blogRoute = createBlogRoutes({ store, ready, error, workspaceSegment, brandVoiceOf, change, content, meteredAI, openAI, payload, publicAccountPolicy, publicBase, clientBase, publicPreview, withPixels, workspaceAccess });
   const chatRoute = createChatRoutes({ store, ready, error, workspaceSegment, change, payload, publicAccountPolicy, workspaceAccess });
   const formRoute = createFormRoutes({ store, ready, error, workspaceSegment, change, formBody, leave, publicAccountPolicy, withPixels, workspaceAccess });
   const workflowHookRoute = createWorkflowHookRoutes({ store, ready, error, workspaceSegment, change, flushLater, payload, publicAccountPolicy });
@@ -2541,28 +2797,34 @@ if (window.opener) { window.opener.postMessage(m, ${JSON.stringify(base)}); wind
   const linkRoute = createLinkRoutes({ store, ready, workspaceSegment, publicAccountPolicy });
   const whatsappWebhookRoute = createWhatsappWebhookRoutes({ whatsapp, payload, listWorkspaces, webhookBlockReason, flushLater });
   const connectorHookRoute = createConnectorHookRoutes({ store, ready, error, change, flushLater, publicAccountPolicy, connectorAuth });
-  const twilioRoute = createTwilioWebhookRoutes({ ready, phone });
   const connectorRoute = createConnectorRoutes({ store, error, spaceId, privateSpace, change, payload, publicBase, requireActiveAccount, workspaceAccess, connectorRequest });
   // White Label: a origem que o Supabase aceita na volta do Google; nos domínios das agências o código passa por ela.
   const platformOrigin = String(process.env.PLATFORM_PUBLIC_ORIGIN || process.env.PORTAL_PUBLIC_ORIGIN || process.env.SOCIAL_PUBLIC_URL || '').replace(/\/+$/, '');
   // O repasse do login para os domínios das agências só liga com GO_AUTH_RELAY=1 e só para domínios que a hospedagem serve.
   const authRoute = createAuthRoutes({ auth, ready, error, payload, accessContext, store, platformOrigin, hosting, relay: platformEnv.GO_AUTH_RELAY === '1' });
   const pushRoute = createPushRoutes({ error, spaceId, privateSpace, change, payload, pushEnv, access, loadAgency, workspaceAccess });
-  const phoneRoute = createPhoneRoutes({ error, spaceId, privateSpace, phone, payload, workspaceAccess });
+  const productionRoute = createProductionRoutes({ error, spaceId, privateSpace, access, payload, loadAgency, changeAgency, workspaceAccess, listWorkspaces, store, ensureFlows, productionFlush, recordAudit, inBackground, uid });
+  const mentionRoute = createMentionRoutes({ error, spaceId, access, workspaceAccess, loadAgency, listWorkspaces, handlesReady, store });
+  const phoneRoute = createPhoneRoutes();
   const inboxRoute = createInboxRoutes({ store, error, spaceId, privateSpace, workspaceAccess });
   const whatsappRoute = createWhatsappRoutes({ messageMedia, error, spaceId, whatsapp, waha, payload, publicBase, listWorkspaces, requireActiveAccount, webhookBlockReason, access, workspaceAccess });
-  const siteRoute = createSiteRoutes({ store, ready, error, workspaceSegment, trackingPath, allowTracking, change, changeSite, flushLater, formFields, publicAccountPolicy, publicBase, siteDoc, studioGuard, trackingLog, withPixels, publicGtm });
-  const webinarRoute = createWebinarRoutes({ store, ready, error, workspaceSegment, change, payload, publicAccountPolicy, publicBase, publicPreview });
-  const qrRoute = createQrRoutes({ store, ready, workspaceSegment, change, publicAccountPolicy, publicBase });
-  const reputationRoute = createReputationRoutes({ store, ready, error, workspaceSegment, allowSign, change, clientPortal, flushLater, moveVideoToR2, payload, publicAccountPolicy, publicBase, sendVideo });
+  const siteRoute = createSiteRoutes({ store, ready, error, workspaceSegment, trackingPath, allowTracking, change, changeSite, flushLater, formFields, publicAccountPolicy, publicBase, clientBase, siteDoc, studioGuard, trackingLog, withPixels, publicGtm });
+  const webinarRoute = createWebinarRoutes({ store, ready, error, workspaceSegment, change, payload, publicAccountPolicy, publicBase, clientBase, publicPreview });
+  const qrRoute = createQrRoutes({ store, ready, workspaceSegment, change, publicAccountPolicy, publicBase, clientBase });
+  const liveRoute = createLiveRoutes({ store, ready, error, workspaceSegment, abacate, allowPurchase, change, payload, publicAccountPolicy, publicBase, clientBase, publicPreview, liveBus, spaceId, privateSpace, workspaceAccess, liveVoice });
+  const reputationRoute = createReputationRoutes({ store, ready, error, workspaceSegment, allowSign, change, clientPortal, flushLater, moveVideoToR2, payload, publicAccountPolicy, publicBase, clientBase, sendVideo });
   const inviteRoute = createInviteRoutes({ store, accessContext, verifiedUser, changeAgency, error });
   const verifyRoute = createVerifyRoutes({ store, accessContext, verifiedUser, changeAgency, loadFresh, whatsapp, phoneVerify, payload, error, publicBase });
-  const askRoute = createAskRoutes({ accessContext, verifiedUser, handleAsk, listWorkspaces, ensureAccounts, agencyWorkspaceViews, publicAgency, abacate });
+  // A sessão do dono de uma agência, para ler a chave da OpenAI dele (o Pergunte ao <subconta> usa a chave do dono).
+  const ownerKeySession = agencyId => agencyId === AGENCY_ID ? (agencyOwnerId ? { id: agencyOwnerId } : null)
+    : String(agencyId).startsWith('agency-') ? { id: String(agencyId).slice('agency-'.length) } : null;
+  const askRoute = createAskRoutes({ accessContext, verifiedUser, handleAsk, listWorkspaces, ensureAccounts, agencyWorkspaceViews, publicAgency, abacate,
+    handlesReady, requireWorkspaceAccess, ensureFlows, runCommand, store, error, spaceId, privateSpace, ownerKeySession });
   const brandAIRoute = createBrandAIRoutes({ store, error, spaceId, privateSpace, workspaceAccess, payload, brandFetch, brandResolve, localAccess, contentAI, openAI, meteredAI, content });
   const conversationAIRoute = createConversationAIRoutes({ store, error, spaceId, privateSpace, workspaceAccess, payload, change, flushLater, localAccess, contentAI, openAI, meteredAI, content });
   const seoRoute = createSeoRoutes({ store, error, spaceId, privateSpace, workspaceAccess, payload, change, flushLater, stamp, prospectAudit, socialRow, searchCache, localAccess, contentAI, openAI, meteredAI, content });
   const contentAIRoute = createContentAIRoutes({ error, spaceId, privateSpace, workspaceAccess, payload, brandVoiceOf, localAccess, contentAI, openAI, meteredAI, content });
-  const abacatePayRoute = createAbacatePayRoutes({ store, ready, error, abacate, access, payload, publicBase, listWorkspaces, loadAgency, changeAgency, agencyPayload, recordAudit, requireFiscal, retryPolicyOf, stamp, documentMail, mailSent, flushLater, grantOffer, grantEventTicket, community });
+  const abacatePayRoute = createAbacatePayRoutes({ store, ready, error, abacate, access, payload, publicBase, listWorkspaces, loadAgency, changeAgency, agencyPayload, recordAudit, requireFiscal, retryPolicyOf, stamp, documentMail, mailSent, flushLater, grantOffer, grantEventTicket, grantLiveSuperchat, community });
   const abacatePayWorkspaceRoute = createAbacatePayWorkspaceRoutes({ store, error, abacate, spaceId, workspaceAccess, payload, publicBase, requireFiscal });
   const walletRoute = createWalletRoutes({ store, error, abacate, spaceId, workspaceAccess, payload, publicBase, flushLater });
   const publicMediaRoute = createPublicMediaRoutes({ store, error, ready, workspaceSegment, publicAccountPolicy, sendVideo });
@@ -2578,12 +2840,13 @@ if (window.opener) { window.opener.postMessage(m, ${JSON.stringify(base)}); wind
   const ghlImportRoute = createGhlImportRoutes({ store, error, access, loadAgency, changeAgency, logTo, ghlFetch, ghlResolve,
     publicOrigin: String(process.env.PORTAL_PUBLIC_ORIGIN || 'https://graao.com').replace(/\/+$/, '') });
   const agencyRoute = createAgencyRoutes({ error, spaceId, privateSpace, access, accessContext, verifiedUser, requireWorkspaceAccess, visibleWorkspaces, agencyPayload, agencyRequest, auditLog, payload, store });
-  const pageRoute = createPageRoutes({ store, ready, error, workspaceSegment, payload, change, publicAccountPolicy, staticFiles, sessionOnlyFiles, localAccess, auth, pranchetaEditorCsp, root });
+  // O commit nos endereços do app (asset-version.mjs); os testes passam o deles.
+  const pageRoute = createPageRoutes({ store, ready, error, workspaceSegment, payload, change, publicAccountPolicy, staticFiles, sessionOnlyFiles, localAccess, auth, pranchetaEditorCsp, root, build: () => build ?? buildId() });
   const server=createServer(async (req,res) => {
     const requestPath = String(req.url || '/').split('?')[0];
     const touches = touchesOf(req), landing = requestPath.match(landingPath);
     requestScope.enterWith({ public: publicRequest(requestPath), refs: referralsOf(req), touches,
-      attribute: Boolean(landing) || /^\/api\/(store|chat|webinar|offer)\//.test(requestPath) });
+      attribute: Boolean(landing) || /^\/api\/(store|chat|webinar|offer|live)\//.test(requestPath) });
     if (landing && req.method === 'GET') {
       // UTM tags, click ids or an outside referrer: remember them (the first touch is kept for 90 days).
       const host = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(':')[0];
@@ -2684,21 +2947,23 @@ if (window.opener) { window.opener.postMessage(m, ${JSON.stringify(base)}); wind
       if (whatsappWebhookHandled !== NEXT_ROUTE) return whatsappWebhookHandled;
       const connectorHookHandled = await connectorHookRoute({ req, p, method, json });
       if (connectorHookHandled !== NEXT_ROUTE) return connectorHookHandled;
-      const twilioRouteHandled = await twilioRoute({ req, res, p, method, url });
-      if (twilioRouteHandled !== NEXT_ROUTE) return twilioRouteHandled;
+      const phoneRouteHandled = await phoneRoute({ p, json });
+      if (phoneRouteHandled !== NEXT_ROUTE) return phoneRouteHandled;
       const metaRouteHandled = await metaRoute({ req, p, method, url, json, send });
       if (metaRouteHandled !== NEXT_ROUTE) return metaRouteHandled;
       const connectorRouteHandled = await connectorRoute({ req, res, p, method, id, json });
       if (connectorRouteHandled !== NEXT_ROUTE) return connectorRouteHandled;
       const pushRouteHandled = await pushRoute({ req, res, p, method, id, json, isVercel });
       if (pushRouteHandled !== NEXT_ROUTE) return pushRouteHandled;
-      const phoneRouteHandled = await phoneRoute({ req, res, p, method, url, id, json });
-      if (phoneRouteHandled !== NEXT_ROUTE) return phoneRouteHandled;
+      const productionRouteHandled = await productionRoute({ req, res, p, method, url, id, json });
+      if (productionRouteHandled !== NEXT_ROUTE) return productionRouteHandled;
+      const mentionRouteHandled = await mentionRoute({ req, res, p, method, url, json });
+      if (mentionRouteHandled !== NEXT_ROUTE) return mentionRouteHandled;
       const inboxRouteHandled = await inboxRoute({ req, res, p, method, url, id, json });
       if (inboxRouteHandled !== NEXT_ROUTE) return inboxRouteHandled;
       const whatsappRouteHandled = await whatsappRoute({ req, res, p, method, url, id, json });
       if (whatsappRouteHandled !== NEXT_ROUTE) return whatsappRouteHandled;
-      const askRouteHandled = await askRoute({ req, res, p, method, url, json });
+      const askRouteHandled = await askRoute({ req, res, p, method, url, id, json });
       if (askRouteHandled !== NEXT_ROUTE) return askRouteHandled;
       const gbpRouteHandled = await gbpRoute({ req, res, p, method, url, id, json });
       if (gbpRouteHandled !== NEXT_ROUTE) return gbpRouteHandled;
@@ -2726,6 +2991,8 @@ if (window.opener) { window.opener.postMessage(m, ${JSON.stringify(base)}); wind
       if (webinarRouteHandled !== NEXT_ROUTE) return webinarRouteHandled;
       const qrRouteHandled = await qrRoute({ req, res, p, method });
       if (qrRouteHandled !== NEXT_ROUTE) return qrRouteHandled;
+      const liveRouteHandled = await liveRoute({ req, res, p, method, url, json, id });
+      if (liveRouteHandled !== NEXT_ROUTE) return liveRouteHandled;
       const storePageHandled = await storePageRoute({ req, res, p, method, url });
       if (storePageHandled !== NEXT_ROUTE) return storePageHandled;
       const affiliateRouteHandled = await affiliateRoute({ req, res, p, method, json });
@@ -2777,12 +3044,13 @@ if (window.opener) { window.opener.postMessage(m, ${JSON.stringify(base)}); wind
         error: e.status ? e.message : 'The workspace could not complete this request.',
         ...(e.code === 'ACCOUNT_SUSPENDED' && { code: e.code, account: e.account }), ...(['FISCAL_REQUIRED', 'ACCOUNT_CHANGED', 'ACCOUNT_SIGNED_OUT'].includes(e.code) && { code: e.code }),
         ...(['PHONE_REQUIRED', 'PLAN_REQUIRED', 'AGENCY_BLOCKED', 'AGENCY_NOT_ACTIVE'].includes(e.code) && { code: e.code, billing: e.billing }),
-        ...(['PHONE_TAKEN', 'VERIFY_OFF', 'ALREADY_VERIFIED', 'SIGNUP_CLOSED', 'NOT_INVITED'].includes(e.code) && { code: e.code }),
+        ...(['PHONE_TAKEN', 'VERIFY_OFF', 'ALREADY_VERIFIED', 'SIGNUP_CLOSED', 'NOT_INVITED', 'PLAN_REPEATED'].includes(e.code) && { code: e.code }),
+        ...(e.code === 'FLOW_HAS_DEMANDS' && { code: e.code, demands: e.demands }),
         ...(e.code === 'INVITE_PENDING' && { code: e.code, agency: e.agency })
       }, e.status || 500);
     }
   });
-  server.on('close',()=>{ if (socialTimer) clearInterval(socialTimer); store.close(); });
+  server.on('close',()=>{ liveBus.emit('close'); if (socialTimer) clearInterval(socialTimer); store.close(); });
   return {server,port,host,ready,backend:store.kind,scheduler:Boolean(socialTimer),purgeTrash};
 }
 

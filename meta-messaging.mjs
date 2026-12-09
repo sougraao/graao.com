@@ -111,17 +111,21 @@ export function metaFailure(error) {
   return 'provider_error';
 }
 
-/** Sends one text (with optional quick replies) to a Messenger or Instagram user through the page. */
-export async function sendMetaMessage({ token, pageId, recipientId, text, buttons = [] }, request = fetch) {
+/**
+ * Sends one text (with optional quick replies) to a Messenger or Instagram user through the page. With `commentId` it is
+ * the private reply to that comment: Meta takes one per comment, within 7 days, and documents it with the text only.
+ */
+export async function sendMetaMessage({ token, pageId, recipientId, commentId, text, buttons = [] }, request = fetch) {
   if (!token || !pageId) return { sent: false, reason: 'not_connected' };
-  if (!recipientId) return { sent: false, reason: 'no_recipient' };
+  if (!recipientId && !commentId) return { sent: false, reason: 'no_recipient' };
   const message = { text: str(text, 2000) };
-  if (buttons.length) message.quick_replies = buttons;
+  if (buttons.length && !commentId) message.quick_replies = buttons;
+  const payload = commentId ? { recipient: { comment_id: commentId }, message } : { recipient: { id: recipientId }, messaging_type: 'RESPONSE', message };
   let response;
   try {
     response = await request(`https://graph.facebook.com/${graphVersion()}/${encodeURIComponent(pageId)}/messages?access_token=${encodeURIComponent(token)}`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ recipient: { id: recipientId }, messaging_type: 'RESPONSE', message }), signal: AbortSignal.timeout(15000)
+      body: JSON.stringify(payload), signal: AbortSignal.timeout(15000)
     });
   } catch { return { sent: false, reason: 'provider_error' }; }
   const data = await response.json().catch(() => ({}));
@@ -144,6 +148,25 @@ export async function sendMetaCommentReply({ token, commentId, network, text }, 
   const data = await response.json().catch(() => ({}));
   if (response.ok) return { sent: true, id: str(String(data.id ?? data.comment_id ?? ''), 200) };
   return { sent: false, reason: metaFailure(data.error), detail: str(data.error?.message, 300) };
+}
+
+/**
+ * Likes a public comment as the connected business: on Facebook the comment's own likes, on Instagram the account's likes
+ * with the comment. It is an attempt: Meta may refuse it (on Instagram the app can lack the permission).
+ */
+export async function likeMetaComment({ token, network, accountId, commentId }, request = fetch) {
+  if (!token || !commentId || network === 'instagram' && !accountId) return { liked: false, reason: 'not_connected' };
+  const instagram = network === 'instagram';
+  const target = instagram ? `${encodeURIComponent(accountId)}/likes` : `${encodeURIComponent(commentId)}/likes`;
+  let response;
+  try {
+    response = await request(`https://graph.facebook.com/${graphVersion()}/${target}?access_token=${encodeURIComponent(token)}`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(instagram ? { comment_id: String(commentId) } : {}), signal: AbortSignal.timeout(15000)
+    });
+  } catch { return { liked: false, reason: 'provider_error' }; }
+  const data = await response.json().catch(() => ({}));
+  if (response.ok && data.success !== false && !data.error) return { liked: true };
+  return { liked: false, reason: metaFailure(data.error) === 'not_connected' ? 'not_connected' : 'provider_error' };
 }
 
 /** The sender's name, for a new contact (best effort; the profile may be private). */

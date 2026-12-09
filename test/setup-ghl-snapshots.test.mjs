@@ -80,16 +80,12 @@ test('The cold email sequence keeps the GHL A/B structure: 5 sends split 50/50 w
   assert.equal(sequence.steps.filter(step => step.type === 'wait').length, 4);
 });
 
-test('The setup template gallery offers the meetings funnel and the GHL templates, and a removed template no longer creates a sub-account', async t => {
+test('There is no setup template gallery: the route is gone and a template id does not load anything into a new sub-account', async t => {
   const local = await start(); t.after(local.close);
-  const agency = (await local.call('/api/agency')).body;
-  assert.ok(!agency.marketplace.some(item => item.template), 'the marketplace list stays small');
-  const gallery = (await local.call('/api/agency/setup-templates', {})).body.result;
-  assert.equal(gallery[0].title, 'Funil de Reuniões Qualificadas');
-  assert.equal(gallery.length, 6);
-  assert.ok(gallery.every(item => item.template && item.segment && item.category && item.assets === undefined));
-  const before = Object.keys((await local.call('/api/agency')).body.agency.accounts || {}).length;
-  const account = await local.call('/api/agency/accounts', { name: 'Clínica Sorriso', templateId: 'template-dental' });
-  assert.equal(account.status, 400);
-  assert.equal(Object.keys((await local.call('/api/agency')).body.agency.accounts || {}).length, before);
+  assert.ok(!(await local.call('/api/agency')).body.marketplace.some(item => item.template));
+  assert.ok((await local.call('/api/agency/setup-templates', {})).status >= 400);
+  const account = await local.call('/api/agency/accounts', { name: 'Clínica Sorriso', templateId: 'template-funil-reunioes-qualificadas' });
+  assert.equal(account.status, 200);
+  const { state } = (await local.call(`/api/state?workspace=${account.body.result}`)).body;
+  assert.deepEqual([state.studioProjects.length, state.workflows.length], [0, 0]);
 });

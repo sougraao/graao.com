@@ -192,40 +192,6 @@ export const collectWuzapi = guarded('wuzapi', 'Servidor de WhatsApp', async fun
   ] });
 });
 
-export const collectTwilio = guarded('twilio', 'Twilio', async function collectTwilio({ env, request, settings, timeoutMs = 8000 }) {
-  const sid = env.TWILIO_ACCOUNT_SID, secret = env.TWILIO_AUTH_TOKEN;
-  const link = 'https://console.twilio.com/us1/billing/manage-billing/billing-overview';
-  if (!sid || !secret) return notConfigured('twilio', 'Twilio', link);
-  const data = await fetchJson(request, `https://api.twilio.com/2010-04-01/Accounts/${encodeURIComponent(sid)}/Balance.json`, {
-    headers: { Authorization: `Basic ${Buffer.from(`${sid}:${secret}`).toString('base64')}` }
-  }, timeoutMs);
-  const balance = Number.parseFloat(data?.balance);
-  return reading('twilio', 'Twilio', { plan: data?.currency ? `Saldo em ${data.currency}` : '', link, metrics: [
-    metric('balance', 'Saldo', Number.isFinite(balance) ? balance : null, Number(settings.twilioMinUsd ?? 10), 'usd', 'now', { kind: 'floor' })
-  ] });
-});
-
-export const collectOpenAI = guarded('openai', 'OpenAI', async function collectOpenAI({ env, request, now, timeoutMs = 8000 }) {
-  // Só as chaves da conta do graao, se houver: nenhuma IA da plataforma usa chave própria (agências e usuários conectam a deles).
-  const key = env.OPENAI_API_KEY, admin = env.OPENAI_ADMIN_KEY;
-  const link = 'https://platform.openai.com/usage';
-  if (!key && !admin) return notConfigured('openai', 'OpenAI', link);
-  const metrics = [];
-  if (key) {
-    const base = String(env.OPENAI_BASE_URL || 'https://api.openai.com/v1').replace(/\/+$/, '');
-    await step('chave', fetchJson(request, `${base}/models`, { headers: { Authorization: `Bearer ${key}` } }, timeoutMs));
-    metrics.push(metric('key', 'Chave da API', 1, null, 'check', 'now', { kind: 'check', note: 'aceita pela OpenAI' }));
-  }
-  if (admin) {
-    // Gasto do mês pela Costs API: só uma chave de administrador (sk-admin-…) lê.
-    const query = new URLSearchParams({ start_time: String(Math.floor(monthStartOf(now) / 1000)), bucket_width: '1d', limit: '31' });
-    const costs = await step('gastos', fetchJson(request, `https://api.openai.com/v1/organization/costs?${query}`, { headers: { Authorization: `Bearer ${admin}` } }, timeoutMs));
-    const spent = (costs?.data || []).flatMap(bucket => bucket.results || []).reduce((sum, row) => sum + Number(row.amount?.value || 0), 0);
-    metrics.push(metric('spend', 'Gasto no mês', Math.round(spent * 100) / 100, null, 'usd', 'month'));
-  }
-  return reading('openai', 'OpenAI', { plan: 'pago por uso', link, metrics });
-});
-
 export const collectResend = guarded('resend', 'Resend', async function collectResend({ env, request, timeoutMs = 8000 }) {
   const key = env.RESEND_API_KEY;
   if (!key) return notConfigured('resend', 'Resend', 'https://resend.com/emails');
@@ -270,11 +236,15 @@ export const collectMeta = guarded('meta', 'Meta', async function collectMeta({ 
   ] });
 });
 
+// A OpenAI não entra: cada agência conecta a própria chave, então não há uma conta da plataforma para ler.
 const COLLECTORS = [
   ['supabase', 'Supabase', collectSupabase], ['vercel', 'Vercel', collectVercel], ['cloudflare', 'Cloudflare R2', collectCloudflare],
-  ['hostinger', 'Hostinger', collectHostinger], ['wuzapi', 'Servidor de WhatsApp', collectWuzapi], ['twilio', 'Twilio', collectTwilio],
-  ['openai', 'OpenAI', collectOpenAI], ['resend', 'Resend', collectResend], ['meta', 'Meta', collectMeta]
+  ['hostinger', 'Hostinger', collectHostinger], ['wuzapi', 'Servidor de WhatsApp', collectWuzapi],
+  ['resend', 'Resend', collectResend], ['meta', 'Meta', collectMeta]
 ];
+
+/** Os serviços que a página acompanha hoje: uma leitura guardada de um serviço que saiu da lista não aparece mais. */
+export const PLATFORM_SERVICES = Object.freeze(COLLECTORS.map(([service]) => service));
 
 /** Os serviços em paralelo, cada um com tempo máximo. Uma falha vira `status: 'error'` só daquele serviço. */
 export async function collectAll({ env, request, store, settings, now, timeoutMs = 8000 }) {

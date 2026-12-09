@@ -1,7 +1,7 @@
 // Página Plataforma: confere os serviços de hora em hora (de carona no cron), guarda histórico e avisa o dono.
 // Tudo fica numa linha própria do store ('platform-usage'). O estado do alerta é gravado ANTES de enviar:
 // se o banco não aceitar a gravação, nada sai (melhor perder um aviso do que repetir o mesmo a cada hora).
-import { collectAll } from './platform-collectors.mjs';
+import { PLATFORM_SERVICES, collectAll } from './platform-collectors.mjs';
 import { PLAN_LIMITS, decideAlerts, levelOf, percentOf, projectFull } from './platform-limits.mjs';
 import { pushSubscription, sendPush } from './web-push.mjs';
 
@@ -24,7 +24,7 @@ export const UNMONITORED = [
 const fail = (message, status) => Object.assign(new Error(message), { status });
 const blankRow = () => ({
   profile: { name: 'Plataforma' }, readings: [], checkedAt: null, history: {}, alerts: { metrics: {}, failures: {} },
-  settings: { alertEmail: '', twilioMinUsd: 10, plans: {}, push: [] }, lastRunAt: 0, lastManualAt: 0, lastSendErrors: []
+  settings: { alertEmail: '', plans: {}, push: [] }, lastRunAt: 0, lastManualAt: 0, lastSendErrors: []
 });
 const day = at => new Date(at).toISOString().slice(0, 10);
 
@@ -46,7 +46,8 @@ export function createPlatformMonitor({ store, env = process.env, request = fetc
 
   function viewOf(state) {
     const settings = { ...blankRow().settings, ...state.settings };
-    const services = (state.readings || []).map(reading => ({
+    // A leitura guardada vale até a próxima conferência: sem o filtro, um serviço retirado (a OpenAI) ficaria até uma hora na tela.
+    const services = (state.readings || []).filter(reading => PLATFORM_SERVICES.includes(reading.service)).map(reading => ({
       ...reading,
       metrics: reading.metrics.map(metric => {
         const pct = percentOf(metric);
@@ -57,7 +58,7 @@ export function createPlatformMonitor({ store, env = process.env, request = fetc
     return {
       checkedAt: state.checkedAt || null,
       services,
-      settings: { alertEmail: settings.alertEmail, twilioMinUsd: settings.twilioMinUsd, plans: settings.plans, pushDevices: settings.push.length },
+      settings: { alertEmail: settings.alertEmail, plans: settings.plans, pushDevices: settings.push.length },
       channels: { email: Boolean(settings.alertEmail && mailer?.configured), push: settings.push.length > 0 },
       unmonitored: UNMONITORED
     };
@@ -138,11 +139,6 @@ export function createPlatformMonitor({ store, env = process.env, request = fetc
       const email = String(input.alertEmail).trim();
       if (email && (email.length > 200 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) throw fail('Informe um e-mail válido.', 400);
       updates.alertEmail = email;
-    }
-    if (input.twilioMinUsd !== undefined) {
-      const value = Number(input.twilioMinUsd);
-      if (!Number.isFinite(value) || value < 0 || value > 10_000) throw fail('O saldo mínimo do Twilio deve ficar entre 0 e 10.000.', 400);
-      updates.twilioMinUsd = value;
     }
     if (input.plans !== undefined) {
       const plans = {};

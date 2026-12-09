@@ -5,9 +5,42 @@ sidebar:
   order: 3
 ---
 
-{/* Gerado por docs-site/scripts/catalogo-automacoes.mjs a partir de ui/workflow-data.js. Não edite à mão. */}
+import { Steps } from '@astrojs/starlight/components';
+import Print from '../../../components/Print.astro';
+
+{/* Gerado por docs-site/scripts/catalogo-automacoes.mjs a partir de ui/workflow-data.js. Não edite à mão fora do trecho marcado. */}
 
 A ação é o que o workflow faz depois do gatilho: enviar uma mensagem, mudar um contato, chamar a IA, esperar. A lista abaixo segue os grupos do editor de workflows.
+
+{/* Início do trecho escrito à mão: o gerador mantém tudo até o fim do trecho. */}
+
+## Como adicionar uma ação
+
+<Steps>
+
+1. No editor do fluxo, com o gatilho escolhido, clique em **Adicionar ação**. Para pôr uma ação entre duas etapas, use o **+** na linha que as liga.
+
+   <Print src="docs/automacoes/acoes/01-adicionar-acao.d842a815.webp" alt="Fluxo com o gatilho Tag do contato e o botão Adicionar ação em destaque." />
+
+2. As ações aparecem nos mesmos grupos desta página.
+
+   <Print src="docs/automacoes/acoes/02-lista-de-acoes.f7c77062.webp" alt="Janela Adicionar ação ao fluxo com a busca no topo e o grupo Contato em destaque." />
+
+3. Digite parte do nome para filtrar. Com "alerta", por exemplo, aparece **Mostrar alerta na live**.
+
+   <Print src="docs/automacoes/acoes/03-buscar-acao.6912885b.webp" alt="Busca por alerta mostrando a ação Mostrar alerta na live em destaque." />
+
+4. Escolha a ação e preencha os campos. Em **Entrada**, clique numa variável para colocá-la no campo selecionado, e confira abaixo da mensagem um exemplo com um contato de verdade.
+
+   <Print src="docs/automacoes/acoes/04-configurar-acao.8010da14.webp" alt="Configuração de Mostrar alerta na live com a live, o título Novo aluno, a mensagem com o primeiro nome do contato e as variáveis em Entrada." />
+
+5. Feche a configuração para ver o fluxo montado e clique em **Publicar** para ele começar a rodar.
+
+   <Print src="docs/automacoes/acoes/05-publicar.59671a23.webp" alt="Fluxo com o gatilho Tag do contato ligado à ação Mostrar alerta na live e o botão Publicar em destaque." />
+
+</Steps>
+
+{/* Fim do trecho escrito à mão. */}
 
 ## Contato
 
@@ -49,8 +82,8 @@ A ação é o que o workflow faz depois do gatilho: enviar uma mensagem, mudar u
 | **Enviar arquivo no WhatsApp** | Manda uma imagem, vídeo, documento (PDF) ou áudio por um endereço https público. O arquivo fica registrado em Conversas. Disponível com o WhatsApp conectado por QR Code. |
 | **Enviar mensagem interativa no WhatsApp** | Manda botões de resposta (até 3), uma lista (até 10 opções) ou uma enquete (até 12), pelo WhatsApp conectado por QR Code. A escolha do contato chega como mensagem em Conversas e serve para o gatilho Cliente respondeu ou um Se / Senão. |
 | **Mostrar "digitando…" no WhatsApp** | Mostra "digitando…" para o contato por alguns segundos, antes da próxima mensagem do fluxo, para a conversa parecer natural. Disponível com o WhatsApp conectado por QR Code. |
-| **Enviar Direct no Instagram** | Manda uma mensagem privada pela conta profissional do Instagram conectada no Social Planner, para quem já escreveu no Direct. A Meta só aceita a resposta até 24 horas depois da última mensagem do contato. Os botões viram respostas rápidas. |
-| **Enviar mensagem no Messenger** | Manda uma mensagem pelo Messenger da página do Facebook conectada no Social Planner, para quem já escreveu para a página. A Meta só aceita a resposta até 24 horas depois da última mensagem do contato. Os botões viram respostas rápidas. |
+| **Enviar Direct no Instagram** | Manda uma mensagem privada pela conta profissional do Instagram conectada no Social Planner, para quem já escreveu no Direct. A Meta só aceita a resposta até 24 horas depois da última mensagem do contato. Os botões viram respostas rápidas. Num fluxo que começa por um comentário, a primeira mensagem vai como resposta privada a esse comentário, mesmo para quem nunca escreveu no Direct: a Meta aceita uma por comentário, em até 7 dias, só com o texto (sem os botões). |
+| **Enviar mensagem no Messenger** | Manda uma mensagem pelo Messenger da página do Facebook conectada no Social Planner, para quem já escreveu para a página. A Meta só aceita a resposta até 24 horas depois da última mensagem do contato. Os botões viram respostas rápidas. Num fluxo que começa por um comentário, a primeira mensagem vai como resposta privada a esse comentário, mesmo para quem nunca escreveu para a página: a Meta aceita uma por comentário, em até 7 dias, só com o texto (sem os botões). |
 | **Dar ou tirar pontos de fidelidade** | Soma (ou subtrai, com número negativo) pontos no programa de fidelidade. |
 | **Inscrever em sequência de e-mail** | Coloca o contato numa sequência ativa (uma vez enquanto estiver nela). |
 | **Tirar de sequência de e-mail** | Para os próximos e-mails da sequência para este contato. |
@@ -71,7 +104,7 @@ A ação é o que o workflow faz depois do gatilho: enviar uma mensagem, mudar u
 | **Remover acesso a comunidade** | Tira o contato da comunidade. Membros banidos continuam banidos. |
 | **Ajustar pontuação do lead** | Soma ou subtrai pontos da pontuação do contato (use negativo para tirar). |
 | **Criar post social** | Cria um post no Social Planner como rascunho ou agendado. Sem conta escolhida, usa as contas da fila da categoria ou todas as conectadas. |
-| **Responder comentário público** |  |
+| **Responder comentário público** | Responde no post, embaixo do comentário que começou o fluxo, e pode curtir o comentário. Com outras versões, o graao sorteia uma a cada comentário, para a mesma frase não se repetir em todos. |
 | **Enviar mensagem no chat do site** | Responde no chat do site em que o contato está conversando. Os botões aparecem embaixo da mensagem e, quando o visitante toca num, ele vai como resposta dele. |
 | **Registrar ligação** | Registra uma ligação feita ou recebida fora do Graao (no celular, por exemplo) no histórico de ligações e em Conversas. |
 | **Notificação interna** |  |
@@ -80,21 +113,6 @@ A ação é o que o workflow faz depois do gatilho: enviar uma mensagem, mudar u
 | **Ação manual: SMS** |  |
 | **Ação manual: WhatsApp** |  |
 | **Ação manual: ligação** |  |
-
-## Telefonia
-
-| Ação | Para que serve |
-| --- | --- |
-| **Ligar para o contato** | Liga primeiro para o telefone da equipe e, quando alguém atende, completa a ligação com o contato, mostrando o número do Graao. A ligação aparece em Conversas e no relatório de ligações e dispara Ligação terminou. |
-| **Deixar recado por ligação** | Liga para o contato e, quando cai na caixa postal (ou alguém atende), fala o texto ou toca o áudio e desliga. |
-| **Adicionar ao discador** | Coloca o contato na fila do discador (Conversas → Discador), para a equipe ligar em sequência. Contatos sem telefone ou em não perturbe ficam de fora. |
-| **Ligação do Voice AI** | Um agente de IA publicado liga para o contato e conversa por voz, com a base de conhecimento dele e o objetivo desta etapa. Pode transferir para a equipe, encerrar ou marcar um horário do serviço escolhido. A transcrição vai para Conversas e dispara Ligação do Voice AI terminou. Usa a OpenAI de quem salvou o fluxo. |
-| **Validar telefone** | Consulta o telefone do contato (Twilio Lookup): se o número existe e o tipo de linha. Guarda em `{{vars.telefone_status}}` (valid ou invalid) e `{{vars.telefone_tipo}}` e dispara Telefone validado. |
-| **URA: falar ou tocar** | Fala um texto ou toca um áudio para quem ligou e segue para a próxima etapa. Só funciona em fluxos que começam por Início da URA, durante a ligação. |
-| **URA: coletar dígitos** | Fala o menu e espera a pessoa digitar no teclado. Os dígitos ficam em `{{vars.nome}}`: use Se / Senão para cada opção. Sem resposta, a variável fica vazia. Só funciona em fluxos que começam por Início da URA, durante a ligação. |
-| **URA: transferir ligação** | Toca nos telefones da equipe (um por linha, todos ao mesmo tempo) e conecta quem atender. O resultado fica em `{{vars.ivr_transferencia}}` (completed, no-answer, busy). Só funciona em fluxos que começam por Início da URA, durante a ligação. |
-| **URA: gravar recado** | Fala o aviso e grava o recado depois do bipe. O recado vai para Conversas e o link fica em `{{vars.ivr_gravacao}}`. Só funciona em fluxos que começam por Início da URA, durante a ligação. |
-| **URA: desligar** | Fala uma despedida (opcional) e encerra a ligação. As etapas seguintes que não são de URA continuam. Só funciona em fluxos que começam por Início da URA, durante a ligação. |
 
 ## CRM e pagamentos
 
@@ -127,13 +145,23 @@ A ação é o que o workflow faz depois do gatilho: enviar uma mensagem, mudar u
 | **Enviar evento para o Google Analytics** | Manda um evento do contato para a sua propriedade do GA4 (Measurement Protocol), como lead gerado ou compra, com valor opcional. O contato vai só com um identificador do Graao (nada de e-mail ou telefone). Precisa do ID de medição e do segredo da API em Marketing → Rastreamento. |
 | **Enviar conversão para o Google Ads** | Registra uma conversão offline do contato numa ação de conversão da conta conectada em Marketing → Anúncios, pelo clique que trouxe o lead (gclid guardado na atribuição). Opcionalmente manda e-mail e telefone com hash (conversões otimizadas para leads), o que vale também para quem não veio de um clique. |
 | **Público personalizado da Meta** | Inclui ou tira o contato (e-mail e telefone com hash SHA-256) de um público personalizado da Meta, para anunciar para ele ou excluí-lo dos anúncios. O ID do público fica no Gerenciador de Públicos. Precisa do Meta Ads conectado em Marketing → Anúncios. |
+| **Mostrar alerta na live** | Coloca uma mensagem na tela do OBS de uma live ao vivo, como um SuperChat sem valor (não entra na arrecadação, na meta nem no ranking). Aceita variáveis, como "`{{contact.first_name}}` acabou de se inscrever!". Não precisa de contato. |
+
+## Conteúdo
+
+| Ação | Para que serve |
+| --- | --- |
+| **Pesquisar pautas do dia** | A IA pesquisa na web as notícias e discussões do dia para o perfil de conteúdo da subconta (Marketing → Conteúdo automático), dá a cada pauta uma nota de calor de 0 a 100, sempre com fonte e data, e grava a pesquisa. As pautas mais quentes viram ideias no quadro. Nada é postado. Guarda `{{vars.pesquisa_pautas}}`, `{{vars.pesquisa_melhor}}`, `{{vars.pesquisa_calor}}` e `{{vars.ideias_criadas}}`. Usa a OpenAI de quem salvou o fluxo. |
+| **Escrever posts do dia** | A IA escolhe as melhores pautas (primeiro as ideias priorizadas do quadro, depois a pesquisa do dia) e escreve os posts no tom do perfil de conteúdo e das lições: gancho, slides, legenda e fontes. Os cards vão para Texto para aprovar; nada é postado. Respeita a meta de posts por dia. Guarda `{{vars.cards_escritos}}` (os números dos cards). Usa a OpenAI de quem salvou o fluxo. |
+| **Montar arte na Prancheta** | Monta o carrossel de um card aprovado na Prancheta, num frame de carrossel com um slide de 1080 × 1350 para cada parte: texto em camadas editáveis, cores, fontes e estilo visual da marca. Imagens geradas por IA são pagas: a automação só gera com a permissão ligada no perfil de conteúdo (Arte → As automações podem gerar imagens pagas); sem ela, monta sem imagem e avisa no card. O card vai para Pronto para postar e a pessoa confere antes de mandar ao Planejador social. Guarda `{{vars.arte_link}}` e `{{vars.arte_id}}`. Usa a OpenAI de quem salvou o fluxo. |
 
 ## IA
 
 | Ação | Para que serve |
 | --- | --- |
-| **Bot de IA na conversa** | Um agente de IA publicado lê a conversa com o contato e responde à última mensagem dele, com a base de conhecimento do agente. Ele passa a conversa para a equipe quando o cliente pede uma pessoa ou quando não sabe responder, encerra quando o cliente se despede e, com um serviço escolhido, oferece horários livres e marca o escolhido. A resposta fica em `{{vars.nome}}`. |
-| **Ligar ou desligar o bot de IA** | Liga o bot de IA na conversa do contato: cada mensagem nova do cliente recebe a resposta do agente, até ele passar a conversa para a equipe, encerrar o atendimento ou ser desligado. As respostas usam a OpenAI de quem salvou este fluxo. Desligar também tira o bot da conversa. |
+| **Agente de IA** | Um agente de IA publicado conversa com o contato, com a base de conhecimento dele. Responder uma vez: responde à última mensagem e o fluxo segue. Assumir a conversa: responde cada mensagem nova e o fluxo espera; quando a conversa termina, segue pelo caminho do resultado. Usa a OpenAI de quem salvou o fluxo. |
+| **Bot de IA na conversa** | Um agente de IA publicado lê a conversa com o contato e responde à última mensagem dele, com a base de conhecimento do agente. Ele passa a conversa para a equipe quando o cliente pede uma pessoa ou quando não sabe responder, encerra quando o cliente se despede e, com um serviço escolhido, oferece horários livres e marca o escolhido. A resposta fica em `{{vars.nome}}`. Substituída por **Agente de IA**: não aparece mais em Adicionar ação e continua funcionando nos fluxos que já a usam. |
+| **Ligar ou desligar o bot de IA** | Liga o bot de IA na conversa do contato: cada mensagem nova do cliente recebe a resposta do agente, até ele passar a conversa para a equipe, encerrar o atendimento ou ser desligado. As respostas usam a OpenAI de quem salvou este fluxo. Desligar também tira o bot da conversa. Substituída por **Agente de IA**: não aparece mais em Adicionar ação e continua funcionando nos fluxos que já a usam. |
 | **Rodar agente de IA** | Manda uma mensagem para a versão publicada de um agente de IA desta subconta (com a base de conhecimento e a memória dele) e guarda a resposta em `{{vars.nome}}`. A execução aparece no histórico do agente. |
 | **Perguntar à IA** | Pede qualquer tarefa à IA com as suas palavras (escrever, reescrever, classificar, responder) e guarda o resultado em `{{vars.nome}}`. O texto de apoio vai como dado para a IA analisar, nunca como instrução. |
 | **Gerar imagem com IA** | Cria uma imagem a partir de uma descrição (OpenAI gpt-image-1) e guarda em Arquivos, com um link público em `{{vars.nome}}` para mandar por WhatsApp, e-mail ou post. Usa a OpenAI de quem salvou o fluxo. |

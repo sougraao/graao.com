@@ -1,4 +1,4 @@
-// Relatórios → Ligações (2.4): the calls of the sub-account (Twilio and "Registrar ligação"), with totals and recordings.
+// Relatórios → Ligações (2.4): the calls of the sub-account ("Registrar ligação", the manual action and the old ones kept in the history), with totals.
 import { tr } from './i18n.js';
 
 const h = x => String(x ?? '').replace(/[&<>"']/g, v => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[v]);
@@ -19,24 +19,23 @@ export function callReportView(c, { pageShell, tabs }) {
   const direction = ['inbound', 'outbound'].includes(c.callFilter) ? c.callFilter : '';
   const t = callTotals(c.s.calls, direction);
   const contacts = new Map(c.s.contacts.map(row => [row.id, row]));
-  const numbers = new Map((c.s.phone?.numbers || []).map(row => [row.id, row]));
   const when = iso => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? '' : d.toLocaleString(c.lang === 'es' ? 'es' : 'pt-BR', { dateStyle: 'short', timeStyle: 'short' }); };
   const filter = [['', 'Todas'], ['inbound', 'Recebidas'], ['outbound', 'Feitas']].map(([key, label]) =>
     `<button class="seg-btn" data-call-filter="${key}" aria-pressed="${direction === key}">${h(tr(label))}</button>`).join('');
   const metric = (label, value) => `<div class="surface metric"><span>${h(tr(label))}</span><b>${h(value)}</b></div>`;
   const rows = t.rows.slice(0, 300).map(row => {
     const [label, tone] = STATUS[row.status] || [row.status, ''];
-    const contact = contacts.get(row.contactId), number = numbers.get(row.numberId);
-    const audio = row.voicemailUrl || row.recordingUrl ? `<audio controls preload="none" src="/api/phone/recording?workspace=${encodeURIComponent(c.workspace)}&amp;call=${encodeURIComponent(row.id)}" aria-label="${h(tr('Gravação da ligação'))}"></audio>` : '—';
+    const contact = contacts.get(row.contactId);
+    const audio = row.voicemailUrl || row.recordingUrl ? `<small class="dim">${h(tr('Gravação não está mais disponível'))}</small>` : '—';
     return `<tr><td>${h(when(row.created))}</td><td>${contact ? `<button class="link" data-thread="${h(contact.id)}">${h(contact.name)}</button>` : h(row.phone || '—')}</td>
       <td>${h(tr(row.direction === 'inbound' ? 'Recebida' : 'Feita'))}</td><td><span class="badge ${tone}">${h(tr(label))}</span></td><td>${h(minutes(row.duration || 0))}</td>
-      <td>${h(number ? number.name || number.number : row.source === 'external' ? tr('Registrada') : '—')}</td><td>${audio}</td></tr>`;
+      <td>${audio}</td></tr>`;
   });
   return pageShell({
-    title: tr('Relatórios'), desc: tr('Ligações feitas e recebidas pelos números do Graao e as registradas nos fluxos.'), tabs,
+    title: tr('Relatórios'), desc: tr('Ligações registradas nos fluxos e as que ficaram no histórico da subconta.'), tabs,
     content: `<div class="seg call-filter" role="group" aria-label="${h(tr('Direção'))}">${filter}</div>
       <div class="metrics four">${metric('Ligações', t.total)}${metric('Atendidas', t.answered)}${metric('Não atendidas', t.missed)}${metric('Duração média', minutes(t.average))}</div>
-      <div class="surface table-shell"><table><thead><tr>${['Data e hora', 'Contato', 'Direção', 'Resultado', 'Duração', 'Número', 'Gravação'].map(col => `<th scope="col">${h(tr(col))}</th>`).join('')}</tr></thead>
-      <tbody>${rows.join('') || `<tr><td colspan="7" class="dim">${h(tr('Nenhuma ligação ainda. Compre um número em Configurações → Telefonia.'))}</td></tr>`}</tbody></table></div>`
+      <div class="surface table-shell"><table><thead><tr>${['Data e hora', 'Contato', 'Direção', 'Resultado', 'Duração', 'Gravação'].map(col => `<th scope="col">${h(tr(col))}</th>`).join('')}</tr></thead>
+      <tbody>${rows.join('') || `<tr><td colspan="6" class="dim">${h(tr('Nenhuma ligação ainda. Use a ação Registrar ligação nos fluxos para guardar as ligações aqui.'))}</td></tr>`}</tbody></table></div>`
   });
 }

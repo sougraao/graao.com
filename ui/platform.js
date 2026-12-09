@@ -11,8 +11,6 @@ const SETUP = {
   cloudflare: 'CLOUDFLARE_API_TOKEN',
   hostinger: 'HOSTINGER_API_TOKEN',
   wuzapi: 'WUZAPI_BASE_URL e WUZAPI_ADMIN_TOKEN',
-  twilio: 'TWILIO_ACCOUNT_SID e TWILIO_AUTH_TOKEN (só se o graao usar a telefonia)',
-  openai: 'OPENAI_ADMIN_KEY (gasto do mês da conta do graao; as agências usam chaves próprias)',
   resend: 'RESEND_API_KEY com acesso total',
   meta: 'META_APP_ID e META_APP_SECRET'
 };
@@ -47,14 +45,20 @@ function card(service, h) {
   const plan = PLAN_NAMES[service.plan] || service.plan || '';
   const link = service.link ? `<a class="pf-link" href="${h(service.link)}" target="_blank" rel="noopener">Painel ↗</a>` : '';
   let body;
-  if (service.status === 'not-configured') {
-    body = `<p class="pf-empty"><b>Não conectado.</b> Configure ${h(SETUP[service.service] || 'as variáveis do serviço')}. O passo a passo está em docs/plataforma-limites.md.</p>`;
-  } else if (service.status === 'error') {
+  if (service.status === 'error') {
     body = `<p class="pf-error"><b>Não consegui ler os dados:</b> ${h(service.error || 'erro desconhecido')}${service.service === 'supabase' ? '. Confira se a função go_platform_usage foi criada no SQL Editor.' : ''}</p>`;
   } else {
     body = service.metrics.map(metric => metricRow(metric, h)).join('') || '<p class="pf-empty">Sem métricas.</p>';
   }
   return `<article class="surface pf-card ${h(service.status)}" data-service="${h(service.service)}"><header class="pf-card-head"><div><h2>${h(service.name)}</h2>${plan ? `<span class="pf-plan">${h(plan)}</span>` : ''}</div>${link}</header>${body}</article>`;
+}
+
+/** Serviços ainda sem chave no servidor: uma linha cada, em vez de um cartão vazio no meio dos números. */
+function pendingList(services, h, tr) {
+  if (!services.length) return '';
+  const rows = services.map(service => `<li data-service="${h(service.service)}"><div><b>${h(service.name)}</b><span>Configure ${h(SETUP[service.service] || 'as variáveis do serviço')}</span></div>${service.link ? `<a class="pf-link" href="${h(service.link)}" target="_blank" rel="noopener">Painel ↗</a>` : ''}</li>`).join('');
+  return `<section class="surface padded pf-pending"><h2>${h(tr('Ainda não conectados'))}</h2>
+    <p class="pf-detail">${h(tr('Sem a chave no servidor, estes serviços não são conferidos nem avisam. O passo a passo está em docs/plataforma-limites.md.'))}</p><ul>${rows}</ul></section>`;
 }
 
 /** A faixa de aviso (página Plataforma e painel da agência). Vazia quando nada está em 80% ou mais. */
@@ -76,16 +80,18 @@ export function platformPage(view, { h, tr = x => x }) {
     ? `<div class="surface padded pf-banner warn" role="alert"><div><b>${h(tr('Nenhum canal de alerta ativo'))}</b><span>${h(tr(noChannelText))}</span></div></div>` : '';
   const plans = view.settings.plans || {};
   const option = (value, current) => `<option value="${value}" ${current === value ? 'selected' : ''}>${PLAN_NAMES[value]}</option>`;
+  const connected = view.services.filter(service => service.status !== 'not-configured');
+  const pending = view.services.filter(service => service.status === 'not-configured');
   return `<div class="page pf">
     <header class="page-head"><div><h1>${h(tr('Plataforma'))}</h1><p>${h(tr('Planos, uso e limites dos serviços que mantêm o graao no ar. Conferido de hora em hora.'))}</p></div>
       <div class="head-actions"><span class="pf-checked">${h(tr('Última conferência'))}: ${h(checked)}</span><button class="secondary" data-ag="pf-check">${h(tr('Conferir agora'))}</button></div></header>
     ${platformBanner(view, { h, tr, link: false })}${noChannel}
-    <div class="pf-grid">${view.services.map(service => card(service, h)).join('')}</div>
+    ${connected.length ? `<div class="pf-grid">${connected.map(service => card(service, h)).join('')}</div>` : ''}
+    ${pendingList(pending, h, tr)}
     <p class="pf-unmonitored">${h(tr('Sem acompanhamento automático'))}: ${view.unmonitored.map(item => `<a href="${h(item.url)}" target="_blank" rel="noopener">${h(item.name)} ↗</a>`).join(' · ')}</p>
     <section class="surface padded pf-settings"><h2>${h(tr('Alertas e planos'))}</h2>
       <form data-ag-form="pf-settings" class="field-grid">
         <label>${h(tr('E-mail para alertas'))}<input name="alertEmail" type="email" maxlength="200" value="${h(view.settings.alertEmail)}" placeholder="voce@empresa.com"></label>
-        <label>${h(tr('Saldo mínimo do Twilio (US$)'))}<input name="twilioMinUsd" type="number" min="0" max="10000" step="1" value="${h(view.settings.twilioMinUsd)}"></label>
         <label>${h(tr('Plano do Supabase'))}<select name="supabase">${option('free', plans.supabase || 'free')}${option('pro', plans.supabase)}</select></label>
         <label>${h(tr('Plano da Vercel (se a API não informar)'))}<select name="vercel">${option('hobby', plans.vercel || 'hobby')}${option('pro', plans.vercel)}</select></label>
         <div class="pf-actions"><button class="primary">${h(tr('Salvar'))}</button><p class="form-status" role="status"></p></div>

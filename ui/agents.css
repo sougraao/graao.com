@@ -409,3 +409,5 @@ a.kb-card:hover, .kb-card:has(.kb-card-link:hover) { border-color: var(--g-brand
 .builder-log .bui-chat-bubble { background: var(--g-surface, #fff); box-shadow: 0 0 0 1px var(--g-line, #e2e5ea); }
 /* O textarea do PromptBar não herda o visual antigo do compositor. */
 .ags-composer.has-prompt textarea.bui-prompt-input { display: block; width: auto; min-height: 28px; max-height: 100px; padding: 5px 4px !important; border-radius: 0 !important; background: transparent !important; box-shadow: none !important; line-height: 18px; }
+.ags-usage { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.ags-usage a { display: inline-flex; align-items: center; gap: 6px; }

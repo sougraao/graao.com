@@ -65,7 +65,7 @@ test('Root is the public home page, /login is the Google login and the platform 
     assert.equal(res.status, 200);
     const html = await res.text();
     assert.match(html, /<div id="app">/);
-    assert.match(html, /src="\/app\.js"/);
+    assert.match(html, /src="\/app\.js(\?v=[0-9a-f]+)?"/);
   }
 });
 
@@ -217,6 +217,11 @@ test('Google accounts open empty agencies and existing agency permissions still 
   assert.deepEqual(memberState.workspaces.map(w => w.id).sort(), ['demo', secondAccountId].sort());
   assert.equal((await fetch(base + '/api/state?workspace=' + secondAccountId, { headers: memberHeaders })).status, 200);
   assert.equal((await fetch(base + '/api/agency', { headers: memberHeaders })).status, 403);
+  // A tela de login pede #agency/dashboard para todo mundo: quem não abre a agência vai para as próprias subcontas.
+  assert.equal((await oauthLogin(base, 'bob-oauth', '/app#agency/dashboard')).headers.get('location'), '/app');
+  assert.equal((await oauthLogin(base, 'bob-oauth', '/app?workspace=demo#agency/settings/users')).headers.get('location'), '/app?workspace=demo');
+  assert.equal((await oauthLogin(base, 'bob-oauth', '/app#conversations')).headers.get('location'), '/app#conversations');
+  assert.equal((await oauthLogin(base, 'owner-oauth', '/app#agency/dashboard')).headers.get('location'), '/app#agency/dashboard');
 
   const child = await post(base, '/api/workspaces', { name: 'Cliente Alice' }, headers);
   assert.equal(child.status, 201);

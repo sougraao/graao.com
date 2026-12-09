@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { blank, execute } from '../model.mjs';
 import { blankAgency, executeAgency } from '../agency-model.mjs';
 import { checkAiBudget, recordAiUsage } from '../ai-model.mjs';
-import { addTopup, paidTopup, pricingFor, setPricing, walletAdjust, walletSummary } from '../wallet-model.mjs';
+import { addTopup, paidTopup, pricingFor, setPricing, walletAdjust, walletCharge, walletSummary } from '../wallet-model.mjs';
 import { emailResults } from '../email-campaign-model.mjs';
 import { makeServer } from '../server.mjs';
 import { signBody } from '../abacatepay.mjs';
@@ -12,19 +12,42 @@ import { saveFiscal } from './helpers/fiscal.mjs';
 const agencyWith = () => {
   const agency = blankAgency();
   executeAgency(agency, { type: 'saas-rebilling', data: { ...agency.saas.rebilling, ai: 2, email: 3, whatsapp: 1.5, cost_ai: 6, cost_email: 1, cost_whatsapp: 0.1, lowBalance: 10 } }, { accountIds: ['demo'] });
-  executeAgency(agency, { type: 'rebill-account', id: 'demo', data: { products: ['ai', 'email', 'whatsapp', 'phone'] } }, { accountIds: ['demo'] });
+  executeAgency(agency, { type: 'rebill-account', id: 'demo', data: { products: ['ai', 'email', 'whatsapp'] } }, { accountIds: ['demo'] });
   return agency;
 };
 
 test('Agency prices: unit cost and markup per product, rebilled sub-accounts only', () => {
   const agency = agencyWith();
-  assert.deepEqual(agency.saas.rebill.demo, ['ai', 'email', 'whatsapp', 'phone'], 'only products with metered usage (calls are metered by minute)');
+  assert.deepEqual(agency.saas.rebill.demo, ['ai', 'email', 'whatsapp'], 'only products with metered usage');
   assert.throws(() => executeAgency(agency, { type: 'rebill-account', id: 'other', data: { products: ['ai'] } }, { accountIds: ['demo'] }), /Sub-account/);
   assert.throws(() => executeAgency(agency, { type: 'saas-rebilling', data: { ...agency.saas.rebilling, cost_ai: -1 } }, { accountIds: ['demo'] }), /custo/i);
   const { pricing, lowAt } = pricingFor(agency, 'demo');
-  assert.deepEqual(pricing, { ai: { unit: 6, markup: 2 }, email: { unit: 0.001, markup: 3 }, whatsapp: { unit: 0.1, markup: 1.5 }, phone: { unit: 0.12, markup: 1 } });
+  assert.deepEqual(pricing, { ai: { unit: 6, markup: 2 }, email: { unit: 0.001, markup: 3 }, whatsapp: { unit: 0.1, markup: 1.5 } });
   assert.equal(lowAt, 10);
   assert.deepEqual(pricingFor(agency, 'nobody').pricing, {});
+});
+
+// Cada linha de consumo leva o dia da subconta (fuso dela). O resumo do mês usava o mês em UTC: das 21h do último dia
+// do mês em diante (São Paulo), procurava o mês seguinte e mostrava o consumo do mês zerado.
+test('The month of the summary is the one of the sub-account, like the day of each usage line', t => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-01T01:00:00Z') }); // 30/11, 22h em São Paulo
+  const s = blank();
+  setPricing(s, pricingFor(agencyWith(), 'demo'));
+  assert.equal(walletCharge(s, 'whatsapp', 1), 0.15);
+  assert.equal(s.wallet.entries[0].day, '2026-11-30');
+  assert.equal(walletSummary(s).month.amount, 0.15);
+  assert.equal(walletSummary(s, '2026-11').month.amount, 0.15, 'an explicit month is kept');
+  s.profile.timezone = 'UTC';
+  assert.equal(walletSummary(s).month.amount, 0, 'in UTC it is already December');
+});
+
+test('Configurações → Carteira shows the spending of the month of the sub-account', async t => {
+  const { walletScreen } = await import('../ui/wallet.js');
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-01T01:00:00Z') }); // 30/11, 22h em São Paulo
+  const s = blank();
+  setPricing(s, pricingFor(agencyWith(), 'demo'));
+  walletCharge(s, 'whatsapp', 1);
+  assert.match(walletScreen({ s }, ''), /Gasto neste mês<\/span><b>R\$\s0,15<\/b>/);
 });
 
 test('Usage is charged with the markup; AI stops at zero, sends go negative; a paid recharge counts once', () => {

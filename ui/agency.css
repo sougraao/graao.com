@@ -1,5 +1,5 @@
 /* Agency view and the agency hooks shown inside sub-accounts. */
-.ag-logo{width:36px;height:36px;object-fit:cover;border-radius:var(--r-control);background:#fff;flex:none}
+.ag-logo{width:36px;height:36px;object-fit:contain;border-radius:var(--r-control);background:#fff;flex:none}
 .side-tools .agency-switch{height:30px;background:#1b2534;color:#fff;border-color:#566377}
 .ag-shell .side-tools .location{height:38px}
 dialog.ag-wide{width:min(760px,calc(100vw - 24px))}
@@ -13,6 +13,8 @@ dialog.ag-wide{width:min(760px,calc(100vw - 24px))}
 .ag-domain-status{display:grid;gap:6px;margin-top:6px}
 .ag-domain-status:empty{display:none}
 .ag-domain-status .table-shell{display:block;overflow-x:auto;margin-top:4px}
+/* A tabela de registros cabe na coluna do campo: o valor do TXT quebra em linhas em vez de passar da borda e sumir. */
+.ag-domain-status .table-shell table{min-width:0}
 .ag-domain-status code{word-break:break-all;user-select:all}
 .ag-domain-status td:nth-child(-n+2) code,.ag-domain-status td:first-child{white-space:nowrap;word-break:normal}
 .ag-two{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:12px;margin-bottom:17px}
@@ -72,7 +74,7 @@ dialog.ag-wide{width:min(760px,calc(100vw - 24px))}
 .ag-code{background:#101828;color:#e4e7ec;border-radius:var(--r-control);padding:12px;overflow:auto;font-size:12.5px;margin:8px 0 0}
 .ag-lab{align-items:flex-start}
 .ag-logo-preview{display:grid;place-items:center;flex:none;width:72px;height:72px;overflow:hidden;border:1px solid var(--g-line,var(--line));border-radius:var(--r-control);background:var(--g-surface-2);color:var(--g-faint)}
-.ag-logo-preview img{width:100%;height:100%;object-fit:cover}
+.ag-logo-preview:has(img){width:auto;min-width:72px;padding:8px}.ag-logo-preview img{display:block;width:auto;height:56px;max-width:224px;object-fit:contain}
 .ag-color-picker{position:relative;display:grid;align-content:start;gap:5px;min-width:0}
 .ag-color-fields{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px;align-items:stretch}
 .ag-color-picker .ag-color-trigger{min-height:36px;padding:5px 9px;display:flex;align-items:center;gap:9px}
@@ -133,9 +135,6 @@ label.ag-sw{position:relative;display:inline-flex;width:38px;height:22px;flex:no
 .ag-waha-qr-frame{padding:14px;border-radius:var(--r-card);background:#ffffff;border:1px solid #e2e5ea;box-shadow:0 2px 12px rgba(15,19,26,.08)}
 .ag-waha-qr-frame img{display:block;width:220px;height:220px;object-fit:contain}
 .ag-waha-code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:22px;font-weight:750;letter-spacing:.14em;padding:12px 16px;border-radius:var(--r-control);border:1px dashed var(--g-brand-line,var(--line));background:var(--g-brand-surface, #fff0e6);color:var(--g-ink);text-align:center}
-.ag-wa-details{margin-top:12px;padding-top:12px;border-top:1px solid var(--g-line,var(--line))}
-.ag-wa-details>summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--g-muted,var(--muted));user-select:none}
-.ag-wa-details[open]>summary{margin-bottom:12px}
 .sub-wa-card{display:grid;justify-items:center;gap:12px;text-align:center;max-width:560px;margin:0 auto;padding:28px 24px}
 .sub-wa-card p{max-width:440px;margin:0}
 .sub-wa-steps{margin:0;padding-left:18px;text-align:left;display:grid;gap:4px;font-size:13.5px;color:var(--g-ink-2,var(--muted))}
@@ -172,6 +171,7 @@ label.ag-sw{position:relative;display:inline-flex;width:38px;height:22px;flex:no
 .dk-logo{max-height:28px;max-width:140px;object-fit:contain}.dk-mark{width:32px;height:32px;border-radius:var(--r-control)}.dk-card small{opacity:.8}
 .dk-button{background:var(--btn);color:var(--btn-fg);border-radius:var(--r-control);padding:7px 10px;text-align:center;font-size:13px;font-weight:600}
 .dk-status{display:grid;gap:8px}.dk-steps{margin:0;padding-left:18px;display:grid;gap:4px}
+.dk-domain{display:grid;gap:6px;align-content:start}.dk-domain p{margin:0}.dk-domain-label{font-size:13px;font-weight:600}
 @media (max-width:980px){.dk-layout{grid-template-columns:1fr}.dk-aside{position:static}}
 .dk-presets .dk-preset{display:inline-flex;width:auto;gap:0}
 /* Central de IA → Painel de uso: one column per day, 7 to 90 of them */
@@ -274,8 +274,8 @@ label.ag-sw{position:relative;display:inline-flex;width:38px;height:22px;flex:no
 .ag-shell .phone-country-wrap .g-select-value{white-space:nowrap}
 
 .ag-company-colors{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
-.ag-company-logo{display:flex;align-items:flex-start;gap:14px;min-width:0}
-.ag-company-logo>div{display:grid;grid-template-columns:minmax(0,1fr);flex:1;gap:6px;min-width:0}
+.ag-company-logo{display:flex;flex-wrap:wrap;align-items:flex-start;gap:14px;min-width:0}
+.ag-company-logo>div{display:grid;grid-template-columns:minmax(0,1fr);flex:1 1 160px;gap:6px;min-width:0}
 .ag-company-logo input[type=file]{width:100%;min-width:0}
 @media(max-width:640px){.ag-company-colors{grid-template-columns:minmax(0,1fr)}}
 
@@ -312,6 +312,13 @@ label.ag-sw{position:relative;display:inline-flex;width:38px;height:22px;flex:no
 .pf-banner span{font-size:13px;color:var(--g-dim);overflow-wrap:anywhere}
 .pf-checked{font-size:13px;color:var(--g-dim)}
 .pf-unmonitored{font-size:13px;color:var(--g-dim);margin:0 0 16px}
+.pf-pending{margin:16px 0}
+.pf-pending h2{margin:0 0 4px;font-size:16px}
+.pf-pending ul{list-style:none;margin:10px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(340px,100%),1fr));column-gap:28px}
+.pf-pending li{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px solid var(--g-line);min-width:0}
+.pf-pending li>div{display:flex;flex-direction:column;gap:2px;min-width:0}
+.pf-pending li b{font-size:14px}
+.pf-pending li span{font-size:12px;color:var(--g-dim);overflow-wrap:anywhere}
 .pf-settings h2{margin-top:0}
 .pf-actions{display:flex;align-items:center;gap:12px;grid-column:1/-1}
 .pf-push{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:14px}
@@ -336,3 +343,8 @@ label.ag-sw{position:relative;display:inline-flex;width:38px;height:22px;flex:no
 .ag-logo-display .choice:has(input:focus-visible){outline:2px solid var(--g-brand);outline-offset:2px}
 .ag-logo-display small{grid-column:1/-1}
 @media (max-width:640px){.ag-logo-display{grid-template-columns:1fr}}
+/* Opção travada no usuário (ex.: Chat com IA, que só o dono libera): o aviso vai na linha de baixo. */
+label.check:has(.ag-check-note){display:grid;grid-template-columns:auto 1fr;column-gap:7px;row-gap:2px;align-items:center;cursor:not-allowed}
+.ag-check-note{grid-column:2;font-weight:500}
+/* Janela longa: só o corpo rola; cabeçalho e rodapé (Cancelar/Salvar) ficam sempre à vista */
+dialog.ag-dialog[open]:has(>form>footer){display:flex;flex-direction:column}dialog.ag-dialog>form{display:flex;flex-direction:column;flex:1 1 auto;min-height:0}dialog.ag-dialog>form>.modal-body{flex:1 1 auto;min-height:0;overflow:auto}dialog.ag-dialog>:is(header,form>footer){flex:none}

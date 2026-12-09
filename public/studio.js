@@ -1,4 +1,5 @@
 import { icon } from './icons.js';
+import { clientOrigin } from './app-link.js';
 import { h, utabs } from './screens.js';
 import { studioTemplates, studioThemes } from './studio-data.js';
 import { blockGroups, blockHtml, cleanImage, cleanLink, cleanVideo, sectionBlocks } from './studio-blocks.js';
@@ -122,7 +123,7 @@ function publishPanel(c, project, doc) {
   return `<div class="sx-publish"><p>${doc.published ? `<span class="badge green">Publicado</span> ${fmt(doc.published.at)}` : '<span class="badge">Rascunho</span>'}${stale ? ' <span class="badge gold">Alterações pendentes</span>' : ''}</p>
     <div class="inline-gap">${doc.published ? `<button class="primary" data-studio-publish="on" ${stale ? '' : 'disabled'}>Atualizar site</button><button class="secondary" data-studio-publish="off">Despublicar</button>`
       : '<button class="primary" data-studio-publish="on">Publicar</button>'}</div>
-    ${doc.published ? `<label class="sx-live">Endereço do site<span><input readonly value="${h(location.origin + live)}" aria-label="Endereço do site"><a class="secondary" href="${live}" target="_blank" rel="noopener">${icon('external',14)} Abrir</a></span></label>` : ''}
+    ${doc.published ? `<label class="sx-live">Endereço do site<span><input readonly value="${h(clientOrigin(c) + live)}" aria-label="Endereço do site"><a class="secondary" href="${live}" target="_blank" rel="noopener">${icon('external',14)} Abrir</a></span></label>` : ''}
     <p><b>${leads}</b> lead${leads === 1 ? '' : 's'} deste site. ${project.formId ? '<a class="text-link" href="#sites/submissions">Ver envios</a>' : 'Ao publicar, um formulário em Sites passa a receber os leads.'}</p>
     <p class="dim">Os envios do formulário criam contatos e acionam os fluxos com o gatilho “Formulário enviado”.</p></div>`;
 }

@@ -15,7 +15,7 @@ import { NEXT_ROUTE } from './next-route.mjs';
 
 export function createSocialRoutes(deps) {
   const {
-    store, auth, localAccess, redirectToR2, ready, root, error, spaceId, privateSpace, stamp, socialFilePath, socialInvitePath, socialApprovePath, accountIsActive, approvalView, brandVoiceOf, callbackPath, change, content, fileBytes, inviteAttach, meteredAI, openAI, payload, publicAccountPolicy, publicBase, routeMetaAccounts, runAllSocial, runSocial, socialActor, socialPopup, socialRow, socialSecrets, startSocialOAuth, validateApproval, validateInvite, whatsapp, workspaceAccess
+    store, auth, localAccess, redirectToR2, ready, root, error, spaceId, privateSpace, stamp, socialFilePath, socialInvitePath, socialApprovePath, accountIsActive, approvalView, brandVoiceOf, callbackPath, change, content, fileBytes, inviteAttach, meteredAI, openAI, payload, publicAccountPolicy, publicBase, clientBase = req => publicBase(req), routeMetaAccounts, runAllSocial, runSocial, socialActor, socialPopup, socialRow, socialSecrets, startSocialOAuth, validateApproval, validateInvite, whatsapp, workspaceAccess
   } = deps;
   return async function socialRoute({ req, res, p, method, url, id, json, send }) {
     if (p === '/api/social/cron' && (method === 'GET' || method === 'POST')) {
@@ -195,7 +195,7 @@ export function createSocialRoutes(deps) {
             expires = Date.now() + hours * 3_600_000;
             await socialSecrets(id, row => { row.approval = { hash: hash(token), expires }; });
           }
-          const approvalUrl = token ? `${publicBase(req)}/aprovar/${id}#${token}` : input.url;
+          const approvalUrl = token ? `${await clientBase(req, id)}/aprovar/${id}#${token}` : input.url;
           const state = await store.load(id);
           const pending = state.socialPosts.filter(p => p.status === 'in_review').length;
           const brand = state.profile?.name || '';
@@ -218,7 +218,7 @@ export function createSocialRoutes(deps) {
         if (input.action !== 'create' || ![24, 72, 168, 720].includes(input.hours)) throw error('Escolha um prazo para o link de aprovação.',400);
         const token = (uid() + uid()).replaceAll('-', ''), expires = Date.now() + input.hours * 3_600_000;
         await socialSecrets(id, row => { row.approval = { hash: hash(token), expires }; });
-        return json({ url: `${publicBase(req)}/aprovar/${id}#${token}`, expires });
+        return json({ url: `${await clientBase(req, id)}/aprovar/${id}#${token}`, expires });
       }
       if (op === 'ai') {
         captionRequest(input);

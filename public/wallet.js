@@ -3,6 +3,7 @@
 import { icon } from './icons.js';
 import { h, pageShell } from './screens.js';
 import { walletProducts } from './agency-data.js';
+import { localDay } from './invoice-data.js';
 
 const brl = n => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(n || 0);
 const fine = n => n >= 1 ? brl(n) : `R$ ${(n || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 4 })}`;
@@ -25,7 +26,7 @@ export function walletScreen(c, tabs) {
   const products = Object.keys(w.pricing || {});
   const shell = content => pageShell({ title: 'Configurações', desc: 'Gerencie o workspace ativo.', tabs, content });
   if (!products.length) return shell(`<section class="surface padded"><h2>Carteira de créditos</h2><p class="dim">Esta subconta não tem carteira de créditos. Quando a agência revender IA, e-mails ou WhatsApp para esta conta, o saldo, os preços e o extrato aparecem aqui.</p></section>`);
-  const month = new Date().toISOString().slice(0, 7);
+  const month = localDay(Date.now(), c.s.profile?.timezone).slice(0, 7); // o calendário do `day` de cada linha de consumo
   const spent = (w.entries || []).filter(e => e.kind === 'usage' && e.day?.startsWith(month)).reduce((t, e) => t + e.amount, 0);
   const low = w.balance < (w.lowAt ?? 20);
   const pending = (w.topups || []).filter(t => t.status === 'PENDING').slice(0, 3);

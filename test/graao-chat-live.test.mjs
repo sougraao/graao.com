@@ -102,7 +102,8 @@ test('modelo ao vivo: transmite resposta e raciocínio, sem ferramentas externas
 
   assert.equal(aiCalls.length, 1);
   assert.equal(aiCalls[0].model, 'modelo-teste');
-  assert.equal(aiCalls[0].tools, undefined, 'o chat não oferece ferramentas externas ao modelo');
+  // Só as ferramentas da Produção (spec 4.1): nenhuma ferramenta externa.
+  assert.deepEqual(aiCalls[0].tools.map(tool => tool.function.name), ['ver_producao_do_cliente', 'criar_demanda'], 'o chat não oferece ferramentas externas ao modelo');
   assert.doesNotMatch(JSON.stringify(aiCalls[0].messages), /Treg|procurar_negocios/);
 });
 

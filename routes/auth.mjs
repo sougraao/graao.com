@@ -28,8 +28,11 @@ export function createAuthRoutes(deps) {
     const context = await accessContext(req, profile, { gate: false }).catch(e => { if (['SIGNUP_CLOSED', 'NOT_INVITED', 'INVITE_PENDING'].includes(e.code)) return null; throw e; });
     if (!context) return { next: '/app', agency: '' };
     const { agency, who } = context;
+    // A tela de entrada pede #agency/dashboard para todo mundo; quem não abre a agência (Admin e Usuário da conta)
+    // entra pelas próprias subcontas em vez de parar em "Visão da agência indisponível".
+    const reachable = who.agency ? next : next.replace(/#agency(?:\/.*)?$/, '');
     return {
-      next: who.owner && who.agencyId !== AGENCY_ID && !/[?#]/.test(next) ? '/app#agency/dashboard' : next,
+      next: who.owner && who.agencyId !== AGENCY_ID && !/[?#]/.test(next) ? '/app#agency/dashboard' : reachable,
       agency: agency.company?.name || ''
     };
   }

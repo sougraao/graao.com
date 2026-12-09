@@ -1,0 +1,75 @@
+---
+title: Usar ou desativar o guia de configuração da subconta
+description: Veja como usar, desativar ou reativar o Launchpad e como personalizar a página inicial da subconta.
+sidebar:
+  order: 2.5
+  badge: { text: Novo, variant: tip }
+---
+
+import { Steps, Aside, CardGrid, LinkCard } from '@astrojs/starlight/components';
+import Print from '../../../components/Print.astro';
+import Requisitos from '../../../components/Requisitos.astro';
+
+Toda subconta nova abre no **Launchpad**, o guia de configuração: uma lista de tarefas, como criar o primeiro contato, conectar o WhatsApp e montar o primeiro funil, com o progresso de cada uma. Quando a subconta já está pronta, ou o cliente prefere ir direto ao trabalho, você desativa o guia e ele sai do menu.
+
+<Requisitos permissao="Usuário com acesso a Configurações na subconta" />
+
+## Usar o guia
+
+O guia acompanha sozinho o que já foi salvo na subconta. Clique em **Começar** numa tarefa para abrir a tela certa e, ao voltar, a tarefa aparece como concluída. O progresso fica salvo na subconta, então todos os usuários dela veem o mesmo andamento.
+
+## Desativar o guia
+
+<Steps>
+
+1. Abra **Launchpad** no menu da subconta e clique em **Desativar guia**, no topo da tela.
+
+   <Print src="docs/comece-aqui/guia-de-configuracao/01-guia-de-configuracao.2f339556.webp" alt="Tela Guia de configuração da subconta com o botão Desativar guia em destaque, ao lado de Ir para o workspace." />
+
+2. Confira o aviso e clique em **Desativar guia** de novo para confirmar.
+
+   <Print src="docs/comece-aqui/guia-de-configuracao/02-confirmar.b0291869.webp" alt="Janela Desativar o guia de configuração, explicando que o Launchpad sai do menu de todos os usuários e como reativar." />
+
+3. A subconta abre no **Painel de controle**, e o Launchpad sai do menu de todos os usuários dela.
+
+   <Print src="docs/comece-aqui/guia-de-configuracao/03-painel-sem-guia.00097b8e.webp" alt="Painel de controle da subconta com o menu Principal começando em Painel de controle, sem o Launchpad." />
+
+</Steps>
+
+<Aside type="note">Desativar não apaga nada. As tarefas e o progresso continuam salvos e voltam como estavam quando você reativa o guia.</Aside>
+
+## Reativar o guia
+
+<Steps>
+
+1. Abra **Configurações** na subconta e fique na aba **Perfil da empresa**.
+
+2. No quadro **Guia de configuração**, ligue **Mostrar o guia no menu**. O Launchpad volta ao menu na hora.
+
+   <Print src="docs/comece-aqui/guia-de-configuracao/04-reativar.99e5b8ae.webp" alt="Configurações, aba Perfil da empresa, com o quadro Guia de configuração e o interruptor Mostrar o guia no menu em destaque." />
+
+</Steps>
+
+## Personalizar o menu e a página inicial
+
+Na barra lateral da subconta, arraste o item para a posição desejada. No celular, comece o arraste pelo ícone do item. A linha indica onde o item vai ficar quando você soltar. A ordem é salva automaticamente ao soltar.
+
+Da próxima vez que você entrar na subconta, o graao abre o primeiro item disponível na sua lista. A preferência vale para o seu usuário naquela subconta. Ao abrir um link direto para um módulo, você vai para a tela do link.
+
+## Perguntas frequentes
+
+**Desativar o guia vale só para mim?**
+Não. Vale para a subconta toda: o Launchpad sai do menu de todos os usuários dela, em qualquer aparelho. Por isso só quem tem acesso a **Configurações** na subconta vê o botão **Desativar guia**.
+
+**E se alguém abrir um link antigo do Launchpad?**
+Se o guia estiver desativado, o graao abre o primeiro menu disponível na ordem da pessoa.
+
+**O menu lateral pode ficar sempre recolhido?**
+Pode. Clique no botão de recolher ou expandir, no topo do menu. O navegador guarda a última escolha: uma para a visão da agência e outra para as subcontas. No celular o menu abre sempre recolhido, para não cobrir a tela.
+
+## Veja também
+
+<CardGrid>
+  <LinkCard title="Primeiros passos da agência" href="/comece-aqui/primeiros-passos/" />
+  <LinkCard title="Criar uma subconta" href="/agencia/criar-subconta/" />
+</CardGrid>
