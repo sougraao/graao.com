@@ -10307,5 +10307,14 @@ export default {
   "O AbacatePay ainda não tem assinatura para este link.": "AbacatePay todavía no tiene suscripción para este enlace.",
   "O AbacatePay confirmou o estado atual.": "AbacatePay confirmó el estado actual.",
   "Celular liberado. Ele já pode confirmar outra conta.": "Celular liberado. Ya puede confirmar otra cuenta.",
-  "Esse celular não estava preso a esta agência.": "Ese celular no estaba vinculado a esta agencia."
+  "Esse celular não estava preso a esta agência.": "Ese celular no estaba vinculado a esta agencia.",
+  "Sob medida": "A medida",
+  "App de celular": "App de celular",
+  "O app da agência e dos clientes, com a sua marca.": "La app de la agencia y de los clientes, con su marca.",
+  "App desktop": "App de escritorio",
+  "O app para Windows e Mac, com a sua marca.": "La app para Windows y Mac, con su marca.",
+  "O app desktop com a sua marca está no plano Growth.": "La app de escritorio con su marca está en el plan Growth.",
+  "O app de celular com a sua marca está no plano Growth.": "La app de celular con su marca está en el plan Growth.",
+  "O repasse de consumo com margem está no plano Growth.": "El traslado de consumo con margen está en el plan Growth.",
+  "Os planos e os limites estão em Plano e cobrança. Trocar de plano não apaga nada.": "Los planes y los límites están en Plan y cobro. Cambiar de plan no borra nada."
 };

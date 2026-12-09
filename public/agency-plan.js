@@ -1,7 +1,7 @@
 // Telas do plano da agência (desenho 2026-11-30, seções 5.2 e 5.5): a escolha do plano no portão, a espera pela
 // confirmação do AbacatePay, a página Plano e cobrança e as faixas do topo. Só monta HTML: quem chama faz as consultas.
 // `view` é a resposta de GET /api/billing/agency (publicBilling com fit, pending e payments).
-import { agencyPlans, planLimits, planName } from './agency-data.js';
+import { agencyPlans, planFeatureText, planLimits, planName } from './agency-data.js';
 
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const DAY = 86400000;
@@ -204,4 +204,23 @@ export function planBanner(billing, { link = '#agency/settings/billing' } = {}) 
     return `<div class="ag-banner warn" role="status"><b>${esc(when)}</b><span>${esc(text)}</span>${legacy ? go('Escolher plano') : ''}</div>`;
   }
   return '';
+}
+
+// ---- Selos nos recursos travados pelo plano ------------------------------------------------------
+// O servidor recusa com 403 PLAN_LIMIT; a tela troca o botão de criar ou ligar pelo selo do plano que libera.
+const CUSTOM_PLAN_URL = 'https://graao.com/#planos';
+/** Selo do plano que libera e o botão Mudar de plano (ou Fale com a gente, acima do Agency Pro); '' sem `needs`. */
+export function planLock(needs, { link = '#agency/settings/billing' } = {}) {
+  if (!needs) return '';
+  if (needs === 'Enterprise') {
+    return `<span class="ag-plan-lock"><span class="badge pink">Sob medida</span><a class="secondary" href="${CUSTOM_PLAN_URL}" target="_blank" rel="noopener">Fale com a gente</a></span>`;
+  }
+  return `<span class="ag-plan-lock"><span class="badge pink" title="Disponível no plano ${esc(needs)}">${esc(needs)}</span><a class="secondary" href="${esc(link)}">Mudar de plano</a></span>`;
+}
+/** A página de um recurso que o plano não libera (apps com a marca, repasse): o que é, o plano e o botão. */
+export function planLockCard(feature, needs) {
+  if (!needs) return '';
+  const what = planFeatureText[feature] || 'Este recurso';
+  const where = needs === 'Enterprise' ? 'num plano sob medida' : `no plano ${needs}`;
+  return `<section class="surface padded ag-plan-card" role="status"><h2>${esc(`${what} está ${where}.`)}</h2><p class="dim">Os planos e os limites estão em Plano e cobrança. Trocar de plano não apaga nada.</p>${planLock(needs)}</section>`;
 }

@@ -1,7 +1,7 @@
 // Estado da agência perante o graao: celular confirmado, teste, plano pago, bloqueio.
 // Puro: o servidor decide quando gravar; aqui só as regras.
 export const TRIAL_DAYS = 15;
-import { planLimits, planName } from './ui/agency-data.js';
+import { planCounted, planFeatureText, planLimits, planName, planNeeds } from './ui/agency-data.js';
 import { paymentOf } from './gateway-events.mjs';
 const DAY = 86400000;
 const STATUSES = ['Unverified', 'PlanRequired', 'Trial', 'Active', 'PastDue', 'Courtesy', 'Blocked', 'Exempt'];
@@ -85,19 +85,7 @@ export function usageOf(agency) {
 }
 
 // ---- Limites do plano (desenho, seção 5.4) --------------------------------------------------
-// Estrutura conta o que existe e recusa o próximo; recurso libera ou não. Sempre no servidor, só ao ligar ou criar.
-const COUNTED = { subaccount: ['subaccounts', 'subcontas ativas'], user: ['users', 'usuários'] };
-const SWITCHES = { desktop: 'desktop', mobile: 'mobile', rebilling: 'rebilling', saas: 'saas', apiCreate: 'apiCreate' };
-const FEATURE_TEXT = {
-  desktop: 'O app desktop com a sua marca', mobile: 'O app de celular com a sua marca', rebilling: 'O repasse de consumo com margem',
-  saas: 'O modo SaaS', apiCreate: 'Criar subcontas pela API'
-};
-const PLAN_ORDER = ['Starter', 'Growth', 'Agency Pro'];
-
-function allows(limit, feature, usage) {
-  if (COUNTED[feature]) return (Number(usage?.[COUNTED[feature][0]]) || 0) + 1 <= limit[COUNTED[feature][0]];
-  return limit[SWITCHES[feature]] === true;
-}
+// A regra de qual plano libera é planNeeds (ui/agency-data.js), a mesma que a tela usa para os selos.
 
 /**
  * Recusa com 403 PLAN_LIMIT quando o plano da agência não deixa ligar ou criar `feature`. `needs` é o menor plano que deixa
@@ -107,16 +95,13 @@ function allows(limit, feature, usage) {
  * @param {{ usage?: object }} [options]
  */
 export function requirePlan(billing, feature, { usage } = {}) {
-  if (!feature) return;
   const current = effectivePlan(billing);
-  if (current === null) return;
+  const needs = planNeeds(current, feature, usage);
+  if (!needs) return;
   const plan = planLimits[current] ? current : 'Starter';
-  if (allows(planLimits[plan], feature, usage)) return;
-  const needs = PLAN_ORDER.slice(PLAN_ORDER.indexOf(plan) + 1).find(name => allows(planLimits[name], feature, usage)) || 'Enterprise';
-  const next = needs === 'Enterprise' ? 'Fale com a gente para um plano sob medida.' : `Mude para o ${needs}${COUNTED[feature] ? ` para ter até ${planLimits[needs][COUNTED[feature][0]]}` : ''}.`;
-  const message = COUNTED[feature]
-    ? `O plano ${plan} permite até ${planLimits[plan][COUNTED[feature][0]]} ${COUNTED[feature][1]}. ${next}`
-    : `${FEATURE_TEXT[feature]} não está no plano ${plan}. ${next}`;
+  const [key, noun] = planCounted[feature] || [];
+  const next = needs === 'Enterprise' ? 'Fale com a gente para um plano sob medida.' : `Mude para o ${needs}${key ? ` para ter até ${planLimits[needs][key]}` : ''}.`;
+  const message = key ? `O plano ${plan} permite até ${planLimits[plan][key]} ${noun}. ${next}` : `${planFeatureText[feature]} não está no plano ${plan}. ${next}`;
   throw Object.assign(new Error(message), { status: 403, code: 'PLAN_LIMIT', feature, needs });
 }
 

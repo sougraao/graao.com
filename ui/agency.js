@@ -25,12 +25,12 @@ import { pranchetaScreen } from './prancheta.js';
 import { apiScopes,
   affiliateRate, agencyPlans, agencyRoles, auditAreas, collections, integrationCatalog,
   marketplaceCategories, resellProducts, snapshotAssets, snapshotAssetGroups, subAccountModules, systemEmailKeys,
-  appScopes, maxMarkup, rebillProducts, subFeatures, agencyNav, agencyNavGroups, helpCenterUrl, walletProducts
+  appScopes, maxMarkup, rebillProducts, subFeatures, agencyNav, agencyNavGroups, helpCenterUrl, walletProducts, planNeeds
 } from './agency-data.js';
 import { setupArt } from './setup-art.js';
 import { finishGhlImport, GHL_RUNNING, ghlImportBody, ghlImportState } from './ghl-import-view.js';
 import { agencyMatches, platformAgencies, platformPage, platformBanner } from './platform.js';
-import { billingPage, brl, dayMonth, planBanner, PLAN_WAIT_MS, priceOf } from './agency-plan.js';
+import { billingPage, brl, dayMonth, planBanner, planLock, planLockCard, PLAN_WAIT_MS, priceOf } from './agency-plan.js';
 import { ask } from './ask.js';
 import { flowsPage, leaveFlows, myDemandsPage } from './production-agency.js';
 
@@ -72,6 +72,11 @@ export function startAgency(env) {
   const M = () => A.data.marketplace || [];
   const accounts = () => O().accounts;
   const accountName = id => accounts().find(a => a.id === id)?.name || 'Subconta removida';
+  // Limites do plano (desenho, seção 5.4): com os limites ligados no servidor, o botão de criar ou ligar o que o plano não
+  // libera vira o selo do plano necessário e Mudar de plano. A trava de verdade é a do servidor (403 PLAN_LIMIT).
+  const planUse = () => ({ subaccounts: accounts().filter(a => (a.status || 'Active') === 'Active' && !a.trash).length, users: D().users.length + 1 });
+  const needsPlan = feature => A.data.features?.planLimits ? planNeeds(A.data.billing?.effectivePlan ?? null, feature, planUse()) : '';
+  const locked = (feature, html) => planLock(needsPlan(feature)) || html;
   const match = (...values) => !A.query || values.join(' ').toLowerCase().includes(A.query.toLowerCase());
   const go = (page, sub = '') => { const next = `#agency/${page}${sub ? `/${sub}` : ''}`; if (location.hash === next) render(); else location.hash = next; };
 
@@ -509,7 +514,7 @@ export function startAgency(env) {
     const t = O().totals, growth = O().growth;
     const top = [...accounts()].sort((a, b) => b.contacts - a.contacts).slice(0, 8);
     if (isPlatformOwner() && !A.pf && !A.pfError) queueMicrotask(loadPlatform);
-    return `<div class="page">${head('Painel da agência', `Boas-vindas, ${D().profile.first}. Métricas consolidadas das suas subcontas e registros da agência.`, primary('Criar subconta', 'new-account'))}
+    return `<div class="page">${head('Painel da agência', `Boas-vindas, ${D().profile.first}. Métricas consolidadas das suas subcontas e registros da agência.`, locked('subaccount', primary('Criar subconta', 'new-account')))}
       ${isPlatformOwner() && A.pf ? platformBanner(A.pf, { h, tr }) : ''}
       ${D().abacatepay?.connected ? '' : `<div class="surface padded ag-notice">${i('pay', 20)}<div><b>Os KPIs de faturamento usam registros locais</b><p>A receita dos planos é calculada a partir do plano SaaS atribuído a cada subconta. Conecte o AbacatePay para cobrar as assinaturas por Pix ou cartão.</p></div><a class="secondary" href="#agency/settings/abacatepay">Conectar AbacatePay</a></div>`}
       <div class="metrics">${metric('Receita recorrente mensal (MRR)', money(t.mrr), 'Dos planos SaaS de contas ativas')}${heroMetric({ label: tr('Subcontas ativas'), value: `${t.active} <small>/ ${t.accounts}</small>`, note: tr(`${t.paused} pausada(s) · ${t.closed} encerrada(s)`), series: growth.map(g => g.total) })}${metric('Novas neste mês', t.newThisMonth)}${metric('Planos SaaS cadastrados', D().plans.length, 'Disponíveis no Configurador SaaS')}</div>
@@ -533,7 +538,7 @@ export function startAgency(env) {
   pages.accounts = () => {
     const list = accounts().filter(a => match(a.name, a.address, a.phone, a.email) && (!A.status || a.status === A.status));
     const canManage = A.data.access?.settings;
-    return `<div class="page">${head('Subcontas', `${accounts().length} subconta(s) cadastradas`, primary('Criar subconta', 'new-account'))}
+    return `<div class="page">${head('Subcontas', `${accounts().length} subconta(s) cadastradas`, locked('subaccount', primary('Criar subconta', 'new-account')))}
       <div class="toolbar">${search('Buscar subcontas…')}<select data-ag-status aria-label="Filtrar por status"><option value="">Todos os status</option>${['Active', 'Paused', 'Closed'].map(s => `<option value="${s}" ${A.status === s ? 'selected' : ''}>${tr(s)}</option>`).join('')}</select>
       <label class="check"><input type="checkbox" data-ag-all ${list.length && list.every(a => A.selected.has(a.id)) ? 'checked' : ''}> Selecionar todas</label>
       ${A.selected.size ? `<span class="badge blue">${A.selected.size} selecionada(s)</span>${canManage ? btn('Alterar status', 'bulk-status') : ''}${btn('Carregar setup', 'bulk-snapshot')}` : ''}</div>
@@ -710,6 +715,8 @@ export function startAgency(env) {
   // are rebilled, each wallet's balance, usage and profit this month, and a manual credit or debit.
   const unitPrice = n => n >= 1 ? money(n) : `R$ ${n.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 4 })}`;
   function rebillingPage(s) {
+    const lock = planLockCard('rebilling', needsPlan('rebilling'));
+    if (lock) return lock;
     const list = accounts().filter(a => match(a.name));
     const rebilled = accounts().filter(a => (s.rebill?.[a.id] || []).length);
     const sum = key => rebilled.reduce((t, a) => t + (key === 'balance' ? a.wallet?.balance || 0 : a.wallet?.month?.[key] || 0), 0);
@@ -788,9 +795,11 @@ export function startAgency(env) {
 
   // Lazy: the helpers it uses are declared further down.
   let mobileCreator;
-  pages['mobile-app'] = () => (mobileCreator ??= createMobileCreator({ getApp: () => D().mobileApp, agencyId: () => A.data.access?.agencyId || 'agency', origin: () => appOrigin(D().company?.domain, location.origin), head, act, flash, rerender: render })).page();
+  // Plano sem o recurso: a página mostra o selo no lugar do editor.
+  const lockedPage = (feature, title, desc) => { const card = planLockCard(feature, needsPlan(feature)); return card && `<div class="page">${head(title, desc)}${card}</div>`; };
+  pages['mobile-app'] = () => lockedPage('mobile', 'App de celular', 'O app da agência e dos clientes, com a sua marca.') || (mobileCreator ??= createMobileCreator({ getApp: () => D().mobileApp, agencyId: () => A.data.access?.agencyId || 'agency', origin: () => appOrigin(D().company?.domain, location.origin), head, act, flash, rerender: render })).page();
 
-  pages['desktop-app'] = () => desktopPage(D(), location.origin, A.data.access?.agencyId || 'agency');
+  pages['desktop-app'] = () => lockedPage('desktop', 'App desktop', 'O app para Windows e Mac, com a sua marca.') || desktopPage(D(), location.origin, A.data.access?.agencyId || 'agency');
 
   // ---- SaaS Configurator --------------------------------------------------
   pages.saas = () => {
@@ -804,7 +813,7 @@ export function startAgency(env) {
         ['pay', 'Aumente suas margens', `A carteira repassa o uso de IA, e-mails e WhatsApp com markup de até ${maxMarkup}×. Dá para revender o uso mesmo sem o modo SaaS, em Revenda com margem.`]
       ];
       return `<div class="page">${head('Configurador SaaS', 'Venda a plataforma com a sua marca, em planos mensais.')}<section class="surface padded ag-hero"><div><h2>Transforme a agência em um software com receita recorrente</h2><ul class="ag-points">${points.map(([ico, t, x]) => `<li><span class="metric-icon">${i(ico)}</span><div><b>${h(t)}</b><p class="dim">${h(x)}</p></div></li>`).join('')}</ul>
-        <div class="inline-gap">${btn('Ativar o modo SaaS', 'saas-mode', 'data-on="1"', 'primary', 'spark')}<a class="secondary" href="#agency/saas/rebilling">Revenda com margem</a></div><p class="dim">Os planos são cobrados como assinaturas mensais no AbacatePay, por Pix ou cartão.</p></div>
+        <div class="inline-gap">${locked('saas', btn('Ativar o modo SaaS', 'saas-mode', 'data-on="1"', 'primary', 'spark'))}<a class="secondary" href="#agency/saas/rebilling">Revenda com margem</a></div><p class="dim">Os planos são cobrados como assinaturas mensais no AbacatePay, por Pix ou cartão.</p></div>
         <div class="ag-hero-art" aria-hidden="true"><div class="ag-hero-card"><small>Plano mensal</small><b>${money(D().plans[0]?.price || 297)}</b></div><div class="ag-hero-card"><small>Markup da carteira</small><b>até ${maxMarkup}×</b></div><div class="ag-hero-card"><small>Subcontas</small><b>${accounts().length}</b></div></div></section></div>`;
     }
     const sub = A.sub || 'overview', inSaas = accounts().filter(a => s.accounts.includes(a.id));
@@ -1204,7 +1213,7 @@ export function startAgency(env) {
         <footer class="set-foot"><p class="form-status" role="alert"></p><button class="primary">Salvar dados da empresa</button></footer>
       </form>`;
     },
-    users: () => `<div class="page-head"><div><h2>Membros da equipe</h2><p class="dim">${A.data.access?.session ? 'Use o e-mail confirmado no Supabase para conceder acesso à equipe.' : 'Use “Agir como” para testar as permissões de um usuário.'}</p></div>${primary('Adicionar usuário', 'new-record', 'data-key="users"')}</div>${table(['Nome', 'Função', 'Acesso', 'Permissões de módulos', ''], D().users.map(u => `<tr><td><b>${h(`${u.first} ${u.last}`)}</b>${u.handle ? ` <small class="dim ag-handle">@${h(u.handle)}</small>` : ''}<br><small class="dim">${h(u.email)}</small></td><td>${badge(u.role, u.role.startsWith('Agency') ? 'pink' : 'blue')}</td><td><small>${u.role.startsWith('Agency') ? 'Todas as subcontas' : h(u.accounts.map(accountName).join(', ') || 'Nenhuma subconta')}</small></td><td><small>${u.permissionMode === 'none' ? 'Nenhum módulo' : u.permissionMode === 'inherit' ? 'Todos os módulos' : u.permissionMode === 'restricted' || u.permissions?.length ? `${u.permissions?.length || 0} módulos permitidos` : 'Todos os módulos'}</small>${u.askAi || u.role === 'Agency Owner' ? `<br>${badge('Chat com IA', 'green')}` : ''}${u.askAct && u.askAi || u.role === 'Agency Owner' ? ` ${badge('Ações pelo chat', 'green')}` : ''}</td><td class="right inline-gap">${A.data.access?.session ? '' : btn('Agir como', 'act-as', `data-id="${u.id}"`)}${btn('Editar', 'edit-record', `data-key="users" data-id="${u.id}"`)}</td></tr>`), empty('Nenhum membro cadastrado', 'Adicione usuários e defina permissões específicas por subconta e módulo.'))}`,
+    users: () => `<div class="page-head"><div><h2>Membros da equipe</h2><p class="dim">${A.data.access?.session ? 'Use o e-mail confirmado no Supabase para conceder acesso à equipe.' : 'Use “Agir como” para testar as permissões de um usuário.'}</p></div>${locked('user', primary('Adicionar usuário', 'new-record', 'data-key="users"'))}</div>${table(['Nome', 'Função', 'Acesso', 'Permissões de módulos', ''], D().users.map(u => `<tr><td><b>${h(`${u.first} ${u.last}`)}</b>${u.handle ? ` <small class="dim ag-handle">@${h(u.handle)}</small>` : ''}<br><small class="dim">${h(u.email)}</small></td><td>${badge(u.role, u.role.startsWith('Agency') ? 'pink' : 'blue')}</td><td><small>${u.role.startsWith('Agency') ? 'Todas as subcontas' : h(u.accounts.map(accountName).join(', ') || 'Nenhuma subconta')}</small></td><td><small>${u.permissionMode === 'none' ? 'Nenhum módulo' : u.permissionMode === 'inherit' ? 'Todos os módulos' : u.permissionMode === 'restricted' || u.permissions?.length ? `${u.permissions?.length || 0} módulos permitidos` : 'Todos os módulos'}</small>${u.askAi || u.role === 'Agency Owner' ? `<br>${badge('Chat com IA', 'green')}` : ''}${u.askAct && u.askAi || u.role === 'Agency Owner' ? ` ${badge('Ações pelo chat', 'green')}` : ''}</td><td class="right inline-gap">${A.data.access?.session ? '' : btn('Agir como', 'act-as', `data-id="${u.id}"`)}${btn('Editar', 'edit-record', `data-key="users" data-id="${u.id}"`)}</td></tr>`), empty('Nenhum membro cadastrado', 'Adicione usuários e defina permissões específicas por subconta e módulo.'))}`,
     billing: () => { const b = D().billing; const wallet = O().totals.wallet; return `${planSection()}
       <form class="surface settings-form set-form" data-ag-form="auto-recharge"><section class="set-section"><header class="set-head"><h2>Saldo da carteira</h2></header><div class="set-body"><p class="ag-big">${money(wallet)}</p><label class="check"><input type="checkbox" name="enabled" ${b.autoRecharge.enabled ? 'checked' : ''}> Notificar quando o saldo estiver baixo</label><div class="field-grid"><label>Saldo mínimo de alerta<input name="threshold" type="number" min="0" step="0.01" value="${b.autoRecharge.threshold}"></label><label>Valor sugerido de recarga<input name="amount" type="number" min="0" step="0.01" value="${b.autoRecharge.amount}"></label></div></div></section><footer class="set-foot"><p class="form-status" role="alert"></p>${btn('Registrar lançamento', 'wallet')}<button class="primary">Salvar regras</button></footer></form>
       ${b.autoRecharge.enabled && wallet < b.autoRecharge.threshold ? `<p class="surface padded ag-warn">O saldo da carteira está abaixo de ${money(b.autoRecharge.threshold)}. Registre uma recarga de ${money(b.autoRecharge.amount)}.</p>` : ''}

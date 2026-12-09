@@ -886,7 +886,7 @@ export function makeServer({
     const gateway = await abacate.status(who.agencyId, abacate.AGENCY_SCOPE, publicBase(req));
     return { agency: { ...publicAgency(agency, who), abacatepay: { connected: gateway.connected, storeName: gateway.storeName || '', devMode: Boolean(gateway.devMode) } }, overview: agencyOverview(agency, states), marketplace: publicMarketplaceList(marketplaceDoc, who.agencyId), workspaces, personalWorkspace, access: who,
       trash: who.settings ? trashList(agency) : [],
-      features:{prospectingMaps:placesConfigured,prospectingMapsEmbed:mapsEmbedKey}, billing: publicBilling(agency.billing, new Date()), gate: agencyGate(agency, Boolean(who.userId)), ...extra };
+      features:{prospectingMaps:placesConfigured,prospectingMapsEmbed:mapsEmbedKey,planLimits:verifyOn}, billing: publicBilling(agency.billing, new Date()), gate: agencyGate(agency, Boolean(who.userId)), ...extra };
   }
   // Sub-accounts of a brand group that still belong to the agency and are not closed, with their state.
   async function brandWorkspaces(agency, agencyId, group) {

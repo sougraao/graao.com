@@ -56,6 +56,28 @@ export default {
       await page.keyboard.press('Escape');
       await page.evaluate(() => { location.hash = '#agency/dashboard'; });
       await portao(page, { codigo: 'AGENCY_BLOCKED', cobranca: { ...base, status: 'Blocked', blockedReason: 'payment_failed', everPaid: true, plan: 'Growth' } });
-    }, destacar: '.vf-gate .vf-card' }
+    }, destacar: '.vf-gate .vf-card' },
+    // Limites do plano: a Agência Demo passa a responder como uma agência no Starter, com os limites ligados.
+    { nome: 'limite-de-subcontas', acao: async page => {
+      await page.evaluate(() => window.__portao?.close());
+      await page.route('**/api/agency', async route => {
+        const resposta = await route.fetch();
+        const dados = await resposta.json();
+        dados.features = { ...dados.features, planLimits: true };
+        dados.billing = { ...dados.billing, status: 'Active', plan: 'Starter', effectivePlan: 'Starter' };
+        await route.fulfill({ response: resposta, json: dados });
+      });
+      await page.evaluate(() => { location.hash = '#agency/accounts'; });
+      await page.reload();
+      await page.locator('main .page-head .ag-plan-lock').waitFor();
+    }, destacar: 'main .page-head .ag-plan-lock' },
+    { nome: 'app-desktop-no-growth', acao: async page => {
+      await page.evaluate(() => { location.hash = '#agency/desktop-app'; });
+      await page.locator('main .ag-plan-card').waitFor();
+    }, destacar: 'main .ag-plan-card' },
+    { nome: 'modo-saas-no-agency-pro', acao: async page => {
+      await page.evaluate(() => { location.hash = '#agency/saas'; });
+      await page.locator('main .ag-hero .ag-plan-lock').waitFor();
+    }, destacar: 'main .ag-hero .ag-plan-lock' }
   ]
 };
