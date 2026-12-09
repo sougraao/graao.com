@@ -1,8 +1,12 @@
 // Roteiro de prints do artigo cursos/perfil-do-membro. Cria comunidades na Academia Pulso Forte e na Clínica Sorriso
 // Leve, membros com publicações e o perfil da Bia; a aluna Marina entra pelo link, edita "Meu perfil", abre o perfil da
 // Bia pelo nome, abre "Minhas comunidades" e passa para a comunidade da outra subconta sem pedir o link de novo.
-// O R2 é simulado só para o botão "Trocar foto" aparecer (nenhuma foto é enviada).
+// O R2 é simulado só para o botão "Trocar foto" aparecer (nenhuma foto é enviada). As capas das comunidades são
+// desenhos da Agência Demo em roteiros/arquivos.
+import { readFileSync } from 'node:fs';
+
 let clube = '', aluna = '', base = '', academia = '', corrida = '';
+const capa = arquivo => 'data:image/jpeg;base64,' + readFileSync(new URL(`./arquivos/${arquivo}`, import.meta.url)).toString('base64');
 const subconta = page => new URL(page.url()).searchParams.get('workspace');
 const origem = page => new URL(page.url()).origin;
 
@@ -17,11 +21,12 @@ async function semear(page) {
   const clinica = (await chamar(base, '/api/workspaces')).corpo.workspaces.find(w => w.name === 'Clínica Sorriso Leve').id;
   const portal = ws => `/api/client-portal/${ws}`;
   const salvar = async (ws, data) => (await chamar(base, `/api/action?workspace=${ws}`, { type: 'save', key: 'communities', data })).corpo.id;
+  const midia = async (ws, arquivo) => (await chamar(base, `/api/action?workspace=${ws}`, { type: 'save', key: 'files', data: { name: arquivo, data: capa(arquivo) } })).corpo.id;
   const convite = async (ws, email, name) => (await chamar(base, `${portal(ws)}/admin`, { action: 'invite', email, name })).corpo.accessPath;
   const entrar = async (ws, email, name) => (await chamar(base, `${portal(ws)}/exchange`, { token: (await convite(ws, email, name)).split('#access=')[1] })).cookie.split(';')[0];
   const agir = (ws, grupo, corpo, cookie) => chamar(base, `${portal(ws)}/community/${grupo}`, corpo, cookie);
-  clube = await salvar(academia, { name: 'Clube Pulso Forte', visibility: 'public', description: 'Treinos, dúvidas e desafios do mês com quem treina na Pulso Forte.' });
-  corrida = await salvar(academia, { name: 'Corrida de Domingo', visibility: 'public', style: 'nostalgic', theme: { preset: 'ceu' }, pattern: 'dots', category: 'Esportes',
+  clube = await salvar(academia, { name: 'Clube Pulso Forte', visibility: 'public', coverFileId: await midia(academia, 'capa-clube-pulso-forte.jpg'), description: 'Treinos, dúvidas e desafios do mês com quem treina na Pulso Forte.' });
+  corrida = await salvar(academia, { name: 'Corrida de Domingo', visibility: 'public', coverFileId: await midia(academia, 'capa-corrida-de-domingo.jpg'), style: 'nostalgic', theme: { preset: 'ceu' }, pattern: 'dots', category: 'Esportes',
     luck: { enabled: true, phrases: [] }, related: [clube], description: 'O grupo que sai às 7h do parque, faça chuva ou faça sol.' });
   const sorriso = await salvar(clinica, { name: 'Sorriso em Dia', visibility: 'public', description: 'Dicas de cuidado e as novidades da clínica.' });
   const bia = await entrar(academia, 'bia.rocha@exemplo.test', 'Bia Rocha');
