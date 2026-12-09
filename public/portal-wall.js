@@ -50,7 +50,8 @@ function testimonials(wall, nostalgic) {
   const list = wall.testimonials.length ? `<ul class="cp-wall-list">${wall.testimonials.map(row => item(row, [
     row.canReport ? action('testimonial-report', row.id, 'Denunciar') : row.reported ? '<small class="cp-meta">Denunciado</small>' : '',
     row.canDelete ? action('testimonial-delete', row.id, `${icon('trash', 14)} Apagar`) : ''].join(''))).join('')}</ul>`
-    : '<p class="cp-meta">Nenhum depoimento ainda.</p>';
+    // With one waiting (for the owner, or the author's own), "none yet" would contradict what is on the screen.
+    : `<p class="cp-meta">${pending || status ? 'Nenhum depoimento aceito ainda.' : 'Nenhum depoimento ainda.'}</p>`;
   return block(nostalgic, 'testimonials', 'Depoimentos', `${pending}${status}${form}${list}`);
 }
 

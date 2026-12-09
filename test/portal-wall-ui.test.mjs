@@ -88,3 +88,10 @@ test('Every author text is escaped', () => {
   assert.match(html, /&lt;img src=x onerror=1&gt;/);
   assert.doesNotMatch(html, /#perfil=x"y/);
 });
+
+test('With a testimonial waiting, the empty list says none was accepted yet', () => {
+  const pending = [{ id: 't9', author: person('bia', 'Bia'), body: 'Gente boa', created: '2026-12-09T09:00:00.000Z' }];
+  assert.match(wallSections(wall({ mine: true, canWrite: false, pending, testimonials: [] })), /Nenhum depoimento aceito ainda\./);
+  assert.match(wallSections(wall({ testimonials: [], myTestimonial: { id: 't9', body: 'Gente boa', status: 'pending', held: '' } })), /Nenhum depoimento aceito ainda\./);
+  assert.match(wallSections(wall({ testimonials: [] })), /Nenhum depoimento ainda\./);
+});
