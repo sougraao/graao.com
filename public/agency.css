@@ -135,9 +135,6 @@ label.ag-sw{position:relative;display:inline-flex;width:38px;height:22px;flex:no
 .ag-waha-qr-frame{padding:14px;border-radius:var(--r-card);background:#ffffff;border:1px solid #e2e5ea;box-shadow:0 2px 12px rgba(15,19,26,.08)}
 .ag-waha-qr-frame img{display:block;width:220px;height:220px;object-fit:contain}
 .ag-waha-code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:22px;font-weight:750;letter-spacing:.14em;padding:12px 16px;border-radius:var(--r-control);border:1px dashed var(--g-brand-line,var(--line));background:var(--g-brand-surface, #fff0e6);color:var(--g-ink);text-align:center}
-.ag-wa-details{margin-top:12px;padding-top:12px;border-top:1px solid var(--g-line,var(--line))}
-.ag-wa-details>summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--g-muted,var(--muted));user-select:none}
-.ag-wa-details[open]>summary{margin-bottom:12px}
 .sub-wa-card{display:grid;justify-items:center;gap:12px;text-align:center;max-width:560px;margin:0 auto;padding:28px 24px}
 .sub-wa-card p{max-width:440px;margin:0}
 .sub-wa-steps{margin:0;padding-left:18px;text-align:left;display:grid;gap:4px;font-size:13.5px;color:var(--g-ink-2,var(--muted))}

@@ -934,23 +934,9 @@ export function startAgency(env) {
       ? badge('Erro ao consultar', 'red')
       : !w
         ? badge('Carregando…')
-        : w.managed && !w.hasCustomServer
-          ? badge('Servidor gerenciado ativo', 'green')
-          : w.configured
-            ? badge('Servidor próprio conectado', 'green')
-            : badge('Aguardando configuração');
-
-    const serverForm = (heading = '') => `
-      <form class="${heading ? 'surface ' : ''}settings-form set-form" data-ag-form="wa-config">
-        <section class="set-section">${heading}<div class="set-body"><div class="field-grid">
-          <label class="ag-full">URL do servidor<input name="baseUrl" type="url" required placeholder="https://whatsapp.suaagencia.com.br" value="${h(w?.baseUrl || '')}"></label>
-          <label class="ag-full">Token de administrador<input name="adminToken" type="password" autocomplete="off" ${w?.hasAdminToken ? '' : 'required'} placeholder="${w?.hasAdminToken ? `Chave salva (••••${h(w.adminTokenLast4)}) — deixe em branco para manter` : 'Cole o token de administrador do servidor'}"></label>
-        </div></div></section>
-        <footer class="set-foot"><p class="form-status" role="alert"></p>
-          ${w?.hasCustomServer ? btn('Remover servidor próprio', 'wa-disconnect-server') : ''}
-          <button class="primary">Salvar servidor de WhatsApp</button>
-        </footer>
-      </form>`;
+        : w.configured
+          ? badge(w.managed ? 'Servidor gerenciado ativo' : 'Servidor configurado', 'green')
+          : badge('Servidor indisponível', 'red');
 
     const focus = A.waFocus;
     const focusName = focus ? accountName(focus.workspace) : '';
@@ -1026,30 +1012,20 @@ export function startAgency(env) {
     });
 
     const waHl = brandHighlight('whatsapp');
-    const waActive = Boolean(w?.configured || (w?.managed && !w?.hasCustomServer));
+    const waActive = Boolean(w?.configured);
     return `
       <div class="surface padded ag-notice shc-card shc-panel${waActive ? ' is-connected' : ''}" style="--shc-highlight:${waHl}">
         ${shcLayers()}
         <span class="shc-icon-tile" aria-hidden="true"><span class="shc-icon">${brandIcon('whatsapp', 22)}</span></span>
         <div>
           <div class="inline-gap"><b>Integração com WhatsApp</b>${statusBannerBadge}</div>
-          <p>O servidor de WhatsApp é o próprio ${brand}: <b>cada subconta</b> conecta o seu número apenas lendo o QR Code. Markup SaaS atual: <b>${h(markup)}×</b>.</p>
+          <p>Cada subconta conecta seu número por QR Code em <b>Configurações → WhatsApp</b>. Markup SaaS atual: <b>${h(markup)}×</b>.</p>
           ${w?.error ? `<p class="form-status">${h(w.error)}</p>` : ''}
           ${serverCheck}
         </div>
         ${w?.configured ? btn('Testar servidor', 'wa-server-check') : ''}
         <a class="secondary" href="#agency/saas/rebilling">Ajustar markup</a>
       </div>
-
-      ${w?.managed && !w?.hasCustomServer ? `
-        <div class="surface padded ag-gap">
-          <div class="inline-gap">${badge('Modo 1-clique ativo', 'green')}<b>Servidor de WhatsApp do ${brand}</b></div>
-          <p class="dim">Os usuários de cada subconta já podem abrir <b>Configurações → WhatsApp</b> e conectar o número apenas escaneando o QR Code — sem digitar URL nem chaves.</p>
-          <details class="ag-wa-details"><summary>Usar servidor de WhatsApp próprio (opcional)</summary>${serverForm()}</details>
-        </div>
-      ` : `
-        ${serverForm('<header class="set-head"><h2>Servidor de WhatsApp da agência</h2><p class="dim">Informe uma única vez a URL e o token de administrador do seu servidor de WhatsApp. O token fica criptografado. Depois disso, cada subconta verá apenas o botão <b>Conectar WhatsApp</b> com QR Code.</p></header>')}
-      `}
 
       ${verifyLineSection()}
 
@@ -1474,7 +1450,6 @@ Authorization: Bearer &lt;sua-chave&gt;</pre></div>`,
           break;
         }
         case 'abacate-cancel': confirmBox(`Cancelar a assinatura de ${accountName(id)}?`, 'A cobrança recorrente é cancelada no AbacatePay. A subconta continua ativa até você mudar o status.', 'abacate-cancel', id, 'Cancelar assinatura'); break;
-        case 'wa-disconnect-server': confirmBox('Remover servidor de WhatsApp próprio?', 'A URL e a chave de acesso cadastradas pela agência serão removidas.', 'wa-disconnect-server', '', 'Remover'); break;
         case 'wa-server-check': A.waServer = await api('/api/whatsapp/agency/server'); render(); break;
         case 'wa-sub-remove': confirmBox(`Excluir a instância de ${accountName(id)}?`, 'O número é desconectado e a instância sai do servidor. As conversas continuam no Graao. Para voltar a usar, é só conectar de novo com o QR Code.', 'wa-sub-remove', id, 'Excluir instância'); break;
         case 'wa-focus-close': stopWaPoll(); A.waFocus = null; render(); break;
@@ -1906,25 +1881,9 @@ Authorization: Bearer &lt;sua-chave&gt;</pre></div>`,
           msg = 'Assinatura cancelada.';
           break;
         }
-        case 'wa-config': {
-          stopWaPoll();
-          A.waFocus = null;
-          A.wa = await api('/api/whatsapp/agency/config', data);
-          A.waServer = await api('/api/whatsapp/agency/server').catch(() => null);
-          msg = A.waServer?.ok === false ? 'Servidor salvo, mas o teste falhou. Veja o motivo no topo da página.' : 'Servidor de WhatsApp salvo. As subcontas já podem conectar por QR Code!';
-          break;
-        }
         case 'vl-release': {
           const out = await api('/api/verify/release', data);
           msg = out.released ? 'Número liberado. Ele já pode confirmar outra conta.' : 'Esse número não estava preso a nenhuma agência.';
-          break;
-        }
-        case 'wa-disconnect-server': {
-          stopWaPoll();
-          A.waFocus = null;
-          A.waServer = null;
-          A.wa = await api('/api/whatsapp/agency/disconnect-server', {});
-          msg = 'Servidor de WhatsApp próprio removido.';
           break;
         }
         case 'wa-sub-remove': {

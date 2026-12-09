@@ -9,7 +9,7 @@ sidebar:
 import { Steps, Aside } from '@astrojs/starlight/components';
 import Requisitos from '../../../components/Requisitos.astro';
 
-Cada subconta conecta o próprio número de WhatsApp lendo um QR Code. Quem faz a ligação com o WhatsApp é o WuzAPI, um servidor que usa a biblioteca WhatsMeow, instalado na plataforma ou na sua agência. Cada subconta tem uma instância separada nesse servidor, então um número não enxerga as conversas do outro.
+Cada subconta conecta o próprio número de WhatsApp lendo um QR Code. O graao usa o WuzAPI com a biblioteca WhatsMeow para fazer a conexão. Cada subconta tem uma instância separada no servidor, então um número não enxerga as conversas do outro.
 
 <Requisitos permissao="Acesso a Configurações na agência" />
 
@@ -26,22 +26,6 @@ O graao trocou a Evolution API pelo WuzAPI. Cada subconta precisa ler o QR Code 
 2. Clique em **Testar servidor**. A página mostra a versão do WuzAPI, quantos números da sua agência estão conectados e o tempo de resposta. Se algo estiver errado, mostra o motivo.
 
 </Steps>
-
-Se a página mostra **Servidor gerenciado ativo**, não há nada para configurar.
-
-## Usar um servidor próprio
-
-<Steps>
-
-1. Em **Configurações → WhatsApp**, abra **Usar servidor de WhatsApp próprio**.
-
-2. Preencha a **URL do WuzAPI** e o **Token de administrador**, que é o valor de `WUZAPI_ADMIN_TOKEN` no servidor.
-
-3. Clique em **Salvar servidor de WhatsApp**. O teste roda em seguida. O token fica criptografado e não aparece de novo na tela.
-
-</Steps>
-
-Para instalar o WuzAPI numa VPS, siga o passo a passo da pasta `deploy/wuzapi` do projeto. O servidor precisa rodar com `-skipmedia` e `WEBHOOK_FORMAT=json`, como lá.
 
 ## Conectar o número de uma subconta
 
@@ -87,6 +71,9 @@ O servidor manda para o graao só a referência de cada arquivo. Com o armazenam
 **Desconectar** tira o número do ar e mantém a instância no servidor. **Excluir instância** desconecta o número e também apaga a instância. Use quando a subconta não vai mais usar o WhatsApp. As conversas continuam no graao, e basta ler o QR Code de novo para voltar a usar.
 
 ## Perguntas frequentes
+
+**Posso usar um servidor de WhatsApp próprio?**
+Não. O servidor de WhatsApp é o do graao: a agência não instala nem configura nada, e cada subconta só precisa ler o QR Code.
 
 **Por que preciso ler o QR Code de novo depois da troca?**
 A sessão do WhatsApp fica guardada no servidor. Como o servidor mudou, cada número precisa ser autorizado de novo, uma única vez.
