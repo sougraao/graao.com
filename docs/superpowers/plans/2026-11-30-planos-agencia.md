@@ -13,7 +13,7 @@
 ## Global Constraints
 
 - Trabalho numa worktree nova a partir de `main` (superpowers:using-git-worktrees), nunca na cópia principal, que tem alterações de outro trabalho ainda não salvas no git. O primeiro commit leva este plano e o desenho.
-- Planos e preços mensais: `Starter` R$ 97, `Unlimited` R$ 297, `Agency Pro` R$ 497. Slugs: `starter`, `unlimited`, `agency-pro`. Sem cupom e sem plano anual.
+- Planos e preços mensais: `Starter` R$ 97, `Growth` R$ 297, `Agency Pro` R$ 497. Slugs: `starter`, `growth`, `agency-pro`. Sem cupom e sem plano anual. O nome antigo `Unlimited` (slug `unlimited`) lê como Growth (`planName`). Nenhum plano tem limite infinito (tabela de 09/12/2026 no desenho, seção 5.4). O Enterprise é sob demanda, fora do AbacatePay.
 - Assinatura com teste: produto `graao-agency-<slug>-t15`, `trialDays: 15`, `cycle: 'MONTHLY'`, `methods: ['CARD']`. Sem teste: produto `graao-agency-<slug>`, `methods: ['CARD', 'PIX']`. Teste antigo assinando antes do fim: produto `graao-agency-<slug>-t<n>`, com os dias que faltam (1 a 15), só `CARD`.
 - `retryPolicy` da assinatura da agência: `{ maxRetry: 8, retryEvery: 3 }`. `metadata: { agency: <agencyId>, plan: <nome> }`.
 - `completionUrl`: `<origem>/app?assinatura=ok`. `returnUrl`: `<origem>/app`.
@@ -22,7 +22,7 @@
 - A raiz (`AGENCY_ID = 'agency'`) é `Exempt`: nunca é cobrada, travada nem bloqueada.
 - Bloqueio e `PlanRequired` fecham o painel, as chaves de API, as integrações privadas e o MCP. Páginas, formulários, lojas, webhooks que chegam, cron e automações continuam.
 - Livro: `layer: 'platform'`, `kind: 'plan_payment'`, `agencyId: 'agency'`, chave `platform:abacatepay:<paymentId>`. Pagamento `devMode` não entra.
-- Tela de espera: consulta a cada 3 s, por até 2 min. Plano marcado por padrão: `Unlimited`.
+- Tela de espera: consulta a cada 3 s, por até 2 min. Plano marcado por padrão: `Growth`.
 - Varredura: no máximo 1 vez por hora. Consulta o gateway 1 dia depois de `trialEndsAt` sem aviso. Teste antigo: no mínimo 7 dias a partir do deploy. E-mail 3 dias antes do fim de qualquer teste.
 - Telas: tokens de `ui/tokens.css`, `.set-form`, sem `confirm`, `alert` ou `prompt` (usar `ui/ask.js`), textos em `ui/locales/pt.js` e `ui/locales/es.js`, `node scripts/sync-public.mjs` depois de mexer em `ui/`.
 - Cada PR leva o artigo em `docs-site/`, uma linha no topo de `novidades.mdx`, `docs-site/cobertura.json`, `npm run docs:secoes` e prints só da Agência Demo local (CLAUDE.md).
@@ -32,7 +32,7 @@
 ## Review Focus
 
 1. **A pessoa volta do AbacatePay sem cadastrar** (fecha a aba ou usa o "voltar"). Esperado: a tela de plano aparece de novo, o mesmo link é reaproveitado e nada é cobrado. Teste na Task 6.
-2. **Troca de plano na tela antes de cadastrar** (Unlimited → Starter → Unlimited) e os dois links pagos depois. Esperado: fica uma assinatura viva e a outra é cancelada na API. Teste nas Tasks 2 e 6.
+2. **Troca de plano na tela antes de cadastrar** (Growth → Starter → Growth) e os dois links pagos depois. Esperado: fica uma assinatura viva e a outra é cancelada na API. Teste nas Tasks 2 e 6.
 3. **Avisos repetidos e fora de ordem** (`renewed` duas vezes; `trial_started` depois de `renewed`). Esperado: termina em `Active` e o livro tem um lançamento só. Teste na Task 2.
 4. **Cortesia dada a uma agência com assinatura em teste.** Esperado: a assinatura é cancelada, nada é cobrado no 15º dia, e encerrar a cortesia não reativa a assinatura antiga. Teste na Task 7.
 5. **Teste antigo já vencido no deploy.** Esperado: ganha 7 dias e não é bloqueado na primeira varredura. Teste na Task 3.
@@ -68,13 +68,13 @@
 
 **Interfaces:**
 - Produces:
-  - `ui/agency-data.js`: `agencyPlans` (já é `[['Starter', 97], ['Unlimited', 297], ['Agency Pro', 497]]`), `planSlugs = { Starter: 'starter', Unlimited: 'unlimited', 'Agency Pro': 'agency-pro' }`, `planLimits = { Starter: { subaccounts: 3, desktop: false, rebilling: false, saas: false, apiCreate: false }, Unlimited: { subaccounts: Infinity, desktop: true, rebilling: true, saas: false, apiCreate: false }, 'Agency Pro': { subaccounts: Infinity, desktop: true, rebilling: true, saas: true, apiCreate: true } }`.
+  - `ui/agency-data.js`: `agencyPlans` (`[['Starter', 97], ['Growth', 297], ['Agency Pro', 497]]`), `planSlugs = { Starter: 'starter', Growth: 'growth', 'Agency Pro': 'agency-pro' }`, `planName(valor)` (aceita os nomes antigos), `planLimits` com subcontas, usuários, contatos, API por minuto, recursos e `monthly` (09/12/2026; a versão de 30/11 era `planLimits = { Starter: { subaccounts: 3, desktop: false, rebilling: false, saas: false, apiCreate: false }, Unlimited: { subaccounts: Infinity, desktop: true, rebilling: true, saas: false, apiCreate: false }, 'Agency Pro': { subaccounts: Infinity, desktop: true, rebilling: true, saas: true, apiCreate: true } }`.
   - `confirmPhone(billing, now): void`: `Unverified` → `PlanRequired`. Os outros estados não mudam. Substitui o uso de `startTrial` na confirmação.
   - `agencyAccess(billing, now)` → `{ status, canUse, daysLeft, gate, plan }`. `gate` é `PHONE_REQUIRED` para `Unverified`, `PLAN_REQUIRED` para `PlanRequired`, `AGENCY_BLOCKED` para `Blocked`. `plan` vem de `effectivePlan`.
-  - `effectivePlan(billing): 'Starter'|'Unlimited'|'Agency Pro'|null`: `Exempt` → `null` (sem limite). `Trial` sem `subscription` (teste antigo) → `'Agency Pro'`. Os demais → `billing.plan`.
+  - `effectivePlan(billing): 'Starter'|'Growth'|'Agency Pro'|null`: `Exempt` → `null` (sem limite). `Trial` sem `subscription` (teste antigo) → `'Agency Pro'`. Os demais → `billing.plan`.
   - `legacyTrial(billing): boolean`: `status === 'Trial' && !billing.subscription`.
   - `planFit(plan, usage: { subaccounts: number, saas: boolean, rebilling: boolean, desktop: boolean }): string[]`: o que impede, vazio quando cabe. Itens: `'subaccounts:<excesso>'`, `'saas'`, `'rebilling'`, `'desktop'`.
-  - `publicBilling(billing, now, { usage } = {})` acrescenta `effectivePlan`, `cancelAt`, `nextChargeAt`, `blockedReason`, `everPaid`, `courtesy: { plan, reason } | null` e `fit: { Starter: string[], Unlimited: string[], 'Agency Pro': string[] }` (só quando `usage` vem).
+  - `publicBilling(billing, now, { usage } = {})` acrescenta `effectivePlan`, `cancelAt`, `nextChargeAt`, `blockedReason`, `everPaid`, `courtesy: { plan, reason } | null` e `fit: { Starter: string[], Growth: string[], 'Agency Pro': string[] }` (só quando `usage` vem).
 
 - [ ] **Step 1: Write the failing tests**
   - `confirmPhone` muda `Unverified` para `PlanRequired` e não mexe em `Trial`.
@@ -156,7 +156,7 @@
 - `test/helpers/abacate.mjs`: o falso passa a guardar `trialDays` e `cycle` dos produtos, responde à rota de leitura escolhida e a `/v2/subscriptions/change-plan`, e permite marcar o estado de uma assinatura.
 
 - [ ] **Step 1: Write the failing tests**:
-  - assinar com teste cria `graao-agency-unlimited-t15` uma vez, com `methods: ['CARD']` e `retryPolicy {8,3}`;
+  - assinar com teste cria `graao-agency-growth-t15` uma vez, com `methods: ['CARD']` e `retryPolicy {8,3}`;
   - sem teste usa `['CARD','PIX']`;
   - sem conexão na raiz → 409 com a frase acima;
   - `trial_started` cujo `checkoutId` está em `agency-x` chega a `onPlatformEvent('agency-x', …)` e não muda `accounts` da raiz;
@@ -270,7 +270,7 @@
     - botão **Cadastrar cartão** (ou **Pagar R$ X agora** no bloqueio);
     - plano que não cabe fica desabilitado, com a lista do `fit`.
   - **Espera:** com `?assinatura=ok`, consulta `GET /api/billing/agency` a cada 3 s, por até 2 min, e recarrega quando o portão abre. Depois de 2 min, mostra a frase do desenho e o botão **Cadastrar de novo**.
-  - **Plano vindo do site:** `ui/login.js` guarda `?plano=` (`starter`, `unlimited` ou `agency-pro`) em `localStorage['graao.plano']` antes do login, e a tela de plano usa e apaga. Sem isso, marca `Unlimited`.
+  - **Plano vindo do site:** `ui/login.js` guarda `?plano=` (`starter`, `growth` ou `agency-pro`; o `unlimited` antigo vale como Growth) em `localStorage['graao.plano']` antes do login, e a tela de plano usa e apaga. Sem isso, marca `Unlimited`.
   - **Plano e cobrança:** plano, estado, datas, pagamentos com recibo, **Mudar de plano** (planos que não cabem desabilitados, com a lista), **Cancelar assinatura** / **Manter assinatura** com `ask`.
   - **Faixas no topo do painel:** teste com 3 dias ou menos, `PastDue` em vermelho e cancelamento agendado.
   - O texto da tela do celular troca "15 dias de teste grátis, sem cartão" por "Depois da confirmação você escolhe o plano e ganha 15 dias grátis."
@@ -314,10 +314,10 @@
   - Desligar um recurso nunca é travado. Só ligar e criar.
 
 - [ ] **Step 1: Write the failing tests**:
-  - Starter cria a 3ª subconta ativa e recusa a 4ª com `needs: 'Unlimited'`;
+  - Starter cria a 3ª subconta ativa e recusa a 4ª com `needs: 'Growth'`;
   - reativar uma pausada acima do limite é recusado;
   - Starter recusa `desktop-app`, `saas-rebilling` e `saas-mode`;
-  - Unlimited recusa `saas-mode` com `needs: 'Agency Pro'`;
+  - Growth recusa `saas-mode` com `needs: 'Agency Pro'`;
   - Agency Pro, teste antigo e a raiz liberam tudo;
   - desligar o modo SaaS no Starter é aceito.
 - [ ] **Step 2:** FAIL. **Step 3:** Implementar. **Step 4:** PASS, mais `npm test`.
@@ -341,12 +341,12 @@
 
 **Interfaces:**
 - Produces: cada cartão tem `{ id: slug, name, price, lines: string[], featured }`.
-  - O Unlimited fica em destaque.
+  - O Growth fica em destaque.
   - O botão **Começar 15 dias grátis** aponta para `/login?plano=<slug>` e mantém o `trackEvent('plan_selected', { tier })`.
   - Abaixo dos cartões: "Cartão na criação da conta, R$ 0 hoje. Cancele antes do 15º dia e não paga nada." e o link "Mais de 50 subcontas ou uma rede de agências? Fale com a gente", que abre `openModal('contact', …)`.
   - A faixa "Operação customizada" sai.
 
-- [ ] **Step 1:** Teste em `test/landing.test.mjs`: o HTML gerado tem `R$ 97`, `R$ 297`, `R$ 497` e `/login?plano=unlimited`, e não tem "Consultar condições iniciais".
+- [ ] **Step 1:** Teste em `test/landing.test.mjs`: o HTML gerado tem `R$ 97`, `R$ 297`, `R$ 497` e `/login?plano=growth`, e não tem "Consultar condições iniciais".
 - [ ] **Step 2:** FAIL. **Step 3:** Implementar e rodar `npm run build:landing`. **Step 4:** PASS.
 - [ ] **Step 5:** Ver no navegador em largura de celular e de computador, nos temas claro e escuro. Fazer o print.
 - [ ] **Step 6:** Atualizar `novidades.mdx` (linha curta, link para `agencia/plano-do-graao`). Commit `feat(site): preços dos planos no graao.com` e PR.

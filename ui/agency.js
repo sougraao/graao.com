@@ -25,11 +25,13 @@ import { pranchetaScreen } from './prancheta.js';
 import { apiScopes,
   affiliateRate, agencyPlans, agencyRoles, auditAreas, collections, integrationCatalog,
   marketplaceCategories, resellProducts, snapshotAssets, snapshotAssetGroups, subAccountModules, systemEmailKeys,
-  appScopes, maxMarkup, rebillProducts, subFeatures, agencyNav, agencyNavGroups, helpCenterUrl, walletProducts
+  appScopes, maxMarkup, rebillProducts, subFeatures, agencyNav, agencyNavGroups, helpCenterUrl, walletProducts, planNeeds
 } from './agency-data.js';
 import { setupArt } from './setup-art.js';
 import { finishGhlImport, GHL_RUNNING, ghlImportBody, ghlImportState } from './ghl-import-view.js';
-import { platformPage, platformBanner } from './platform.js';
+import { agencyMatches, platformAgencies, platformPage, platformBanner } from './platform.js';
+import { billingPage, brl, dayMonth, planBanner, planLock, planLockCard, PLAN_WAIT_MS, priceOf } from './agency-plan.js';
+import { ask } from './ask.js';
 import { flowsPage, leaveFlows, myDemandsPage } from './production-agency.js';
 
 export { agencyNav };
@@ -46,7 +48,7 @@ const subTabs = {
   affiliate: [['dashboard', 'Painel'], ['reports', 'Relatórios de indicações'], ['payment', 'Dados de pagamento'], ['history', 'Histórico de pagamentos']],
   ideas: [['all', 'Todas'], ['Under review', 'Em análise'], ['Planned', 'Planejadas'], ['In progress', 'Em andamento'], ['Completed', 'Concluídas']],
   saas: [['overview', 'Visão geral'], ['plans', 'Planos SaaS'], ['rebilling', 'Rebilling da carteira'], ['accounts', 'Subcontas SaaS']],
-  settings: [['profile', 'Meu perfil'], ['company', 'Empresa e marca'], ['fiscal', 'Cadastro fiscal'], ['users', 'Equipe'], ['billing', 'Faturamento e carteira'], ['ledger', 'Livro da cobrança'],
+  settings: [['profile', 'Meu perfil'], ['company', 'Empresa e marca'], ['fiscal', 'Cadastro fiscal'], ['users', 'Equipe'], ['billing', 'Plano e cobrança'], ['ledger', 'Livro da cobrança'],
     ['whatsapp', 'WhatsApp'], ['email-services', 'Serviços de e-mail'], ['emails', 'E-mails do sistema'], ['announcements', 'Comunicados'],
     ['workflow-premium', 'Workflow: recursos premium'], ['external-ai', 'Workflow: IA externa'], ['domain-purchase', 'Compra de domínios'],
     ['openai', 'OpenAI'], ['private-integrations', 'Integrações privadas'], ['affiliates', 'Afiliados'], ['menu-links', 'Links de menu'], ['abacatepay', 'AbacatePay'], ['api-keys', 'Chaves de API'],
@@ -70,6 +72,11 @@ export function startAgency(env) {
   const M = () => A.data.marketplace || [];
   const accounts = () => O().accounts;
   const accountName = id => accounts().find(a => a.id === id)?.name || 'Subconta removida';
+  // Limites do plano (desenho, seção 5.4): com os limites ligados no servidor, o botão de criar ou ligar o que o plano não
+  // libera vira o selo do plano necessário e Mudar de plano. A trava de verdade é a do servidor (403 PLAN_LIMIT).
+  const planUse = () => ({ subaccounts: accounts().filter(a => (a.status || 'Active') === 'Active' && !a.trash).length, users: D().users.length + 1 });
+  const needsPlan = feature => A.data.features?.planLimits ? planNeeds(A.data.billing?.effectivePlan ?? null, feature, planUse()) : '';
+  const locked = (feature, html) => planLock(needsPlan(feature)) || html;
   const match = (...values) => !A.query || values.join(' ').toLowerCase().includes(A.query.toLowerCase());
   const go = (page, sub = '') => { const next = `#agency/${page}${sub ? `/${sub}` : ''}`; if (location.hash === next) render(); else location.hash = next; };
 
@@ -279,7 +286,7 @@ export function startAgency(env) {
         label: session?.name || tr('Configurações da agência'),
         attr: session ? 'data-act="account" aria-haspopup="dialog"' : 'data-ag="go-profile"'
       }
-    })}${acting ? `<div class="ag-banner acting" role="status"><b>Agindo como ${h(A.data.access?.name || '')}</b><span>Módulos e subcontas seguem as permissões deste usuário.</span><button class="secondary" data-act="stop-acting">Parar</button></div>` : ''}<main id="screen" class="screen${A.page === 'ask' ? ' screen-ask-chat' : ''}">${content}${rodapeHtml(domainBrand()?.name || brandName())}</main></div></div>`;
+    })}${A.data.access?.settings ? planBanner(A.data.billing) : ''}${acting ? `<div class="ag-banner acting" role="status"><b>Agindo como ${h(A.data.access?.name || '')}</b><span>Módulos e subcontas seguem as permissões deste usuário.</span><button class="secondary" data-act="stop-acting">Parar</button></div>` : ''}<main id="screen" class="screen${A.page === 'ask' ? ' screen-ask-chat' : ''}">${content}${rodapeHtml(domainBrand()?.name || brandName())}</main></div></div>`;
   }
 
   // ---- Pages -------------------------------------------------------------
@@ -432,13 +439,65 @@ export function startAgency(env) {
     try { A.pf = await api('/api/platform/usage'); }
     catch (e) { A.pfError = e.message; }
     finally { A.pfLoading = false; }
+    await loadPlatformAgencies();
     if (A.page === 'plataforma' || A.page === 'dashboard') render();
+  }
+  // ---- Configurações → Plano e cobrança (GET /api/billing/agency) ----
+  let planTimer = null;
+  async function loadPlan() {
+    if (A.planLoading) return;
+    A.planLoading = true; A.planError = '';
+    try { A.plan = await api('/api/billing/agency'); }
+    catch (e) { A.planError = e.message; }
+    // A hora da tentativa, não só do acerto: com a rede fora, a página não pede de novo a cada desenho.
+    finally { A.planLoading = false; A.planAt = Date.now(); }
+    if (A.page === 'settings' && A.sub === 'billing') render();
+  }
+  function planSection() {
+    if (!A.plan && !A.planError) { queueMicrotask(loadPlan); return billingPage(null); }
+    if (!A.plan) return `<section class="surface padded"><p class="form-status">${h(A.planError)}</p>${btn('Tentar de novo', 'plan-reload')}</section>`;
+    // Um aviso do AbacatePay pode ter mudado a cobrança: a página guardada há mais de 30 s se atualiza sozinha.
+    if (Date.now() - (A.planAt || 0) > 30000) queueMicrotask(loadPlan);
+    return billingPage(A.plan, { choosing: A.planChoosing, choice: A.planChoice, waiting: A.planWaitUntil > Date.now() });
+  }
+  // Volta do AbacatePay com o app aberto (teste antigo que assinou em Plano e cobrança): consulta por 2 min.
+  function planReturn() {
+    const url = new URL(location.href);
+    if (url.searchParams.get('assinatura') !== 'ok' || A.data?.gate?.code) return;
+    url.searchParams.delete('assinatura');
+    history.replaceState(history.state, '', url.pathname + url.search + url.hash);
+    A.plan = null; A.planWaitUntil = Date.now() + PLAN_WAIT_MS;
+    clearInterval(planTimer);
+    planTimer = setInterval(async () => {
+      if (Date.now() > A.planWaitUntil) { clearInterval(planTimer); planTimer = null; if (A.page === 'settings') render(); return; }
+      await loadPlan();
+      if (A.plan && !A.plan.pending) {
+        clearInterval(planTimer); planTimer = null; A.planWaitUntil = 0;
+        A.data = await api('/api/agency'); render(); flash('Cartão cadastrado. O plano está ativo.');
+      }
+    }, 3000);
+    go('settings', 'billing');
+  }
+
+  // Lista Agências: plano e cobrança de cada agência, com cortesia, fim da cortesia, releitura e celular.
+  async function loadPlatformAgencies() {
+    if (!isPlatformOwner()) return;
+    A.pfAgError = '';
+    try { A.pfAg = (await api('/api/platform/agencies')).agencies; }
+    catch (e) { A.pfAgError = e.message; }
+  }
+  const putAgency = row => { if (row && A.pfAg) A.pfAg = A.pfAg.map(item => item.id === row.id ? row : item); };
+  function filterAgencies() {
+    const box = G('.pf-agencies'); if (!box) return;
+    let shown = 0;
+    for (const row of box.querySelectorAll('tr[data-pf-text]')) { const show = agencyMatches(row.dataset.pfText, row.dataset.pfStatus, A.pfAgQ || '', A.pfAgStatus || ''); row.hidden = !show; if (show) shown++; }
+    const none = box.querySelector('[data-pf-agency-none]'); if (none) none.hidden = Boolean(shown);
   }
   pages.plataforma = () => {
     if (!isPlatformOwner()) return pages.dashboard();
     if (!A.pf && !A.pfError) { queueMicrotask(loadPlatform); return `<div class="page">${head('Plataforma', 'Conferindo os serviços…')}</div>`; }
     if (!A.pf) return `<div class="page">${head('Plataforma')}<div class="surface padded"><p class="form-status">${h(A.pfError)}</p>${btn('Tentar de novo', 'pf-reload')}</div></div>`;
-    return platformPage(A.pf, { h, tr });
+    return platformPage(A.pf, { h, tr, extra: platformAgencies(A.pfAg, { h, tr, error: A.pfAgError, query: A.pfAgQ || '', status: A.pfAgStatus || '' }) });
   };
   async function enablePlatformPush() {
     if (!('serviceWorker' in navigator) || !('PushManager' in window)) throw Error(tr('Este navegador não aceita notificações.'));
@@ -455,7 +514,7 @@ export function startAgency(env) {
     const t = O().totals, growth = O().growth;
     const top = [...accounts()].sort((a, b) => b.contacts - a.contacts).slice(0, 8);
     if (isPlatformOwner() && !A.pf && !A.pfError) queueMicrotask(loadPlatform);
-    return `<div class="page">${head('Painel da agência', `Boas-vindas, ${D().profile.first}. Métricas consolidadas das suas subcontas e registros da agência.`, primary('Criar subconta', 'new-account'))}
+    return `<div class="page">${head('Painel da agência', `Boas-vindas, ${D().profile.first}. Métricas consolidadas das suas subcontas e registros da agência.`, locked('subaccount', primary('Criar subconta', 'new-account')))}
       ${isPlatformOwner() && A.pf ? platformBanner(A.pf, { h, tr }) : ''}
       ${D().abacatepay?.connected ? '' : `<div class="surface padded ag-notice">${i('pay', 20)}<div><b>Os KPIs de faturamento usam registros locais</b><p>A receita dos planos é calculada a partir do plano SaaS atribuído a cada subconta. Conecte o AbacatePay para cobrar as assinaturas por Pix ou cartão.</p></div><a class="secondary" href="#agency/settings/abacatepay">Conectar AbacatePay</a></div>`}
       <div class="metrics">${metric('Receita recorrente mensal (MRR)', money(t.mrr), 'Dos planos SaaS de contas ativas')}${heroMetric({ label: tr('Subcontas ativas'), value: `${t.active} <small>/ ${t.accounts}</small>`, note: tr(`${t.paused} pausada(s) · ${t.closed} encerrada(s)`), series: growth.map(g => g.total) })}${metric('Novas neste mês', t.newThisMonth)}${metric('Planos SaaS cadastrados', D().plans.length, 'Disponíveis no Configurador SaaS')}</div>
@@ -479,7 +538,7 @@ export function startAgency(env) {
   pages.accounts = () => {
     const list = accounts().filter(a => match(a.name, a.address, a.phone, a.email) && (!A.status || a.status === A.status));
     const canManage = A.data.access?.settings;
-    return `<div class="page">${head('Subcontas', `${accounts().length} subconta(s) cadastradas`, primary('Criar subconta', 'new-account'))}
+    return `<div class="page">${head('Subcontas', `${accounts().length} subconta(s) cadastradas`, locked('subaccount', primary('Criar subconta', 'new-account')))}
       <div class="toolbar">${search('Buscar subcontas…')}<select data-ag-status aria-label="Filtrar por status"><option value="">Todos os status</option>${['Active', 'Paused', 'Closed'].map(s => `<option value="${s}" ${A.status === s ? 'selected' : ''}>${tr(s)}</option>`).join('')}</select>
       <label class="check"><input type="checkbox" data-ag-all ${list.length && list.every(a => A.selected.has(a.id)) ? 'checked' : ''}> Selecionar todas</label>
       ${A.selected.size ? `<span class="badge blue">${A.selected.size} selecionada(s)</span>${canManage ? btn('Alterar status', 'bulk-status') : ''}${btn('Carregar setup', 'bulk-snapshot')}` : ''}</div>
@@ -656,6 +715,8 @@ export function startAgency(env) {
   // are rebilled, each wallet's balance, usage and profit this month, and a manual credit or debit.
   const unitPrice = n => n >= 1 ? money(n) : `R$ ${n.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 4 })}`;
   function rebillingPage(s) {
+    const lock = planLockCard('rebilling', needsPlan('rebilling'));
+    if (lock) return lock;
     const list = accounts().filter(a => match(a.name));
     const rebilled = accounts().filter(a => (s.rebill?.[a.id] || []).length);
     const sum = key => rebilled.reduce((t, a) => t + (key === 'balance' ? a.wallet?.balance || 0 : a.wallet?.month?.[key] || 0), 0);
@@ -734,9 +795,11 @@ export function startAgency(env) {
 
   // Lazy: the helpers it uses are declared further down.
   let mobileCreator;
-  pages['mobile-app'] = () => (mobileCreator ??= createMobileCreator({ getApp: () => D().mobileApp, agencyId: () => A.data.access?.agencyId || 'agency', origin: () => appOrigin(D().company?.domain, location.origin), head, act, flash, rerender: render })).page();
+  // Plano sem o recurso: a página mostra o selo no lugar do editor.
+  const lockedPage = (feature, title, desc) => { const card = planLockCard(feature, needsPlan(feature)); return card && `<div class="page">${head(title, desc)}${card}</div>`; };
+  pages['mobile-app'] = () => lockedPage('mobile', 'App de celular', 'O app da agência e dos clientes, com a sua marca.') || (mobileCreator ??= createMobileCreator({ getApp: () => D().mobileApp, agencyId: () => A.data.access?.agencyId || 'agency', origin: () => appOrigin(D().company?.domain, location.origin), head, act, flash, rerender: render })).page();
 
-  pages['desktop-app'] = () => desktopPage(D(), location.origin, A.data.access?.agencyId || 'agency');
+  pages['desktop-app'] = () => lockedPage('desktop', 'App desktop', 'O app para Windows e Mac, com a sua marca.') || desktopPage(D(), location.origin, A.data.access?.agencyId || 'agency');
 
   // ---- SaaS Configurator --------------------------------------------------
   pages.saas = () => {
@@ -750,7 +813,7 @@ export function startAgency(env) {
         ['pay', 'Aumente suas margens', `A carteira repassa o uso de IA, e-mails e WhatsApp com markup de até ${maxMarkup}×. Dá para revender o uso mesmo sem o modo SaaS, em Revenda com margem.`]
       ];
       return `<div class="page">${head('Configurador SaaS', 'Venda a plataforma com a sua marca, em planos mensais.')}<section class="surface padded ag-hero"><div><h2>Transforme a agência em um software com receita recorrente</h2><ul class="ag-points">${points.map(([ico, t, x]) => `<li><span class="metric-icon">${i(ico)}</span><div><b>${h(t)}</b><p class="dim">${h(x)}</p></div></li>`).join('')}</ul>
-        <div class="inline-gap">${btn('Ativar o modo SaaS', 'saas-mode', 'data-on="1"', 'primary', 'spark')}<a class="secondary" href="#agency/saas/rebilling">Revenda com margem</a></div><p class="dim">Os planos são cobrados como assinaturas mensais no AbacatePay, por Pix ou cartão.</p></div>
+        <div class="inline-gap">${locked('saas', btn('Ativar o modo SaaS', 'saas-mode', 'data-on="1"', 'primary', 'spark'))}<a class="secondary" href="#agency/saas/rebilling">Revenda com margem</a></div><p class="dim">Os planos são cobrados como assinaturas mensais no AbacatePay, por Pix ou cartão.</p></div>
         <div class="ag-hero-art" aria-hidden="true"><div class="ag-hero-card"><small>Plano mensal</small><b>${money(D().plans[0]?.price || 297)}</b></div><div class="ag-hero-card"><small>Markup da carteira</small><b>até ${maxMarkup}×</b></div><div class="ag-hero-card"><small>Subcontas</small><b>${accounts().length}</b></div></div></section></div>`;
     }
     const sub = A.sub || 'overview', inSaas = accounts().filter(a => s.accounts.includes(a.id));
@@ -1150,8 +1213,8 @@ export function startAgency(env) {
         <footer class="set-foot"><p class="form-status" role="alert"></p><button class="primary">Salvar dados da empresa</button></footer>
       </form>`;
     },
-    users: () => `<div class="page-head"><div><h2>Membros da equipe</h2><p class="dim">${A.data.access?.session ? 'Use o e-mail confirmado no Supabase para conceder acesso à equipe.' : 'Use “Agir como” para testar as permissões de um usuário.'}</p></div>${primary('Adicionar usuário', 'new-record', 'data-key="users"')}</div>${table(['Nome', 'Função', 'Acesso', 'Permissões de módulos', ''], D().users.map(u => `<tr><td><b>${h(`${u.first} ${u.last}`)}</b>${u.handle ? ` <small class="dim ag-handle">@${h(u.handle)}</small>` : ''}<br><small class="dim">${h(u.email)}</small></td><td>${badge(u.role, u.role.startsWith('Agency') ? 'pink' : 'blue')}</td><td><small>${u.role.startsWith('Agency') ? 'Todas as subcontas' : h(u.accounts.map(accountName).join(', ') || 'Nenhuma subconta')}</small></td><td><small>${u.permissionMode === 'none' ? 'Nenhum módulo' : u.permissionMode === 'inherit' ? 'Todos os módulos' : u.permissionMode === 'restricted' || u.permissions?.length ? `${u.permissions?.length || 0} módulos permitidos` : 'Todos os módulos'}</small>${u.askAi || u.role === 'Agency Owner' ? `<br>${badge('Chat com IA', 'green')}` : ''}${u.askAct && u.askAi || u.role === 'Agency Owner' ? ` ${badge('Ações pelo chat', 'green')}` : ''}</td><td class="right inline-gap">${A.data.access?.session ? '' : btn('Agir como', 'act-as', `data-id="${u.id}"`)}${btn('Editar', 'edit-record', `data-key="users" data-id="${u.id}"`)}</td></tr>`), empty('Nenhum membro cadastrado', 'Adicione usuários e defina permissões específicas por subconta e módulo.'))}`,
-    billing: () => { const b = D().billing; const wallet = O().totals.wallet; return `<form class="surface settings-form set-form" data-ag-form="billing-plan"><section class="set-section"><header class="set-head"><h2>Plano da agência</h2><p class="dim">O plano é gravado localmente para cálculo de recursos; a alteração não gera cobrança automática no cartão.</p></header><div class="set-body"><div class="ag-plans">${agencyPlans.map(([name, price]) => `<label class="choice"><input type="radio" name="plan" value="${name}" ${b.plan === name ? 'checked' : ''}><strong>${name}</strong><span>${money(price)}/mês</span></label>`).join('')}</div></div></section><footer class="set-foot"><p class="form-status" role="alert"></p><button class="primary">Alterar plano</button></footer></form>
+    users: () => `<div class="page-head"><div><h2>Membros da equipe</h2><p class="dim">${A.data.access?.session ? 'Use o e-mail confirmado no Supabase para conceder acesso à equipe.' : 'Use “Agir como” para testar as permissões de um usuário.'}</p></div>${locked('user', primary('Adicionar usuário', 'new-record', 'data-key="users"'))}</div>${table(['Nome', 'Função', 'Acesso', 'Permissões de módulos', ''], D().users.map(u => `<tr><td><b>${h(`${u.first} ${u.last}`)}</b>${u.handle ? ` <small class="dim ag-handle">@${h(u.handle)}</small>` : ''}<br><small class="dim">${h(u.email)}</small></td><td>${badge(u.role, u.role.startsWith('Agency') ? 'pink' : 'blue')}</td><td><small>${u.role.startsWith('Agency') ? 'Todas as subcontas' : h(u.accounts.map(accountName).join(', ') || 'Nenhuma subconta')}</small></td><td><small>${u.permissionMode === 'none' ? 'Nenhum módulo' : u.permissionMode === 'inherit' ? 'Todos os módulos' : u.permissionMode === 'restricted' || u.permissions?.length ? `${u.permissions?.length || 0} módulos permitidos` : 'Todos os módulos'}</small>${u.askAi || u.role === 'Agency Owner' ? `<br>${badge('Chat com IA', 'green')}` : ''}${u.askAct && u.askAi || u.role === 'Agency Owner' ? ` ${badge('Ações pelo chat', 'green')}` : ''}</td><td class="right inline-gap">${A.data.access?.session ? '' : btn('Agir como', 'act-as', `data-id="${u.id}"`)}${btn('Editar', 'edit-record', `data-key="users" data-id="${u.id}"`)}</td></tr>`), empty('Nenhum membro cadastrado', 'Adicione usuários e defina permissões específicas por subconta e módulo.'))}`,
+    billing: () => { const b = D().billing; const wallet = O().totals.wallet; return `${planSection()}
       <form class="surface settings-form set-form" data-ag-form="auto-recharge"><section class="set-section"><header class="set-head"><h2>Saldo da carteira</h2></header><div class="set-body"><p class="ag-big">${money(wallet)}</p><label class="check"><input type="checkbox" name="enabled" ${b.autoRecharge.enabled ? 'checked' : ''}> Notificar quando o saldo estiver baixo</label><div class="field-grid"><label>Saldo mínimo de alerta<input name="threshold" type="number" min="0" step="0.01" value="${b.autoRecharge.threshold}"></label><label>Valor sugerido de recarga<input name="amount" type="number" min="0" step="0.01" value="${b.autoRecharge.amount}"></label></div></div></section><footer class="set-foot"><p class="form-status" role="alert"></p>${btn('Registrar lançamento', 'wallet')}<button class="primary">Salvar regras</button></footer></form>
       ${b.autoRecharge.enabled && wallet < b.autoRecharge.threshold ? `<p class="surface padded ag-warn">O saldo da carteira está abaixo de ${money(b.autoRecharge.threshold)}. Registre uma recarga de ${money(b.autoRecharge.amount)}.</p>` : ''}
       <h2 class="section-heading">Histórico de transações da carteira</h2>${table(['Data', 'Tipo', 'Valor', 'Observação'], [...b.wallet].reverse().map(w => `<tr><td>${day(w.at, true)}</td><td>${badge(w.kind === 'Credit' ? 'Crédito' : 'Débito', w.kind === 'Credit' ? 'green' : 'orange')}</td><td>${money(w.amount)}</td><td>${h(w.note || '—')}</td></tr>`), empty('Nenhuma transação', 'Lance créditos e débitos para acompanhar o saldo da carteira da agência.'))}`; },
@@ -1300,6 +1363,7 @@ Authorization: Bearer &lt;sua-chave&gt;</pre></div>`,
       A.data = data;
       A.openAIOnly = false;
       render();
+      planReturn();
       if (isOpenAIPage() && data.access.session && !A.openAI) await refreshOpenAI();
       if (isWhatsAppPage() && !A.wa) await refreshWhatsApp();
       if (isAbacatePage() && !A.abacate) await refreshAbacate();
@@ -1417,6 +1481,31 @@ Authorization: Bearer &lt;sua-chave&gt;</pre></div>`,
         case 'pf-reload': A.pfError = ''; render(); await loadPlatform(); break;
         case 'pf-check': A.pf = await api('/api/platform/check', {}); render(); flash('Serviços conferidos agora.'); break;
         case 'pf-push': await enablePlatformPush(); render(); flash('Notificações de alerta ativadas neste aparelho.'); break;
+        case 'plan-reload': A.planError = ''; render(); await loadPlan(); break;
+        case 'plan-choose': A.planChoosing = true; render(); break;
+        case 'plan-choose-close': A.planChoosing = false; render(); break;
+        case 'plan-keep':
+          A.plan = await api('/api/billing/agency/keep', {}); A.planAt = Date.now();
+          A.data = await api('/api/agency'); render(); flash('Assinatura mantida.');
+          break;
+        case 'plan-cancel': {
+          const trial = A.plan?.status === 'Trial', end = dayMonth(trial ? A.plan.trialEndsAt : A.plan?.nextChargeAt);
+          const text = trial ? `Nada é cobrado. O graao funciona até ${end} e depois a agência fica bloqueada. Dá para desfazer até lá.`
+            : `O graao funciona até ${end || 'o fim do mês já pago'} e depois a agência fica bloqueada. Dá para desfazer até lá.`;
+          if (!await ask(tr('Cancelar a assinatura?'), { text, ok: tr('Cancelar assinatura'), cancel: tr('Manter assinatura') })) break;
+          A.plan = await api('/api/billing/agency/cancel', {}); A.planAt = Date.now();
+          A.data = await api('/api/agency'); render(); flash(`Assinatura cancelada. O graao funciona até ${dayMonth(A.plan.cancelAt)}.`);
+          break;
+        }
+        case 'pf-courtesy':
+          dialog(`Liberar ${d.name} sem cobrança`, `<p class="dim">${h(tr('A agência passa a usar o plano escolhido sem pagar. Se houver assinatura viva no AbacatePay, ela é cancelada agora.'))}</p>
+            <label>${h(tr('Plano'))}<select name="plan">${agencyPlans.map(([name]) => `<option ${name === 'Growth' ? 'selected' : ''}>${h(name)}</option>`).join('')}</select></label>
+            <label>${h(tr('Motivo'))}<textarea name="reason" required minlength="3" maxlength="200" placeholder="${h(tr('Ex.: parceiro do lançamento, até março'))}"></textarea></label>`,
+            { form: 'pf-courtesy', id, submit: 'Liberar sem cobrança' });
+          break;
+        case 'pf-end-courtesy': confirmBox(`Encerrar a cortesia de ${d.name}?`, 'A agência fica bloqueada e vê a tela de pagamento, sem teste. O graao não manda e-mail: avise a agência antes.', 'pf-end-courtesy', id, 'Encerrar cortesia'); break;
+        case 'pf-resync': confirmBox(`Reler a cobrança de ${d.name}?`, 'O graao consulta a assinatura no AbacatePay e aplica o estado que ele informar. Serve para quando um aviso se perdeu.', 'pf-resync', id, 'Reler'); break;
+        case 'pf-release-phone': confirmBox(`Liberar o celular de ${d.name}?`, 'O número volta a poder confirmar outra conta. A agência continua como está.', 'pf-release-phone', id, 'Liberar o celular'); break;
         case 'ai-apply': {
           const def = D().aiDefaults || {}, all = d.scope === 'all';
           confirmBox(all ? 'Aplicar o limite padrão em todas as subcontas?' : 'Aplicar o limite padrão nas subcontas sem limite?',
@@ -1751,6 +1840,8 @@ Authorization: Bearer &lt;sua-chave&gt;</pre></div>`,
       A.query = el.value; const pos = el.selectionStart; render();
       const next = G('[data-ag-search]'); next.focus(); next.setSelectionRange(pos, pos);
     }
+    if (el.matches('[data-pf-agency-search]')) { A.pfAgQ = el.value; filterAgencies(); }
+    if (el.matches('[data-pf-agency-status]')) { A.pfAgStatus = el.value; filterAgencies(); }
     if (el.matches('[data-snap-search]')) {
       const q = el.value.trim().toLowerCase();
       for (const cat of el.form.querySelectorAll('.ag-snap-cat')) {
@@ -1771,6 +1862,12 @@ Authorization: Bearer &lt;sua-chave&gt;</pre></div>`,
   document.addEventListener('change', async ev => {
     if (!active()) return;
     const el = ev.target;
+    // Plano e cobrança: a frase do preço acompanha o plano marcado, sem desenhar a página de novo (o foco fica no rádio).
+    if (el.form?.dataset.agForm === 'plan-subscribe' && el.name === 'plan') {
+      A.planChoice = el.value;
+      const price = el.form.querySelector('.pl-when b'); if (price) price.textContent = brl(priceOf(el.value));
+    }
+    if (el.form?.dataset.agForm === 'plan-change' && el.name === 'plan') A.planChoice = el.value;
     if (el.form?.dataset.agForm === 'company' && (el.name === 'primary' || el.name === 'secondary' || el.name === 'accent') && /^#[0-9a-f]{6}$/i.test(el.value)) {
       D().company[el.name] = el.value.toLowerCase();
       applyBrandColor(D().company.primary, D().company.secondary, D().company.accent);
@@ -1971,7 +2068,20 @@ Authorization: Bearer &lt;sua-chave&gt;</pre></div>`,
           msg = 'Dados da empresa salvos com sucesso.'; break;
         }
         case 'fiscal': await act('fiscal', { data: readFiscal(data) }); msg = 'Cadastro fiscal salvo.'; break;
-        case 'billing-plan': await act('billing-plan', { data }); msg = 'Plano da agência atualizado.'; break;
+        case 'plan-subscribe': {
+          if (!data.plan) throw Error(tr('Escolha o plano.'));
+          const { url } = await api('/api/billing/agency/subscribe', { plan: data.plan });
+          keepOpen = true; msg = '';
+          location.assign(url);
+          break;
+        }
+        case 'plan-change':
+          if (!data.plan) throw Error(tr('Escolha o novo plano.'));
+          A.plan = await api('/api/billing/agency/change', { plan: data.plan });
+          A.planAt = Date.now(); A.planChoosing = false;
+          A.data = await api('/api/agency');
+          msg = `Plano mudado para ${data.plan}.`;
+          break;
         case 'auto-recharge': await act('auto-recharge', { data }); msg = 'Regras de alerta de saldo salvas.'; break;
         case 'wallet': await act('wallet', { data }); msg = 'Lançamento na carteira registrado.'; break;
         case 'system-email': await act('system-email', { id, data }); msg = 'Modelo de e-mail salvo.'; break;
@@ -1996,6 +2106,20 @@ Authorization: Bearer &lt;sua-chave&gt;</pre></div>`,
           A.pf = await api('/api/platform/settings', { alertEmail: data.alertEmail, plans: { supabase: data.supabase, vercel: data.vercel } });
           msg = 'Configurações da Plataforma salvas.';
           break;
+        case 'pf-courtesy': putAgency((await api('/api/platform/agencies/courtesy', { agencyId: id, plan: data.plan, reason: data.reason })).agency); msg = 'Agência liberada sem cobrança.'; break;
+        case 'pf-end-courtesy': putAgency((await api('/api/platform/agencies/end-courtesy', { agencyId: id })).agency); msg = 'Cortesia encerrada. A agência vê a tela de pagamento.'; break;
+        case 'pf-resync': {
+          const out = await api('/api/platform/agencies/resync', { agencyId: id });
+          putAgency(out.agency);
+          msg = out.effect ? 'Cobrança atualizada com o que o AbacatePay informou.' : out.gateway === 'PENDING' ? 'O AbacatePay ainda não tem assinatura para este link.' : 'O AbacatePay confirmou o estado atual.';
+          break;
+        }
+        case 'pf-release-phone': {
+          const out = await api('/api/platform/agencies/release-phone', { agencyId: id });
+          putAgency(out.agency);
+          msg = out.released ? 'Celular liberado. Ele já pode confirmar outra conta.' : 'Esse celular não estava preso a esta agência.';
+          break;
+        }
         default: throw Error('Formulário desconhecido.');
       }
       if (!keepOpen) { close(); render(); }

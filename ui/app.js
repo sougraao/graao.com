@@ -181,7 +181,7 @@ async function api(path,body){
     location.replace('/login?' + new URLSearchParams({ next }));
   }
   if (!response.ok) {
-    if ((response.status === 402 && ['PHONE_REQUIRED', 'AGENCY_NOT_ACTIVE', 'AGENCY_BLOCKED'].includes(data.code)) || ['SIGNUP_CLOSED', 'NOT_INVITED', 'INVITE_PENDING'].includes(data.code)) showGate(data);
+    if ((response.status === 402 && ['PHONE_REQUIRED', 'PLAN_REQUIRED', 'AGENCY_NOT_ACTIVE', 'AGENCY_BLOCKED'].includes(data.code)) || ['SIGNUP_CLOSED', 'NOT_INVITED', 'INVITE_PENDING'].includes(data.code)) showGate(data);
     if (data.code === 'ACCOUNT_SUSPENDED' && c.mode !== 'agency' && !path.startsWith('/api/state?') &&
         new URL(path, location.origin).searchParams.get('workspace') === c.workspace) {
       await load();

@@ -20,7 +20,7 @@ import { whiteLabelHost } from './white-label.mjs';
 import { handleProblem, normalizeHandle, suggestHandle } from './ui/mention-format.js';
 import { applyDomainStatus, normalizeLocalPart } from './email-domain.mjs';
 import { apiScopes,
-  accountStatuses, affiliateRate, agencyLevel, agencyPlans, addOns, collections, integrationCatalog,
+  accountStatuses, affiliateRate, agencyLevel, addOns, collections, integrationCatalog,
   resellProducts, snapshotAssets, subAccountModules, systemEmailKeys,
   appScopes, maxMarkup, rebillProducts, subFeatures, workflowBuilders
 } from './ui/agency-data.js';
@@ -154,6 +154,8 @@ export function hydrateAgency(state, id) {
   for (const [key] of rebillProducts) state.saas.rebilling[key] ??= 1;
   state.fiscal ??= null; state.ledgerOutbox ??= [];
   hydrateBilling(state.billing, { root: id === AGENCY_ID });
+  // Indicações gravadas com os nomes antigos (Unlimited, Pro) passam a ter os nomes da lista, para poderem ser editadas.
+  for (const r of state.referrals || []) if (r.plan === 'Unlimited' || r.plan === 'Pro') r.plan = r.plan === 'Pro' ? 'Agency Pro' : 'Growth';
   state.saas.unitCosts ??= {}; state.saas.rebill ??= {}; state.saas.lowBalance ??= 20;
   for (const [key, , , cost] of walletProducts) state.saas.unitCosts[key] ??= cost;
   for (const [key] of subFeatures) state.subFeatures[key] ??= { on: {}, rebill: [] };
@@ -840,11 +842,6 @@ export function executeAgency(state, command, { accountIds = [], actor, sharedSn
       state.apps.resell[id] = { cost, price };
       log('App reselling price changed', app[1], `$${price}`);
       return id;
-    }
-    case 'billing-plan': {
-      const plan = one(d.plan, agencyPlans.map(p => p[0]), 'plan');
-      state.billing.plan = plan; log('Agency plan changed', plan);
-      return plan;
     }
     case 'wallet': {
       const amount = num(d.amount, 'Amount', 100000);

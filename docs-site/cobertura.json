@@ -404,5 +404,12 @@
     "titulo": "Recados, depoimentos e fãs no perfil do membro",
     "fase": "extra",
     "status": "escrito"
+  },
+  {
+    "grupo": "agencia",
+    "artigo": "plano-do-graao",
+    "titulo": "Escolher e pagar o plano do graao",
+    "fase": "extra",
+    "status": "escrito"
   }
 ]

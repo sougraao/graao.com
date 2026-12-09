@@ -1,0 +1,143 @@
+---
+title: Escolher e pagar o plano do graao
+description: Escolha o plano da agência, cadastre o cartão e use 15 dias grátis. Depois, mude de plano ou cancele em Plano e cobrança.
+modulo: agencia
+sidebar:
+  order: 0.5
+  badge: { text: Novo, variant: tip }
+---
+
+import { Steps, Aside, CardGrid, LinkCard } from '@astrojs/starlight/components';
+import Print from '../../../components/Print.astro';
+import Requisitos from '../../../components/Requisitos.astro';
+
+Toda agência do graao tem um plano: **Starter**, **Growth** ou **Agency Pro**. Depois de confirmar o celular, você escolhe o plano e cadastra o cartão no AbacatePay. Os primeiros 15 dias são grátis e a primeira cobrança só sai no 15º dia. Se cancelar antes, você não paga nada.
+
+<Requisitos permissao="Dono da agência ou quem tem acesso às configurações da agência" integracoes={['Cartão de crédito']} />
+
+## Os planos
+
+| | Starter | Growth | Agency Pro |
+|---|---|---|---|
+| Preço | R$ 97/mês | R$ 297/mês | R$ 497/mês |
+| Subcontas | até 3 | até 15 | até 50 |
+| Usuários | até 10 | até 50 | até 200 |
+| Contatos | 7,5 mil | 75 mil | 500 mil |
+| App desktop e de celular com a sua marca | não | sim | sim |
+| Repasse com margem | não | sim | sim |
+| Modo SaaS e subconta criada pela API | não | não | sim |
+| Chamadas da API e do MCP por minuto | 60 | 120 | 300 |
+
+Precisa de mais de 50 subcontas ou opera uma rede de agências? [Fale com a gente](/suporte/como-pedir-ajuda/) para montar um plano sob medida.
+
+Contam as subcontas ativas: as pausadas e as que estão na lixeira ficam de fora. Os usuários são as pessoas com login, da agência e dos clientes, contando o dono.
+
+## Passo a passo
+
+<Steps>
+
+1. Depois de [confirmar o celular](/comece-aqui/criar-conta/), aparece a tela **Escolha seu plano**. O Growth já vem marcado. Se você escolheu um plano no site, ele vem marcado no lugar. Marque o plano que quiser.
+
+   <Print src="docs/agencia/plano-do-graao/01-escolha-o-plano.349ca3f6.webp" alt="Tela Escolha seu plano com os cartões Starter, Growth e Agency Pro, cada um com o preço e os limites, e o Growth marcado." />
+
+2. Confira a data e o valor da primeira cobrança, logo abaixo dos planos, e clique em **Cadastrar cartão**.
+
+   <Print src="docs/agencia/plano-do-graao/02-cadastrar-cartao.97530316.webp" alt="Frase com a data e o valor da primeira cobrança e o botão Cadastrar cartão em destaque." />
+
+3. A página do AbacatePay abre na mesma aba. Cadastre o cartão e conclua. O graao não vê o número do cartão.
+
+4. De volta ao graao, a tela mostra **Confirmando seu cartão…** e abre o painel da agência sozinha assim que o AbacatePay confirma. Os 15 dias de teste começam nesse momento.
+
+   <Print src="docs/agencia/plano-do-graao/03-confirmando.818fc859.webp" alt="Tela Confirmando seu cartão, que espera a confirmação do AbacatePay." />
+
+</Steps>
+
+<Aside type="note">Se a confirmação demorar mais de 2 minutos, a tela avisa que ela chega em alguns minutos e oferece **Cadastrar de novo**, que abre o mesmo link. Não precisa cadastrar o cartão duas vezes.</Aside>
+
+## Ver o plano, mudar ou cancelar
+
+Abra **Configurações → Plano e cobrança**. A página mostra o plano, o estado (em teste, ativa ou pagamento atrasado), a data da próxima cobrança e os pagamentos, cada um com o link do recibo.
+
+<Print src="docs/agencia/plano-do-graao/04-plano-e-cobranca.d4357bdc.webp" alt="Página Plano e cobrança com o plano Growth em teste, a data da primeira cobrança e os botões Cancelar assinatura e Mudar de plano." />
+
+<Steps>
+
+1. Para trocar de plano, clique em **Mudar de plano**, marque o novo plano e clique em **Mudar de plano** de novo.
+   - **Subir** libera os limites na hora.
+   - **Descer** só é possível quando a agência já cabe no plano menor. Um plano que não cabe aparece desabilitado, com o que precisa sair antes, por exemplo subcontas ativas a mais ou o modo SaaS ligado.
+   - O preço novo vale a partir da próxima cobrança. No teste, a primeira cobrança já sai pelo plano novo.
+
+   <Print src="docs/agencia/plano-do-graao/05-mudar-de-plano.25efdaa3.webp" alt="Lista Mudar de plano com o Growth marcado como plano atual, o Starter desabilitado com o motivo e o Agency Pro escolhido." />
+
+2. Para cancelar, clique em **Cancelar assinatura** e confirme. Até a data do fim do teste ou do mês já pago, tudo funciona normalmente. No teste, nada é cobrado.
+
+   <Print src="docs/agencia/plano-do-graao/06-cancelar.50103882.webp" alt="Pergunta Cancelar a assinatura, com a data até quando o graao funciona e os botões Manter assinatura e Cancelar assinatura." />
+
+3. Mudou de ideia? Antes da data, clique em **Manter assinatura** na página ou na faixa do topo. O cancelamento é desfeito e a cobrança segue como antes.
+
+</Steps>
+
+## Quando a agência chega no limite
+
+O graao confere o plano sempre que você cria ou liga alguma coisa. Nada que já existe é desligado ou apagado: pausar, desligar e editar seguem sempre.
+
+- **Subcontas e usuários:** com o limite cheio, criar a próxima subconta, reativar uma pausada ou convidar mais uma pessoa é recusado. No lugar do botão aparece o selo do plano que comporta mais e o botão **Mudar de plano**.
+
+  <Print src="docs/agencia/plano-do-graao/08-limite-de-subcontas.744af395.webp" alt="Página Subcontas de uma agência no Starter com 4 subcontas ativas: no lugar de Criar subconta aparecem o selo Growth e o botão Mudar de plano." />
+
+- **Apps com a sua marca e repasse com margem:** estão no Growth e no Agency Pro. No Starter, as páginas do app desktop, do app de celular e da revenda mostram o plano que libera o recurso.
+
+  <Print src="docs/agencia/plano-do-graao/09-app-desktop-no-growth.575c11af.webp" alt="Página App desktop de uma agência no Starter com o aviso de que o app desktop com a sua marca está no plano Growth e o botão Mudar de plano." />
+
+- **Modo SaaS:** os planos das subcontas, a assinatura pelo AbacatePay e a suspensão de quem não paga estão só no Agency Pro. No Configurador SaaS, o botão **Ativar o modo SaaS** dá lugar ao selo **Agency Pro**.
+
+  <Print src="docs/agencia/plano-do-graao/10-modo-saas-no-agency-pro.9d5d5445.webp" alt="Configurador SaaS de uma agência no Starter: no lugar de Ativar o modo SaaS aparecem o selo Agency Pro e o botão Mudar de plano." />
+
+- **API e MCP:** cada plano tem um número de chamadas por minuto, somando as chaves de API, as integrações privadas e as conexões de IA da agência. A chamada a mais recebe o erro `429` com `retryAfter`, os segundos até poder chamar de novo.
+
+Acima de 50 subcontas não há plano no site: o selo diz **Sob medida** e o botão **Fale com a gente** leva ao contato.
+
+## Agência bloqueada
+
+A agência fica bloqueada quando o teste acaba sem cartão, quando todas as tentativas de cobrança são recusadas ou depois de um cancelamento. Quem é dono vê a tela **Sua agência está bloqueada**, com o motivo. Escolha o plano e clique em **Pagar R$ X agora**: aqui não há teste, e o pagamento pode ser por cartão ou Pix. Assim que o AbacatePay confirma, a agência volta a funcionar. Nenhum dado é apagado durante o bloqueio.
+
+<Print src="docs/agencia/plano-do-graao/07-agencia-bloqueada.837638e3.webp" alt="Tela Sua agência está bloqueada com o motivo, os três planos e o botão Pagar R$ 297 agora." />
+
+Quem é da equipe e não tem acesso às configurações vê só o aviso **A agência está bloqueada. Fale com o responsável.**
+
+## Avisos no topo do painel
+
+- **Seu teste acaba em N dias**: aparece nos 3 últimos dias de teste, com a data e o valor da primeira cobrança. Você também recebe um e-mail.
+- **Pagamento do plano recusado**: o AbacatePay tenta cobrar de novo a cada 3 dias. Se todas as tentativas falharem, a agência é bloqueada. Você recebe um e-mail a cada recusa.
+- **Assinatura cancelada**: mostra até quando o graao funciona e o botão **Manter assinatura**.
+
+## Perguntas frequentes
+
+**Quando o cartão é cobrado?**
+No 15º dia depois do cadastro do cartão, e depois todo mês no mesmo dia. No cadastro, a cobrança é de R$ 0.
+
+**Posso pagar com Pix?**
+No começo, não: o teste grátis precisa de cartão. O Pix aparece na tela de pagamento da agência bloqueada.
+
+**Me arrependi depois da primeira cobrança. Posso pedir o dinheiro de volta?**
+[Fale com o suporte](/suporte/como-pedir-ajuda/). Quem contrata pela internet tem 7 dias para desistir, e o graao devolve o valor pelo AbacatePay.
+
+**Minha agência foi criada antes dos planos. O que muda?**
+Você termina o teste que já tinha, com os recursos do Agency Pro. Em **Configurações → Plano e cobrança**, escolha o plano e cadastre o cartão. Os dias de teste que faltam continuam grátis. Se o teste acabar sem cartão, a agência fica bloqueada até o pagamento.
+
+**Cheguei no limite. Algum cliente para de funcionar?**
+Não. Os sites, formulários, conversas e automações das subcontas seguem normalmente. O que fica travado é só criar ou ligar mais alguma coisa até você mudar de plano.
+
+**Pausei uma subconta para criar outra. Posso reativá-la depois?**
+Pode, desde que haja vaga no plano. Reativar conta como criar: com o limite cheio, pause outra antes ou mude de plano.
+
+**Quem da equipe pode mudar o plano?**
+O dono da agência e quem tem acesso às configurações da agência.
+
+## Veja também
+
+<CardGrid>
+  <LinkCard title="Criar a conta e confirmar o celular" href="/comece-aqui/criar-conta/" />
+  <LinkCard title="Suspender a subconta quando o plano não é pago" href="/agencia/plano-nao-pago/" />
+  <LinkCard title="Equipe e permissões" href="/configuracoes/usuarios-e-permissoes/" />
+</CardGrid>

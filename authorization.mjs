@@ -76,7 +76,7 @@ const commandModules = {
 const agencySettingsCommands = new Set([
   'account-meta', 'account-reactivate', 'account-trash', 'account-restore', 'saas-mode', 'saas-suspension', 'saas-rebilling', 'rebill-account', 'saas-account', 'workflow-builder',
   'sub-feature', 'email-domain', 'email-domain-status', 'email-domain-accounts', 'email-domain-remove', 'affiliate-pixel', 'profile',
-  'company', 'fiscal', 'billing-plan', 'wallet', 'auto-recharge', 'system-email', 'labs', 'ai-defaults', 'compliance',
+  'company', 'fiscal', 'wallet', 'auto-recharge', 'system-email', 'labs', 'ai-defaults', 'compliance',
   'api-key', 'api-key-delete', 'private-integration', 'private-integration-delete', 'resell',
   'addon-request', 'addon-cancel', 'affiliate-pay', 'mobile-app', 'mobile-app-icon', 'mobile-app-publish', 'desktop-app', 'desktop-app-publish', 'integration',
   'app-install', 'app-uninstall', 'app-resell', 'production-flow-save', 'production-flow-duplicate', 'production-flow-archive', 'production-flow-delete'

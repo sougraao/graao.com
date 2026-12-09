@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { platformPage, platformBanner, formatAmount } from '../ui/platform.js';
+import { agencyMatches, platformAgencies, platformPage, platformBanner, formatAmount } from '../ui/platform.js';
 
 const h = x => String(x ?? '').replace(/[&<>"']/g, v => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[v]);
 const tr = x => x;
@@ -105,4 +105,40 @@ test('verificação aparece como OK ou Pendente, com o motivo', () => {
   assert.match(html, />OK</);
   assert.match(html, /graao\.com verificado/);
   assert.match(html, /pf-level warn">Pendente</);
+});
+
+// ---- Lista Agências (ajuste manual do plano) ----
+const agencyRow = extra => ({ id: 'agency-u1', name: 'Nova Agência', owner: 'Nova', email: 'nova@agencia.test', phone: '•••• 4567', status: 'Trial', plan: 'Growth', effectivePlan: 'Growth',
+  trialEndsAt: '2026-12-20T12:00:00.000Z', nextChargeAt: '', cancelAt: '', blockedReason: '', courtesy: null, hasSubscription: true, ...extra });
+
+test('Agências: celular mascarado, estado, data e as ações que cabem em cada linha', () => {
+  const html = platformAgencies([agencyRow(), agencyRow({ id: 'agency-u2', name: 'Parceira', status: 'Courtesy', courtesy: { plan: 'Agency Pro', reason: 'lançamento' }, hasSubscription: false, phone: '' })], { h, tr });
+  assert.match(html, /•••• 4567/);
+  assert.match(html, /Em teste/);
+  assert.match(html, /teste até 20\/12/);
+  const [first, second] = html.split('<tr data-pf-text').slice(1);
+  assert.match(first, /data-ag="pf-courtesy"/);
+  assert.match(first, /data-ag="pf-resync"/);
+  assert.match(first, /data-ag="pf-release-phone"/);
+  assert.doesNotMatch(first, /pf-end-courtesy/);
+  assert.match(second, /data-ag="pf-end-courtesy"/);
+  assert.match(second, /lançamento/);
+  assert.doesNotMatch(second, /pf-resync|pf-release-phone|data-ag="pf-courtesy"/);
+});
+
+test('Agências: busca e filtro escondem as linhas; teste antigo mostra o plano que vale', () => {
+  const list = [agencyRow(), agencyRow({ id: 'agency-u2', name: 'Bloqueada Ltda', status: 'Blocked', blockedReason: 'trial_ended' }), agencyRow({ id: 'agency-u3', name: 'Antiga', plan: '', effectivePlan: 'Agency Pro' })];
+  const html = platformAgencies(list, { h, tr, status: 'Blocked' });
+  assert.equal((html.match(/<tr data-pf-text[^>]* hidden>/g) || []).length, 2);
+  assert.match(html, /fim do teste/);
+  assert.match(html, /— \(vale Agency Pro\)/);
+  assert.match(platformAgencies(list, { h, tr, query: 'zzz' }), /data-pf-agency-none>/);
+  assert.equal(agencyMatches('nova agência nova@agencia.test', 'Trial', ' NOVA ', ''), true);
+  assert.equal(agencyMatches('nova agência', 'Trial', '', 'Blocked'), false);
+  assert.match(platformAgencies(null, { h, tr }), /Carregando/);
+  assert.match(platformAgencies([], { h, tr }), /Nenhuma agência ainda/);
+});
+
+test('A página Plataforma inclui a lista Agências passada em extra', () => {
+  assert.match(platformPage(view([]), { h, tr, extra: platformAgencies([agencyRow()], { h, tr }) }), /<section class="surface padded pf-agencies">/);
 });
