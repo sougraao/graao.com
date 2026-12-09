@@ -170,7 +170,7 @@ export function sideWidgets(view, tabs, now = Date.now()) {
       return shown('ranking') && top.length && `<h2>Top do ranking</h2><ol class="cp-cm-mini">${top.map((row, index) => `<li><span class="cp-rank">${index + 1}</span>${personLink(row, avatar({ name: row.name, photo: row.photo }, 'sm'), { quiet: true })}${personLink(row, `<strong>${h(row.name)}</strong>`)}<b>${row.points}<small> pts</small></b></li>`).join('')}</ol>${more('ranking')}`;
     },
     members: () => {
-      const recent = [...(view.members || [])].sort((a, b) => String(b.joinedAt).localeCompare(String(a.joinedAt))).slice(0, 8), rest = group.memberCount - recent.length;
+      const recent = [...(view.members || [])].sort((a, b) => String(b.joinedAt).localeCompare(String(a.joinedAt))).slice(0, nostalgic ? 9 : 8), rest = group.memberCount - recent.length;
       if (!shown('members') || !recent.length) return '';
       if (nostalgic) return `<h2>Membros (${group.memberCount})</h2>${memberGrid(recent)}${more('members')}`;
       return `<h2>Membros recentes</h2><div class="cp-cm-faces">${recent.map(member => personLink(member, avatar({ name: member.name, photo: member.photo }, 'sm').replace('aria-hidden="true"', `title="${h(member.name)}"`), { label: member.name })).join('')}${rest > 0 ? `<span class="cp-cm-rest">+${rest}</span>` : ''}</div>${more('members')}`;

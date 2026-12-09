@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { moderationTab, personalityInput, readSettings, settingsSections } from '../ui/community-admin.js';
+import { themePresets, themeTokens } from '../ui/community-data.js';
 
 const others = [{ id: 'g1', name: 'Clube', active: true }, { id: 'g2', name: 'Vizinha', active: true }, { id: 'g3', name: 'Parada', active: false }];
 
@@ -60,6 +61,27 @@ test('Switching to Nostálgico suggests the forum and the luck of the day; the c
   assert.deepEqual([forum.checked, luck.checked], [true, true]);
   personalityInput(form, { name: 'luck.phrases', value: 'Um\n\n  Dois \n', matches: selector => selector === '[data-ca-luck]' });
   assert.equal(count.textContent, '2/60');
+});
+
+test('Switching to Nostálgico from the Padrão theme marks the Céu theme; a theme the owner picked stays', () => {
+  const ceuTokens = themePresets.find(row => row.id === 'ceu').tokens;
+  const make = picked => {
+    const radios = Object.fromEntries(['default', 'ceu', 'lavanda'].map(value => [value, { name: 'theme.preset', value, checked: value === picked, matches: () => false }]));
+    const tokens = Object.fromEntries(themeTokens.map(([key]) => [key, { value: '#000000' }]));
+    const selectors = { '[name="theme.preset"]:checked': radios[picked], '[name="theme.preset"][value="ceu"]': radios.ceu, '[data-ca-preview]': { dataset: {} },
+      ...Object.fromEntries(themeTokens.map(([key]) => [`[data-ca-token="${key}"]`, tokens[key]])) };
+    return { radios, tokens, form: { querySelector: selector => selectors[selector], querySelectorAll: () => [] } };
+  };
+  const plain = make('default');
+  personalityInput(plain.form, { name: 'style', value: 'nostalgic', checked: true, matches: () => false });
+  assert.equal(plain.radios.ceu.checked, true);
+  assert.equal(plain.tokens.primary.value, ceuTokens.primary, 'the colors follow the marked theme');
+  const chosen = make('lavanda');
+  personalityInput(chosen.form, { name: 'style', value: 'nostalgic', checked: true, matches: () => false });
+  assert.deepEqual([chosen.radios.ceu.checked, chosen.radios.lavanda.checked, chosen.tokens.primary.value], [false, true, '#000000']);
+  const back = make('default');
+  personalityInput(back.form, { name: 'style', value: 'modern', checked: true, matches: () => false });
+  assert.equal(back.radios.ceu.checked, false, 'going back to Moderno changes no theme');
 });
 
 test('readSettings sends the personality fields', () => {
