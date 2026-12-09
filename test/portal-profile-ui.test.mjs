@@ -15,6 +15,21 @@ test('Profile page shows the account fields, common badge and back button; no e-
   assert.doesNotMatch(profilePage({ ...ana, link: '', city: '', interests: [] }), /noopener|cp-profile-interests/);
 });
 
+test('Profile page in a Nostálgico community: photo column, the "social" table and the communities in a grid; still no e-mail', () => {
+  const html = profilePage({ ...ana, email: 'ana@exemplo.test' }, { nostalgic: true });
+  assert.match(html, /class="cp-profile-cols"/);
+  assert.match(html, /<dl class="cp-cm-ficha cp-profile-social">/);
+  for (const [term, value] of [['Cidade', 'Recife'], ['O que faz', 'Nutricionista'], ['Interesses', 'Corrida'], ['Membro desde', '[^<]*2026']]) assert.match(html, new RegExp(`<dt>${term}</dt><dd>${value}`), term);
+  assert.match(html, /<dt>Link<\/dt><dd><a [^>]*href="https:\/\/ana\.test"[^>]*rel="noopener nofollow ugc"/);
+  assert.match(html, /<h2>Comunidades \(2\)<\/h2>/);
+  assert.equal(html.match(/em comum/g).length, 1);
+  assert.doesNotMatch(html, /ana@exemplo/);
+  for (const bit of ['profile-back', 'Ana Souza', 'Corredora']) assert.ok(html.includes(bit), bit);
+  assert.match(profilePage({ ...ana, mine: true }, { nostalgic: true }), /href="#perfil=eu"[^>]*>[^<]*Editar perfil/);
+  assert.doesNotMatch(profilePage({ ...ana, city: '', link: '', interests: [], occupation: '' }, { nostalgic: true }), /<dt>(Cidade|Link|Interesses|O que faz)<\/dt>/);
+  assert.doesNotMatch(profilePage(ana), /cp-profile-cols/, 'the Moderno page stays as it is');
+});
+
 test('My profile form: the account limits, wall choice, photo only with upload, and the delete warning', () => {
   const html = myProfileForm({ ...ana, mine: true, wallOpen: false, photoUpload: false }, { current: [{ communityId: 'g1', name: 'Clube', status: 'active' }], others: [] });
   for (const bit of ['name="name"', 'maxlength="80"', 'maxlength="120"', 'value="Corrida"', 'name="wallOpen"', 'Receber recados no meu perfil', 'data-portal-public="profile-delete"',

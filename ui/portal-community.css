@@ -513,3 +513,43 @@ body.cp-cm-on:has(.cp-cm[data-pattern="stars"]){background-image:radial-gradient
 .cp-cm .cp-profile-groups>ul li>span:not(.cp-tag):not(.cp-switcher-tile){color:var(--c-text)}
 .cp-cm .cp-danger-ghost{color:#c2264f}
 @media (max-width:600px){.cp-cm .cp-avatar-xl{width:72px;height:72px;font-size:24px}}
+
+/* Perfil, "Minhas comunidades" e "Meu perfil" no estilo Nostálgico: as mesmas caixas, letras e grades da comunidade.
+   O perfil de outro membro vira três colunas: a foto e o nome, a tabela "social" e as comunidades em grade de três. */
+.cp-cm.cp-cm-solo[data-style="nostalgic"]{grid-template-columns:minmax(0,1fr)}
+.cp-cm.cp-cm-solo[data-style="nostalgic"] .cp-profile-mine{justify-self:center;width:min(760px,100%)}
+.cp-cm[data-style="nostalgic"] .cp-switcher>summary{gap:4px;padding:2px 8px;border:1px solid var(--nk-line);border-radius:3px;background:linear-gradient(var(--cm-surface),var(--nk-bar));
+  color:var(--nk-link);font-size:11.5px;text-transform:lowercase}
+.cp-cm[data-style="nostalgic"] .cp-cm-band .cp-switcher>summary{border-color:var(--nk-line);background:linear-gradient(var(--cm-surface),var(--nk-bar));color:var(--nk-link)}
+.cp-cm[data-style="nostalgic"] .cp-switcher>summary svg{width:13px;height:13px}
+.cp-cm[data-style="nostalgic"] .cp-switcher-body{border-color:var(--nk-line);border-radius:4px}
+.cp-cm[data-style="nostalgic"] .cp-switcher-list button,.cp-cm[data-style="nostalgic"] .cp-cm-band .cp-switcher-list button{padding:4px 6px;border-radius:0;color:var(--nk-link);font-size:12px}
+.cp-cm[data-style="nostalgic"] .cp-switcher-list button:hover:not(:disabled){background:var(--nk-row);text-decoration:underline}
+.cp-cm[data-style="nostalgic"] .cp-switcher-body h3{font-size:11px}
+.cp-cm[data-style="nostalgic"] .cp-switcher-tile{width:24px;height:24px;border-radius:3px;font-size:11px}
+.cp-cm[data-style="nostalgic"] .cp-cm-me>.cp-public-link{font-size:12px;font-weight:400;color:var(--nk-link);text-transform:lowercase}
+.cp-cm[data-style="nostalgic"] .cp-cm-me>.cp-public-link svg{display:none}
+.cp-cm .cp-profile-old{display:grid;gap:8px;max-width:none;width:100%}
+.cp-profile-old .cp-profile-back{justify-self:start}
+.cp-profile-cols{display:grid;grid-template-columns:200px minmax(0,1fr) 280px;gap:12px;align-items:start}
+.cp-cm .cp-profile-side{display:grid;justify-items:center;gap:4px;text-align:center}
+.cp-cm .cp-profile-side .cp-avatar-xl{width:100%;max-width:170px;height:auto;aspect-ratio:1;border:1px solid var(--nk-line);font-size:48px}
+.cp-cm .cp-profile-side strong{margin-top:4px;font-size:13px}
+.cp-cm .cp-profile-side small{color:var(--c-muted);font-size:11px}
+.cp-cm .cp-profile-side .cp-profile-edit{margin-top:6px}
+.cp-profile-main{display:grid;gap:6px}
+.cp-cm .cp-profile-main h1{margin:0}
+.cp-cm .cp-profile-main .cp-profile-headline{margin:0;color:var(--c-text);font-style:italic}
+.cp-cm .cp-profile-main h2{margin:6px 0 -6px;padding:4px 10px;border:1px solid var(--nk-line);border-bottom:0;border-radius:4px 4px 0 0;background:var(--nk-bar);
+  color:var(--nk-link);font-size:12px;text-transform:lowercase}
+.cp-cm .cp-profile-social dd a{overflow-wrap:anywhere}
+.cp-cm .cp-profile-old .cp-profile-grid{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.cp-cm .cp-profile-old .cp-profile-grid li{display:grid;padding:0;border:0;justify-items:center;align-content:start;gap:2px;min-width:0;color:var(--nk-link);font-size:11px;text-align:center}
+.cp-cm .cp-profile-old .cp-profile-grid .cp-cm-tile{width:100%;height:auto;aspect-ratio:1;border:1px solid var(--nk-line);border-radius:3px;font-size:22px}
+.cp-cm .cp-profile-old .cp-profile-grid span:not(.cp-cm-tile){color:var(--nk-link);max-width:100%;overflow-wrap:anywhere}
+.cp-cm .cp-profile-old .cp-profile-grid small{color:var(--c-muted);font-size:10px}
+@media (max-width:959px){
+  .cp-profile-cols{grid-template-columns:minmax(0,1fr)}
+  .cp-cm .cp-profile-side{grid-template-columns:72px minmax(0,1fr);justify-items:start;align-items:center;text-align:left}
+  .cp-cm .cp-profile-side .cp-avatar-xl{grid-row:span 3;width:72px;font-size:24px}
+}

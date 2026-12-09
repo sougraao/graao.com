@@ -190,7 +190,7 @@ function draw(message = '') {
       ${signedIn ? '<button type="button" class="cp-public-link" data-portal-public="logout">Sair</button>' : ''}
     </header>
     ${message ? `<p class="cp-public-error" role="alert">${h(message)}</p>` : ''}
-    ${signedIn ? (profileView ? (community ? `<div class="cp-cm cp-cm-solo">${profileBody()}</div>` : profileBody()) : community ? communityPage(community, cmUi) : course ? (courseView === 'page' ? coursePage(course, bar).replace('Meus cursos</button>', `${cmReturn ? 'Academia' : 'Meus cursos'}</button>`) : player(course)) : `<section class="cp-public-welcome">
+    ${signedIn ? (profileView ? (community ? `<div class="cp-cm cp-cm-solo" data-style="${community.group?.style === 'nostalgic' ? 'nostalgic' : 'modern'}">${profileBody()}</div>` : profileBody()) : community ? communityPage(community, cmUi) : course ? (courseView === 'page' ? coursePage(course, bar).replace('Meus cursos</button>', `${cmReturn ? 'Academia' : 'Meus cursos'}</button>`) : player(course)) : `<section class="cp-public-welcome">
       <h1>${member?.name ? `Olá, ${h(member.name)}` : 'Bem-vindo ao portal'}</h1>
       ${introduction ? `<p>${h(introduction)}</p>` : ''}
       ${portal?.profiles ? `<div class="cp-public-me">${switcher(cmUi.mine, cmUi.switcherOpen === 'home', 'home')}<a href="#perfil=eu" class="cp-public-link">${icon('contacts', 15)} Meu perfil</a></div>` : ''}</section>${library(courses)}${communityCards(portal?.communities)}${loyaltyCard(portal?.loyalty, redeemed)}${uploadCard(portal?.files)}${pushCard()}`) :
@@ -202,7 +202,7 @@ function draw(message = '') {
 }
 
 function profileBody() {
-  return profileView.mine ? myProfileForm(profileView.profile, cmUi.mine) : profilePage(profileView.profile);
+  return profileView.mine ? myProfileForm(profileView.profile, cmUi.mine) : profilePage(profileView.profile, { nostalgic: community?.group?.style === 'nostalgic' });
 }
 
 const loadCommunity = async id => {

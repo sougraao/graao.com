@@ -33,8 +33,30 @@ export function switcher(list, open, place = '') {
     <div class="cp-switcher-body">${communityList(list)}</div></details>`;
 }
 
-/** Another member's profile (or the member's own, with "Editar perfil"): what the account shows, never the e-mail. */
-export function profilePage(profile) {
+/** The profile inside a Nostálgico community, in the old social network's three columns: the photo and the name, the
+ *  "social" table (the community's ficha rows) and the communities in a grid of three. */
+function oldProfile(profile) {
+  const groups = profile.groups || [], since = profile.memberSince && monthYear(profile.memberSince);
+  const rows = [profile.city && ['Cidade', h(profile.city)], profile.occupation && ['O que faz', h(profile.occupation)],
+    profile.interests?.length && ['Interesses', h(profile.interests.join(', '))],
+    profile.link && ['Link', `<a class="cp-public-link" href="${h(profile.link)}" target="_blank" rel="noopener nofollow ugc">${h(profile.link.replace(/^https:\/\//i, ''))}</a>`],
+    since && ['Membro desde', h(since)]].filter(Boolean);
+  return `<article class="cp-profile cp-profile-old">
+    <button type="button" class="cp-public-link cp-profile-back" data-portal-public="profile-back">${icon('left', 16)} Voltar</button>
+    <div class="cp-profile-cols">
+      <section class="cp-public-card cp-profile-side">${avatar({ name: profile.name, photo: profile.photo }, 'xl')}<strong>${h(profile.name)}</strong>
+        ${profile.city ? `<small>${h(profile.city)}</small>` : ''}${profile.mine ? '<a href="#perfil=eu" class="cp-public-ghost cp-profile-edit">Editar perfil</a>' : ''}</section>
+      <section class="cp-public-card cp-profile-main"><h1 tabindex="-1">${h(profile.name)}</h1>${profile.headline ? `<p class="cp-profile-headline">${h(profile.headline)}</p>` : ''}
+        ${rows.length ? `<h2>social</h2><dl class="cp-cm-ficha cp-profile-social">${rows.map(([term, value]) => `<div><dt>${term}</dt><dd>${value}</dd></div>`).join('')}</dl>` : ''}</section>
+      ${groups.length ? `<section class="cp-public-card cp-cm-widget cp-profile-groups"><h2>Comunidades (${groups.length})</h2><ul class="cp-profile-grid">${groups.map(group => `<li>
+        <span class="cp-cm-tile" aria-hidden="true">${h(String(group.name || '').trim()[0]?.toUpperCase() || '?')}</span><span>${h(group.name)}</span>${group.common ? '<small>em comum</small>' : ''}</li>`).join('')}</ul></section>` : ''}
+    </div></article>`;
+}
+
+/** Another member's profile (or the member's own, with "Editar perfil"): what the account shows, never the e-mail.
+ *  Inside a Nostálgico community it takes that style's three columns. */
+export function profilePage(profile, { nostalgic = false } = {}) {
+  if (nostalgic) return oldProfile(profile);
   const facts = [profile.city && `${icon('site', 15)} ${h(profile.city)}`, profile.occupation && `${icon('box', 15)} ${h(profile.occupation)}`,
     profile.memberSince && monthYear(profile.memberSince) && `${icon('cal', 15)} Membro desde ${h(monthYear(profile.memberSince))}`].filter(Boolean);
   const groups = profile.groups || [];
