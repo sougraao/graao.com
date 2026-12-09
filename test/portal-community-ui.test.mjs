@@ -323,11 +323,12 @@ test('Nostalgic band carries the name and the member links, never the side tabs 
   assert.match(html, /<nav class="cp-cm-nav" aria-label="Seções da comunidade">/);
 });
 
-test('Nostalgic band takes the place of the portal top: it carries Sair, and the CSS hides the top when a band is on the page', () => {
+test('Nostalgic band takes the place of the portal top: it carries Sair, and the CSS hides the top on a page with a band or on the visitor page', () => {
   const band = communityPage(nostalgic(), ui, NOW).match(/<header class="cp-cm-band">[\s\S]*?<\/header>/)[0];
   assert.match(band, /<button type="button" class="cp-public-link cp-cm-out" data-portal-public="logout">Sair<\/button>/);
   assert.doesNotMatch(communityPage(makeView(), ui, NOW), /data-portal-public="logout"/, 'the modern page keeps the portal top with its own Sair');
-  assert.match(readFileSync(new URL('../ui/portal-community.css', import.meta.url), 'utf8'), /\.cp-public-shell:has\(\.cp-cm-band\)>\.cp-public-header\{display:none\}/);
+  // The visitor page has no Sair to lose: the top only repeated the sub-account's name above the community.
+  assert.match(readFileSync(new URL('../ui/portal-community.css', import.meta.url), 'utf8'), /\.cp-public-shell:has\(\.cp-cm-band,\.cp-cm-visit\)>\.cp-public-header\{display:none\}/);
 });
 
 test('A page opened from a community (profile, course) keeps its style and pattern', () => {
