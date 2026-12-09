@@ -1,12 +1,14 @@
 // Community screens of the client portal: the list on the home page and one group as a three-column app —
 // identity, sections and channels on the left; the section in the middle; the owner's blocks on the right.
 import { icon } from './icons.js';
-import { planPrice, themeIsDark, themeMode, themeStyle } from './community-data.js';
+import { communityPatterns, communityTabKeys, planPrice, themeIsDark, themeMode, themeStyle, withTestimonialsTab } from './community-data.js';
 import { avatar, badgeChip, dateShort, empty, feedTab, h, segment } from './portal-community-feed.js';
 import { academyTab } from './portal-community-academy.js';
+import { forumTab, topicPage } from './portal-community-forum.js';
+import { fichaList, luckCard, memberGrid, navCount, nostalgicHeader, relatedBlock, testimonialsBlock, testimonialsTab, visitorQuotes } from './portal-community-personality.js';
 
-export const communityTabs = [['discussion', 'Discussão'], ['academy', 'Academia'], ['events', 'Eventos'], ['members', 'Membros'], ['ranking', 'Ranking'], ['about', 'Sobre']];
-const tabIcons = { discussion: 'chat', academy: 'book', events: 'cal', members: 'users', ranking: 'award', about: 'note' };
+export const communityTabs = communityTabKeys;
+const tabIcons = { discussion: 'chat', academy: 'book', events: 'cal', members: 'users', ranking: 'award', testimonials: 'star', about: 'note' };
 const plural = (count, one, many) => `${count} ${count === 1 ? one : many}`;
 const span = (start, end) => {
   const a = new Date(start), b = new Date(end), same = a.toDateString() === b.toDateString();
@@ -15,6 +17,10 @@ const span = (start, end) => {
   return `${day} – ${until}`;
 };
 const repeatLabel = { weekly: 'Toda semana', monthly: 'Todo mês' };
+// The owner's look: Nostálgico (Orkut-like boxes, counters, photo grid) or Moderno; a background pattern in both.
+const styleOf = group => group?.style === 'nostalgic' ? 'nostalgic' : 'modern';
+const patternOf = group => communityPatterns.some(([key]) => key === group?.pattern) ? group.pattern : 'none';
+const looks = group => `data-style="${styleOf(group)}" data-pattern="${patternOf(group)}"`;
 const player = (src, title) => `<div class="cp-event-player"><iframe src="${h(src)}" title="${h(title)}" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen loading="lazy" referrerpolicy="strict-origin-when-cross-origin"></iframe></div>`;
 
 function eventAction(event, active) {
@@ -55,6 +61,7 @@ function eventsTab(view, ui) {
 
 function membersTab(view) {
   if (!view.members.length) return empty('users', 'Ninguém entrou ainda', 'Os membros da comunidade aparecem aqui.');
+  if (styleOf(view.group) === 'nostalgic') return `<section class="cp-public-card">${memberGrid(view.members)}</section>`;
   return `<section class="cp-public-card"><ul class="cp-member-list">${view.members.map(member => `<li>${avatar({ name: member.name, level: member.level, photo: member.photo })}
     <div><strong>${h(member.name)}</strong>${badgeChip(member)}<small>${member.role === 'moderator' ? 'Moderador · ' : ''}Nível ${member.level} · entrou em ${h(dateShort(member.joinedAt))}</small></div></li>`).join('')}</ul></section>`;
 }
@@ -71,8 +78,7 @@ function rankingTab(view, ui) {
 function aboutTab(view) {
   const { group } = view;
   return `<section class="cp-public-card cp-cm-about">${group.cover ? `<img src="${h(group.cover)}" alt="">` : ''}<p class="cp-post-body">${h(group.description || 'Sem descrição.')}</p>
-    <dl class="cp-cm-facts"><div><dt>Tipo</dt><dd>${group.visibility === 'private' ? 'Privada' : 'Pública'}</dd></div><div><dt>Acesso</dt><dd>${group.access === 'paid' ? 'Paga' : 'Gratuita'}</dd></div>
-      <div><dt>Membros</dt><dd>${group.memberCount}</dd></div><div><dt>Publicações</dt><dd>${group.postCount}</dd></div></dl></section>`;
+    ${fichaList(view, [['Membros', group.memberCount], ['Publicações', group.postCount]])}</section>`;
 }
 
 export function communityCards(list) {
@@ -131,13 +137,14 @@ export function visitorPage({ community: group, emailReady }, ui, sent = '') {
         <small>Enviamos um link de acesso para o seu e-mail. Sem senha. Já participa? Use o mesmo e-mail para receber um link novo.</small>
       </form>`
     : `<h2>Como entrar</h2><p>Peça o acesso à equipe responsável por esta comunidade. Você recebe um link para entrar.</p>`;
-  return `<div class="cp-cm cp-cm-visit" style="${h(themeStyle(theme))}">
+  return `<div class="cp-cm cp-cm-visit" ${looks(group)} style="${h(themeStyle(theme))}">
     <main class="cp-cm-main">
       <section class="cp-cm-hero">
         <div class="cp-cm-hero-band">${group.cover ? `<img src="${h(group.cover)}" alt="">` : ''}</div>
         <div class="cp-cm-hero-body"><h1>${h(group.name)}</h1>${group.description ? `<p>${h(group.description)}</p>` : ''}
-          <div class="cp-cm-hero-foot"><small>${group.visibility === 'private' ? `${icon('lock', 13)} Privada` : 'Pública'} · ${plural(group.memberCount, 'membro', 'membros')} · ${plural(group.postCount, 'publicação', 'publicações')}</small></div></div>
+          <div class="cp-cm-hero-foot"><small>${group.visibility === 'private' ? `${icon('lock', 13)} Privada` : 'Pública'} · ${plural(group.memberCount, 'membro', 'membros')} · ${plural(group.postCount, 'publicação', 'publicações')}${group.category ? ` · ${h(group.category)}` : ''}</small></div></div>
       </section>
+      ${sent ? '' : visitorQuotes(group.testimonials)}
       <section class="cp-public-card cp-cm-visit-card">${body}</section>
       <p class="cp-cm-visit-staff">É da equipe? <button type="button" class="cp-public-link" data-portal-public="admin-enter">Entrar com a conta graao</button></p>
     </main>
@@ -145,8 +152,8 @@ export function visitorPage({ community: group, emailReady }, ui, sent = '') {
 }
 
 /** The owner's blocks on the right: only visible ones whose section is visible and has something to show. */
-export function sideWidgets(view, tabs) {
-  const { group } = view, shown = key => tabs.some(tab => tab.key === key);
+export function sideWidgets(view, tabs, now = Date.now()) {
+  const { group } = view, shown = key => tabs.some(tab => tab.key === key), nostalgic = styleOf(group) === 'nostalgic';
   const label = key => tabs.find(tab => tab.key === key)?.label;
   const more = key => `<button type="button" class="cp-cm-more" data-cm-public="tab" data-value="${key}">Ver tudo ${icon('right', 14)}</button>`;
   const blocks = {
@@ -162,18 +169,25 @@ export function sideWidgets(view, tabs) {
       return shown('ranking') && top.length && `<h2>Top do ranking</h2><ol class="cp-cm-mini">${top.map((row, index) => `<li><span class="cp-rank">${index + 1}</span>${avatar({ name: row.name, photo: row.photo }, 'sm')}<strong>${h(row.name)}</strong><b>${row.points}<small> pts</small></b></li>`).join('')}</ol>${more('ranking')}`;
     },
     members: () => {
-      const recent = [...(view.members || [])].sort((a, b) => String(b.joinedAt).localeCompare(String(a.joinedAt))).slice(0, 8), rest = group.memberCount - recent.length;
-      return shown('members') && recent.length && `<h2>Membros recentes</h2><div class="cp-cm-faces">${recent.map(member => avatar({ name: member.name, photo: member.photo }, 'sm').replace('aria-hidden="true"', `title="${h(member.name)}"`)).join('')}${rest > 0 ? `<span class="cp-cm-rest">+${rest}</span>` : ''}</div>${more('members')}`;
+      const recent = [...(view.members || [])].sort((a, b) => String(b.joinedAt).localeCompare(String(a.joinedAt))).slice(0, nostalgic ? 9 : 8), rest = group.memberCount - recent.length;
+      if (!shown('members') || !recent.length) return '';
+      if (nostalgic) return `<h2>Membros (${group.memberCount})</h2>${memberGrid(recent)}${more('members')}`;
+      return `<h2>Membros recentes</h2><div class="cp-cm-faces">${recent.map(member => avatar({ name: member.name, photo: member.photo }, 'sm').replace('aria-hidden="true"', `title="${h(member.name)}"`)).join('')}${rest > 0 ? `<span class="cp-cm-rest">+${rest}</span>` : ''}</div>${more('members')}`;
+    },
+    related: () => relatedBlock(view),
+    testimonials: () => {
+      const block = shown('testimonials') && testimonialsBlock(view, label('testimonials'), now);
+      return block && `${block}${more('testimonials')}`;
     }
   };
   return (group.layout?.widgets || []).filter(row => row.visible !== false && blocks[row.key])
     .map(row => { const body = blocks[row.key](); return body ? `<section class="cp-public-card cp-cm-widget" data-widget="${row.key}">${body}</section>` : ''; }).join('');
 }
 
-export function communityPage(view, ui) {
+export function communityPage(view, ui, now = Date.now()) {
   const { group, membership } = view;
   const status = membership?.status, member = status === 'active' && !membership.expired;
-  const tabs = (group.tabs || communityTabs.map(([key, label]) => ({ key, label, visible: true }))).filter(tab => tab.visible !== false);
+  const tabs = (group.tabs || withTestimonialsTab(undefined)).filter(tab => tab.visible !== false);
   const tab = tabs.some(row => row.key === ui.tab) ? ui.tab : tabs[0]?.key || 'discussion';
   const simpleJoin = !membership && group.access !== 'paid' && !(group.questions || []).length;
   const joinButton = simpleJoin ? `<button type="button" class="cp-public-primary cp-cm-join" data-cm-public="join">${group.visibility === 'private' ? 'Pedir para entrar' : 'Entrar na comunidade'}</button>`
@@ -185,26 +199,36 @@ export function communityPage(view, ui) {
   else if (tab === 'members') body = membersTab(view);
   else if (tab === 'ranking') body = rankingTab(view, ui);
   else if (tab === 'about') body = aboutTab(view);
-  else if (tab === 'discussion') body = feedTab(view, ui);
+  else if (tab === 'discussion') body = group.discussionLayout === 'forum' ? (ui.topic ? topicPage(view, ui, now) : forumTab(view, ui, now)) : feedTab(view, ui, now);
   else if (tab === 'academy') body = academyTab(view);
+  else if (tab === 'testimonials') body = testimonialsTab(view, now);
+  // The luck of the day sits above the discussion list (forum or feed), for members only (the server sends it to them).
+  if (tab === 'discussion' && !ui.topic && !locked) body = `${luckCard(view)}${body}`;
   const current = tabs.find(row => row.key === tab), channel = tab === 'discussion' && group.channels.find(row => row.id === ui.channel);
-  const aside = sideWidgets(view, tabs);
+  const aside = sideWidgets(view, tabs, now), nostalgic = styleOf(group) === 'nostalgic';
+  // Nostálgico: the community's "home" (the whole discussion) and every visitor get the header with the ficha.
+  const home = tab === 'discussion' && !channel && !ui.topic;
+  const heading = nostalgic && (!member || home) ? nostalgicHeader(view, joinButton)
+    : member ? `<header class="cp-cm-title"><h1 tabindex="-1">${h(channel ? `# ${channel.name}` : current?.label || group.name)}</h1></header>` : hero(view, joinButton);
+  const count = key => { const value = nostalgic ? navCount(view, key) : null; return value ? `<span class="cp-cm-count">${value}</span>` : ''; };
+  const band = nostalgic ? `<header class="cp-cm-band"><strong>${h(group.name)}</strong><nav aria-label="Atalhos da comunidade">${tabs.map(row => `<button type="button" data-cm-public="tab" data-value="${row.key}" ${tab === row.key ? 'aria-current="page"' : ''}>${h(row.label)}</button>`).join('')}</nav></header>` : '';
   // Light or dark: the member's choice (kept in their browser) over the owner's theme.
   const theme = themeMode(group.theme, ui.mode), dark = themeIsDark(theme);
-  return `<div class="cp-cm${aside ? '' : ' cp-cm-no-aside'}" style="${h(themeStyle(theme))}">
+  return `<div class="cp-cm${aside ? '' : ' cp-cm-no-aside'}" ${looks(group)} style="${h(themeStyle(theme))}">
+    ${band}
     <aside class="cp-cm-side">
       <div class="cp-cm-top"><button type="button" class="cp-public-link cp-cm-back" data-portal-public="back">${icon('left', 16)} Início</button>
         <button type="button" class="cp-cm-mode" data-cm-public="mode" data-value="${dark ? 'light' : 'dark'}" aria-label="${dark ? 'Ativar modo claro' : 'Ativar modo escuro'}" title="${dark ? 'Modo claro' : 'Modo escuro'}">${icon(dark ? 'sun' : 'moon', 17)}</button></div>
       <div class="cp-cm-id">${group.cover ? `<img src="${h(group.cover)}" alt="">` : `<span class="cp-cm-tile">${h(group.name.trim()[0]?.toUpperCase() || '?')}</span>`}
         <div><strong>${h(group.name)}</strong><small>${group.visibility === 'private' ? 'Privada' : 'Pública'} · ${plural(group.memberCount, 'membro', 'membros')}</small></div></div>
-      <nav class="cp-cm-nav" aria-label="Seções da comunidade">${tabs.map(row => `<button type="button" data-cm-public="tab" data-value="${row.key}" ${tab === row.key ? 'aria-current="page"' : ''}>${icon(tabIcons[row.key] || 'list', 17)}<span>${h(row.label)}</span></button>`).join('')}</nav>
+      <nav class="cp-cm-nav" aria-label="Seções da comunidade">${tabs.map(row => `<button type="button" data-cm-public="tab" data-value="${row.key}" ${tab === row.key ? 'aria-current="page"' : ''}>${icon(tabIcons[row.key] || 'list', 17)}<span>${h(row.label)}</span>${count(row.key)}</button>`).join('')}</nav>
       ${locked ? '' : `<div class="cp-cm-channels"><h2>Canais</h2>
         <button type="button" data-cm-public="channel" data-value="" ${tab === 'discussion' && !ui.channel ? 'aria-current="true"' : ''}><span aria-hidden="true">#</span> Todas</button>
         ${group.channels.map(row => `<button type="button" data-cm-public="channel" data-value="${h(row.id)}" ${tab === 'discussion' && ui.channel === row.id ? 'aria-current="true"' : ''}><span aria-hidden="true">#</span> ${h(row.name)}</button>`).join('')}</div>`}
       ${status === 'active' || status === 'pending' ? `<button type="button" class="cp-public-link cp-cm-leave" data-cm-public="leave">Sair da comunidade</button>${membership?.paidUntil && !membership.expired ? `<small class="cp-meta">Acesso até ${h(dateShort(membership.paidUntil))}</small>` : ''}` : ''}
     </aside>
     <main class="cp-cm-main">
-      ${member ? `<header class="cp-cm-title"><h1 tabindex="-1">${h(channel ? `# ${channel.name}` : current?.label || group.name)}</h1></header>` : hero(view, joinButton)}
+      ${heading}
       ${joinPanel(view)}
       ${view.live && !locked ? `<button type="button" class="cp-live-banner" data-cm-public="tab" data-value="events"><span class="cp-live">Ao vivo</span> ${h(view.live.title)} · Assistir agora ${icon('right', 16)}</button>` : ''}
       ${body}

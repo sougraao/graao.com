@@ -1,0 +1,89 @@
+---
+title: Dar personalidade à comunidade com o estilo Nostálgico
+description: Escolha o estilo da comunidade, o tema, a estampa de fundo, o fórum por tópicos, a sorte do dia, as comunidades relacionadas e os depoimentos dos membros.
+modulo: memberships
+sidebar:
+  order: 3
+  badge: { text: Novo, variant: tip }
+---
+
+import { Steps, Aside, CardGrid, LinkCard } from '@astrojs/starlight/components';
+import Print from '../../../components/Print.astro';
+import Requisitos from '../../../components/Requisitos.astro';
+
+Cada comunidade pode ter a cara de quem a criou. O estilo **Nostálgico** traz o clima das comunidades de antigamente: letra pequena, caixas com faixa de título, a foto grande da comunidade na coluna da esquerda, links com a contagem entre parênteses, ficha e fórum em tabela, membros em grade de fotos, estampa no fundo e uma sorte do dia para cada membro. A discussão pode virar um **fórum por tópicos**, e os membros podem deixar **depoimentos** sobre a comunidade, que aparecem depois que você aprova.
+
+Nada muda sozinho: as comunidades que você já tem continuam no estilo **Moderno**, com a discussão em feed, até você trocar.
+
+<Requisitos permissao="Acesso ao módulo Assinaturas" />
+
+## Passo a passo
+
+<Steps>
+
+1. Em **Assinaturas** → **Comunidades**, abra a comunidade e clique em **Configurações**. Em **Aparência**, escolha o estilo **Nostálgico**, um tema e uma **Estampa de fundo**. Se a comunidade usava o tema **Padrão**, o **Céu** já vem marcado: são os azuis das comunidades de antigamente. Os temas **Céu**, **Lavanda** e **Menta** foram pensados para esse estilo, mas funcionam nos dois. A cor **Realce** pinta o selo "novo" dos tópicos.
+
+   <Print src="docs/cursos/personalidade-da-comunidade/01-estilo-e-tema.d9ef2d64.webp" alt="Seção Aparência das configurações da comunidade, com o estilo Nostálgico marcado, o tema Céu escolhido e a estampa Bolinhas selecionada." />
+
+2. Em **Personalidade**, escolha a **Categoria**, deixe **Mostrar a sorte do dia** ligado e marque até 6 **Comunidades relacionadas**. Ao escolher o estilo Nostálgico, a sorte do dia já vem ligada. Escreva suas frases, uma por linha (até 60, com até 140 caracteres cada), ou deixe o campo vazio para usar as 30 frases prontas.
+
+   <Print src="docs/cursos/personalidade-da-comunidade/02-personalidade.f5398e7d.webp" alt="Seção Personalidade com a categoria Esportes, a sorte do dia ligada e as comunidades Corrida de Rua e Receitas Fit marcadas como relacionadas." />
+
+3. Em **Layout**, confira **Discussão como**. Com o estilo Nostálgico, **Fórum** já vem marcado: a aba Discussão vira uma lista de tópicos, ordenada pela última resposta. Prefere o feed? Marque **Feed**. A escolha vale para os dois estilos. Clique em **Salvar configurações**.
+
+   <Print src="docs/cursos/personalidade-da-comunidade/03-forum.333f7c74.webp" alt="Seção Layout com a opção Discussão como e o botão Fórum marcado, acima da lista de blocos da lateral, que inclui Comunidades relacionadas e Depoimentos." />
+
+4. Clique em **Ver no portal** para ver o resultado. O membro vê a faixa com o nome da comunidade, a ficha (categoria, quem criou, moderação, data de criação, tipo e acesso), a sua sorte de hoje, o fórum com o selo **novo** nos tópicos com atividade nas últimas 24 horas e, na lateral, os membros em grade e as comunidades relacionadas.
+
+   <Print src="docs/cursos/personalidade-da-comunidade/04-comunidade-no-portal.f7c18f32.webp" alt="Página do Clube Pulso Forte no portal, no estilo Nostálgico com o tema Céu: faixa clara com os atalhos em minúsculas, foto grande da comunidade e links com a contagem na coluna da esquerda, ficha em tabela, a sorte de hoje numa linha, fórum em linhas alternadas e membros em grade de três fotos." />
+
+5. Na aba **Depoimentos**, cada membro pode escrever um depoimento sobre a comunidade, com até 600 caracteres. O campo avisa que o texto pode aparecer para quem ainda não entrou, só com o primeiro nome.
+
+   <Print src="docs/cursos/personalidade-da-comunidade/05-escrever-depoimento.39337b7f.webp" alt="Aba Depoimentos no portal, com o formulário Deixe seu depoimento preenchido e, abaixo, um depoimento já aprovado de Caio Lima." />
+
+6. O depoimento só aparece depois de aprovado. Em **Assinaturas** → **Comunidades**, abra a comunidade, vá em **Moderação** e clique em **Aprovar** ou **Recusar** na seção **Depoimentos**. Os moderadores da comunidade também aprovam pelo portal, na mesma aba Depoimentos. Um depoimento já publicado também pode sair: ele fica em **Publicados**, logo abaixo, com o botão **Remover**.
+
+   <Print src="docs/cursos/personalidade-da-comunidade/06-aprovar-depoimento.3e21fcc8.webp" alt="Aba Moderação da comunidade no graao, com a seção Depoimentos mostrando o depoimento de Marina Alves e os botões Aprovar e Recusar." />
+
+</Steps>
+
+<Aside type="tip">Para uma comunidade que já existe, a aba **Depoimentos** entra escondida. Para mostrá-la no portal, marque **Visível** nela em **Configurações** → **Abas**.</Aside>
+
+## Onde os depoimentos aparecem
+
+- Na aba **Depoimentos** da comunidade, com foto e nome de quem escreveu.
+- No bloco **Depoimentos** da lateral, com os mais recentes.
+- Na página de quem ainda não entrou na comunidade: até 3 depoimentos, só o texto e o primeiro nome, sem foto.
+
+## Perguntas frequentes
+
+**Minhas comunidades mudam sozinhas?**
+Não. Toda comunidade continua no estilo Moderno, com a discussão em feed, sem estampa e sem sorte do dia, até você trocar em **Configurações**.
+
+**Depoimento dá pontos no ranking?**
+Não. O ranking continua contando os mesmos pontos de antes.
+
+**Quem vê o depoimento?**
+Depois de aprovado, todos os membros, na aba e no bloco da lateral. Quem ainda não entrou vê até 3 depoimentos, só com o primeiro nome de quem escreveu.
+
+**O membro pode mudar o depoimento?**
+Pode. Cada membro tem um depoimento por comunidade. Se ele editar o texto, o depoimento volta a esperar a sua aprovação.
+
+**Aprovei um depoimento sem querer. Dá para tirar?**
+Dá. Em **Moderação**, na seção **Depoimentos**, o depoimento aparece em **Publicados**. Clique em **Remover**: ele sai da aba, do bloco da lateral e da página de quem ainda não entrou.
+
+**Quem não preencheu o nome aparece como?**
+Como **Membro**. A página de quem ainda não entrou nunca mostra o e-mail de quem escreveu.
+
+**O fórum perde alguma função do feed?**
+Não. Cada tópico é uma publicação: curtidas, enquetes, denúncia, exclusão e moderação continuam iguais, e as publicações fixadas ficam no topo da lista. O link compartilhado de uma publicação abre direto no tópico.
+
+**Uma comunidade relacionada foi desativada. O que acontece?**
+Ela sai do bloco **Comunidades relacionadas** sem você fazer nada. Quem estiver no portal só vê comunidades ativas.
+
+## Veja também
+
+<CardGrid>
+  <LinkCard title="Divulgar o link da comunidade para quem ainda não é membro" href="/cursos/entrada-pelo-link-da-comunidade/" />
+  <LinkCard title="Cursos e comunidades" href="/cursos/" />
+</CardGrid>

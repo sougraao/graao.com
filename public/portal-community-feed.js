@@ -63,7 +63,7 @@ function commentItem(post, comment, active, now) {
     ${menu({ ...comment, postId: post.id, commentId: comment.id }, active, 'comment')}</span></div></li>`;
 }
 
-function postCard(post, membership, ui, now) {
+export function postCard(post, membership, ui, now) {
   const active = membership?.status === 'active', total = post.comments.length;
   const open = ui.openComments?.has?.(post.id), shown = open ? post.comments : post.comments.slice(-2);
   return `<article class="cp-public-card cp-post${post.pinned ? ' pinned' : ''}" id="post-${h(post.id)}">
@@ -85,7 +85,7 @@ function postCard(post, membership, ui, now) {
   </article>`;
 }
 
-function composer(view, ui) {
+export function composer(view, ui) {
   const { group, membership } = view;
   if (membership?.status !== 'active' || (!group.memberPosts && membership.role !== 'moderator')) return '';
   const prompt = group.layout?.composerPrompt || composerPromptDefault;
@@ -99,7 +99,7 @@ function composer(view, ui) {
     <div class="cp-cm-composer-foot"><small data-cm-count>0/10000</small><button type="submit" class="cp-public-primary">Publicar ${icon('send', 15)}</button></div></form>`;
 }
 
-function onboardingCard(view) {
+export function onboardingCard(view) {
   const steps = view.group.onboarding || [], done = new Set(view.membership?.onboardingDone || []);
   if (view.membership?.status !== 'active' || !steps.length || steps.every(step => done.has(step.id))) return '';
   const share = Math.round(done.size / steps.length * 100);

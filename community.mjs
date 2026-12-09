@@ -4,7 +4,8 @@ import { randomUUID } from 'node:crypto';
 import { eventView, nextOccurrence, occurrences, REMINDER_BEFORE } from './community-events.mjs';
 import { badgeLabels, badgesOf, communityAnalytics, communityConfig, digestPosts, extendAccess, hasAccess, heldReason, newsletterDue } from './community-config.mjs';
 import { academyView, includedCourseGrants } from './community-academy.mjs';
-import { defaultLayout, withAcademyTab } from './ui/community-data.js';
+import { adminTestimonials, removeTestimonial, reviewTestimonial, testimonialCount, testimonialsView, visitorTestimonials, writeTestimonial } from './community-testimonials.mjs';
+import { defaultLayout, layoutOf, localDay, luckOf, withAcademyTab, withTestimonialsTab } from './ui/community-data.js';
 
 export const communityCollections = ['communities'];
 export const levelThresholds = [0, 5, 20, 65, 155, 515, 2015, 8015, 33015];
@@ -142,6 +143,8 @@ export function makeCommunity({ store, onEventJoin = null, onMemberJoin = null, 
       id: post.id, channelId: post.channelId, channel: group.channels.find(channel => channel.id === post.channelId)?.name || '',
       title: post.title, titleAuto: Boolean(post.titleAuto), body: post.body, link: post.link || '', image: image?.data || '', pinned: Boolean(post.pinned), created: post.created,
       author, mine: post.authorId === viewer, canDelete: post.authorId === viewer || moderator, commentsEnabled: post.commentsEnabled !== false,
+      // The last thing that happened on the post (the forum lists topics by it).
+      activity: [post.created, ...post.comments.filter(seeComment).map(comment => comment.created)].sort().at(-1),
       held: post.held ? (moderator ? post.held : 'Em análise') : '', reports: moderator ? (post.reports || []).length : 0, reported: (post.reports || []).some(row => row.memberId === viewer),
       likes: post.likes.length, liked: post.likes.some(like => like.memberId === viewer),
       poll: post.poll ? { options: post.poll.map(option => ({ id: option.id, text: option.text, votes: option.votes.length })),
@@ -157,8 +160,10 @@ export function makeCommunity({ store, onEventJoin = null, onMemberJoin = null, 
   function feed(state, group, data, viewer, names, channelId = '') {
     const levels = new Map([...scores(group, data)].map(([id, total]) => [id, levelOf(total)]));
     const moderator = viewer === 'staff' || data.members[viewer]?.role === 'moderator', badges = badgesOf(group, data);
+    // In the forum a topic climbs with each new reply: the order is by last activity, before the 100 cut.
+    const when = layoutOf(group) === 'forum' ? post => [post.created, ...post.comments.filter(comment => !comment.held).map(comment => comment.created)].sort().at(-1) : post => post.created;
     return data.posts.filter(post => (!channelId || post.channelId === channelId) && (!post.held || moderator || post.authorId === viewer) && channelOpen(group, data, viewer, post.channelId))
-      .sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)) || b.created.localeCompare(a.created)).slice(0, 100)
+      .sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)) || when(b).localeCompare(when(a))).slice(0, 100)
       .map(post => postView(state, group, data, post, viewer, names, levels, badges));
   }
 
@@ -184,8 +189,13 @@ export function makeCommunity({ store, onEventJoin = null, onMemberJoin = null, 
       welcome: group.welcome, memberPosts: group.memberPosts, channels: group.channels,
       access: group.access || 'free', plans: group.plans || [], trialDays: group.trialDays || 0, questions: group.questions || [], onboarding: group.onboarding || [],
       theme: group.theme || null, layout: group.layout || defaultLayout(),
+      // Personality: groups saved before it read as today's look; related groups show only while active.
+      style: group.style === 'nostalgic' ? 'nostalgic' : 'modern', pattern: group.pattern || 'none', discussionLayout: layoutOf(group), category: group.category || '',
+      related: (group.related || []).map(id => state.communities.find(row => row.id === id && row.active !== false)).filter(Boolean).map(row => ({ id: row.id, name: row.name })),
+      createdAt: group.created || '', createdBy: state.profile?.name || '', testimonialCount: testimonialCount(data),
       // Groups saved before the Academia get its tab; it only shows while the academy has courses.
-      tabs: withAcademyTab(group.tabs).map(tab => tab.key === 'academy' && !group.academy?.courses?.length ? { ...tab, visible: false } : tab),
+      // Groups saved before the Depoimentos get theirs hidden.
+      tabs: withAcademyTab(withTestimonialsTab(group.tabs)).map(tab => tab.key === 'academy' && !group.academy?.courses?.length ? { ...tab, visible: false } : tab),
       memberCount: Object.values(data.members).filter(row => row.status === 'active').length, postCount: data.posts.length };
   }
 
@@ -210,13 +220,17 @@ export function makeCommunity({ store, onEventJoin = null, onMemberJoin = null, 
     const paid = group.access === 'paid', allowed = hasAccess(group, membership);
     const open = allowed || (!paid && ((!membership && group.visibility === 'public') || (membership?.status === 'requested' && group.visibility === 'public')));
     const header = groupHeader(state, group, data);
-    const view = { group: { ...header, channels: header.channels.filter(channel => channelOpen(group, data, member.id, channel.id)) }, membership: membership ? { status: membership.status, role: membership.role, planId: membership.planId || '',
+    const view = { group: { ...header, channels: header.channels.filter(channel => channelOpen(group, data, member.id, channel.id)) }, membership: membership ? { status: membership.status, role: membership.role, planId: membership.planId || '', joinedAt: membership.joinedAt || '',
       paidUntil: membership.paidUntil || '', expired: paid && membership.status === 'active' && !allowed, trialUsed: Boolean(membership.trialUsed),
       onboardingDone: membership.onboardingDone || [] } : null,
       academy: academyView(state, group, member, { workspace, allowed: hasAccess(group, membership) }) };
     if (!open) return view;
     const badges = badgesOf(group, data);
-    return { ...view, posts: feed(state, group, data, member.id, names, channelId), events: eventsOf(state, group, data, member.id, names), live: liveBanner(state, data),
+    // The luck of the day: one phrase per member per day of the workspace's time zone, for who has access.
+    const luck = group.luck?.enabled && allowed ? luckOf({ groupId: group.id, memberId: member.id, day: localDay(Date.now(), state.profile?.timezone || 'America/Sao_Paulo'), phrases: group.luck.phrases }) : '';
+    const moderators = Object.entries(data.members).filter(([, row]) => row.status === 'active' && row.role === 'moderator').map(([id]) => names.get(id) || 'Membro').sort((a, b) => a.localeCompare(b));
+    const testimonials = testimonialsView(data, names, member.id, { moderator: membership?.status === 'active' && membership.role === 'moderator' });
+    return { ...view, luck, moderators, testimonials, posts: feed(state, group, data, member.id, names, channelId), events: eventsOf(state, group, data, member.id, names), live: liveBanner(state, data),
       members: Object.entries(data.members).filter(([, row]) => row.status === 'active')
         .map(([id, row]) => ({ name: names.get(id) || 'Membro', photo: names.photoOf?.(id) || '', role: row.role, joinedAt: row.joinedAt, level: levelOf(scores(group, data).get(id) || 0), badges: badgeLabels(badges.get(id)) }))
         .sort((a, b) => a.name.localeCompare(b.name)),
@@ -236,10 +250,14 @@ export function makeCommunity({ store, onEventJoin = null, onMemberJoin = null, 
   }
 
   // What anyone with the community link sees before entering the portal: who the group is, never its posts or members.
-  async function preview(workspace, state, groupId) {
-    const group = groupOf(state, groupId), doc = await load(workspace);
-    const { id, name, description, cover, visibility, access, trialDays, theme, memberCount, postCount } = groupHeader(state, group, doc.groups[groupId] || { members: {}, posts: [] });
-    return { id, name, description, cover, visibility, access, trialDays, theme, memberCount, postCount };
+  // Approved testimonials come with the first name only; the portal directory is read just when there are some.
+  async function preview(workspace, state, groupId, directory = null) {
+    const group = groupOf(state, groupId), doc = await load(workspace), data = doc.groups[groupId] || { members: {}, posts: [] };
+    const { id, name, description, cover, visibility, access, trialDays, theme, memberCount, postCount, style, pattern, category, testimonialCount: quotes } = groupHeader(state, group, data);
+    // Only the name the member gave: displayName falls back to the e-mail, which a visitor must never see.
+    const givenNames = portal => new Map([...people(portal)].map(([memberId, row]) => [memberId, row.name || '']));
+    const testimonials = quotes && directory ? visitorTestimonials(data, givenNames(await directory())) : [];
+    return { id, name, description, cover, visibility, access, trialDays, theme, memberCount, postCount, style, pattern, category, testimonials };
   }
 
   async function read(workspace, state, portal, member, groupId, options) {
@@ -369,6 +387,11 @@ export function makeCommunity({ store, onEventJoin = null, onMemberJoin = null, 
             if (post.authorId !== member.id && !moderator) fail('Você só pode excluir suas publicações.', 403);
             data.posts = data.posts.filter(row => row !== post);
           }
+        } else if (action === 'testimonial') writeTestimonial(data, member.id, input.body);
+        else if (action === 'testimonial-delete') removeTestimonial(data, member.id);
+        else if (action === 'testimonial-review') {
+          if (!moderator) fail('Somente moderadores aprovam depoimentos.', 403);
+          reviewTestimonial(data, input.testimonialId, input.decision);
         } else fail('Ação da comunidade não encontrada.', 404);
       }
       return memberView(state, portal, group, data, member, { channelId: input.channelFilter || '', workspace });
@@ -510,7 +533,7 @@ export function makeCommunity({ store, onEventJoin = null, onMemberJoin = null, 
       events: eventsOf(state, group, data, 'staff', names, { staff: true }).map(view => ({ ...view,
         people: Object.entries(data.events?.[view.id]?.attendees || {}).map(([id, row]) => ({ id, name: names.get(id) || 'Membro', email: directory.get(id)?.email || '', status: row.status, paid: Boolean(row.paid), guest: Boolean(row.guest), at: row.at, checkedInAt: row.checkedInAt || '' }))
           .sort((a, b) => a.status.localeCompare(b.status) || a.name.localeCompare(b.name)) })),
-      queue: queue.sort((a, b) => b.created.localeCompare(a.created)),
+      queue: queue.sort((a, b) => b.created.localeCompare(a.created)), testimonials: adminTestimonials(data, names),
       analytics: communityAnalytics(state, group, data, { days, zone: state.profile?.timezone || 'America/Sao_Paulo' }),
       members: Object.entries(data.members).map(([id, row]) => ({ id, name: names.get(id) || 'Membro', email: contacts.get(id)?.email || '',
         status: row.status, role: row.role, joinedAt: row.joinedAt, points: totals.get(id) || 0, level: levelOf(totals.get(id) || 0),
@@ -596,7 +619,8 @@ export function makeCommunity({ store, onEventJoin = null, onMemberJoin = null, 
         if (row?.status !== 'going') fail('Só participantes confirmados fazem check-in.');
         if (input.undo) delete row.checkedInAt;
         else if (!row.checkedInAt) { row.checkedInAt = new Date().toISOString(); activity.push({ event: 'checkin', memberId: input.memberId, eventId: event.id }); }
-      } else fail('Ação da comunidade não encontrada.', 404);
+      } else if (action === 'testimonial-approve' || action === 'testimonial-reject') reviewTestimonial(data, input.testimonialId, action === 'testimonial-reject' ? 'reject' : 'approve');
+      else fail('Ação da comunidade não encontrada.', 404);
       return adminView(state, portal, doc, groupId);
     }));
     for (const row of added) await onEventJoin?.(workspace, row);

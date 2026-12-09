@@ -115,10 +115,6 @@ html.cp-cm-on::-webkit-scrollbar-corner{background:var(--cm-scroll-track)}
 .cp-cm .cp-plan{border-color:var(--c-line);border-radius:14px;background:var(--c-bg)}
 .cp-cm .cp-live-banner{border-radius:16px;background:color-mix(in srgb,var(--cm-error) 14%,var(--c-surface));border-color:color-mix(in srgb,var(--cm-error) 40%,var(--c-line));color:var(--c-text)}
 .cp-cm-about img{width:100%;aspect-ratio:3/1;object-fit:cover;border-radius:14px;margin-bottom:8px}
-.cp-cm-facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px;margin:14px 0 0}
-.cp-cm-facts div{padding:12px 14px;border-radius:14px;background:var(--c-bg);border:1px solid var(--c-line)}
-.cp-cm-facts dt{font-size:12px;color:var(--c-muted)}
-.cp-cm-facts dd{margin:2px 0 0;font-weight:750;font-size:17px}
 .cp-cm .cp-member-list,.cp-cm .cp-leaderboard,.cp-cm .cp-levels{list-style:none;margin:0;padding:0;display:grid;gap:4px}
 .cp-cm .cp-member-list li,.cp-cm .cp-leaderboard li,.cp-cm .cp-levels li{display:flex;align-items:center;gap:12px;padding:8px;border-radius:14px}
 .cp-cm .cp-member-list li:hover,.cp-cm .cp-leaderboard li:hover{background:var(--c-hover)}
@@ -260,6 +256,211 @@ html.cp-cm-on::-webkit-scrollbar-corner{background:var(--cm-scroll-track)}
 .cp-cm-visit-sent div{display:grid;gap:6px;justify-items:start}
 .cp-cm-visit-staff{margin:0;text-align:center;font-size:13px}
 .cp-cm-visit-staff .cp-public-link{font-size:13px}
+/* Fórum: the topics in one card (title, replies, last reply); the topic page reuses the post card. */
+.cp-forum-count{font-size:13px;font-weight:600;color:var(--c-muted)}
+.cp-forum{list-style:none;margin:0;padding:6px;display:grid;background:var(--c-surface);border:1px solid var(--c-line);border-radius:18px}
+.cp-forum li+li{border-top:1px solid var(--c-line)}
+.cp-forum-topic{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(110px,auto);align-items:center;gap:14px;width:100%;padding:12px;border:0;border-radius:12px;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.cp-forum-topic:hover{background:var(--c-hover)}
+.cp-forum-topic:focus-visible{outline:2px solid var(--c-accent);outline-offset:-2px}
+.cp-forum-title{display:grid;gap:3px;min-width:0}
+.cp-forum-head{display:flex;align-items:center;gap:6px;min-width:0}
+.cp-forum-head strong{font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.cp-forum-head svg{vertical-align:-2px}
+.cp-forum-title small,.cp-forum-replies,.cp-forum-last{font-size:12.5px;color:var(--c-muted)}
+.cp-forum-replies{white-space:nowrap}
+.cp-forum-replies b{font-size:14px;color:var(--c-text)}
+.cp-forum-last{text-align:right;white-space:nowrap}
+.cp-cm-new{flex:none;padding:1px 8px;border-radius:999px;background:var(--cm-accent,var(--cm-primary));color:var(--cm-onAccent,#fff);font-size:11px;font-weight:700;line-height:1.6}
+.cp-topic-bar{justify-content:flex-start}
+@media (max-width:759px){
+  .cp-forum-topic{grid-template-columns:minmax(0,1fr) auto;gap:6px 12px}
+  .cp-forum-last{grid-column:1/-1;text-align:left}
+}
+/* Personalidade: ficha, sorte do dia, contadores, grade de membros, relacionadas e depoimentos (nos dois estilos). */
+.cp-cm-ficha{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px 16px;margin:4px 0 0;padding-top:12px;border-top:1px solid var(--c-line)}
+.cp-cm-ficha dt{font-size:12px;color:var(--c-muted)}
+.cp-cm-ficha dd{margin:1px 0 0;font-weight:650;font-size:13.5px;overflow-wrap:anywhere}
+.cp-cm-about .cp-cm-ficha{grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-top:14px;padding-top:0;border-top:0}
+.cp-cm-about .cp-cm-ficha div{padding:12px 14px;border-radius:14px;background:var(--c-bg);border:1px solid var(--c-line)}
+.cp-cm-about .cp-cm-ficha dd{font-size:16px;font-weight:750}
+.cp-cm-profile{display:grid;grid-template-columns:112px minmax(0,1fr);gap:18px;align-items:start}
+.cp-cm-photo img,.cp-cm-photo .cp-cm-tile{display:grid;width:112px;height:112px;border-radius:14px;object-fit:cover;font-size:42px}
+.cp-cm-profile-body{display:grid;gap:8px;min-width:0}
+.cp-cm-profile-body h1{margin:0;font-size:clamp(22px,2.4vw,28px);line-height:1.15;outline:none;overflow-wrap:anywhere}
+.cp-cm-profile-body>p{margin:0;max-width:62ch}
+.cp-cm-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.cp-cm-since{padding:5px 11px;border-radius:999px;background:var(--c-soft);color:var(--c-text);font-size:12.5px;font-weight:600}
+.cp-cm-luck{display:flex;align-items:center;gap:14px;padding:14px 18px!important}
+.cp-cm-luck-icon{display:grid;place-items:center;flex:none;width:38px;height:38px;border-radius:12px;background:color-mix(in srgb,var(--cm-accent) 16%,var(--c-surface));color:var(--cm-accent)}
+.cp-cm-luck h2{margin:0;font-size:13px;font-weight:700;color:var(--c-muted)!important}
+.cp-cm-luck p{margin:2px 0 0;color:var(--c-text);font-size:15px;font-style:italic;overflow-wrap:anywhere}
+.cp-cm-count{margin-left:auto;min-width:22px;padding:0 7px;border-radius:999px;background:var(--cm-accent);color:var(--cm-onAccent,#fff);font-size:11.5px;font-weight:750;line-height:19px;text-align:center}
+.cp-cm-grid{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(76px,1fr));gap:14px 10px}
+.cp-cm-grid li{display:grid;justify-items:center;align-content:start;gap:5px;min-width:0;text-align:center}
+.cp-cm .cp-cm-grid .cp-avatar{width:100%;height:auto;aspect-ratio:1;border-radius:14px;font-size:20px}
+.cp-cm .cp-cm-grid .cp-avatar img{border-radius:14px}
+.cp-cm-grid-name{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12.5px;font-weight:650;color:var(--c-text)}
+.cp-cm-grid small{margin-top:-4px;font-size:11px}
+.cp-cm-widget .cp-cm-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:10px 8px}
+.cp-cm-widget .cp-cm-grid .cp-avatar{font-size:14px}
+.cp-cm-related{list-style:none;margin:0;padding:0;display:grid;gap:2px}
+.cp-cm .cp-cm-related button{display:flex;align-items:center;gap:10px;width:100%;padding:6px;border:0;border-radius:12px;background:none;color:var(--c-text);font:inherit;font-size:13.5px;font-weight:650;text-align:left}
+.cp-cm .cp-cm-related button:hover{background:var(--c-hover)}
+.cp-cm-related .cp-cm-tile{width:34px;height:34px;border-radius:10px;font-size:14px}
+.cp-cm-related span:last-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cp-cm-quotes{list-style:none;margin:0;padding:0;display:grid;gap:14px}
+.cp-cm-quote{display:flex;flex-wrap:wrap;align-items:flex-start;gap:10px;min-width:0}
+.cp-cm-quote>div{display:grid;gap:3px;flex:1 1 200px;min-width:0}
+.cp-cm-quote p{margin:0;color:var(--c-text);white-space:pre-line;overflow-wrap:anywhere}
+.cp-cm-quote small{font-size:12px}
+.cp-cm-review{display:flex;gap:8px;flex-wrap:wrap;margin-left:40px}
+.cp-cm-testimonial{display:grid;gap:10px}
+.cp-cm-testimonial h2,.cp-cm-testimonial p{margin:0}
+.cp-cm-testimonial>small{font-size:12.5px}
+.cp-cm-form-actions{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.cp-cm-visit-quotes{display:grid;gap:14px}
+.cp-cm-visit-quotes h2{margin:0;font-size:17px}
+.cp-cm-visit-quotes p{font-style:italic}
+
+/* Estilo Nostálgico: a pele das comunidades de antigamente, nas cores do tema do dono (nunca a marca de ninguém).
+   Letra Verdana pequena; caixas brancas de borda fina com faixa de título clara; ficha e fórum em tabela de linhas
+   alternadas; fotos quadradas em grade de três; rótulos em minúsculas com a contagem entre parênteses; botões pequenos
+   em degradê. Os tons saem da cor principal do tema, então o modo escuro do membro segue sozinho. */
+.cp-cm[data-style="nostalgic"]{
+  --nk-link:var(--cm-link,color-mix(in srgb,var(--cm-primary) 72%,var(--cm-font)));
+  --nk-bar:color-mix(in srgb,var(--cm-primary) 15%,var(--cm-surface));
+  --nk-row:color-mix(in srgb,var(--cm-primary) 6%,var(--cm-surface));
+  --nk-line:color-mix(in srgb,var(--cm-primary) 30%,var(--cm-surface));
+  --c-line:var(--nk-line);--c-hover:var(--nk-row);--c-soft:var(--nk-bar);
+  gap:12px;font:12px/1.5 Verdana,Tahoma,"DejaVu Sans",Geneva,sans-serif}
+body.cp-cm-on:has(.cp-cm[data-style="nostalgic"]){background-color:color-mix(in srgb,var(--cm-primary) 13%,var(--cm-background))}
+.cp-cm[data-style="nostalgic"] :is(h1,h2,h3,strong,b,button,input,textarea,select){font-family:inherit;letter-spacing:0}
+.cp-cm[data-style="nostalgic"] .cp-cm-main{gap:12px}
+.cp-cm[data-style="nostalgic"] h1{font-size:18px;line-height:1.3}
+.cp-cm[data-style="nostalgic"] p{font-size:12px}
+.cp-cm[data-style="nostalgic"] .cp-public-card{padding:12px;border-color:var(--nk-line);border-radius:6px;box-shadow:none}
+.cp-cm[data-style="nostalgic"] .cp-public-card h2{font-size:13px;color:var(--nk-link)}
+.cp-cm[data-style="nostalgic"] :is(input,textarea,select){border-radius:3px}
+.cp-cm[data-style="nostalgic"] :is(.cp-avatar,.cp-avatar img){border-radius:3px}
+.cp-cm[data-style="nostalgic"] :is(.cp-public-primary,.cp-public-ghost,.cp-cm-join){min-height:0;gap:5px;padding:3px 10px;border:1px solid var(--nk-line);border-radius:3px;
+  background:linear-gradient(var(--cm-surface),var(--nk-bar));color:var(--nk-link);font-size:11.5px;font-weight:700;line-height:1.5;text-transform:lowercase;box-shadow:none}
+.cp-cm[data-style="nostalgic"] :is(.cp-public-primary,.cp-public-ghost,.cp-cm-join):hover{background:var(--nk-bar);color:var(--nk-link);text-decoration:underline}
+.cp-cm[data-style="nostalgic"] :is(.cp-public-primary,.cp-public-ghost,.cp-cm-join) svg{width:12px;height:12px}
+.cp-cm[data-style="nostalgic"] :is(.cp-public-link,.cp-cm-more){color:var(--nk-link)}
+.cp-cm[data-style="nostalgic"] .cp-cm-more{font-size:11px;text-transform:lowercase}
+.cp-cm[data-style="nostalgic"] .cp-cm-more svg{display:none}
+.cp-cm[data-style="nostalgic"] .cp-cm-more:hover{text-decoration:underline}
+.cp-cm[data-style="nostalgic"] .cp-cm-new{padding:0 4px;border-radius:2px;font-size:10px;line-height:1.5}
+
+/* Faixa do topo: atalhos em minúsculas separados por traço, o atual em negrito. */
+.cp-cm-band{grid-column:1/-1;display:flex;align-items:center;gap:14px;min-width:0;padding:5px 8px 5px 12px;border:1px solid var(--nk-line);border-radius:6px;
+  background:linear-gradient(var(--cm-surface),var(--nk-bar));color:var(--nk-link)}
+.cp-cm .cp-cm-band strong{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:inherit;font-size:14px}
+.cp-cm-band nav{display:flex;align-items:center;min-width:0;overflow-x:auto;scrollbar-width:none}
+.cp-cm .cp-cm-band nav button{flex:none;padding:1px 8px;border:0;border-radius:0;background:none;color:inherit;font:inherit;font-size:12px;text-transform:lowercase}
+.cp-cm .cp-cm-band nav button+button{border-left:1px solid var(--nk-line)}
+.cp-cm .cp-cm-band nav button:hover{text-decoration:underline}
+.cp-cm .cp-cm-band nav button[aria-current]{color:var(--c-text);font-weight:700}
+.cp-cm .cp-cm-band button:focus-visible{outline-color:currentColor}
+
+/* Coluna da esquerda: a foto grande da comunidade, o nome e a lista de links com a contagem entre parênteses. */
+.cp-cm[data-style="nostalgic"] .cp-cm-side{gap:8px;padding:10px;border-radius:6px;background:var(--cm-surface)}
+.cp-cm[data-style="nostalgic"] .cp-cm-id{flex-direction:column;align-items:center;gap:6px;padding:0 0 8px;text-align:center}
+.cp-cm[data-style="nostalgic"] .cp-cm-id :is(img,.cp-cm-tile){width:100%;max-width:170px;height:auto;aspect-ratio:1;border:1px solid var(--nk-line);border-radius:4px;font-size:64px}
+.cp-cm[data-style="nostalgic"] .cp-cm-id strong{font-size:13px}
+.cp-cm[data-style="nostalgic"] .cp-cm-id small{font-size:11px}
+.cp-cm[data-style="nostalgic"] :is(.cp-cm-nav,.cp-cm-channels){gap:0}
+.cp-cm[data-style="nostalgic"] :is(.cp-cm-nav,.cp-cm-channels) button{gap:4px;padding:3px 6px;border-radius:0;color:var(--nk-link);font-size:12px;font-weight:400;text-transform:lowercase}
+.cp-cm[data-style="nostalgic"] .cp-cm-nav button svg{display:none}
+.cp-cm[data-style="nostalgic"] :is(.cp-cm-nav,.cp-cm-channels) button:hover{background:none;color:var(--nk-link);text-decoration:underline}
+.cp-cm[data-style="nostalgic"] :is(.cp-cm-nav,.cp-cm-channels) button[aria-current]{background:var(--nk-bar);color:var(--c-text);font-weight:700}
+.cp-cm[data-style="nostalgic"] .cp-cm-count{margin-left:0;min-width:0;padding:0;border-radius:0;background:none;color:var(--c-muted);font-size:12px;font-weight:400;line-height:inherit}
+.cp-cm[data-style="nostalgic"] .cp-cm-count::before{content:"("}
+.cp-cm[data-style="nostalgic"] .cp-cm-count::after{content:")"}
+.cp-cm[data-style="nostalgic"] .cp-cm-channels h2{margin:6px 6px 2px!important;font-size:11px!important;letter-spacing:0;text-transform:lowercase}
+
+/* Cabeçalho: nome, descrição, botões pequenos e a ficha em tabela (a foto já está na coluna da esquerda). */
+.cp-cm[data-style="nostalgic"]:has(.cp-cm-side) .cp-cm-profile{grid-template-columns:minmax(0,1fr)}
+.cp-cm[data-style="nostalgic"]:has(.cp-cm-side) .cp-cm-photo{display:none}
+.cp-cm[data-style="nostalgic"] .cp-cm-photo :is(img,.cp-cm-tile){border:1px solid var(--nk-line);border-radius:4px}
+.cp-cm[data-style="nostalgic"] .cp-cm-profile-body{gap:6px}
+.cp-cm[data-style="nostalgic"] .cp-cm-profile-body h1{font-size:18px}
+.cp-cm[data-style="nostalgic"] .cp-cm-since{padding:0;border-radius:0;background:none;color:var(--c-muted);font-size:11px;font-weight:400}
+.cp-cm[data-style="nostalgic"] .cp-cm-ficha{display:table;width:100%;margin:4px 0 0;padding:0;border:1px solid var(--nk-line);border-collapse:collapse}
+.cp-cm[data-style="nostalgic"] .cp-cm-ficha div{display:table-row;padding:0;border:0;border-radius:0;background:var(--cm-surface)}
+.cp-cm[data-style="nostalgic"] .cp-cm-ficha div:nth-child(odd){background:var(--nk-row)}
+.cp-cm[data-style="nostalgic"] .cp-cm-ficha :is(dt,dd){display:table-cell;padding:4px 10px;font-size:12px!important;vertical-align:top}
+.cp-cm[data-style="nostalgic"] .cp-cm-ficha dt{width:34%;color:var(--c-muted);text-align:right;text-transform:lowercase;white-space:nowrap}
+.cp-cm[data-style="nostalgic"] .cp-cm-ficha dt::after{content:":"}
+.cp-cm[data-style="nostalgic"] .cp-cm-ficha dd{margin:0;font-weight:400!important}
+
+/* Sorte do dia numa linha só, como uma legenda. */
+.cp-cm[data-style="nostalgic"] .cp-cm-luck{display:block;padding:8px 12px!important}
+.cp-cm[data-style="nostalgic"] .cp-cm-luck-icon{display:none}
+.cp-cm[data-style="nostalgic"] :is(.cp-cm-luck h2,.cp-cm-luck p){display:inline;margin:0;font-size:12px}
+.cp-cm[data-style="nostalgic"] .cp-cm-luck h2{color:var(--nk-link)!important;text-transform:lowercase}
+.cp-cm[data-style="nostalgic"] .cp-cm-luck h2::after{content:": "}
+
+/* Fórum em tabela: faixa de título colada à lista, linhas alternadas. */
+.cp-cm[data-style="nostalgic"] .cp-forum-bar{padding:4px 6px 4px 10px;border:1px solid var(--nk-line);border-radius:6px 6px 0 0;background:var(--nk-bar)}
+.cp-cm[data-style="nostalgic"] .cp-forum-count{color:var(--nk-link);font-size:12px;font-weight:700;text-transform:lowercase}
+.cp-cm[data-style="nostalgic"] .cp-forum-bar+.cp-forum{margin-top:-12px;border-top:0;border-radius:0 0 6px 6px}
+.cp-cm[data-style="nostalgic"] .cp-forum{padding:0;border-color:var(--nk-line);border-radius:6px;overflow:hidden}
+.cp-cm[data-style="nostalgic"] .cp-forum li:nth-child(even){background:var(--nk-row)}
+.cp-cm[data-style="nostalgic"] .cp-forum-topic{gap:10px;padding:6px 10px;border-radius:0}
+.cp-cm[data-style="nostalgic"] .cp-forum-topic:hover{background:var(--nk-bar)}
+.cp-cm[data-style="nostalgic"] .cp-forum-head strong{color:var(--nk-link);font-size:12px}
+.cp-cm[data-style="nostalgic"] .cp-forum-topic:hover .cp-forum-head strong{text-decoration:underline}
+.cp-cm[data-style="nostalgic"] :is(.cp-forum-title small,.cp-forum-replies,.cp-forum-last){font-size:11px}
+.cp-cm[data-style="nostalgic"] .cp-forum-replies b{font-size:12px}
+
+/* Caixas da direita: faixa de título, membros e comunidades relacionadas em grade de três. */
+.cp-cm[data-style="nostalgic"] .cp-cm-widget{padding:0 12px 10px!important;overflow:hidden}
+.cp-cm[data-style="nostalgic"] .cp-cm-widget h2{margin:0 -12px 8px!important;padding:5px 12px;background:var(--nk-bar);border-bottom:1px solid var(--nk-line);
+  color:var(--nk-link)!important;font-size:12px!important;font-weight:700;text-transform:lowercase}
+.cp-cm[data-style="nostalgic"] .cp-cm-widget .cp-cm-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.cp-cm[data-style="nostalgic"] .cp-cm-widget .cp-cm-grid .cp-avatar{max-width:72px;font-size:15px}
+.cp-cm[data-style="nostalgic"] .cp-cm-stats{gap:12px;font-size:11px}
+.cp-cm[data-style="nostalgic"] .cp-cm-stats b{font-size:12px}
+.cp-cm[data-style="nostalgic"] .cp-cm-mini li{gap:8px;padding:3px 0}
+.cp-cm[data-style="nostalgic"] .cp-cm-mini strong{color:var(--nk-link);font-size:12px;font-weight:400}
+.cp-cm[data-style="nostalgic"] .cp-cm-mini b{font-size:12px}
+.cp-cm[data-style="nostalgic"] .cp-cm-mini small{font-size:11px}
+.cp-cm[data-style="nostalgic"] .cp-cm-date{border-radius:3px}
+.cp-cm[data-style="nostalgic"] .cp-cm-grid .cp-avatar{border:1px solid var(--nk-line)}
+.cp-cm[data-style="nostalgic"] :is(.cp-cm-grid .cp-avatar,.cp-cm-grid .cp-avatar img){border-radius:3px}
+.cp-cm[data-style="nostalgic"] .cp-cm-grid-name{color:var(--nk-link);font-size:11px;font-weight:400}
+.cp-cm[data-style="nostalgic"] .cp-cm-related{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.cp-cm[data-style="nostalgic"] .cp-cm-related button{flex-direction:column;gap:3px;padding:0;border-radius:0;color:var(--nk-link);font-size:11px;font-weight:400;text-align:center}
+.cp-cm[data-style="nostalgic"] .cp-cm-related button:hover{background:none;text-decoration:underline}
+.cp-cm[data-style="nostalgic"] .cp-cm-related .cp-cm-tile{width:100%;height:auto;aspect-ratio:1;border:1px solid var(--nk-line);border-radius:3px;font-size:22px}
+.cp-cm[data-style="nostalgic"] .cp-cm-related span:last-child{display:-webkit-box;max-width:100%;white-space:normal;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+
+/* Estampa de fundo (nos dois estilos): só gradientes nas cores de borda e terciária do tema, no fundo da página (atrás do cabeçalho e das caixas). */
+body.cp-cm-on:has(.cp-cm[data-pattern]:not([data-pattern="none"])){background-attachment:fixed}
+body.cp-cm-on:has(.cp-cm[data-pattern="dots"]){background-image:radial-gradient(circle,var(--cm-border) 1.6px,transparent 2px);background-size:20px 20px}
+body.cp-cm-on:has(.cp-cm[data-pattern="checks"]){background-image:conic-gradient(var(--cm-tertiary) 25%,transparent 0 50%,var(--cm-tertiary) 0 75%,transparent 0);background-size:36px 36px}
+body.cp-cm-on:has(.cp-cm[data-pattern="stripes"]){background-image:repeating-linear-gradient(135deg,var(--cm-tertiary) 0 12px,transparent 12px 26px)}
+body.cp-cm-on:has(.cp-cm[data-pattern="diamonds"]){background-image:linear-gradient(135deg,var(--cm-tertiary) 25%,transparent 25%),linear-gradient(225deg,var(--cm-tertiary) 25%,transparent 25%),
+  linear-gradient(315deg,var(--cm-tertiary) 25%,transparent 25%),linear-gradient(45deg,var(--cm-tertiary) 25%,transparent 25%);background-size:32px 32px;background-position:-16px 0,-16px 0,0 0,0 0}
+body.cp-cm-on:has(.cp-cm[data-pattern="stars"]){background-image:radial-gradient(circle,var(--cm-border) 1.2px,transparent 1.7px),radial-gradient(circle,var(--cm-border) 2.4px,transparent 2.9px),
+  radial-gradient(circle,var(--cm-tertiary) 3.4px,transparent 3.9px);background-size:46px 46px,46px 46px,92px 92px;background-position:0 0,23px 23px,11px 33px}
+@media (max-width:759px){
+  .cp-cm-band{padding:8px 14px}
+  .cp-cm-band nav{display:none}
+  .cp-cm-profile{grid-template-columns:64px minmax(0,1fr);gap:12px 14px;align-items:center}
+  .cp-cm-photo img,.cp-cm-photo .cp-cm-tile{width:64px;height:64px;font-size:26px}
+  .cp-cm-profile-body{display:contents}
+  .cp-cm-profile-body>p,.cp-cm-actions,.cp-cm-profile .cp-cm-ficha{grid-column:1/-1}
+  .cp-cm-ficha{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .cp-cm-review{margin-left:0}
+  .cp-cm[data-style="nostalgic"] .cp-cm-id{flex-direction:row;text-align:left}
+  .cp-cm[data-style="nostalgic"] .cp-cm-id :is(img,.cp-cm-tile){width:44px;font-size:20px}
+  .cp-cm[data-style="nostalgic"] :is(.cp-cm-nav,.cp-cm-channels) button{border-color:var(--nk-line);border-radius:3px}
+  .cp-cm[data-style="nostalgic"] .cp-cm-ficha dt{width:40%;white-space:normal}
+}
+
 @media (prefers-reduced-motion:reduce){.cp-cm *{transition:none!important;animation:none!important}}
 @media (max-width:1099px){
   .cp-cm,.cp-cm.cp-cm-no-aside{grid-template-columns:220px minmax(0,1fr)}
