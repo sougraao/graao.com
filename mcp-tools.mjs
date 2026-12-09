@@ -435,7 +435,7 @@ const contentTools = [
   }),
   write('set_write_with_ai', 'production', 'Escrever com IA', 'Marca uma demanda de post para a IA escrever o texto (a copy do dia escreve as demandas da etapa de entrada marcadas) ou tira a marca, para a equipe escrever.',
     { demand: demandRef, ai: flag('Verdadeiro: a IA escreve. Falso: a equipe escreve.') }, ['demand', 'ai'], async ({ state, args, act }) => {
-      const demand = demandOf(state, args.demand);
+      const demand = contentDemandOf(state, args.demand, { anyPost: true });
       await act({ type: 'content-ai', id: demand.id, data: { ai: args.ai } });
       return { success: true, demandId: demand.id };
     }),
@@ -542,9 +542,9 @@ const postLine = (state, refs, id) => (refs?.has(id) ? createdLine(refs.get(id))
 const stageLine = (state, id) => (state.stages.find(row => row.id === id) || fail('Etapa não encontrada.', 404)).name;
 const opportunityLine = (state, refs, id) => (refs?.has(id) ? createdLine(refs.get(id)) : `a oportunidade ${quoted(rowOf(state, 'opportunities', id, 'Oportunidade').title, 80)}`);
 /** A demanda de conteúdo no cartão: "a D-0042 \"título\"" (com d/n na frente vira "da"/"na"), ou a criada acima. */
-const demandLine = (state, refs, ref) => {
+const demandLine = (state, refs, ref, options) => {
   if (refs?.has(ref)) return createdLine(refs.get(ref));
-  const demand = contentDemandOf(state, ref);
+  const demand = contentDemandOf(state, ref, options);
   return `a ${demand.code} ${quoted(demand.content?.title || demand.title || 'sem título', 80)}`;
 };
 const statusName = { Open: 'aberta', Won: 'ganha', Lost: 'perdida', Abandoned: 'abandonada' };
@@ -703,8 +703,8 @@ const cards = {
   },
   set_write_with_ai: {
     describe: ({ args, state, refs }) => args.ai
-      ? `Marcar ${demandLine(state, refs, args.demand)} para a IA escrever o texto`
-      : `A IA não escreve ${demandLine(state, refs, args.demand)}: a equipe escreve o texto`
+      ? `Marcar ${demandLine(state, refs, args.demand, { anyPost: true })} para a IA escrever o texto`
+      : `A IA não escreve ${demandLine(state, refs, args.demand, { anyPost: true })}: a equipe escreve o texto`
   },
   test_content_style: { describe: ({ state }) => `Montar o teste de estilo do conteúdo automático na Prancheta${(state.contentStudio?.art?.references || []).length ? `, ao lado de ${(state.contentStudio.art.references).length} referência(s) da marca` : ', sem referências da marca (mande pela tela para comparar)'}` },
   check_content_art: {

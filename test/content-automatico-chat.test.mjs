@@ -251,3 +251,17 @@ test('ver_demandas marca as demandas do conteúdo automático, com o calor da pa
   assert.equal(byTitle['Coado volta às cafeterias'].calor, 80);
   assert.equal(byTitle['Trocar a fachada'].conteudo, undefined);
 });
+
+// Revisão final, I6: o "Escrever com IA" pelo chat serve para a demanda de post feita à mão, que ainda não é de conteúdo.
+test('pelo chat: marcar uma demanda de post feita à mão para a IA escrever', async () => {
+  const { state, tools } = setup();
+  ready(state);
+  const ahead = new Date(Date.now() + 12 * 864e5).toISOString();
+  const id = run(state, 'demand-save', { title: 'Post da equipe', flowId: 'flow-post', due: ahead });
+  const code = state.demands.find(row => row.id === id).code;
+  const marked = await propose(tools, 'set_write_with_ai', { demand: code, ai: true });
+  assert.match(marked.line, /Post da equipe/);
+  const [done] = await tools.execute([marked]);
+  assert.equal(done.ok, true, JSON.stringify(done));
+  assert.equal(state.demands.find(row => row.id === id).content.ai, true);
+});

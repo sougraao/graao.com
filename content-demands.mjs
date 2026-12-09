@@ -46,11 +46,13 @@ export function contentDue(flow, entryStepId, nowMs, zone) {
 }
 
 /** Uma demanda de conteúdo pelo id ou pelo código (D-0042, 0042, 42). */
-export function contentDemandOf(s, ref) {
-  const rows = (s.demands || []).filter(row => row.content);
+export function contentDemandOf(s, ref, { anyPost = false } = {}) {
+  // anyPost: também a demanda de post feita à mão, que ainda não é de conteúdo (para o "Escrever com IA").
+  const posts = new Set((s.productionFlows || []).filter(flow => flow.kind === 'post').map(flow => flow.id));
+  const rows = (s.demands || []).filter(row => row.content || (anyPost && posts.has(row.flowId)));
   const text = String(ref ?? '').trim().toUpperCase(), number = /^(D-)?\d+$/.test(text) ? Number(text.replace('D-', '')) : NaN;
   const code = Number.isFinite(number) ? `D-${String(number).padStart(4, '0')}` : '';
-  return rows.find(row => row.id === ref) || (code ? rows.find(row => row.code === code) : null) || fail('Demanda de conteúdo não encontrada.', 404);
+  return rows.find(row => row.id === ref) || (code ? rows.find(row => row.code === code) : null) || fail(anyPost ? 'Demanda de post não encontrada.' : 'Demanda de conteúdo não encontrada.', 404);
 }
 
 /** Os campos do "Texto do post" (da IA ou da pessoa), validados. A legenda não entra: ela mora no post. */
