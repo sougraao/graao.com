@@ -25,13 +25,16 @@ export function makeMemberAccounts({ store, clientPortal, community, r2 = null }
   };
   const accountOf = member => member?.profileId && profiles() ? quietly(() => profiles().byId(member.profileId)) : null;
 
-  // Liga o membro à conta do seu e-mail (criada na primeira vez). A equipe nunca ganha conta. Quem apagou o perfil só
-  // ganha conta nova no próximo login (`signIn`).
-  async function link(workspace, member, { staff = false, signIn = false } = {}) {
-    if (staff || !member?.email || !profiles() || (member.unlinkedAt && !signIn)) return member;
+  // Liga o membro à conta do seu e-mail (criada na primeira vez), só numa sessão que a pessoa provou pelo e-mail
+  // (`verified`; o login já é). A equipe nunca ganha conta. Quem apagou o perfil só ganha conta nova no próximo login
+  // (`signIn`); a cópia que ficou numa subconta sem comunidade sai na próxima visita.
+  async function link(workspace, member, { staff = false, signIn = false, verified = signIn } = {}) {
+    if (staff || !member?.email || !profiles()) return member;
     return quietly(async () => {
       const current = member.profileId && await profiles().byId(member.profileId);
       if (current) return sameDisplay(member, current) ? member : clientPortal.updateMember(workspace, member.id, { display: { name: current.name, photo: current.photo } });
+      if (member.profileId && !signIn) return clientPortal.updateMember(workspace, member.id, { profileId: null, display: null, unlinked: true });
+      if (!verified || (member.unlinkedAt && !signIn)) return member;
       const account = await profiles().byEmail(member.email)
         || await profiles().create({ email: member.email, name: nameOf(member), photo: member.photo || '' });
       const linked = await clientPortal.updateMember(workspace, member.id, { profileId: account.id, display: { name: account.name, photo: account.photo }, unlinked: false });
@@ -40,16 +43,19 @@ export function makeMemberAccounts({ store, clientPortal, community, r2 = null }
     }, member);
   }
 
-  // Refaz as linhas desta subconta no índice de comunidades da conta.
-  async function sync(workspace, memberId) {
-    if (!profiles() || !memberId) return;
-    const member = (await clientPortal.directory(workspace)).members?.find(row => row.id === memberId);
-    if (!member?.profileId) return;
-    const rows = member.revokedAt ? [] : await community.membershipRows(workspace, await store.load(workspace), memberId);
-    await quietly(() => profiles().replaceMemberships(member.profileId, workspace, rows));
+  // Refaz as linhas desta subconta no índice de comunidades da conta de cada membro (um id ou vários, como na adição
+  // em massa): uma leitura da subconta para todos, e só os membros com conta.
+  async function sync(workspace, memberIds) {
+    const ids = new Set([memberIds].flat().filter(Boolean));
+    if (!profiles() || !ids.size) return;
+    const linked = ((await clientPortal.directory(workspace)).members || []).filter(row => ids.has(row.id) && row.profileId);
+    if (!linked.length) return;
+    const index = await community.membershipIndex(workspace, await store.load(workspace), linked.map(row => row.id));
+    for (const member of linked) await quietly(() => profiles().replaceMemberships(member.profileId, workspace, member.revokedAt ? [] : index.get(member.id) || []));
   }
 
-  const enabled = (member, { staff = false } = {}) => !staff && Boolean(member?.profileId);
+  // Cross-sub-account powers need a session the member proved by e-mail (or a pass from one), never a copied link.
+  const enabled = (member, { staff = false, verified = false } = {}) => !staff && verified && Boolean(member?.profileId);
 
   // O perfil dentro da subconta: o próprio, a equipe e quem tem comunidade ativa em comum aqui. Sem conta, o mínimo do
   // cadastro (nome e foto do portal).

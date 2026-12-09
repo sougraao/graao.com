@@ -419,7 +419,7 @@ export function makeServer({
     await change(workspace, { type: 'community-activity', id: groupId, data: { ...data, email: member.email, name: member.name, contactId: member.contactId || '' } });
     flushLater(workspace);
   };
-  const community = makeCommunity({ store, onEventJoin, onMemberJoin, onActivity: onCommunityActivity, onMembership: (workspace, memberId) => accounts.sync(workspace, memberId) });
+  const community = makeCommunity({ store, onEventJoin, onMemberJoin, onActivity: onCommunityActivity, onMembership: (workspace, memberIds) => accounts.sync(workspace, memberIds) });
   const accounts = makeMemberAccounts({ store, clientPortal, community, r2 });
   const liveBus = new EventEmitter();
   liveBus.setMaxListeners(0);

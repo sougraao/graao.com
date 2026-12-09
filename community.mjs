@@ -111,10 +111,10 @@ export function makeCommunity({ store, onEventJoin = null, onMemberJoin = null, 
   // Workflows (T.1): posts, comments, join requests and lost access, after the change is saved.
   const announce = async (workspace, groupId, rows) => { for (const row of rows) await onActivity?.(workspace, { groupId, ...row }); };
   // A member joined, asked, left, paid or was moved by the team: the index of their account follows (never blocks the action).
+  // All the members of one change go together, so a bulk add reads the sub-account once.
   const membershipChanged = async (workspace, memberIds) => {
-    for (const memberId of new Set(memberIds)) {
-      if (memberId) await Promise.resolve(onMembership?.(workspace, memberId)).catch(problem => console.error(`Community membership index (${workspace}): ${problem.message}`));
-    }
+    const ids = [...new Set(memberIds)].filter(Boolean);
+    if (ids.length) await Promise.resolve(onMembership?.(workspace, ids)).catch(problem => console.error(`Community membership index (${workspace}): ${problem.message}`));
   };
   const docId = workspace => `community-${workspace}`;
   async function load(workspace) {
@@ -271,12 +271,16 @@ export function makeCommunity({ store, onEventJoin = null, onMemberJoin = null, 
   // The member's rows for the account index: each active community where they are in, asked to enter or have a plan
   // invoice waiting.
   async function membershipRows(workspace, state, memberId) {
+    return (await membershipIndex(workspace, state, [memberId])).get(memberId);
+  }
+  // The rows of several members at once (one read of the communities), by member id.
+  async function membershipIndex(workspace, state, memberIds) {
     const doc = await load(workspace);
-    return state.communities.filter(group => group.active !== false).flatMap(group => {
+    return new Map(memberIds.map(memberId => [memberId, state.communities.filter(group => group.active !== false).flatMap(group => {
       const row = doc.groups[group.id]?.members?.[memberId];
       const status = row?.status === 'active' || row?.status === 'requested' ? row.status : row && row.status !== 'banned' && (row.status === 'pending' || row.pendingInvoiceId) ? 'pending' : '';
       return status ? [{ workspaceId: workspace, communityId: group.id, memberId, status, communityName: group.name, workspaceName: state.profile?.name || '', joinedAt: row.joinedAt || '' }] : [];
-    });
+    })]));
   }
 
   // The communities of this workspace a member is active in (what their profile lists), each marked `common` when the
@@ -750,5 +754,5 @@ export function makeCommunity({ store, onEventJoin = null, onMemberJoin = null, 
     return outcome;
   }
 
-  return { home, preview, read, includedCourses, act, admin, enroll, unenroll, grantPoints, channelAccess, registerEvent, reserve, markPending, grantTicket, dueReminders, reservePlan, markPlanPending, grantPlan, dueNewsletters, membershipRows, profileGroups };
+  return { home, preview, read, includedCourses, act, admin, enroll, unenroll, grantPoints, channelAccess, registerEvent, reserve, markPending, grantTicket, dueReminders, reservePlan, markPlanPending, grantPlan, dueNewsletters, membershipRows, membershipIndex, profileGroups };
 }

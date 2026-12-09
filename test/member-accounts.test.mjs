@@ -7,9 +7,13 @@ import { createAccountPurge } from '../account-purge.mjs';
 import { blank, execute } from '../model.mjs';
 import { makeClientPortal } from '../client-portal.mjs';
 
-// A server with communities in the demo sub-account (and others created by the agency); members sign in by the invite link.
+// A server with communities in the demo sub-account (and others created by the agency). Members sign in by the link
+// sent to their e-mail (the e-mail service is a stand-in that keeps the messages); `share` is the link the team copies.
 async function setup(t, { store = createSqliteStore(':memory:'), r2 = null } = {}) {
-  const { server, host } = makeServer({ store, auth: null, allowLocalAccess: true, port: 0, socialScheduler: false, r2 });
+  const sent = [];
+  const mail = { mailKey: 'test-key', from: 'portal@graao.example', publicOrigin: 'https://www.graao.example',
+    request: async (url, options) => { sent.push(JSON.parse(options.body)); return Response.json({ id: 'mail' }); } };
+  const { server, host } = makeServer({ store, auth: null, allowLocalAccess: true, port: 0, socialScheduler: false, r2, portalOptions: mail });
   await new Promise(resolve => server.listen(0, host, resolve));
   t.after(() => new Promise(resolve => server.close(resolve)));
   const base = `http://${host}:${server.address().port}`;
@@ -18,13 +22,16 @@ async function setup(t, { store = createSqliteStore(':memory:'), r2 = null } = {
     return { status: response.status, cookie: response.headers.get('set-cookie'), body: await response.json() };
   };
   const portal = (ws = 'demo') => `/api/client-portal/${ws}`;
-  const signIn = async (email, name = '', ws = 'demo') => {
-    const { body } = await call(`${portal(ws)}/admin?workspace=${ws}`, { action: 'invite', email, name });
-    const token = body.accessPath.split('#access=')[1];
+  const enter = async (body, ws) => {
+    const issued = await call(`${portal(ws)}/admin?workspace=${ws}`, body);
+    assert.equal(issued.status, 200, JSON.stringify(issued.body));
+    const token = body.sendEmail ? sent.at(-1).text.match(/#access=([\w-]{43})/)[1] : issued.body.accessPath.split('#access=')[1];
     const entered = await call(`${portal(ws)}/exchange`, { token });
     assert.equal(entered.status, 200, JSON.stringify(entered.body));
     return entered.cookie.split(';')[0];
   };
+  const signIn = (email, name = '', ws = 'demo') => enter({ action: 'invite', email, name, sendEmail: true }, ws);
+  const share = (email, name = '', ws = 'demo') => enter({ action: 'invite', email, name }, ws);
   const save = async (data, ws = 'demo') => {
     const saved = await call(`/api/action?workspace=${ws}`, { type: 'save', key: 'communities', data });
     assert.equal(saved.status, 200, JSON.stringify(saved.body));
@@ -43,7 +50,7 @@ async function setup(t, { store = createSqliteStore(':memory:'), r2 = null } = {
   const profile = (cookie, body, id = '', ws = 'demo') => call(`${portal(ws)}/profile${id ? `/${id}` : ''}`, body, as(cookie));
   const mine = cookie => call(`${portal()}/my-communities`, undefined, as(cookie));
   const pass = (cookie, body) => call(`${portal()}/switch`, body, as(cookie));
-  return { base, store, call, portal, signIn, save, act, view, admin, member, workspace, profile, mine, pass };
+  return { base, store, call, portal, signIn, share, save, act, view, admin, member, workspace, profile, mine, pass };
 }
 
 const index = async (store, profileId) => (await store.profiles.memberships(profileId)).map(row => [row.workspaceName, row.communityName, row.status]);
@@ -131,7 +138,7 @@ test('Memberships index follows join, request, leave and the team approval', asy
 test('The plan invoice and its payment reach the membership hook and rows', async () => {
   const store = createSqliteStore(':memory:');
   const changed = [];
-  const community = makeCommunity({ store, onMembership: async (workspace, memberId) => { changed.push([workspace, memberId]); } });
+  const community = makeCommunity({ store, onMembership: async (workspace, memberIds) => { changed.push([workspace, ...memberIds]); } });
   const s = blank();
   s.profile = { ...s.profile, name: 'Loja' };
   const id = execute(s, { type: 'save', key: 'communities', data: { name: 'VIP', access: 'paid', trialDays: 0, plans: [{ name: 'Mensal', price: 39, interval: 'month' }] } });
@@ -434,4 +441,56 @@ test('The portal greets and posts as the account name and photo, and back to the
   await h.profile(ana, { action: 'delete' });
   const after = (await h.call(`${h.portal()}/home`, undefined, { Cookie: ana })).body;
   assert.equal(after.member.name, 'Ana Cadastro');
+});
+
+test('A link the team copies (never sent to the e-mail) never reaches the member account', async t => {
+  const h = await setup(t);
+  const w2 = await h.workspace('Concorrente');
+  const group = await h.save({ name: 'Clube Secreto', visibility: 'public' });
+  const ana = await h.signIn('ana@exemplo.test', 'Ana');
+  await h.act(group, { action: 'join' }, ana);
+  // The team of another sub-account knows only Ana's e-mail and copies a link for it.
+  const team = await h.share('ana@exemplo.test', 'Ana', w2);
+  assert.equal((await h.member(w2, 'ana@exemplo.test')).profileId, undefined, 'no account from a copied link');
+  assert.equal((await h.call(`${h.portal(w2)}/my-communities`, undefined, { Cookie: team })).status, 403);
+  assert.equal((await h.call(`${h.portal(w2)}/switch`, { workspaceId: 'demo', communityId: group }, { Cookie: team })).status, 403);
+  // A member already linked, opened through a copied link, gets no account powers either.
+  const copied = await h.share('ana@exemplo.test', 'Ana');
+  assert.equal((await h.call(`${h.portal()}/my-communities`, undefined, { Cookie: copied })).status, 403);
+  assert.equal((await h.call(`${h.portal()}/switch`, { workspaceId: 'demo', communityId: group }, { Cookie: copied })).status, 403);
+  assert.equal((await h.profile(copied, { action: 'save', name: 'Outra Pessoa' })).status, 403);
+  assert.equal((await h.store.profiles.byEmail('ana@exemplo.test')).name, 'Ana', 'the account stays as it was');
+  // Her own sign-in by e-mail keeps everything working.
+  assert.equal((await h.mine(ana)).status, 200);
+});
+
+test('A deleted profile leaves no copy in a sub-account where the member has no community', async t => {
+  const h = await setup(t);
+  const w2 = await h.workspace('Cursos');
+  const ana = await h.signIn('ana@exemplo.test', 'Ana Cadastro');
+  await h.profile(ana, { action: 'save', name: 'Apelido' });
+  const ana2 = await h.signIn('ana@exemplo.test', 'Ana Cadastro', w2);
+  assert.equal((await h.member(w2, 'ana@exemplo.test')).display?.name, 'Apelido', 'the copy came with the sign-in');
+  await h.profile(ana, { action: 'delete' });
+  const home = await h.call(`${h.portal(w2)}/home`, undefined, { Cookie: ana2 });
+  assert.equal(home.body.profiles, false);
+  const row = await h.member(w2, 'ana@exemplo.test');
+  assert.deepEqual([row.profileId, row.display], [undefined, undefined], 'the copy goes on the next visit');
+});
+
+test('A bulk add syncs the account index in one pass, not once per member', async t => {
+  const h = await setup(t);
+  const group = await h.save({ name: 'Turma', visibility: 'public' });
+  await h.signIn('ana@exemplo.test', 'Ana');
+  for (let i = 0; i < 12; i++) await h.call(`${h.portal()}/admin?workspace=demo`, { action: 'invite', email: `aluno${i}@exemplo.test` });
+  const ids = (await h.store.load('portal-demo')).members.map(row => row.id);
+  const loads = [], original = h.store.load;
+  h.store.load = (id, ...rest) => { loads.push(id); return original.call(h.store, id, ...rest); };
+  const added = await h.admin({ action: 'add', memberIds: ids }, group);
+  h.store.load = original;
+  assert.equal(added.status, 200, JSON.stringify(added.body));
+  // The welcome trigger already reads the portal once per new member; the index sync adds at most a couple of reads.
+  const reads = loads.filter(id => id === 'portal-demo').length;
+  assert.ok(reads <= ids.length + 3, `the portal was read ${reads} times for ${ids.length} members`);
+  assert.deepEqual(await index(h.store, (await h.member('demo', 'ana@exemplo.test')).profileId), [['Demo Workspace', 'Turma', 'active']]);
 });

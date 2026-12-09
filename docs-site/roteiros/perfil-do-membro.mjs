@@ -2,8 +2,12 @@
 // Leve, membros com publicações e o perfil da Bia; a aluna Marina entra pelo link, edita "Meu perfil", abre o perfil da
 // Bia pelo nome, abre "Minhas comunidades" e passa para a comunidade da outra subconta sem pedir o link de novo.
 // O R2 é simulado só para o botão "Trocar foto" aparecer (nenhuma foto é enviada). As capas das comunidades são
-// desenhos da Agência Demo em roteiros/arquivos.
+// desenhos da Agência Demo em roteiros/arquivos. Os membros entram pelo link que chega ao e-mail (o envio é simulado):
+// só ele liga a conta única.
 import { readFileSync } from 'node:fs';
+import { correioSimulado } from './correio-simulado.mjs';
+
+const correio = correioSimulado();
 
 let clube = '', aluna = '', base = '', academia = '', corrida = '';
 const capa = arquivo => 'data:image/jpeg;base64,' + readFileSync(new URL(`./arquivos/${arquivo}`, import.meta.url)).toString('base64');
@@ -22,7 +26,7 @@ async function semear(page) {
   const portal = ws => `/api/client-portal/${ws}`;
   const salvar = async (ws, data) => (await chamar(base, `/api/action?workspace=${ws}`, { type: 'save', key: 'communities', data })).corpo.id;
   const midia = async (ws, arquivo) => (await chamar(base, `/api/action?workspace=${ws}`, { type: 'save', key: 'files', data: { name: arquivo, data: capa(arquivo) } })).corpo.id;
-  const convite = async (ws, email, name) => (await chamar(base, `${portal(ws)}/admin`, { action: 'invite', email, name })).corpo.accessPath;
+  const convite = async (ws, email, name) => { await chamar(base, `${portal(ws)}/admin`, { action: 'invite', email, name, sendEmail: true }); return correio.ultimoLink(); };
   const entrar = async (ws, email, name) => (await chamar(base, `${portal(ws)}/exchange`, { token: (await convite(ws, email, name)).split('#access=')[1] })).cookie.split(';')[0];
   const agir = (ws, grupo, corpo, cookie) => chamar(base, `${portal(ws)}/community/${grupo}`, corpo, cookie);
   clube = await salvar(academia, { name: 'Clube Pulso Forte', visibility: 'public', coverFileId: await midia(academia, 'capa-clube-pulso-forte.jpg'), description: 'Treinos, dúvidas e desafios do mês com quem treina na Pulso Forte.' });
@@ -48,7 +52,7 @@ export default {
   artigo: 'perfil-do-membro',
   subconta: 'Academia Pulso Forte',
   rota: '#memberships',
-  servidor: { r2: { put: async () => {}, remove: async () => {}, downloadUrl: key => `https://r2.exemplo.test/${key}` } },
+  servidor: { r2: { put: async () => {}, remove: async () => {}, downloadUrl: key => `https://r2.exemplo.test/${key}` }, portalOptions: correio.opcoes },
   passos: [
     { nome: 'entrar-no-perfil', acao: async page => {
       await semear(page);

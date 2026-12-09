@@ -178,7 +178,9 @@ export function makeClientPortal({
           fail('Já há vários links ativos para este cliente. Aguarde a expiração de um deles.', 429);
         }
         const expires = now + linkSeconds[action] * 1000;
-        doc.links.push({ memberId: member.id, fingerprint, expires });
+        // Only a link sent to the member's e-mail proves the address (and may reach the member account); a link the
+        // team copies never does.
+        doc.links.push({ memberId: member.id, fingerprint, expires, ...(sendEmail ? { verified: true } : {}) });
         return { ...dashboard(workspace, doc, state, origin), expires, email: member.email };
       });
       const accessPath = `${portalPath(workspace)}#access=${token}`;
@@ -295,7 +297,7 @@ export function makeClientPortal({
         doc.members.push(member);
       } else if (address.contactId && !member.contactId) member.contactId = address.contactId;
       member.name ||= address.name;
-      doc.links.push({ memberId: member.id, fingerprint, expires: now + linkSeconds.login * 1000 });
+      doc.links.push({ memberId: member.id, fingerprint, expires: now + linkSeconds.login * 1000, verified: true });
       return { email: member.email, title: view(workspace, doc, state).title };
     });
     if (issued) await deliver(issued.email, `${origin}${portalPath(workspace)}#access=${token}&comunidade=${encodeURIComponent(community.id)}`, 'login', issued.title, fingerprint, community.name);
@@ -314,19 +316,19 @@ export function makeClientPortal({
         const link = doc.links.find(row => row.fingerprint === fingerprint && row.expires > now);
         const member = link && doc.members.find(row => row.id === link.memberId && !row.revokedAt);
         if (!member) fail('Este link é inválido, expirou ou já foi usado.', 401);
-        login = { email: member.email, name: member.name || '', contactId: member.contactId || '', first: !member.joinedAt, memberId: member.id };
+        login = { email: member.email, name: member.name || '', contactId: member.contactId || '', first: !member.joinedAt, memberId: member.id, verified: Boolean(link.verified) };
         member.joinedAt ||= new Date(now).toISOString();
         doc.links = doc.links.filter(row => row !== link && row.expires > now);
         doc.sessions = doc.sessions.filter(row => row.expires > now);
-        doc.sessions.push({ memberId: member.id, fingerprint: digest(sessionToken), expires: now + sessionSeconds * 1000, ...(staff ? { staff: true } : {}) });
+        doc.sessions.push({ memberId: member.id, fingerprint: digest(sessionToken), expires: now + sessionSeconds * 1000, ...(staff ? { staff: true } : link.verified ? { verified: true } : {}) });
         return sessionToken;
       });
       // A workflow problem never blocks the sign-in.
       if (login && !staff) {
-        const { memberId, ...trigger } = login;
+        const { memberId, verified, ...trigger } = login;
         await Promise.resolve(onLogin?.(workspace, trigger)).catch(problem => console.error(`Portal login trigger (${workspace}): ${problem.message}`));
         // The member account (one per e-mail across the platform): a problem there never blocks the sign-in either.
-        await Promise.resolve(onSignIn?.(workspace, memberId)).catch(problem => console.error(`Portal member account (${workspace}): ${problem.message}`));
+        if (verified) await Promise.resolve(onSignIn?.(workspace, memberId)).catch(problem => console.error(`Portal member account (${workspace}): ${problem.message}`));
       }
       return result;
     } catch (error) {
@@ -544,7 +546,8 @@ export function makeClientPortal({
     requireEnabled(doc);
     const member = signedMember(doc, token);
     if (!member) fail('Entre no portal para acessar a comunidade.', 401);
-    return { doc, member, staff: Boolean(signedSession(doc, token).staff) };
+    const signed = signedSession(doc, token);
+    return { doc, member, staff: Boolean(signed.staff), verified: Boolean(signed.verified) };
   }
 
   // The member account link and the copy of its name and photo the communities show (never the registration name).
@@ -590,7 +593,8 @@ export function makeClientPortal({
         const member = doc.members.find(row => row.id === memberId && !row.revokedAt) || gone();
         doc.links = doc.links.filter(link => link.expires > now);
         if (doc.links.filter(link => link.memberId === member.id).length >= 20) fail('Já há vários links ativos para este cliente. Aguarde a expiração de um deles.', 429);
-        doc.links.push({ memberId: member.id, fingerprint, expires: now + 2 * 60 * 1000 });
+        // The pass comes from a session the member proved, into the member their account is already linked to.
+        doc.links.push({ memberId: member.id, fingerprint, expires: now + 2 * 60 * 1000, verified: true });
       });
     } catch (error) {
       if (error.status === 404) gone();

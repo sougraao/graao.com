@@ -4,6 +4,10 @@
 // no mesmo visual. As capas são desenhos
 // da Agência Demo em roteiros/arquivos.
 import { readFileSync } from 'node:fs';
+import { correioSimulado } from './correio-simulado.mjs';
+
+// Os membros entram pelo link que chega ao e-mail (o envio é simulado): só ele liga a conta única.
+const correio = correioSimulado();
 
 let comunidade = '', aluna = '';
 const capa = arquivo => 'data:image/jpeg;base64,' + readFileSync(new URL(`./arquivos/${arquivo}`, import.meta.url)).toString('base64');
@@ -21,7 +25,7 @@ async function semear(page) {
   const base = origem(page), ws = subconta(page), portal = `/api/client-portal/${ws}`;
   const salvar = async data => (await chamar(base, `/api/action?workspace=${ws}`, { type: 'save', key: 'communities', data })).corpo.id;
   const midia = async arquivo => (await chamar(base, `/api/action?workspace=${ws}`, { type: 'save', key: 'files', data: { name: arquivo, data: capa(arquivo) } })).corpo.id;
-  const convite = async (email, name) => (await chamar(base, `${portal}/admin`, { action: 'invite', email, name })).corpo.accessPath;
+  const convite = async (email, name) => { await chamar(base, `${portal}/admin`, { action: 'invite', email, name, sendEmail: true }); return correio.ultimoLink(); };
   const entrar = async (email, name) => (await chamar(base, `${portal}/exchange`, { token: (await convite(email, name)).split('#access=')[1] })).cookie.split(';')[0];
   const agir = (grupo, corpo, cookie) => chamar(base, `${portal}/community/${grupo}`, corpo, cookie);
   const curso = async data => (await chamar(base, `/api/action?workspace=${ws}`, { type: 'save', key: 'courses', data: { active: true, ...data } })).corpo.id;
@@ -60,6 +64,7 @@ export default {
   artigo: 'personalidade-da-comunidade',
   subconta: 'Academia Pulso Forte',
   rota: '#memberships',
+  servidor: { portalOptions: correio.opcoes },
   passos: [
     { nome: 'estilo-e-tema', acao: async page => {
       await semear(page);

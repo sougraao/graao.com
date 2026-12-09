@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { myProfileForm, personLink, profilePage, profileUi, switcher } from '../ui/portal-profile.js';
 
 const ana = { memberId: 'm1', mine: false, name: 'Ana Souza', photo: '', headline: 'Corredora', city: 'Recife', occupation: 'Nutricionista',
@@ -76,4 +77,11 @@ test('Person links only when profiles are on and the person has a member id', ()
   assert.equal(personLink({ name: 'Equipe', staff: true }, 'Equipe'), 'Equipe');
   profileUi.on = false;
   assert.equal(personLink({ memberId: 'm1', name: 'Ana' }, 'Ana'), 'Ana');
+});
+
+test('"Apagar meu perfil" asks in a dialog that says what goes away, never a button that arms itself', async () => {
+  const source = await readFile(new URL('../ui/portal-page.js', import.meta.url), 'utf8');
+  const branch = source.slice(source.indexOf("action === 'profile-delete'"), source.indexOf("action === 'switch'"));
+  assert.match(branch, /await ask\('Apagar seu perfil\?', \{ text: '[^']*todas as comunidades[^']*Não dá para desfazer\.', ok: 'Apagar perfil' \}\)/);
+  assert.doesNotMatch(branch, /confirmDelete/);
 });

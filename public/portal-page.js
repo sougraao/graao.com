@@ -5,7 +5,7 @@ import { themeMode, themeStyle } from './community-data.js';
 import { smoothScroll } from './portal-smooth-scroll.js';
 import { loyaltyCard } from './portal-loyalty.js';
 import { assignmentBlock, certificateLink, coursePage, instructorCard, liveBlock, nextLessonCard, quizAnswers, quizBlock, themed } from './portal-course-extra.js';
-import { askText, showCopy, tell } from './ask.js';
+import { ask, askText, showCopy, tell } from './ask.js';
 import { cropPhoto, myProfileForm, profilePage, switcher } from './portal-profile.js';
 
 const root = document.querySelector('#portal');
@@ -257,7 +257,7 @@ root.addEventListener('click', async event => {
       leaveProfileHash();
       focus = community ? '.cp-cm h1' : '.cp-public-welcome h1';
     } else if (action === 'profile-delete') {
-      if (!confirmDelete(button)) return;
+      if (!await ask('Apagar seu perfil?', { text: 'Seu nome, sua foto e seu perfil saem de todas as comunidades, em todas as subcontas. O que você escreveu nas comunidades fica, com o nome do cadastro. Não dá para desfazer.', ok: 'Apagar perfil' })) return;
       await api('profile', { action: 'delete' });
       profileView = null; cmUi.mine = null; cmUi.switcherOpen = '';
       leaveProfileHash();

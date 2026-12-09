@@ -16,14 +16,16 @@ export function createPortalRoutes(deps) {
     store, auth, ready, root, error, portalApi, portalPage, abacate, change, clientPortal, community, accounts = null, flushLater, grantOffer, payload, publicAccountPolicy, publicBase, clientBase = req => publicBase(req), requireActiveAccount, workspaceAccess,
     allowVisit = () => true, redirectToR2 = null
   } = deps;
-  // The portal session, with the member account linked the first time a member (never the team) opens it.
-  async function signedWithAccount(workspace, token) {
+  // The portal session, with the member account linked the first time a member (never the team) opens it by a link
+  // from their e-mail. `refresh` (the portal's first page): a linked member's copy follows the account, and goes away
+  // when the account was deleted from another sub-account.
+  async function signedWithAccount(workspace, token, { refresh = false } = {}) {
     let signed = await clientPortal.session(workspace, token);
-    if (accounts && !signed.staff && !signed.member.profileId) {
-      const linked = await accounts.link(workspace, signed.member).catch(problem => { console.error(`Portal member account (${workspace}): ${problem.message}`); return signed.member; });
+    if (accounts && !signed.staff && (signed.member.profileId ? refresh : signed.verified)) {
+      const linked = await accounts.link(workspace, signed.member, { verified: signed.verified }).catch(problem => { console.error(`Portal member account (${workspace}): ${problem.message}`); return signed.member; });
       if (linked !== signed.member) signed = await clientPortal.session(workspace, token);
     }
-    return { ...signed, profiles: Boolean(accounts?.enabled(signed.member, { staff: signed.staff })) };
+    return { ...signed, profiles: Boolean(accounts?.enabled(signed.member, { staff: signed.staff, verified: signed.verified })) };
   }
   return async function portalRoute({ req, res, p, method, url, id, json, send, proto }) {
     // A photo a member sent to their profile: a random key, served by a short signed R2 link.
@@ -49,9 +51,10 @@ export function createPortalRoutes(deps) {
         if (!accounts) throw error('Página do portal não encontrada.',404);
         const input = method === 'POST' ? await payload(req) : null;
         await publicAccountPolicy(workspace, method === 'POST', 'memberships');
-        const { member, staff } = await signedWithAccount(workspace, portalCookie(req,res,workspace,undefined,proto === 'https'));
+        const { member, staff, verified } = await signedWithAccount(workspace, portalCookie(req,res,workspace,undefined,proto === 'https'));
         if (method === 'GET' && courseId) return json(await accounts.view(workspace, member, courseId, { staff }));
         if (staff) throw error('Perfil indisponível para a equipe.',403);
+        if (!verified) throw error('Entre pelo link enviado ao seu e-mail para ver e editar o seu perfil.',403);
         if (method === 'GET') return json(await accounts.own(workspace, member));
         if (courseId) throw error('Método indisponível.',405);
         if (input.action === 'save') return json(await accounts.save(workspace, member, input));
@@ -65,8 +68,9 @@ export function createPortalRoutes(deps) {
         if (method !== (operation === 'switch' ? 'POST' : 'GET')) throw error('Método indisponível.',405);
         const input = method === 'POST' ? await payload(req) : null;
         await publicAccountPolicy(workspace, method === 'POST', 'memberships');
-        const { member, staff } = await signedWithAccount(workspace, portalCookie(req,res,workspace,undefined,proto === 'https'));
-        if (staff || !member.profileId) throw error('Entre no portal para ver suas comunidades.',403);
+        const { staff, member, profiles } = await signedWithAccount(workspace, portalCookie(req,res,workspace,undefined,proto === 'https'));
+        if (staff) throw error('Entre no portal para ver suas comunidades.',403);
+        if (!profiles) throw error('Entre pelo link enviado ao seu e-mail para ver suas comunidades.',403);
         if (operation === 'my-communities') return json(await accounts.mine(workspace, member));
         return json(await accounts.pass(workspace, member, { workspaceId: String(input.workspaceId || '').slice(0, 60), communityId: String(input.communityId || '').slice(0, 60) },
           { originFor: (target, state) => clientBase(req, target, state), available: target => publicAccountPolicy(target, true, 'memberships') }));
@@ -237,7 +241,7 @@ export function createPortalRoutes(deps) {
         } catch {}
       }
       if (operation === 'home' && page.signedIn) {
-        const { member, profiles } = await signedWithAccount(workspace, portalCookie(req,res,workspace,undefined,secure));
+        const { member, profiles } = await signedWithAccount(workspace, portalCookie(req,res,workspace,undefined,secure), { refresh: true });
         page.profiles = profiles;
         page.communities = await community.home(workspace, state, member);
         const contact = state.contacts.find(row => row.id === member.contactId) || state.contacts.find(row => (row.email || '').toLowerCase() === member.email);
