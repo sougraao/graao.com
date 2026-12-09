@@ -144,6 +144,24 @@ test('Starter cria a 3ª subconta ativa e recusa a 4ª; reativar uma pausada aci
   assert.equal(agency.accounts[ids[0]].status, 'Paused', 'nada mudou');
 });
 
+test('Subir de plano em outra instância vale na hora para criar subconta (o plano não sai do cache)', async t => {
+  const s = await boot(t, paid('Starter'));
+  for (const name of ['Um', 'Dois', 'Três']) assert.equal((await s.create(name)).status, 200);
+  limited(await s.create('Quatro'), 'subaccount', 'Growth');
+  assert.equal((await s.call('/api/agency')).status, 200, 'a agência volta ao cache');
+  // O aviso do AbacatePay gravou o Growth por outra instância: este servidor não soube.
+  await s.set({ plan: 'Growth' });
+  const r = await s.create('Quatro');
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  // A assinatura de subconta também lê o plano de novo: no Agency Pro ela passa da trava (e para no AbacatePay, que não
+  // está conectado neste teste).
+  limited(await s.call('/api/abacatepay/agency/subscribe', { workspace: r.body.result }), 'saas', 'Agency Pro');
+  assert.equal((await s.call('/api/agency')).status, 200);
+  await s.set({ plan: 'Agency Pro' });
+  const sub = await s.call('/api/abacatepay/agency/subscribe', { workspace: r.body.result });
+  assert.notEqual(sub.body?.code, 'PLAN_LIMIT', JSON.stringify(sub.body));
+});
+
 test('Starter recusa apps com a marca, repasse e modo SaaS; desligar o modo SaaS é aceito', async t => {
   const s = await boot(t, paid('Starter'));
   limited(await s.action('desktop-app', { appName: 'Minha Agência' }), 'desktop', 'Growth');

@@ -701,6 +701,11 @@ export function makeServer({
   function requirePlanFor(agency, feature, usage = usageOf(agency)) {
     if (verifyOn) requirePlan(agency.billing, feature, { usage });
   }
+  // Fora da gravação da agência, o plano e a contagem vêm de uma leitura nova: o cache de 30 s pode ser de antes de outra
+  // instância criar uma subconta ou gravar o plano que o AbacatePay acabou de confirmar.
+  async function requirePlanNow(agencyId, feature) {
+    if (verifyOn) requirePlanFor(await loadFresh(agencyId), feature);
+  }
   // Chamadas de API e MCP por minuto, por agência (chaves, integrações privadas e conexões de IA).
   const apiWait = apiLimiter();
   function limitApi(agencyId, agency) {
@@ -983,8 +988,7 @@ export function makeServer({
     Object.assign(state.profile, { email: mail, phone: String(input.phone || '').slice(0,48) });
     if (['America/Sao_Paulo','America/New_York','Europe/London','UTC'].includes(input.timezone)) state.profile.timezone = input.timezone;
     const agency = await loadAgency(who.agencyId);
-    // Lida de novo para contar: o cache de 30 s pode ser de antes de outra instância criar uma subconta.
-    requirePlanFor(agency, 'subaccount', usageOf(await loadFresh(who.agencyId)));
+    await requirePlanNow(who.agencyId, 'subaccount');
     if (input.plan) {
       requireCapability(who, 'settings', 'Somente administradores podem atribuir um plano à subconta.');
       if (!agency.plans.some(p => p.id === input.plan)) throw error('Escolha um plano válido.',400);
@@ -2844,7 +2848,7 @@ if (window.opener) { window.opener.postMessage(m, ${JSON.stringify(base)}); wind
   const conversationAIRoute = createConversationAIRoutes({ store, error, spaceId, privateSpace, workspaceAccess, payload, change, flushLater, localAccess, contentAI, openAI, meteredAI, content });
   const seoRoute = createSeoRoutes({ store, error, spaceId, privateSpace, workspaceAccess, payload, change, flushLater, stamp, prospectAudit, socialRow, searchCache, localAccess, contentAI, openAI, meteredAI, content });
   const contentAIRoute = createContentAIRoutes({ error, spaceId, privateSpace, workspaceAccess, payload, brandVoiceOf, localAccess, contentAI, openAI, meteredAI, content });
-  const abacatePayRoute = createAbacatePayRoutes({ store, ready, error, abacate, access, payload, publicBase, listWorkspaces, loadAgency, changeAgency, agencyPayload, recordAudit, requireFiscal, retryPolicyOf, stamp, documentMail, mailSent, flushLater, onPlatformEvent: agencyPlan.onPlatformEvent, requirePlanFor, grantOffer, grantEventTicket, grantLiveSuperchat, community });
+  const abacatePayRoute = createAbacatePayRoutes({ store, ready, error, abacate, access, payload, publicBase, listWorkspaces, loadAgency, changeAgency, agencyPayload, recordAudit, requireFiscal, retryPolicyOf, stamp, documentMail, mailSent, flushLater, onPlatformEvent: agencyPlan.onPlatformEvent, requirePlanNow, grantOffer, grantEventTicket, grantLiveSuperchat, community });
   const abacatePayWorkspaceRoute = createAbacatePayWorkspaceRoutes({ store, error, abacate, spaceId, workspaceAccess, payload, publicBase, requireFiscal });
   const walletRoute = createWalletRoutes({ store, error, abacate, spaceId, workspaceAccess, payload, publicBase, flushLater });
   const publicMediaRoute = createPublicMediaRoutes({ store, error, ready, workspaceSegment, publicAccountPolicy, sendVideo });
