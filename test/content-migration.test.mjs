@@ -129,3 +129,27 @@ test('A voz vai para a marca e as automações ligadas mudam sem perder nome e e
   assert.equal(fresh.brandBoards.length, 1);
   assert.deepEqual([fresh.brandBoards[0].isDefault, fresh.brandBoards[0].name, fresh.brandBoards[0].voice.summary], [true, 'Clínica', 'Padaria']);
 });
+
+// Revisão final, I7 (spec 5.3): a automação da pessoa com gatilho de card não perde o filtro dela. Sem fluxo de post a
+// migração espera; o que não tem par na Produção (o Arquivo, um formato) fica desligado com uma nota que diz o porquê.
+test('Automação com gatilho de card espera o fluxo de post e, sem par, fica desligada com uma nota', () => {
+  const s = legacy();
+  s.productionFlows = [];
+  s.workflows = [
+    { id: 'w1', name: 'Reels aprovado', active: true, folderId: '', triggers: [{ id: 't1', type: 'content_card_moved', config: { to: 'approved', format: 'reels' } }],
+      steps: [{ id: 's1', type: 'internal_notification', config: { body: 'Reels aprovado' } }] },
+    { id: 'w2', name: 'Aviso de descarte', active: true, folderId: '', triggers: [{ id: 't2', type: 'content_card_moved', config: { to: 'archived' } }],
+      steps: [{ id: 's2', type: 'internal_notification', config: { body: 'Descartado' } }] }
+  ];
+  assert.equal(migrateContent(s, ctx()), null, 'sem fluxo de post, espera');
+  assert.deepEqual(s.workflows[0].triggers[0], { id: 't1', type: 'content_card_moved', config: { to: 'approved', format: 'reels' } });
+  assert.equal(s.contentStudio?.migrated, undefined);
+
+  s.productionFlows = presetFlows();
+  migrateContent(s, ctx());
+  const [reels, discard] = s.workflows;
+  assert.deepEqual([reels.triggers[0].type, reels.triggers[0].config.to, reels.active], ['demand_moved', 'post-design', false]);
+  assert.match(reels.migrationNote, /formato "Roteiro de Reels"/);
+  assert.equal(discard.active, false);
+  assert.match(discard.migrationNote, /coluna "Arquivo"/);
+});

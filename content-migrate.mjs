@@ -15,17 +15,23 @@ const one = (value, options, fallback) => options.some(([id]) => id === value) ?
 // A coluna do card antigo e a etapa do fluxo de post onde a demanda entra.
 const OPEN = { ideas: 'entry', review: 'text', approved: 'art', ready: 'after' };
 const isOpen = card => Boolean(OPEN[card?.column]) && !card.migratedTo;
+// Os nomes das colunas antigas, para a nota da automação que não tem par na Produção.
+const COLUMNS = { ideas: 'Ideias', review: 'Texto para aprovar', approved: 'Aprovado, fazer arte', ready: 'Pronto para postar', posted: 'Postado', archived: 'Arquivo' };
+const columnName = id => COLUMNS[id] || String(id || 'qualquer coluna');
+const formatName = id => contentFormats.find(([key]) => key === id)?.[1] || String(id);
 
 /**
- * Migra o que falta. `null` quando já migrou, ou quando há card aberto e ainda não há fluxo de post (espera o próximo
- * comando, quando a Produção já tiver o fluxo). Sem `run`: a migração não dispara automações.
+ * Migra o que falta. `null` quando já migrou, ou quando há card aberto ou automação com gatilho de card e ainda não há
+ * fluxo de post (espera o próximo comando, quando a Produção já tiver o fluxo: o filtro da pessoa não se perde). Sem
+ * `run`: a migração não dispara automações.
  */
 export function migrateContent(s, { add, now, uid, workspace = 'demo' }) {
   if (s.contentStudio?.migrated === CONTENT_MIGRATION) return null;
   const studio = plain(s.contentStudio);
   const cards = Array.isArray(s.contentCards) ? s.contentCards : [];
   const plan = contentPlan(s, {});
-  if (cards.some(isOpen) && plan.problem) return null;
+  const cardTriggers = (s.workflows || []).some(flow => (flow.triggers || []).some(trigger => trigger.type === 'content_card_moved'));
+  if ((cards.some(isOpen) || cardTriggers) && plan.problem) return null;
   const ctx = { add, now: typeof now === 'function' ? now : () => new Date().toISOString(), uid, workspace, person: CONTENT_ACTOR };
   moveVoice(s, plain(studio.profile), ctx);
   let demands = 0;
@@ -91,7 +97,10 @@ function migrateFlows(s, studio, plan) {
     const before = JSON.stringify([flow.triggers, flow.steps, flow.active]);
     for (const trigger of flow.triggers || []) {
       if (trigger.type !== 'content_card_moved') continue;
-      const target = flow.contentFlow === 'art' ? plan.art || null : stepFor(String(trigger.config?.to || ''));
+      const from = plain(trigger.config), target = flow.contentFlow === 'art' ? plan.art || null : stepFor(String(from.to || ''));
+      // O que a Produção não tem (a coluna Arquivo, o filtro de formato): a automação da pessoa fica desligada com a nota.
+      const lost = flow.contentFlow ? '' : !target ? `a coluna "${columnName(from.to)}"` : from.format ? `o formato "${formatName(from.format)}"` : '';
+      if (lost) { flow.active = false; flow.migrationNote = `Desligada na mudança do conteúdo para a Produção: o gatilho antigo olhava ${lost}, que a demanda não tem. Revise o gatilho e publique de novo.`; }
       trigger.type = 'demand_moved';
       trigger.config = target ? { flowId: plan.flow.id, to: target.id } : flow.contentFlow === 'art' ? { to: 'post-design' } : {};
       // "Descartado" não existe na Produção: sem etapa, o fluxo fica desligado até a pessoa escolher.
