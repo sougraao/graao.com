@@ -587,7 +587,8 @@ export function writeRequest(s, config = {}, at = Date.now()) {
   const count = goal - written;
   if (count <= 0) return { done: `a meta de ${goal} post(s) de hoje já foi escrita` };
   const minHeat = config.minHeat !== undefined && config.minHeat !== '' && Number.isFinite(Number(config.minHeat)) ? Number(config.minHeat) : 60;
-  const waiting = (s.demands || []).filter(row => row.content?.ai && !row.closedAt && row.flowId === plan.flow.id && row.stepId === plan.entry.id)
+  // Demanda que a pessoa já escreveu não vai para a IA: o texto dela não é trocado.
+  const waiting = (s.demands || []).filter(row => row.content?.ai && !row.closedAt && row.flowId === plan.flow.id && row.stepId === plan.entry.id && !contentHasText(s, row))
     .sort((a, b) => String(a.due).localeCompare(String(b.due)) || (b.content.heat ?? 0) - (a.content.heat ?? 0))
     .map(row => ({ id: `demand:${row.id}`, title: row.title, notes: row.briefing, hook: row.content.hook, angle: row.content.angle, care: row.content.care,
       heat: row.content.heat ?? null, format: row.content.format, word: row.content.word, sources: row.content.sources }));
@@ -605,7 +606,14 @@ export function writeRequest(s, config = {}, at = Date.now()) {
   } };
 }
 
-/** Ajuste: o card como está e o pedido da pessoa. */
+/** Por que a copy não grava nesta demanda (vazio = grava). */
+function skipWrite(s, demand, plan, past) {
+  if (demand.closedAt || demand.flowId !== plan.flow.id || past || published(s, demand)) return 'a IA terminou depois que a demanda andou; o texto novo não foi aplicado';
+  if (demand.content.ai === false) return 'a IA não escreve mais esta demanda; o texto novo não foi aplicado';
+  if (contentHasText(s, demand)) return 'a IA terminou, mas a demanda já tinha texto; o texto novo não foi aplicado';
+  return '';
+}
+
 /** Ajuste: a demanda como a IA a vê (com a legenda do post e os ajustes abertos) e o pedido da pessoa. */
 export function rewriteRequest(s, demandId, note) {
   const studio = studioOf(s);
@@ -724,6 +732,9 @@ export function applyContent(s, d, ctx) {
           if (topic) demand = sameTopic(s, topic.title, Date.now()) || topicDemand(s, studio, radar, topic, plain(d.config), ctx);
         }
         if (!demand) continue;
+        // A IA só escreve a demanda que ainda espera texto: nunca a que andou, a que a pessoa já escreveu ou a que saiu da IA.
+        const skip = skipWrite(s, demand, plan, at(demand.stepId) > at(plan.text.id));
+        if (skip) { noteDemand(s, demand, skip, ctx); continue; }
         writeContentText(s, demand, fields, ctx);
         Object.assign(demand.content, { textStep: plan.text.id, writtenAt: stamp(now), late });
         if (raw?.word && !demand.content.word) noteDemand(s, demand, `a palavra "${line(raw.word, 30)}" não tem material cadastrado: criar o material antes de postar`, ctx);
@@ -737,6 +748,14 @@ export function applyContent(s, d, ctx) {
     case 'rewrite': {
       const demand = (s.demands || []).find(row => row.id === d.demandId && row.content);
       if (!demand) return { demands: [] };
+      // A reescrita que chega depois de a demanda passar da etapa do texto não troca o texto que a pessoa aprovou.
+      const plan = contentPlan(s, { flowId: demand.flowId, textStep: demand.content.textStep });
+      const at = stepId => (plan.flow?.steps || []).findIndex(step => step.id === stepId);
+      if (plan.problem || demand.closedAt || published(s, demand) || at(demand.stepId) < 0 || at(demand.stepId) > at(plan.text.id)) {
+        noteDemand(s, demand, 'a reescrita chegou depois que a demanda andou; o texto novo não foi aplicado (peça o ajuste de novo)', ctx);
+        done('write', 'error', `${demand.code}: a reescrita chegou depois que a demanda andou`);
+        return { demands: [] };
+      }
       writeContentText(s, demand, plain(d.post), ctx);
       for (const item of demand.content.adjustments || []) item.done = true;
       noteDemand(s, demand, 'texto reescrito com o pedido de ajuste', ctx);
