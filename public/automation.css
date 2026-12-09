@@ -238,7 +238,8 @@ dialog:has(.wf-picker)>header{position:sticky;top:0;z-index:3;background:var(--g
 /* Editor da etapa em modal de três colunas: Entrada | Configuração | Saída. */
 .wf-workbench{position:relative}
 .wf-workbench:has(.wfb-modal){grid-template-columns:minmax(0,1fr)!important}
-.wfb-modal{position:absolute;inset:0;z-index:20;display:grid;place-items:center;padding:16px 64px}
+/* A linha da grade fica presa à altura do construtor: uma etapa com muitos campos rola por dentro da moldura. */
+.wfb-modal{position:absolute;inset:0;z-index:20;display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr);place-items:center;padding:16px 64px}
 .wfb-modal-backdrop{position:absolute;inset:0;border:0;padding:0;background:rgb(0 0 0 / .45);cursor:default}
 .wfb-modal-frame{position:relative;width:min(1180px,100%);height:min(720px,100%)}
 /* Setas nas laterais: etapa anterior e próxima etapa. */
