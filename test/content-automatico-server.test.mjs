@@ -4,6 +4,7 @@ import { makeServer } from '../server.mjs';
 import { createSqliteStore } from '../storage.mjs';
 import { researchTopics, writePosts } from '../content-studio-ai.mjs';
 
+const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
 const WEBP = `data:image/webp;base64,${Buffer.from('fake-webp').toString('base64')}`;
 const topic = (title, heat) => ({ title, what: `${title} saiu ontem`, why: 'Afeta o público', signals: '3 veículos',
   sources: [{ title: 'Veículo', url: `https://news.example.com/${title.toLowerCase()}`, date: '06/12/2026' }],
@@ -12,12 +13,12 @@ const post = (candidate, title) => ({ candidate, title, format: 'carrossel', goa
   caption: `${title}\nO que você acha?`, slides: [{ title, text: 'Capa', art: 'Mesa' }, { title: 'Contexto', text: 'Por que importa', art: '' }, { title: 'Fecho', text: 'Me chama no direct', art: '' }],
   sources: [{ title: 'Veículo', url: 'https://news.example.com/x', date: '06/12/2026' }] });
 
-test('Content automation end to end: research, the write flow, approval, the art flow and an adjustment', async t => {
+test('Conteúdo ponta a ponta: receitas, pesquisa, copy, aprovação, arte e ajuste', async t => {
   const seen = [];
   const contentStudio = {
     research: async (connection, request) => { seen.push(['research', request.topics]); return { radar: { topics: [topic('Quente', 90), topic('Morno', 65)], skipped: [], notes: '' } }; },
     write: async (connection, request) => { seen.push(['write', request.count, request.candidates.map(row => row.title)]); return { posts: request.candidates.slice(0, request.count).map(row => post(row.id, row.title)) }; },
-    rewrite: async (connection, request) => { seen.push(['rewrite', request.note]); return { post: { ...request.card, caption: `${request.card.caption}\nAjustado.` } }; },
+    rewrite: async (connection, request) => { seen.push(['rewrite', request.note]); return { post: { ...request.post, caption: `${request.post.caption}\nAjustado.` } }; },
     artPlan: async (connection, request) => { seen.push(['art', request.slides]); return { prompts: request.slides.map(slide => ({ slide, prompt: 'A desk, soft window light' })) }; }
   };
   const mediaAI = { image: async (connection, item) => { seen.push(['image', item.size, item.quality]); return WEBP; } };
@@ -30,45 +31,66 @@ test('Content automation end to end: research, the write flow, approval, the art
   const act = body => call('/api/action?workspace=demo', body);
   const state = async () => (await call('/api/state?workspace=demo')).state;
   const until = async check => { for (let i = 0; i < 150; i++) { const s = await state(); if (check(s)) return s; await new Promise(resolve => setTimeout(resolve, 20)); } assert.fail('timed out'); };
+  const demandOf = (s, title) => s.demands.find(row => row.content && row.title === title);
+  const runOf = (s, name) => s.runs.find(row => row.name === name);
 
-  assert.match((await act({ type: 'content-run', data: { step: 'research' } })).error, /perfil de conteúdo/);
-  await act({ type: 'content-settings', data: { profile: { about: 'Agência de marketing', audience: 'Freelancers', handle: 'agencia', postsPerDay: 2 }, art: { images: 'cover', quality: 'low', paidAuto: true } } });
+  assert.match((await act({ type: 'content-run', data: { step: 'research' } })).error, /Marketing → Marca/);
+  await act({ type: 'content-settings', data: { profile: { about: 'Agência de marketing', audience: 'Freelancers', handle: 'agencia' } } });
+  assert.match((await act({ type: 'content-run', data: { step: 'research' } })).error, /Crie a automação Conteúdo · Pesquisa do dia/);
+  // O perfil não guarda mais o que é de cada automação.
+  assert.match((await act({ type: 'content-settings', data: { profile: { postsPerDay: 2 } } })).error, /Copy do dia/);
   await act({ type: 'content-setup', data: { time: '07:00' } });
+  await act({ type: 'content-automation-options', data: { images: 'cover', quality: 'low' } });
   assert.match((await act({ type: 'content-apply', data: { action: 'research', radar: { topics: [] } } })).error, /Unknown operation/);
   await act({ type: 'content-run', data: { step: 'research', topics: 6 } });
 
-  let s = await until(s => s.contentCards.filter(card => card.column === 'review').length === 2 && s.runs.find(row => row.name === 'Conteúdo · Copy do dia')?.status === 'Completed');
+  // A pesquisa abre a pauta quente em Pauta; a receita da copy roda quando a pesquisa fica pronta e escreve a demanda
+  // e a pauta morna (que vira demanda), deixando as duas na Redação.
+  let s = await until(s => ['Quente', 'Morno'].every(title => demandOf(s, title)?.stepId === 'post-redacao') && runOf(s, 'Conteúdo · Copy do dia')?.status === 'Completed');
   assert.deepEqual(seen[0], ['research', 6]);
-  assert.deepEqual(seen[1], ['write', 2, ['Quente', 'Morno']], 'the idea from the hot topic and the warm topic of the radar');
+  assert.deepEqual(seen[1], ['write', 2, ['Quente', 'Morno']], 'a demanda da pauta quente primeiro, depois a pauta morna da pesquisa');
   assert.equal(s.contentRadars.length, 1);
   assert.equal(s.contentStudio.runs.research.status, 'ok');
-  const writeRun = s.runs.find(row => row.name === 'Conteúdo · Copy do dia');
-  assert.match(writeRun.vars.cards_escritos, /^#\d+, #\d+$/);
-  assert.ok(s.teamMessages.some(row => /Posts do dia para aprovar: #\d+, #\d+/.test(row.body || '')), 'the team is told in the internal chat');
+  const hot = demandOf(s, 'Quente'), warm = demandOf(s, 'Morno');
+  assert.equal(hot.content.heat, 90);
+  assert.equal(s.socialPosts.find(row => row.id === hot.postId).summary, 'Quente\nO que você acha?', 'a legenda vai para o post ligado');
+  assert.match(runOf(s, 'Conteúdo · Copy do dia').vars.demandas_escritas, /^D-\d{4}, D-\d{4}$/);
+  assert.ok(s.teamMessages.some(row => /Posts para revisar em Produção → Post para redes: D-\d{4}, D-\d{4}/.test(row.body || '')), 'a equipe fica sabendo no chat interno');
   assert.ok(s.ai.ledger.some(row => row.kind === 'content'));
 
-  const card = s.contentCards.find(row => row.title === 'Quente');
-  await act({ type: 'content-move', data: { number: card.number, to: 'approved' } });
-  s = await until(s => s.contentCards.find(row => row.id === card.id).column === 'ready' && s.runs.find(row => row.name === 'Conteúdo · Arte')?.status === 'Completed');
-  const art = s.runs.find(row => row.name === 'Conteúdo · Arte');
-  const ready = s.contentCards.find(row => row.id === card.id);
-  assert.equal(art.vars.arte_link, `https://app.graao.test/app?workspace=demo#prancheta/editor/${ready.pranchetaId}`);
-  assert.deepEqual(seen.find(row => row[0] === 'art'), ['art', [0]], 'only the cover gets an AI image');
+  // Aprovar o texto é mover a demanda para Design: a receita da arte monta o carrossel e a demanda segue para Revisão.
+  await act({ type: 'demand-move', id: hot.id, data: { from: 'post-redacao', to: 'post-design' } });
+  s = await until(s => demandOf(s, 'Quente').stepId === 'post-revisao' && runOf(s, 'Conteúdo · Arte')?.status === 'Completed');
+  const approved = demandOf(s, 'Quente');
+  assert.ok(approved.content.pranchetaId);
+  assert.equal(runOf(s, 'Conteúdo · Arte').vars.arte_link, `https://app.graao.test/app?workspace=demo#prancheta/editor/${approved.content.pranchetaId}`);
+  assert.deepEqual(seen.find(row => row[0] === 'art'), ['art', [0]], 'só a capa ganha imagem com IA');
   assert.deepEqual(seen.find(row => row[0] === 'image'), ['image', '1024x1536', 'low']);
-  const file = s.pranchetaFiles.find(row => row.id === ready.pranchetaId);
+  const file = s.pranchetaFiles.find(row => row.id === approved.content.pranchetaId);
   const imageFile = s.files.find(row => row.source === 'content');
   assert.equal(imageFile.public, true);
   assert.deepEqual(Object.values(file.document.images), [`/m/demo/${imageFile.id}`]);
   assert.equal((await fetch(`${base}/m/demo/${imageFile.id}`)).headers.get('content-type'), 'image/webp');
 
-  const other = s.contentCards.find(row => row.title === 'Morno');
-  await act({ type: 'content-adjust', data: { number: other.number, note: 'Troque a pergunta final por uma chamada para o direct' } });
-  s = await until(s => s.contentCards.find(row => row.id === other.id).adjustments.every(item => item.done));
-  assert.match(s.contentCards.find(row => row.id === other.id).caption, /Ajustado\.$/);
-  assert.equal(s.contentCards.find(row => row.id === other.id).column, 'review');
+  // O ajuste na outra: a IA reescreve e a demanda continua na Redação.
+  await act({ type: 'content-adjust', id: warm.id, data: { note: 'Troque a pergunta final por uma chamada para o direct' } });
+  s = await until(s => demandOf(s, 'Morno').content.adjustments.every(item => item.done));
+  assert.match(s.socialPosts.find(row => row.id === warm.postId).summary, /Ajustado\.$/);
+  assert.equal(demandOf(s, 'Morno').stepId, 'post-redacao');
   assert.deepEqual(seen.find(row => row[0] === 'rewrite'), ['rewrite', 'Troque a pergunta final por uma chamada para o direct']);
 
-  // A run asked for again the same day respects the daily goal: nothing is written twice.
+  // A capa com a foto real da pessoa não passa pela IA: a foto vai como está, e nenhuma imagem é gerada.
+  await act({ type: 'content-settings', data: { art: { person: 'sometimes' } } });
+  const photo = (await act({ type: 'content-photo', data: { name: 'eu.png', data: PNG } })).id;
+  await act({ type: 'content-post', id: warm.id, data: { personCover: true } });
+  const images = seen.filter(row => row[0] === 'image').length;
+  await act({ type: 'content-run', id: warm.id, data: { step: 'art', demandId: warm.id } });
+  s = await until(s => demandOf(s, 'Morno').content.pranchetaId && s.contentStudio.runs.art.status === 'ok');
+  const cover = s.pranchetaFiles.find(row => row.id === demandOf(s, 'Morno').content.pranchetaId);
+  assert.ok(Object.values(cover.document.images).includes(`/m/demo/${photo}`));
+  assert.equal(seen.filter(row => row[0] === 'image').length, images, 'nenhuma imagem paga para a capa com a foto');
+
+  // Pedir a copy de novo no mesmo dia respeita a meta: nada é escrito duas vezes.
   await act({ type: 'content-run', data: { step: 'write' } });
   s = await until(s => s.contentStudio.runs.write.status === 'ok' && /nada a escrever/.test(s.contentStudio.runs.write.message));
   assert.equal(seen.filter(row => row[0] === 'write').length, 1);
