@@ -17,8 +17,8 @@ const productionTitles = {
   ver_producao: 'Ver a Produção', ver_demandas: 'Listar demandas', criar_demanda: 'Criar demanda',
   mover_demanda: 'Mover demanda', comentar_demanda: 'Comentar demanda', alterar_demanda: 'Alterar demanda'
 };
-const createdKind = { contact: 'um contato criado', task: 'uma tarefa criada', opportunity: 'uma oportunidade criada', appointment: 'um compromisso criado', post: 'um post criado', card: 'um card de conteúdo criado', demand: 'uma demanda criada' };
-const targets = [['contactId', 'contact'], ['taskId', 'task'], ['opportunityId', 'opportunity'], ['appointmentId', 'appointment'], ['postId', 'post'], ['workflowId', 'workflow'], ['cardId', 'card']];
+const createdKind = { contact: 'um contato criado', task: 'uma tarefa criada', opportunity: 'uma oportunidade criada', appointment: 'um compromisso criado', post: 'um post criado', demand: 'uma demanda criada' };
+const targets = [['contactId', 'contact'], ['taskId', 'task'], ['opportunityId', 'opportunity'], ['appointmentId', 'appointment'], ['postId', 'post'], ['workflowId', 'workflow']];
 
 // Nenhuma exclusão pelo chat: é o caso mais caro de errar, e a tela continua fazendo.
 const erases = name => /delete|remove|excluir|apagar/i.test(name);
@@ -32,8 +32,8 @@ const registry = new Map([
   }])
 ]);
 
-/** O tipo que um campo de referência espera: `demanda` numa demanda, `<tipo>Id` no resto. */
-const refKind = key => (key === 'demanda' ? 'demand' : /^[a-z]+Id$/.test(key) ? key.slice(0, -2) : '');
+/** O tipo que um campo de referência espera: `demanda` (Produção) ou `demand` (conteúdo) numa demanda, `<tipo>Id` no resto. */
+const refKind = key => (key === 'demanda' || key === 'demand' ? 'demand' : /^[a-z]+Id$/.test(key) ? key.slice(0, -2) : '');
 const plainArgs = value => (value && typeof value === 'object' && !Array.isArray(value) ? value : {});
 
 /** Contatos para a IA: sem e-mail, telefone e observações, em qualquer ponto do resultado. */
@@ -172,10 +172,11 @@ export function accountToolset({ who, agency, workspace, loadView, runCommand })
           const checked = checkArguments(entry.tool.inputSchema, args);
           const value = await entry.tool.run({ state: ctx.state, args: checked, act: command => runCommand(command) });
           if (value?.sent === false) throw new ToolError(`A mensagem ficou na conversa, mas não saiu: ${value.reason || 'o provedor recusou o envio'}.`);
-          // O que foi criado ou, numa mudança, o registro em que ela mexeu: o cartão linka para ele.
+          // O que foi criado ou, numa mudança, o registro em que ela mexeu (a demanda do conteúdo vem no resultado): o
+          // cartão linka para ele.
           const target = targets.find(([field]) => checked[field]);
-          const kind = entry.tool.creates || target?.[1] || '';
-          const id = entry.tool.creates ? value?.[`${entry.tool.creates}Id`] || '' : target ? checked[target[0]] : '';
+          const kind = entry.tool.creates || (value?.demandId ? 'demand' : target?.[1]) || '';
+          const id = entry.tool.creates ? value?.[`${entry.tool.creates}Id`] || '' : value?.demandId || (target ? checked[target[0]] : '');
           results.push({ ok: true, id, kind });
         } catch (error) {
           results.push({ ok: false, error: String(error?.message || 'Não foi possível concluir.') });

@@ -18,12 +18,12 @@ const topic = title => ({ title, what: 'aconteceu', why: 'importa', signals: 's'
   score: { novelty: 25, signal: 30, audience: 25, conversation: 10 }, angle: 'a', formula: 'f', hook: 'h', format: 'carrossel', word: '', care: 'nenhum' });
 const short = [{ title: 'O carvão não clareia', text: 'Ele gasta o esmalte.' }, { title: 'Por quê', text: 'É abrasivo.' }, { title: 'Quer o guia?', text: 'Comenta GUIA' }];
 
-function approvedCard(s, slides = short) {
+/** Uma demanda de post com texto, já em Design (a etapa da arte). */
+function inDesign(s, slides = short) {
   const id = run(s, 'content-idea', { title: 'Carvão ativado' });
-  run(s, 'content-card', { slides }, { id });
-  run(s, 'content-move', { to: 'review' }, { id });
-  run(s, 'content-move', { to: 'approved' }, { id });
-  return s.contentCards.find(row => row.id === id);
+  run(s, 'content-apply', { action: 'write', config: {}, posts: [{ candidate: `demand:${id}`, title: 'Carvão ativado', format: 'carrossel', goal: 'alcance', hook: 'Carvão', caption: 'Carvão. Salva.', slides }] });
+  run(s, 'demand-move', { from: 'post-redacao', to: 'post-design' }, { id, person: { id: 'u-ana', name: 'Ana', admin: true } });
+  return s.demands.find(row => row.id === id);
 }
 
 test('Late research: more than 3 hours after the time of the automation, with the hour, like the kit', () => {
@@ -134,8 +134,9 @@ test('Chat: research warnings, check the art again, the style test and the copy 
   agency.accounts = { w1: { name: 'Clínica', status: 'Active', handle: 'clinica' } };
   const state = blank('Clínica');
   state.profile.timezone = 'America/Sao_Paulo';
+  state.productionFlows = presetFlows();
   const runCommand = async command => ({ id: execute(state, { ...command, actor: 'Ana' }), state });
-  const tools = accountToolset({ who: { modules: null, production: false, act: true, name: 'Ana' }, agency, workspace: 'w1', loadView: async () => state, runCommand });
+  const tools = accountToolset({ who: { modules: null, production: true, act: true, name: 'Ana' }, agency, workspace: 'w1', loadView: async () => state, runCommand });
   const propose = async (name, args) => { const out = await tools.run(name, args, []); assert.equal(out.result.ok, true, JSON.stringify(out.result)); return out.proposal; };
   execute(state, { type: 'content-settings', data: { profile }, actor: 'Ana' });
 
@@ -146,14 +147,14 @@ test('Chat: research warnings, check the art again, the style test and the copy 
   assert.equal(research.fontesLidas, '2 de 3');
   assert.equal(research.fontesQueFalharam.length, 1);
 
-  const card = approvedCard(state);
-  execute(state, { type: 'content-apply', data: { action: 'art', cardId: card.id, images: [{ slide: 0, src: '/m/w1/sumiu' }] }, actor: 'Ana' });
-  assert.deepEqual((await tools.run('get_content_card', { cardId: String(card.number) }, [])).result.card.artCheck.errors, ['A imagem de "Foto da capa" não foi achada. Troque a imagem na Prancheta.']);
-  const check = await propose('check_content_art', { cardId: String(card.number) });
-  assert.equal(check.line, `Conferir de novo a arte do card #${card.number} "Carvão ativado"`);
+  const demand = inDesign(state);
+  execute(state, { type: 'content-apply', data: { action: 'art', demandId: demand.id, config: {}, images: [{ slide: 0, src: '/m/w1/sumiu' }] }, actor: 'Ana' });
+  assert.deepEqual((await tools.run('get_content_post', { demand: demand.code }, [])).result.post.artCheck.errors, ['A imagem de "Foto da capa" não foi achada. Troque a imagem na Prancheta.']);
+  const check = await propose('check_content_art', { demand: demand.code });
+  assert.equal(check.line, `Conferir de novo a arte da ${demand.code} "Carvão ativado"`);
   const [checked] = await tools.execute([check]);
   assert.equal(checked.ok, true);
-  assert.equal(card.column, 'approved', 'still one error');
+  assert.equal(demand.stepId, 'post-design', 'still one error');
 
   const style = await propose('test_content_style', {});
   assert.equal(style.line, 'Montar o teste de estilo do conteúdo automático na Prancheta, sem referências da marca (mande pela tela para comparar)');

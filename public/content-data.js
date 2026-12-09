@@ -1,13 +1,5 @@
-// Conteúdo automático (Marketing): o que o servidor e a tela compartilham. As colunas do quadro, os formatos,
-// os limites e o teste da voz que confere cada texto que a IA escreve.
-
-/** [id, nome] das colunas do quadro, na ordem. `archived` guarda o descartado e não aparece no quadro. */
-export const contentColumns = [
-  ['ideas', 'Ideias'], ['review', 'Texto para aprovar'], ['approved', 'Aprovado, fazer arte'],
-  ['ready', 'Pronto para postar'], ['posted', 'Postado'], ['archived', 'Arquivo']
-];
-export const boardColumns = contentColumns.filter(([id]) => id !== 'archived');
-export const columnName = id => contentColumns.find(([key]) => key === id)?.[1] || id;
+// Conteúdo automático: o que o servidor e a tela compartilham. Os formatos, os limites, as etapas da Produção que o
+// conteúdo usa e o teste da voz que confere cada texto que a IA escreve.
 
 export const contentFormats = [['carrossel', 'Carrossel'], ['post-unico', 'Post único'], ['reels', 'Roteiro de Reels']];
 export const formatName = id => contentFormats.find(([key]) => key === id)?.[1] || id;

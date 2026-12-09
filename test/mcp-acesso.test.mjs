@@ -154,13 +154,16 @@ test('MCP: os escopos da integração privada cobrem cada módulo, separados em 
   assert.equal((await tool(workspace, 'list_pipelines', {}, { headers })).body.result.isError, false);
   assert.equal((await tool(workspace, 'list_crm_contacts', {}, { headers })).body.result.isError, true);
   const { result } = (await post(`/api/mcp/${workspace}`, { jsonrpc: '2.0', id: 1, method: 'tools/list' }, { headers })).body;
-  assert.deepEqual(result.tools.map(item => item.name).sort(), ['add_content_idea', 'add_content_lesson', 'adjust_content_card', 'check_content_art', 'create_social_post', 'edit_content_card', 'list_opportunities', 'list_pipelines',
-    'move_content_card', 'prioritize_content_card', 'reschedule_social_post', 'review_social_post', 'run_content_step', 'save_content_review', 'save_content_settings', 'set_content_results', 'setup_content_automation', 'test_content_style']);
+  assert.deepEqual(result.tools.map(item => item.name).sort(), ['add_content_lesson', 'check_content_art', 'create_social_post', 'list_opportunities', 'list_pipelines',
+    'reschedule_social_post', 'review_social_post', 'save_content_review', 'save_content_settings', 'test_content_style']);
 });
 
 test('MCP: toda ferramenta tem um escopo que existe na tela de integrações', async () => {
   const { apiScopes } = await import('../ui/agency-data.js');
   const { mcpTools } = await import('../mcp-tools.mjs');
   const known = new Set(apiScopes.map(([key]) => key));
-  for (const item of mcpTools) assert.ok(known.has(item.scope), `${item.name}: ${item.scope}`);
+  // A Produção não abre para chave de API (production só vem da pessoa, authorization.mjs): as ferramentas dela, como
+  // as dos posts do conteúdo automático, valem na conexão pelo login do graao, que não escolhe escopos.
+  for (const item of mcpTools) if (item.module !== 'production') assert.ok(known.has(item.scope), `${item.name}: ${item.scope}`);
+  assert.ok(mcpTools.some(item => item.module === 'production'));
 });

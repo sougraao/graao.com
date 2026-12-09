@@ -333,7 +333,9 @@ function listDemands(args, ctx) {
   const nameOf = id => pool.find(p => p.id === id)?.name || '';
   const demandas = rows.slice(0, LIST).map(d => {
     const own = flowById.get(d.flowId);
-    return { codigo: d.code, titulo: d.title, fluxo: own?.name || '', etapa: stepOf(own, d.stepId)?.name || '', vez: nameOf(turnOf(d, own)), prazo: d.due ? whenOf(d.due, zone, true) : '' };
+    // As do conteúdo automático vêm marcadas, com o calor da pauta (0 a 100) quando vieram da pesquisa.
+    return { codigo: d.code, titulo: d.title, fluxo: own?.name || '', etapa: stepOf(own, d.stepId)?.name || '', vez: nameOf(turnOf(d, own)), prazo: d.due ? whenOf(d.due, zone, true) : '',
+      ...(d.content && { conteudo: true, ...(Number.isFinite(d.content.heat) && { calor: d.content.heat }) }) };
   });
   return { ok: true, demandas, ...(rows.length > LIST && { total: rows.length }) };
 }

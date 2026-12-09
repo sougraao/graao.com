@@ -10,7 +10,7 @@ import { CONTENT_ACTOR, CONTENT_MIGRATION, contentColumn, contentDemandOf, conte
 import { contentHasText, moveDemandTo, noteDemand, postOf } from './production-model.mjs';
 import { stepOf } from './ui/production-data.js';
 import { eachStep } from './ui/workflow-data.js';
-import { artExtras, artImageModes, artQualities, cardText, contentConfig, interviewLeft, interviewQuestions, personModes, provenHooks, weeklyReview, columnName, contentColumns, contentFlows, reviewFlow, flowDrafts, contentFormats, contentGoals, contentLimits as max, topicKey, voiceIssues } from './ui/content-data.js';
+import { artExtras, artImageModes, artQualities, contentConfig, interviewLeft, interviewQuestions, personModes, provenHooks, weeklyReview, contentFlows, reviewFlow, flowDrafts, contentFormats, contentLimits as max, topicKey } from './ui/content-data.js';
 
 export const contentCollections = ['contentRadars', 'contentCards'];
 
@@ -200,79 +200,10 @@ export function profileProblem(s) {
 /** A demanda de conteúdo cujo post já saiu: o texto, o ajuste e a legenda não mudam mais. */
 const published = (s, demand) => contentColumn(s, demand) === 'posted' || postOf(s, demand)?.status === 'published';
 
-// ---- Cards --------------------------------------------------------------------------------------
+// ---- A arte e as fontes --------------------------------------------------------------------
 
-/** Um card pelo id ou pelo número (#12, "12" ou 12). */
-export function cardOf(s, ref) {
-  const cards = s.contentCards || [];
-  const number = typeof ref === 'number' ? ref : /^#?\d+$/.test(String(ref || '').trim()) ? Number(String(ref).replace('#', '')) : NaN;
-  return cards.find(card => card.id === ref) || (Number.isFinite(number) ? cards.find(card => card.number === number) : null) || fail('Card não encontrado.', 404);
-}
-const hasText = card => Boolean(card.caption || card.slides?.some(slide => slide.title || slide.text));
-const remember = (card, text, now) => {
-  (card.history ||= []).push({ at: stamp(now), text: line(text, 300) });
-  if (card.history.length > max.history) card.history.splice(0, card.history.length - max.history);
-  card.updated = stamp(now);
-};
 const sourceList = value => (Array.isArray(value) ? value : []).map(item => ({ title: line(item?.title, 200), url: httpUrl(item?.url), date: line(item?.date, 20) }))
   .filter(item => item.url).slice(0, 12);
-const slideList = value => (Array.isArray(value) ? value : []).map(item => ({ title: str(item?.title, max.slideTitle), text: str(item?.text, max.slideText), art: str(item?.art, max.art) }))
-  .filter(item => item.title || item.text).slice(0, max.slides);
-
-/** Os campos de texto de um post (da IA ou da pessoa), validados. `freebies` decide se a palavra do "Comenta" vale. */
-function postFields(d, studio, prior = {}) {
-  const out = {};
-  const take = (key, size) => { if (d[key] !== undefined) out[key] = str(d[key], size); };
-  take('title', max.title); take('hook', max.hook); take('thesis', max.thesis); take('caption', max.caption);
-  if (d.title !== undefined) out.title = line(d.title, max.title);
-  if (d.format !== undefined) out.format = one(d.format, contentFormats, prior.format || 'carrossel');
-  if (d.goal !== undefined) out.goal = one(d.goal, contentGoals, prior.goal || 'alcance');
-  if (d.hooks !== undefined) out.hooks = list(d.hooks, 3, max.hook);
-  if (d.slides !== undefined) out.slides = slideList(d.slides);
-  if (d.sources !== undefined) out.sources = sourceList(d.sources);
-  if (d.postAt !== undefined) out.postAt = /^\d{4}-\d{2}-\d{2}$/.test(String(d.postAt)) ? d.postAt : '';
-  if (d.word !== undefined) {
-    const word = line(d.word, 30).toUpperCase().replace(/^COMENTA\s+/, '');
-    const freebie = studio.profile.freebies.find(item => item.word === word);
-    out.word = freebie ? word : '';
-    out.material = freebie ? freebie.material : '';
-  }
-  return out;
-}
-const check = (card, studio) => { card.checks = voiceIssues(cardText(card), studio.profile.avoid); };
-
-function newCard(s, data, { now, uid }) {
-  const studio = studioOf(s);
-  if (s.contentCards.length >= max.cards) {
-    // O quadro guarda até 600 cards: sai o arquivado mais antigo; sem arquivado, recusa.
-    const oldest = s.contentCards.filter(card => card.column === 'archived').sort((a, b) => String(a.updated).localeCompare(String(b.updated)))[0];
-    if (!oldest) fail('O quadro chegou a 600 cards. Descarte os antigos para abrir espaço.', 409);
-    s.contentCards = s.contentCards.filter(card => card.id !== oldest.id);
-  }
-  studio.seq = Math.max(studio.seq, ...s.contentCards.map(card => card.number || 0)) + 1;
-  const card = {
-    id: uid(), number: studio.seq, column: 'ideas', title: '', format: studio.profile.formats[0] || 'carrossel', goal: 'alcance', heat: null,
-    word: '', material: '', priority: false, thesis: '', hook: '', hooks: [], slides: [], caption: '', sources: [], origin: 'ideia da equipe',
-    radarId: '', topic: '', adjustments: [], history: [], checks: [], pranchetaId: '', postAt: '', postedAt: '', link: '', writtenAt: '', late: '', artCheck: null,
-    personCover: null, results: null, movedAt: stamp(now),
-    created: stamp(now), updated: stamp(now), ...data
-  };
-  s.contentCards.push(card);
-  return card;
-}
-
-const moveRules = {
-  review: card => hasText(card) || fail('Este card ainda não tem texto. Peça para a IA escrever ou escreva o texto antes.', 409),
-  approved: card => hasText(card) || fail('Só dá para aprovar um card com texto.', 409),
-  posted: card => ['ready', 'approved', 'posted'].includes(card.column) || fail('Marque como postado um card aprovado ou pronto para postar.', 409),
-  // Como no kit: só vai para Pronto para postar a arte que passou na conferência, sem erro.
-  ready: (card, s) => {
-    const verdict = artVerdict(s, card);
-    if (verdict?.errors.length) fail(`A conferência da arte achou ${verdict.errors.length} erro(s). ${verdict.errors[0].text} Corrija na Prancheta e clique em "Conferir de novo".`, 409);
-  }
-};
-
-/** A conferência da arte do card, lendo o documento salvo na Prancheta (null sem arte). */
 /** A conferência da arte de agora: `holder` é o conteúdo da demanda (ou um card antigo), com o `pranchetaId`. */
 export function artVerdict(s, holder) {
   const card = holder || {};
@@ -280,20 +211,6 @@ export function artVerdict(s, holder) {
   return file?.document ? checkArt(file.document, { files: (s.files || []).map(row => row.id) }) : null;
 }
 const keepVerdict = (card, verdict, now) => { card.artCheck = { at: stamp(now), errors: verdict.errors, warnings: verdict.warnings }; };
-
-/** Move o card e avisa as automações ("Card de conteúdo mudou de coluna"). */
-function moveCard(s, card, to, { why = '', now, run }) {
-  if (!contentColumns.some(([id]) => id === to)) fail('Coluna desconhecida.');
-  const from = card.column;
-  if (from === to) return false;
-  moveRules[to]?.(card, s);
-  card.column = to;
-  card.movedAt = stamp(now);
-  if (to === 'archived') card.restoreTo = from;
-  remember(card, `${why || `movido para ${columnName(to)}`} (coluna ${columnName(to)})`, now);
-  run?.(s, 'content_card_moved', { contactId: '', cardId: card.id, number: String(card.number), title: card.title, format: card.format, from, to });
-  return true;
-}
 
 // ---- Comandos ----------------------------------------------------------------------------------
 
@@ -310,7 +227,6 @@ export function contentCommand(s, command, { add, now, uid, run, save, workspace
   const who = plain(command.person);
   const person = type !== 'content-apply' && line(who.id, 80) ? { id: line(who.id, 80), name: line(who.name, 120), admin: who.admin === true } : CONTENT_ACTOR;
   const ctx = { add, now, uid, run, workspace, person };
-  const by = text => actor ? `${text} por ${actor}` : text;
   // A chave de quem agiu (o servidor põe a da sessão): as rodadas pedidas e as automações usam a OpenAI dela.
   const key = d.aiKey && typeof d.aiKey === 'object' && typeof d.aiKey.session === 'string'
     ? { session: line(d.aiKey.session, 80), user: line(d.aiKey.user, 80), agency: line(d.aiKey.agency, 120) } : null;
@@ -855,8 +771,6 @@ export function applyContent(s, d, ctx) {
     case 'error': {
       const step = one(d.step, [['research'], ['write'], ['art']], 'write');
       done(step, 'error', d.message);
-      const card = d.cardId ? s.contentCards.find(row => row.id === d.cardId) : null;
-      if (card) remember(card, `${step === 'art' ? 'a arte' : 'a IA'} não concluiu: ${line(d.message, 200)}`, now);
       const demand = d.demandId ? (s.demands || []).find(row => row.id === d.demandId && row.content) : null;
       if (demand) noteDemand(s, demand, `${step === 'art' ? 'a arte' : 'a IA'} não concluiu: ${line(d.message, 200)}`, ctx);
       return 'ok';
@@ -867,7 +781,6 @@ export function applyContent(s, d, ctx) {
 
 // ---- Resumo para o chat da subconta -------------------------------------------------------------
 
-/** Quantos cards por coluna, o que espera a pessoa e se as automações estão ligadas. */
 /** O resumo do conteúdo para o chat: demandas por etapa, o que espera na etapa do texto, a última pesquisa e as receitas. */
 export function contentSummary(s) {
   const studio = studioOf(s);
@@ -880,7 +793,7 @@ export function contentSummary(s) {
     const flow = (s.workflows || []).find(row => row.contentFlow === key);
     return [key, { exists: Boolean(flow), active: Boolean(flow?.active) }];
   }));
-  return { steps, automations, problem: plan.problem || '',
+  return { flow: plan.problem ? '' : plan.flow.name, textStep: plan.problem ? '' : plan.text.name, steps, automations, problem: plan.problem || '',
     lastResearch: radar ? { date: radar.date, topics: radar.topics.length, best: radar.topics[0]?.title || '', heat: radar.topics[0]?.heat ?? 0, late: radar.late || '', failed: radar.failed?.length || 0 } : null,
     waiting: plan.problem ? [] : open.filter(row => row.stepId === plan.text.id).map(row => ({ code: row.code, title: row.title })).slice(0, 10),
     profileReady: !profileProblem(s), runs: studio.runs, interviewLeft: interviewLeft(studio.profile, defaultBoard(s.brandBoards)?.voice).length };
