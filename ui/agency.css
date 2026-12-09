@@ -313,6 +313,17 @@ label.ag-sw{position:relative;display:inline-flex;width:38px;height:22px;flex:no
 .pf-checked{font-size:13px;color:var(--g-dim)}
 .pf-unmonitored{font-size:13px;color:var(--g-dim);margin:0 0 16px}
 .pf-pending{margin:16px 0}
+.pf-agencies{margin:16px 0}
+.pf-agencies h2{margin:0 0 4px;font-size:16px}
+.pf-agency-tools{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.pf-agency-tools input{flex:1 1 260px;min-width:0}
+.pf-table-wrap{overflow-x:auto}
+.pf-agencies-table{width:100%;border-collapse:collapse;font-size:13px}
+.pf-agencies-table th{text-align:left;font-weight:600;color:var(--g-dim);padding:8px 10px;border-bottom:1px solid var(--g-line)}
+.pf-agencies-table td{padding:10px;border-bottom:1px solid var(--g-line);vertical-align:top}
+.pf-agencies-table td small{display:block;margin-top:2px}
+.pf-agencies-table .pf-nowrap{white-space:nowrap}
+.pf-agencies-table .inline-gap{flex-wrap:wrap}
 .pf-pending h2{margin:0 0 4px;font-size:16px}
 .pf-pending ul{list-style:none;margin:10px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(340px,100%),1fr));column-gap:28px}
 .pf-pending li{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px solid var(--g-line);min-width:0}

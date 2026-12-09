@@ -3,7 +3,7 @@ import { createSocialRoutes } from './routes/social.mjs';
 import { createPortalRoutes } from './routes/portal.mjs';
 import { createPranchetaRoutes } from './routes/prancheta.mjs';
 import { createActionRoutes, createCommandRunner } from './routes/action.mjs';
-import { createPlatformRoutes } from './routes/platform.mjs';
+import { createPlatformRoutes, platformOwner } from './routes/platform.mjs';
 import { createPlatformMonitor } from './platform-monitor.mjs';
 import { createAdsRoutes } from './routes/ads.mjs';
 import { createBillingRoutes } from './routes/billing.mjs';
@@ -2762,7 +2762,8 @@ if (window.opener) { window.opener.postMessage(m, ${JSON.stringify(base)}); wind
   // Rotas por domínio (P2.1): cada módulo recebe o que vive neste fechamento e devolve NEXT_ROUTE quando a rota não é dele.
   const platformMonitor = createPlatformMonitor({ store, env: platformEnv, request: platformRequest, mailer: documentMail, pushEnv, pushRequest });
   // O plano da agência no graao: a tela, os avisos do AbacatePay da raiz e a varredura de hora em hora.
-  const agencyPlan = createAgencyPlanRoutes({ AGENCY_ID, abacate, accessContext, verifiedUser, changeAgency, loadFresh, payload, publicBase, documentMail, mailSent, recordAudit, error, store });
+  const agencyPlan = createAgencyPlanRoutes({ AGENCY_ID, abacate, accessContext, verifiedUser, changeAgency, loadFresh, payload, publicBase, documentMail, mailSent, recordAudit, error, store,
+    platformOwner: platformOwner({ verifiedUser, agencyOwnerId, auth, localAccess, error }) });
   const platformRoute = createPlatformRoutes({ monitor: platformMonitor, verifiedUser, agencyOwnerId, auth, localAccess, error, payload });
   const socialRoute = createSocialRoutes({ platformMonitor, agencyBillingSweep: agencyPlan.sweep, store, auth, localAccess, redirectToR2, ready, root, error, spaceId, privateSpace, stamp, socialFilePath, socialInvitePath, socialApprovePath, accountIsActive, approvalView, brandVoiceOf, callbackPath, change, content, fileBytes, inviteAttach, meteredAI, openAI, payload, publicAccountPolicy, publicBase, clientBase, routeMetaAccounts, runAllSocial, runSocial, socialActor, socialPopup, socialRow, socialSecrets, startSocialOAuth, validateApproval, validateInvite, whatsapp, workspaceAccess });
   const adsRoute = createAdsRoutes({ store, localAccess, error, spaceId, privateSpace, stamp, adsAccess, adsCallbackPath, adsPopup, adsView, payload, publicBase, recordAudit, runAds, socialActor, socialPopupOrigin, socialRow, workspaceAccess });

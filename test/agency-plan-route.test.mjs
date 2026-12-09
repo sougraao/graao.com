@@ -330,3 +330,66 @@ test('listAgencyBilling: só as agências, com cobrança, empresa e responsável
   assert.equal(asked[0].select, 'id,billing:state->billing,company:state->company,profile:state->profile');
   assert.equal(asked[0].or, '(id.eq.agency,id.like.agency-*)');
 });
+
+// ---- Ajuste manual do dono do graao (página Plataforma) ----
+test('Cortesia: cancela a assinatura viva no AbacatePay, libera o app e a varredura não bloqueia', async t => {
+  const b = await boot(t);
+  const root = b.as('root');
+  await b.set(card('Trial', { trialEndsAt: new Date(Date.now() + 2 * DAY).toISOString() }));
+  const out = await root('/api/platform/agencies/courtesy', { agencyId: 'agency-u1', plan: 'Agency Pro', reason: 'Parceiro do lançamento' });
+  assert.equal(out.status, 200, JSON.stringify(out.body));
+  assert.deepEqual([out.body.agency.status, out.body.agency.plan, out.body.agency.courtesy], ['Courtesy', 'Agency Pro', { plan: 'Agency Pro', reason: 'Parceiro do lançamento' }]);
+  assert.deepEqual(b.calls('/v2/subscriptions/cancel').map(call => call.body.id), ['subs_card']);
+  const saved = await b.billing();
+  assert.deepEqual([saved.status, saved.subscription.status, saved.courtesy.by], ['Courtesy', 'Cancelled', 'dona@graao.test']);
+  assert.equal((await b.nova('/api/workspaces')).status, 200);
+  await b.sweep(new Date(Date.now() + 30 * DAY));
+  assert.equal((await b.billing()).status, 'Courtesy');
+  assert.equal(b.mails.length, 0);
+  const rows = [...((await b.store.load('agency')).audit || []), ...((await b.store.audit.page('agency', {}))?.entries || [])];
+  assert.ok(rows.some(row => row.action === 'Cortesia do plano' && /Parceiro do lançamento/.test(row.details || '')), 'a auditoria da raiz registra a cortesia');
+});
+
+test('Encerrar a cortesia bloqueia e a assinatura nova vem sem teste (Review Focus 4)', async t => {
+  const b = await boot(t);
+  const root = b.as('root');
+  await b.set({ status: 'Courtesy', plan: 'Growth', courtesy: { plan: 'Growth', reason: 'teste', by: 'dona@graao.test', at: '' } });
+  assert.equal((await root('/api/platform/agencies/end-courtesy', { agencyId: 'agency-u1' })).status, 200);
+  const blocked = await b.nova('/api/workspaces');
+  assert.deepEqual([blocked.status, blocked.body.code], [402, 'AGENCY_BLOCKED']);
+  assert.deepEqual([(await b.billing()).blockedReason, (await b.billing()).courtesy], ['courtesy_ended', null]);
+  await subscribe(b, 'Starter');
+  const [create] = b.calls('/v2/subscriptions/create');
+  assert.deepEqual([create.body.items[0].id, create.body.methods], ['graao-agency-starter', ['CARD', 'PIX']]);
+  assert.equal((await root('/api/platform/agencies/end-courtesy', { agencyId: 'agency-u1' })).status, 409, 'já não está em cortesia');
+});
+
+test('Plataforma das agências: só o dono do graao; motivo obrigatório; a lista mascara o celular', async t => {
+  const b = await boot(t);
+  const root = b.as('root');
+  await b.set({ status: 'Trial', trialEndsAt: new Date(Date.now() + 5 * DAY).toISOString(), phone: '5531981234567', phoneVerifiedAt: new Date().toISOString() });
+  assert.equal((await b.nova('/api/platform/agencies')).status, 404);
+  assert.equal((await b.nova('/api/platform/agencies/courtesy', { agencyId: 'agency-u1', plan: 'Growth', reason: 'eu mesma' })).status, 404);
+  assert.equal((await root('/api/platform/agencies/courtesy', { agencyId: 'agency-u1', plan: 'Growth', reason: '  ' })).status, 400);
+  assert.equal((await root('/api/platform/agencies/courtesy', { agencyId: 'agency-u1', plan: 'Ouro', reason: 'parceiro' })).status, 400);
+  assert.equal((await root('/api/platform/agencies/courtesy', { agencyId: 'agency', plan: 'Growth', reason: 'parceiro' })).status, 409);
+  assert.equal((await root('/api/platform/agencies/courtesy', { agencyId: 'agency-nao-existe', plan: 'Growth', reason: 'parceiro' })).status, 404);
+  const list = await root('/api/platform/agencies');
+  assert.equal(list.status, 200);
+  assert.deepEqual(list.body.agencies.map(row => [row.id, row.status, row.phone, row.email]), [['agency-u1', 'Trial', '•••• 4567', 'nova@agencia.test']]);
+  assert.doesNotMatch(JSON.stringify(list.body), /5531981234567/);
+  assert.equal((await b.billing()).status, 'Trial', 'nada mudou com os pedidos recusados');
+});
+
+test('Reler do AbacatePay aplica a leitura; sem assinatura é 409', async t => {
+  const b = await boot(t);
+  const root = b.as('root');
+  await b.set({ status: 'PlanRequired' });
+  assert.equal((await root('/api/platform/agencies/resync', { agencyId: 'agency-u1' })).status, 409);
+  await subscribe(b, 'Growth');
+  const { checkoutId } = (await b.billing()).subscription;
+  const ends = new Date(Date.now() + 15 * DAY).toISOString();
+  b.gateway.setSubscription('subs_resync', { checkoutId, trialEndsAt: ends, nextChargeAt: ends });
+  const out = await root('/api/platform/agencies/resync', { agencyId: 'agency-u1' });
+  assert.deepEqual([out.status, out.body.gateway, out.body.effect, out.body.agency.status, out.body.agency.trialEndsAt], [200, 'TRIAL', 'trial', 'Trial', ends]);
+});

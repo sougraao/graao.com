@@ -29,7 +29,7 @@ import { apiScopes,
 } from './agency-data.js';
 import { setupArt } from './setup-art.js';
 import { finishGhlImport, GHL_RUNNING, ghlImportBody, ghlImportState } from './ghl-import-view.js';
-import { platformPage, platformBanner } from './platform.js';
+import { agencyMatches, platformAgencies, platformPage, platformBanner } from './platform.js';
 import { flowsPage, leaveFlows, myDemandsPage } from './production-agency.js';
 
 export { agencyNav };
@@ -432,13 +432,28 @@ export function startAgency(env) {
     try { A.pf = await api('/api/platform/usage'); }
     catch (e) { A.pfError = e.message; }
     finally { A.pfLoading = false; }
+    await loadPlatformAgencies();
     if (A.page === 'plataforma' || A.page === 'dashboard') render();
+  }
+  // Lista Agências: plano e cobrança de cada agência, com cortesia, fim da cortesia, releitura e celular.
+  async function loadPlatformAgencies() {
+    if (!isPlatformOwner()) return;
+    A.pfAgError = '';
+    try { A.pfAg = (await api('/api/platform/agencies')).agencies; }
+    catch (e) { A.pfAgError = e.message; }
+  }
+  const putAgency = row => { if (row && A.pfAg) A.pfAg = A.pfAg.map(item => item.id === row.id ? row : item); };
+  function filterAgencies() {
+    const box = G('.pf-agencies'); if (!box) return;
+    let shown = 0;
+    for (const row of box.querySelectorAll('tr[data-pf-text]')) { const show = agencyMatches(row.dataset.pfText, row.dataset.pfStatus, A.pfAgQ || '', A.pfAgStatus || ''); row.hidden = !show; if (show) shown++; }
+    const none = box.querySelector('[data-pf-agency-none]'); if (none) none.hidden = Boolean(shown);
   }
   pages.plataforma = () => {
     if (!isPlatformOwner()) return pages.dashboard();
     if (!A.pf && !A.pfError) { queueMicrotask(loadPlatform); return `<div class="page">${head('Plataforma', 'Conferindo os serviços…')}</div>`; }
     if (!A.pf) return `<div class="page">${head('Plataforma')}<div class="surface padded"><p class="form-status">${h(A.pfError)}</p>${btn('Tentar de novo', 'pf-reload')}</div></div>`;
-    return platformPage(A.pf, { h, tr });
+    return platformPage(A.pf, { h, tr, extra: platformAgencies(A.pfAg, { h, tr, error: A.pfAgError, query: A.pfAgQ || '', status: A.pfAgStatus || '' }) });
   };
   async function enablePlatformPush() {
     if (!('serviceWorker' in navigator) || !('PushManager' in window)) throw Error(tr('Este navegador não aceita notificações.'));
@@ -1417,6 +1432,15 @@ Authorization: Bearer &lt;sua-chave&gt;</pre></div>`,
         case 'pf-reload': A.pfError = ''; render(); await loadPlatform(); break;
         case 'pf-check': A.pf = await api('/api/platform/check', {}); render(); flash('Serviços conferidos agora.'); break;
         case 'pf-push': await enablePlatformPush(); render(); flash('Notificações de alerta ativadas neste aparelho.'); break;
+        case 'pf-courtesy':
+          dialog(`Liberar ${d.name} sem cobrança`, `<p class="dim">${h(tr('A agência passa a usar o plano escolhido sem pagar. Se houver assinatura viva no AbacatePay, ela é cancelada agora.'))}</p>
+            <label>${h(tr('Plano'))}<select name="plan">${agencyPlans.map(([name]) => `<option ${name === 'Growth' ? 'selected' : ''}>${h(name)}</option>`).join('')}</select></label>
+            <label>${h(tr('Motivo'))}<textarea name="reason" required minlength="3" maxlength="200" placeholder="${h(tr('Ex.: parceiro do lançamento, até março'))}"></textarea></label>`,
+            { form: 'pf-courtesy', id, submit: 'Liberar sem cobrança' });
+          break;
+        case 'pf-end-courtesy': confirmBox(`Encerrar a cortesia de ${d.name}?`, 'A agência fica bloqueada e vê a tela de pagamento, sem teste. O graao não manda e-mail: avise a agência antes.', 'pf-end-courtesy', id, 'Encerrar cortesia'); break;
+        case 'pf-resync': confirmBox(`Reler a cobrança de ${d.name}?`, 'O graao consulta a assinatura no AbacatePay e aplica o estado que ele informar. Serve para quando um aviso se perdeu.', 'pf-resync', id, 'Reler'); break;
+        case 'pf-release-phone': confirmBox(`Liberar o celular de ${d.name}?`, 'O número volta a poder confirmar outra conta. A agência continua como está.', 'pf-release-phone', id, 'Liberar o celular'); break;
         case 'ai-apply': {
           const def = D().aiDefaults || {}, all = d.scope === 'all';
           confirmBox(all ? 'Aplicar o limite padrão em todas as subcontas?' : 'Aplicar o limite padrão nas subcontas sem limite?',
@@ -1751,6 +1775,8 @@ Authorization: Bearer &lt;sua-chave&gt;</pre></div>`,
       A.query = el.value; const pos = el.selectionStart; render();
       const next = G('[data-ag-search]'); next.focus(); next.setSelectionRange(pos, pos);
     }
+    if (el.matches('[data-pf-agency-search]')) { A.pfAgQ = el.value; filterAgencies(); }
+    if (el.matches('[data-pf-agency-status]')) { A.pfAgStatus = el.value; filterAgencies(); }
     if (el.matches('[data-snap-search]')) {
       const q = el.value.trim().toLowerCase();
       for (const cat of el.form.querySelectorAll('.ag-snap-cat')) {
@@ -1996,6 +2022,20 @@ Authorization: Bearer &lt;sua-chave&gt;</pre></div>`,
           A.pf = await api('/api/platform/settings', { alertEmail: data.alertEmail, plans: { supabase: data.supabase, vercel: data.vercel } });
           msg = 'Configurações da Plataforma salvas.';
           break;
+        case 'pf-courtesy': putAgency((await api('/api/platform/agencies/courtesy', { agencyId: id, plan: data.plan, reason: data.reason })).agency); msg = 'Agência liberada sem cobrança.'; break;
+        case 'pf-end-courtesy': putAgency((await api('/api/platform/agencies/end-courtesy', { agencyId: id })).agency); msg = 'Cortesia encerrada. A agência vê a tela de pagamento.'; break;
+        case 'pf-resync': {
+          const out = await api('/api/platform/agencies/resync', { agencyId: id });
+          putAgency(out.agency);
+          msg = out.effect ? 'Cobrança atualizada com o que o AbacatePay informou.' : out.gateway === 'PENDING' ? 'O AbacatePay ainda não tem assinatura para este link.' : 'O AbacatePay confirmou o estado atual.';
+          break;
+        }
+        case 'pf-release-phone': {
+          const out = await api('/api/platform/agencies/release-phone', { agencyId: id });
+          putAgency(out.agency);
+          msg = out.released ? 'Celular liberado. Ele já pode confirmar outra conta.' : 'Esse celular não estava preso a esta agência.';
+          break;
+        }
         default: throw Error('Formulário desconhecido.');
       }
       if (!keepOpen) { close(); render(); }

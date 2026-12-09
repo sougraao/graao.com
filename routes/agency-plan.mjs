@@ -5,6 +5,7 @@ import { TRIAL_DAYS, agencyAccess, applyGatewayRead, blockAgency, hydrateBilling
   platformEvent, platformRefund, publicBilling, recordPayment, sweepDue, usageOf } from '../agency-billing-model.mjs';
 import { requireCapability } from '../authorization.mjs';
 import { postFact } from '../ledger-model.mjs';
+import { phoneKey } from '../phone-verify.mjs';
 import { agencyPlans, planName } from '../ui/agency-data.js';
 import { NEXT_ROUTE } from './next-route.mjs';
 
@@ -28,7 +29,7 @@ export function planView(agency, now) {
 }
 
 export function createAgencyPlanRoutes(deps) {
-  const { AGENCY_ID, abacate, accessContext, verifiedUser, changeAgency, loadFresh, payload, publicBase, documentMail, mailSent, recordAudit, error, store } = deps;
+  const { AGENCY_ID, abacate, accessContext, verifiedUser, changeAgency, loadFresh, payload, publicBase, documentMail, mailSent, recordAudit, error, store, platformOwner } = deps;
   const lastRead = new Map();
   // A última varredura desta instância: o cron chama a cada minuto e, dentro da hora, nem o banco é lido.
   let sweptHere = 0;
@@ -320,8 +321,94 @@ export function createAgencyPlanRoutes(deps) {
     return true;
   }
 
+  // ---- Ajuste manual do dono do graao (página Plataforma) ---------------------------------
+  const PLATFORM = /^\/api\/platform\/agencies(?:\/(courtesy|end-courtesy|resync|release-phone))?$/;
+  function agencyRow({ id, billing: raw, company, profile }, now) {
+    const billing = hydrateBilling(structuredClone(raw || {}), { root: false });
+    const view = publicBilling(billing, now);
+    return { id, name: company?.name || '', owner: profile?.name || '', email: profile?.email || '', phone: view.phone, status: view.status,
+      plan: billing.plan || '', effectivePlan: view.effectivePlan, trialEndsAt: view.trialEndsAt, nextChargeAt: view.nextChargeAt, cancelAt: view.cancelAt,
+      blockedReason: view.blockedReason, courtesy: view.courtesy, hasSubscription: Boolean(billing.subscription) };
+  }
+  async function targetOf(body) {
+    const id = String(body?.agencyId || '');
+    if (id === AGENCY_ID) throw notCharged();
+    if (!/^agency-[\w-]{1,120}$/.test(id)) throw error('Agência não encontrada.', 404);
+    try { return { id, agency: await loadFresh(id) }; }
+    catch (problem) { if (problem.status === 404) throw error('Agência não encontrada.', 404); throw problem; }
+  }
+  const note = (billing, event, detail, now) => {
+    billing.history = [...(billing.history || []), { at: now.toISOString(), event, detail: String(detail).slice(0, 200) }].slice(-100);
+  };
+
+  async function platform({ req, res, p, method, json }) {
+    const op = p.match(PLATFORM)[1] || '';
+    if (method !== (op ? 'POST' : 'GET')) throw error('Method not allowed.', 405);
+    const session = await platformOwner(req, res);
+    const now = new Date();
+    if (!op) return json({ agencies: (await store.listAgencyBilling()).filter(row => row.id !== AGENCY_ID).map(row => agencyRow(row, now)) });
+    const body = await payload(req);
+    const { who } = await accessContext(req, await verifiedUser(req, res), { gate: false });
+    const { id, agency } = await targetOf(body);
+    const name = agency.company?.name || id;
+    const answer = async extra => { const fresh = await loadFresh(id); return json({ ...extra, agency: agencyRow({ id, ...fresh }, new Date()) }); };
+
+    if (op === 'courtesy') {
+      const plan = planName(body?.plan);
+      if (!plan) throw error('Plano desconhecido.', 400);
+      const reason = String(body?.reason || '').trim();
+      if (reason.length < 3 || reason.length > 200) throw error('Escreva o motivo da cortesia, de 3 a 200 caracteres.', 400);
+      // Quem ganha cortesia não pode continuar sendo cobrado: a assinatura viva é cancelada antes.
+      const sub = agency.billing.subscription;
+      if (sub?.subscriptionId && sub.status !== 'Cancelled') await abacate.cancelAgencySubscription(sub.subscriptionId);
+      await changeAgency(id, current => {
+        const b = current.billing;
+        if (b.subscription) b.subscription.status = 'Cancelled';
+        Object.assign(b, { status: 'Courtesy', plan, courtesy: { plan, reason, by: session.email || who.name || '', at: now.toISOString() }, cancelAt: '', blockedAt: '', blockedReason: '' });
+        note(b, 'platform.courtesy', `${plan}: ${reason}`, now);
+      });
+      await recordAudit(who, 'Cortesia do plano', name, `${plan} · ${reason}`);
+      return answer({});
+    }
+    if (op === 'end-courtesy') {
+      if (agency.billing.status !== 'Courtesy') throw error('Esta agência não está em cortesia.', 409);
+      // Vai para a tela de pagamento, sem teste: a próxima assinatura cobra no mesmo dia.
+      await changeAgency(id, current => {
+        const b = current.billing;
+        if (b.subscription) b.previous = [...b.previous, b.subscription].slice(-12);
+        Object.assign(b, { status: 'Blocked', blockedReason: 'courtesy_ended', blockedAt: now.toISOString(), subscription: null, courtesy: null, cancelAt: '' });
+        note(b, 'platform.courtesy_ended', agency.billing.courtesy?.reason || '', now);
+      });
+      await recordAudit(who, 'Cortesia encerrada', name, agency.billing.courtesy?.reason || '');
+      return answer({});
+    }
+    if (op === 'resync') {
+      const sub = agency.billing.subscription;
+      if (!sub) throw error('Esta agência não tem assinatura no AbacatePay.', 409);
+      let read;
+      try { read = await abacate.readAgencySubscription({ subscriptionId: sub.subscriptionId, checkoutId: sub.checkoutId }); }
+      catch (problem) { console.warn(`Reler cobrança (${id}): ${problem.message}`); throw error('O AbacatePay não permite consultar a assinatura.', 409); }
+      let effect = '';
+      if (read.status !== 'PENDING') {
+        await changeAgency(id, current => { if (sameSub(current.billing.subscription, sub)) effect = applyGatewayRead(current.billing, read, now).effect; });
+      }
+      if (effect === 'blocked') await mailBlocked(id);
+      await recordAudit(who, 'Cobrança relida do AbacatePay', name, `${read.status}${effect ? ` → ${effect}` : ''}`);
+      return answer({ gateway: read.status, effect });
+    }
+    // release-phone: o número volta a poder confirmar outra conta (o mesmo que Liberar um número, pela linha da lista).
+    const phone = agency.billing.phone;
+    if (!phone) throw error('Esta agência não confirmou um celular.', 409);
+    let released = false;
+    try { await store.change(phoneKey(phone), lock => { if (lock.owner === id && !lock.released) { lock.released = now.toISOString(); released = true; } }); }
+    catch (problem) { if (problem.status !== 404) throw problem; }
+    await recordAudit(who, 'Celular liberado', name, released ? 'liberado' : 'não estava preso');
+    return answer({ released });
+  }
+
   async function route(ctx) {
     const { p, method } = ctx;
+    if (PLATFORM.test(p)) return platform(ctx);
     if (p === '/api/billing/agency') {
       if (method !== 'GET') throw error('Method not allowed.', 405);
       return view(ctx);
