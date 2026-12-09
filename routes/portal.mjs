@@ -13,7 +13,7 @@ import { NEXT_ROUTE } from './next-route.mjs';
 
 export function createPortalRoutes(deps) {
   const {
-    store, auth, ready, root, error, portalApi, portalPage, abacate, change, clientPortal, community, accounts = null, flushLater, grantOffer, payload, publicAccountPolicy, publicBase, clientBase = req => publicBase(req), requireActiveAccount, workspaceAccess,
+    store, auth, ready, root, error, portalApi, portalPage, abacate, change, clientPortal, community, accounts = null, wall = null, flushLater, grantOffer, payload, publicAccountPolicy, publicBase, clientBase = req => publicBase(req), requireActiveAccount, workspaceAccess,
     allowVisit = () => true, redirectToR2 = null
   } = deps;
   // The portal session, with the member account linked the first time a member (never the team) opens it by a link
@@ -45,7 +45,7 @@ export function createPortalRoutes(deps) {
         if (!invoice) throw error('Venda não encontrada.',404);
         return json(await grantOffer(workspace, invoice.offerId, invoice.contactId, invoice.id));
       }
-      if (!['community-admin','profile'].includes(operation) && Boolean(courseId) !== ['course','progress','community','community-visit'].includes(operation)) throw error('Página do portal não encontrada.',404);
+      if (!['community-admin','profile','wall'].includes(operation) && Boolean(courseId) !== ['course','progress','community','community-visit'].includes(operation)) throw error('Página do portal não encontrada.',404);
       // The member profile: another member's (only with a community in common here), or "Meu perfil" to edit.
       if (operation === 'profile') {
         if (!accounts) throw error('Página do portal não encontrada.',404);
@@ -61,6 +61,30 @@ export function createPortalRoutes(deps) {
         if (input.action === 'photo') return json(await accounts.photo(workspace, member, input));
         if (input.action === 'delete') return json(await accounts.remove(workspace, member));
         throw error('Ação do perfil não encontrada.',404);
+      }
+      // Painel Perfis: the team (Assinaturas) releases or deletes what was held or reported on the walls. Community
+      // moderators have no power over profiles: only a team account with the memberships module gets here.
+      if (operation === 'wall-admin') {
+        if (!wall) throw error('Página do portal não encontrada.',404);
+        const who = await workspaceAccess(req, res, workspace, { modules: ['memberships'] });
+        const input = method === 'POST' ? await payload(req) : null;
+        await requireActiveAccount(who.agencyId, workspace, true);
+        return json(input ? await wall.moderate(workspace, input) : await wall.queue(workspace));
+      }
+      // The wall of a profile (etapa 3): scraps, testimonials and fans of this sub-account. Without an id, the member's
+      // own unread count (the "Recados" link), asked for after the page draws so the community never waits on it.
+      if (operation === 'wall') {
+        if (!wall) throw error('Página do portal não encontrada.',404);
+        const input = method === 'POST' ? await payload(req) : null;
+        await publicAccountPolicy(workspace, method === 'POST', 'memberships');
+        const { member, staff } = await clientPortal.session(workspace, portalCookie(req,res,workspace,undefined,proto === 'https'));
+        if (!courseId) {
+          if (method !== 'GET') throw error('Método indisponível.',405);
+          if (staff) throw error('O mural é dos membros do portal.',403);
+          return json(await wall.unread(workspace, member));
+        }
+        if (method === 'GET') return json(await wall.page(workspace, member, courseId, { staff, offset: Number(url.searchParams.get('offset')) || 0, allFans: url.searchParams.get('fans') === 'all' }));
+        return json(await wall.act(workspace, member, courseId, input, { staff }));
       }
       // "Minhas comunidades" and the single-use pass into a community of another workspace.
       if (operation === 'my-communities' || operation === 'switch') {

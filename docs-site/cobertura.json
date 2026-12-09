@@ -397,5 +397,12 @@
     "titulo": "Perfil do membro e Minhas comunidades",
     "fase": "extra",
     "status": "escrito"
+  },
+  {
+    "grupo": "cursos",
+    "artigo": "recados-depoimentos-e-fas",
+    "titulo": "Recados, depoimentos e fãs no perfil do membro",
+    "fase": "extra",
+    "status": "escrito"
   }
 ]

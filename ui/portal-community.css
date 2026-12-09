@@ -541,6 +541,15 @@ body.cp-cm-on:has(.cp-cm[data-pattern="stars"]){background-image:radial-gradient
 .cp-cm .cp-profile-groups>ul li>span:not(.cp-tag):not(.cp-switcher-tile){color:var(--c-text)}
 .cp-cm .cp-danger-ghost{color:#c2264f}
 @media (max-width:600px){.cp-cm .cp-avatar-xl{width:72px;height:72px;font-size:24px}}
+/* "Recados" beside "Meu perfil" (side, band) and the wall inside a community, in its theme. */
+.cp-cm-me>.cp-recados-slot>.cp-public-link{justify-self:start;font-size:13px;font-weight:650;text-decoration:none}
+.cp-cm .cp-cm-band .cp-cm-me>.cp-recados-slot>.cp-public-link{color:inherit}
+.cp-cm .cp-count{background:var(--cm-accent,var(--c-accent));color:var(--cm-onAccent,var(--c-on-accent))}
+.cp-cm .cp-wall-meta time,.cp-cm .cp-wall-actions small{color:var(--c-muted)}
+.cp-cm .cp-wall-body{color:var(--c-text)}
+.cp-cm .cp-wall-form textarea{border-radius:12px;background:var(--c-bg);border-color:var(--c-line);color:var(--c-text)}
+.cp-cm .cp-wall-item>.cp-person .cp-avatar,.cp-cm .cp-wall-item>.cp-avatar{width:36px;height:36px;font-size:12px}
+.cp-cm .cp-wall-fan span:not(.cp-avatar){color:var(--c-text)}
 
 
 /* Perfil, "Minhas comunidades" e "Meu perfil" no estilo Nostálgico: os mesmos cartões, cápsulas e fotos redondas.
@@ -556,12 +565,25 @@ body.cp-cm-on:has(.cp-cm[data-pattern="stars"]){background-image:radial-gradient
 .cp-cm[data-style="nostalgic"] .cp-switcher-list button:hover:not(:disabled){background:var(--nk-tint)}
 .cp-cm[data-style="nostalgic"] .cp-switcher-body h3{font-size:11.5px}
 .cp-cm[data-style="nostalgic"] .cp-switcher-tile{border-radius:50%}
-.cp-cm[data-style="nostalgic"] .cp-cm-me>.cp-public-link{gap:6px;color:var(--c-muted);font-size:13px;font-weight:500}
-.cp-cm[data-style="nostalgic"] .cp-cm-me>.cp-public-link:hover{color:var(--nk-ink)}
+.cp-cm[data-style="nostalgic"] .cp-cm-me>.cp-public-link,.cp-cm[data-style="nostalgic"] .cp-cm-me>.cp-recados-slot>.cp-public-link{gap:6px;color:var(--c-muted);font-size:13px;font-weight:500}
+.cp-cm[data-style="nostalgic"] .cp-cm-me>.cp-public-link:hover,.cp-cm[data-style="nostalgic"] .cp-cm-me>.cp-recados-slot>.cp-public-link:hover{color:var(--nk-ink)}
+/* The wall in the old social network's columns: scraps and testimonials as cards in the center, fans in a grid of
+   three round faces on the right, like the communities above them. */
+.cp-cm[data-style="nostalgic"] .cp-profile-wall{gap:16px}
+.cp-cm[data-style="nostalgic"] .cp-wall-list{gap:0}
+.cp-cm[data-style="nostalgic"] .cp-wall-list>.cp-wall-item{padding:12px 0;border-top:1px solid var(--c-line)}
+.cp-cm[data-style="nostalgic"] .cp-wall-list>.cp-wall-item:first-child{border-top:0;padding-top:4px}
+.cp-cm[data-style="nostalgic"] .cp-wall-meta strong{color:var(--nk-ink);font-weight:600}
+.cp-cm[data-style="nostalgic"] .cp-wall-body{font-size:13px}
+.cp-cm[data-style="nostalgic"] .cp-wall-actions .cp-public-link{color:var(--c-muted);font-weight:500}
+.cp-cm[data-style="nostalgic"] .cp-wall-actions .cp-public-link:hover{color:var(--nk-ink)}
+.cp-cm[data-style="nostalgic"] .cp-wall-faces{grid-template-columns:repeat(3,minmax(0,1fr));gap:14px 8px}
+.cp-cm[data-style="nostalgic"] .cp-wall-fan .cp-avatar{width:100%;max-width:56px;height:auto;aspect-ratio:1;font-size:17px}
+.cp-cm[data-style="nostalgic"] .cp-wall-fan span:not(.cp-avatar){font-size:11.5px;font-weight:500}
 .cp-cm .cp-profile-old{display:grid;gap:10px;max-width:none;width:100%}
 .cp-profile-old .cp-profile-back{justify-self:start}
 .cp-profile-cols{display:grid;grid-template-columns:220px minmax(0,1fr) 290px;gap:16px;align-items:start}
-.cp-profile-center{display:grid;gap:16px;min-width:0}
+.cp-profile-center,.cp-profile-right{display:grid;gap:16px;min-width:0}
 .cp-cm .cp-profile-side{display:grid;justify-items:center;gap:1px;padding:0 16px 20px;overflow:hidden;text-align:center}
 .cp-cm .cp-profile-side::before{content:"";justify-self:stretch;height:72px;margin:0 -16px -50px;background:var(--nk-cover)}
 .cp-cm .cp-profile-side .cp-avatar-xl{position:relative;width:108px;height:108px;border:4px solid var(--cm-surface);border-radius:50%;font-size:36px}
