@@ -1,7 +1,6 @@
 // Sites → Lives: YouTube Live Studio with SuperChats, visual/audio overlay editor, tiers, QR and live widgets.
 import { brandHighlight, brandIcon, icon } from './icons.js';
 import { h, pageShell } from './screens.js';
-import { siteTabs } from './forms.js';
 import { qrSvg } from './qr.js';
 import { ask } from './ask.js';
 import { createInboxFollower } from './inbox-live.js';
@@ -23,7 +22,8 @@ import {
   youtubeVideoId
 } from './live-data.js';
 
-export const liveTabs = ['lives', 'live'];
+// Lives tem página própria: a lista fica em #lives e o estúdio de cada live em #lives/live/<id>.
+export const liveStudioHash = id => `#lives/live/${id}`;
 
 const lv = { id: '', rev: '', draft: null, dirty: false, section: 'youtube', ovTab: 'audio' };
 let env = null;
@@ -125,7 +125,7 @@ function listView(c) {
     const vid = youtubeVideoId(live.youtubeUrl);
     const qrOn = live.qr?.enabled !== false;
     return `<tr>
-      <td><a class="site-name" href="#sites/live/${live.id}">${mark('youtube', 16)}<span>${h(live.title)}</span></a></td>
+      <td><a class="site-name" href="${liveStudioHash(live.id)}">${mark('youtube', 16)}<span>${h(live.title)}</span></a></td>
       <td>${vid ? `<code>${h(vid)}</code>` : '<span class="dim">Sem vídeo</span>'}</td>
       <td>${badge(stLabel, stTone)} ${live.active ? '' : badge('Desativada')}</td>
       <td>${items.length} · <b>${brl(total)}</b></td>
@@ -133,17 +133,16 @@ function listView(c) {
       <td>${when(live.updated || live.created)}</td>
       <td class="site-row-actions">
         ${live.active ? `<a class="icon-btn" href="/ao-vivo/${c.workspace}/${live.id}" target="_blank" rel="noopener" title="Abrir página pública" aria-label="Abrir página pública de ${h(live.title)}">${icon('external', 15)}</a>` : ''}
-        <a class="secondary site-open" href="#sites/live/${live.id}">Estúdio</a>
+        <a class="secondary site-open" href="${liveStudioHash(live.id)}">Estúdio</a>
       </td>
     </tr>`;
   }).join('');
 
   return pageShell({
-    title: 'Sites',
+    title: 'Lives',
     desc: 'Gerencie lives no YouTube, receba SuperChats via PIX, enquetes, sorteios, metas e overlays editáveis no OBS.',
     cta: button,
     className: 'sites-page lv-page',
-    tabs: { key: 'sites', label: 'Seções de sites', current: 'lives', items: siteTabs },
     content: `${listMetrics(lives, superchats)}${rows
       ? `<div class="surface table-shell"><table class="site-table"><thead><tr><th scope="col">Live</th><th scope="col">Vídeo YouTube</th><th scope="col">Status</th><th scope="col">SuperChats</th><th scope="col">QR Code</th><th scope="col">Atualizada</th><th scope="col"><span class="sr-only">Ações</span></th></tr></thead><tbody>${rows}</tbody></table></div>`
       : `<div class="surface empty site-empty">${mark('youtube', 28)}<strong>Nenhuma live criada ainda</strong><p>Conecte sua transmissão do YouTube, ative SuperChats por PIX, metas, enquetes e QR Codes dinâmicos no OBS.</p>${button}</div>`}`
@@ -747,7 +746,7 @@ function overlaySectionHtml(c, live) {
 function studioView(c) {
   const live = loadDraft(c);
   if (!live) {
-    return `<div class="page sites-page"><div class="surface empty"><strong>Live não encontrada</strong><a class="primary" href="#sites/lives">Voltar às lives</a></div></div>`;
+    return `<div class="page sites-page"><div class="surface empty"><strong>Live não encontrada</strong><a class="primary" href="#lives">Voltar às lives</a></div></div>`;
   }
   const d = lv.draft;
   const [stLabel, stTone] = statusMeta[live.status] || statusMeta.draft;
@@ -772,7 +771,7 @@ function studioView(c) {
   return `<div class="fb dw-workspace lv-editor">
     <div class="lv-sticky-top">
       <header class="fb-top dw-header">
-        <a class="secondary fb-back" href="#sites/lives">${icon('left', 15)} Lives</a>
+        <a class="secondary fb-back" href="#lives">${icon('left', 15)} Lives</a>
         <div class="fb-title">
           <h1>${h(d.title)}</h1>
           ${badge(stLabel, stTone)}
@@ -844,7 +843,7 @@ function setPath(target, path, value) {
 export function installLive(environment) {
   env = environment;
   const { c, api, url, mutate, flash, render } = env;
-  const inLive = () => c.view === 'sites' && c.tab === 'live';
+  const inLive = () => c.view === 'lives' && c.tab === 'live';
   const current = () => (c.s.liveSessions || []).find(row => row.id === lv.id);
   const touch = () => {
     if (lv.dirty) return;
@@ -911,7 +910,7 @@ export function installLive(environment) {
 
   document.addEventListener('click', async event => {
     const target = event.target.closest('[data-lv-close],[data-lv-new],[data-lv-section],[data-lv-save],[data-lv-toggle-live],[data-lv-delete],[data-lv-copy],[data-lv-sc-new],[data-lv-sc-state],[data-lv-ctrl],[data-lv-qr-create],[data-lv-ov-tab],[data-lv-ov-test],[data-lv-tier-presets],[data-lv-tier-add],[data-lv-tier-del],[data-lv-poll-add],[data-lv-poll-del],[data-lv-poll-push],[data-lv-poll-reset],[data-lv-raffle-draw],[data-lv-raffle-clear],[data-lv-showcase-link]');
-    if (!target || !(c.view === 'sites' || target.closest('#overlay'))) return;
+    if (!target || !(c.view === 'lives' || target.closest('#overlay'))) return;
     const d = target.dataset;
     try {
       if ('lvClose' in d) { closeDialog(); return; }
@@ -940,7 +939,7 @@ export function installLive(environment) {
             }
           });
           lv.id = '';
-          location.hash = `#sites/live/${id}`;
+          location.hash = liveStudioHash(id);
           flash('Estúdio de live criado!');
           if (!c.pay) api(url('/api/abacatepay/workspace/status')).then(res => { c.pay = res; render(); }).catch(() => {});
         });
@@ -1077,7 +1076,7 @@ export function installLive(environment) {
         if (!await ask(`Excluir a live “${live?.title || ''}”?`, { text: 'Esta ação remove a live e todos os SuperChats registrados nela.', ok: 'Excluir', cancel: 'Cancelar' })) return;
         await mutate({ type: 'delete', key: 'liveSessions', id: lv.id });
         lv.id = ''; lv.dirty = false;
-        location.hash = '#sites/lives';
+        location.hash = '#lives';
         flash('Live excluída.');
         return;
       }
@@ -1300,7 +1299,7 @@ export function installLive(environment) {
   const busy = () => Boolean(document.getElementById('overlay')?.innerHTML) || Boolean(document.activeElement?.closest?.('.lv-editor input, .lv-editor textarea, .lv-editor select'));
   const follower = createInboxFollower({
     c,
-    watching: () => c.view === 'sites' && liveTabs.includes(c.tab) && !document.hidden,
+    watching: () => c.view === 'lives' && !document.hidden,
     request: mark => api(`${url('/api/live/panel')}&mark=${encodeURIComponent(mark)}`),
     changed: async apply => {
       if (!apply()) return;
@@ -1311,7 +1310,7 @@ export function installLive(environment) {
   setInterval(() => follower.tick(), 1000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) follower.tick({ now: true }); });
   document.addEventListener('focusout', () => setTimeout(() => {
-    if (!pendingRender || !liveTabs.includes(c.tab) || c.view !== 'sites' || busy() || (c.tab === 'live' && lv.section === 'overlay')) return;
+    if (!pendingRender || c.view !== 'lives' || busy() || (c.tab === 'live' && lv.section === 'overlay')) return;
     pendingRender = false;
     render();
   }, 0));
@@ -1321,7 +1320,7 @@ export function installLive(environment) {
     const was = last;
     const to = location.hash;
     last = to;
-    if (!lv.dirty || !was.startsWith(`#sites/live/${lv.id}`) || to.startsWith(`#sites/live/${lv.id}`)) return;
+    if (!lv.dirty || !was.startsWith(liveStudioHash(lv.id)) || to.startsWith(liveStudioHash(lv.id))) return;
     last = was;
     history.replaceState(null, '', was);
     dispatchEvent(new HashChangeEvent('hashchange'));
