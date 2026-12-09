@@ -142,6 +142,8 @@ export const planName = value => planNames[String(value || '').trim().toLowerCas
 
 // O que cada plano libera (desenho de 09/12/2026: nada é ilimitado). Estrutura trava a criação; `monthly` é a cota
 // do mês somando as subcontas, e o excedente sai da carteira da agência pelo preço de `overagePrices`.
+// As travas ficam no servidor (requirePlan, em agency-billing-model.mjs). Hoje nenhuma rota cria subconta pela API ou pelo
+// MCP: a que vier precisa chamar requirePlan(…, 'apiCreate') antes de criar.
 export const planLimits = {
   Starter: { subaccounts: 3, users: 10, contacts: 7500, apiPerMinute: 60, desktop: false, mobile: false, rebilling: false, saas: false, apiCreate: false,
     monthly: { emails: 5000, whatsapp: 10000, actions: 20000, searches: 50, storageGb: 10 } },
@@ -150,6 +152,30 @@ export const planLimits = {
   'Agency Pro': { subaccounts: 50, users: 200, contacts: 500000, apiPerMinute: 300, desktop: true, mobile: true, rebilling: true, saas: true, apiCreate: true,
     monthly: { emails: 25000, whatsapp: 150000, actions: 300000, searches: 300, storageGb: 200 } }
 };
+// O que trava por plano: estrutura conta o que existe e recusa o próximo; recurso libera ou não.
+export const planCounted = { subaccount: ['subaccounts', 'subcontas ativas'], user: ['users', 'usuários'] };
+export const planSwitches = { desktop: 'desktop', mobile: 'mobile', rebilling: 'rebilling', saas: 'saas', apiCreate: 'apiCreate' };
+export const planFeatureText = {
+  desktop: 'O app desktop com a sua marca', mobile: 'O app de celular com a sua marca', rebilling: 'O repasse de consumo com margem',
+  saas: 'O modo SaaS', apiCreate: 'Criar subcontas pela API'
+};
+const planOrder = ['Starter', 'Growth', 'Agency Pro'];
+const planAllows = (limit, feature, usage) => planCounted[feature]
+  ? (Number(usage?.[planCounted[feature][0]]) || 0) + 1 <= limit[planCounted[feature][0]]
+  : limit[planSwitches[feature]] === true;
+/**
+ * O menor plano que deixa ligar ou criar `feature` com o uso atual: '' quando `plan` já deixa, 'Enterprise' (sob medida)
+ * quando nenhum deixa. `plan` null é a raiz, sem limite; vazio ou desconhecido vale Starter. Servidor e tela usam esta regra.
+ * @param {string|null} plan
+ * @param {'subaccount'|'user'|'desktop'|'mobile'|'rebilling'|'saas'|'apiCreate'|''} feature
+ * @param {{ subaccounts?: number, users?: number }} [usage]
+ */
+export function planNeeds(plan, feature, usage = {}) {
+  if (!feature || plan === null) return '';
+  const current = planLimits[plan] ? plan : 'Starter';
+  if (planAllows(planLimits[current], feature, usage)) return '';
+  return planOrder.slice(planOrder.indexOf(current) + 1).find(name => planAllows(planLimits[name], feature, usage)) || 'Enterprise';
+}
 // Teto técnico de contatos numa subconta só, igual em todos os planos (cada subconta é um documento no banco).
 export const contactsPerSubaccount = 10000;
 // Excedente: R$ por mil (e-mails, mensagens, ações, contatos por mês), por busca e por GB por mês.

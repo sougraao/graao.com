@@ -8,7 +8,7 @@ import { addTopup, disputeTopup, paidTopup, reverseTopup, walletLimits } from '.
 import { NEXT_ROUTE } from './next-route.mjs';
 
 export function createAbacatePayRoutes(deps) {
-  const { store, ready, error, abacate, access, payload, publicBase, listWorkspaces, loadAgency, changeAgency, agencyPayload, recordAudit, requireFiscal, retryPolicyOf, stamp, documentMail, mailSent, flushLater, grantOffer, grantEventTicket, grantLiveSuperchat, community, onPlatformEvent } = deps;
+  const { store, ready, error, abacate, access, payload, publicBase, listWorkspaces, loadAgency, changeAgency, agencyPayload, recordAudit, requireFiscal, retryPolicyOf, stamp, documentMail, mailSent, flushLater, grantOffer, grantEventTicket, grantLiveSuperchat, community, onPlatformEvent, requirePlanNow = async () => {} } = deps;
   return async function abacatePayRoutes({ req, res, p, method, url, json }) {
     if (p.startsWith('/api/abacatepay/webhook/') && method === 'POST') {
       await ready;
@@ -74,6 +74,8 @@ export function createAbacatePayRoutes(deps) {
         const agency = await loadAgency(who.agencyId);
         const meta = agency.accounts[workspace] || {};
         if (op === 'subscribe') {
+          // Cobrar a subconta por assinatura é o modo SaaS: só no plano que o libera. Cancelar segue sempre.
+          await requirePlanNow(who.agencyId, 'saas');
           const running = billing => billing?.provider === 'abacatepay' && ['Active', 'Trial', 'PastDue'].includes(billing.status), refuse = () => error('Esta subconta já tem uma assinatura ativa. Cancele antes de gerar outra.', 409);
           if (running(meta.billing)) throw refuse();
           const billing = await abacate.subscribe(who.agencyId, workspace, agency.plans.find(plan => plan.id === meta.plan), origin, { retryPolicy: retryPolicyOf(agency) });

@@ -1,7 +1,9 @@
 // Telas do plano da agência (ui/agency-plan.js e o portão de ui/verify.js): render puro.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { billingPage, choosePlanView, fitText, pickPlan, planBanner, planChoices, planWaitView } from '../ui/agency-plan.js';
+import { readFileSync } from 'node:fs';
+import { billingPage, choosePlanView, fitText, pickPlan, planBanner, planChoices, planLock, planLockCard, planWaitView } from '../ui/agency-plan.js';
+import { planNeeds } from '../ui/agency-data.js';
 import { gateView } from '../ui/verify.js';
 
 const NOW = new Date('2026-12-01T15:00:00Z');
@@ -106,4 +108,52 @@ test('Faixas: teste com 3 dias ou menos, atraso em vermelho, cancelamento agenda
   assert.equal(planBanner({ status: 'Trial', daysLeft: 9, plan: 'Growth', subscription: { status: 'Trial' } }), '');
   assert.equal(planBanner({ status: 'Active' }), '');
   assert.equal(planBanner({ status: 'Exempt' }), '');
+});
+
+// ---- Selos de plano nos recursos travados (Task 11) ------------------------------------------
+test('planNeeds: o menor plano que libera, vazio quando já libera, Enterprise acima do Agency Pro', () => {
+  assert.equal(planNeeds('Starter', 'subaccount', { subaccounts: 2 }), '');
+  assert.equal(planNeeds('Starter', 'subaccount', { subaccounts: 3 }), 'Growth');
+  assert.equal(planNeeds('Growth', 'subaccount', { subaccounts: 15 }), 'Agency Pro');
+  assert.equal(planNeeds('Agency Pro', 'subaccount', { subaccounts: 50 }), 'Enterprise');
+  assert.equal(planNeeds('Starter', 'user', { users: 10 }), 'Growth');
+  assert.equal(planNeeds('Starter', 'desktop'), 'Growth');
+  assert.equal(planNeeds('Growth', 'mobile'), '');
+  assert.equal(planNeeds('Growth', 'saas'), 'Agency Pro');
+  assert.equal(planNeeds('Agency Pro', 'saas'), '');
+  assert.equal(planNeeds(null, 'saas'), '', 'a raiz não trava');
+  assert.equal(planNeeds('', 'rebilling'), 'Growth', 'plano vazio vale Starter');
+  assert.equal(planNeeds('Starter', ''), '');
+});
+
+test('planLock: selo com o plano e Mudar de plano; acima do Agency Pro, sob medida', () => {
+  assert.equal(planLock(''), '');
+  const growth = planLock('Growth');
+  assert.match(growth, /class="badge[^"]*"[^>]*>Growth</);
+  assert.match(growth, /href="#agency\/settings\/billing"[^>]*>Mudar de plano</);
+  const custom = planLock('Enterprise');
+  assert.match(custom, />Sob medida</);
+  assert.match(custom, /href="https:\/\/graao\.com\/#planos"[^>]*>Fale com a gente</);
+  assert.doesNotMatch(custom, /Mudar de plano/);
+});
+
+test('planLockCard: a página do recurso diz o que é, o plano que libera e o botão', () => {
+  const desktop = planLockCard('desktop', 'Growth');
+  assert.match(desktop, /O app desktop com a sua marca está no plano Growth/);
+  assert.match(desktop, /Mudar de plano/);
+  assert.match(planLockCard('mobile', 'Growth'), /O app de celular com a sua marca está no plano Growth/);
+  assert.match(planLockCard('rebilling', 'Growth'), /O repasse de consumo com margem está no plano Growth/);
+  assert.equal(planLockCard('desktop', ''), '');
+});
+
+test('A tela da agência troca os botões de criar e ligar pelo selo quando o plano não libera', () => {
+  const agency = readFileSync(new URL('../ui/agency.js', import.meta.url), 'utf8');
+  assert.equal((agency.match(/locked\('subaccount', primary\('Criar subconta', 'new-account'\)\)/g) || []).length, 2, 'painel e lista de subcontas');
+  assert.match(agency, /locked\('user', primary\('Adicionar usuário'/);
+  assert.match(agency, /locked\('saas', btn\('Ativar o modo SaaS'/);
+  assert.ok(agency.includes("planLockCard('rebilling', needsPlan('rebilling'))"), 'revenda com margem');
+  assert.ok(agency.includes('const card = planLockCard(feature, needsPlan(feature))'), 'páginas dos apps');
+  for (const feature of ['desktop', 'mobile']) assert.ok(agency.includes(`lockedPage('${feature}', `), feature);
+  // A trava só aparece quando o servidor aplica os limites (linha de confirmação ligada).
+  assert.match(agency, /A\.data\.features\?\.planLimits/);
 });
