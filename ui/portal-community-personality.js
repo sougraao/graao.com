@@ -37,12 +37,11 @@ export function numbersRow(items) {
   return list.length ? `<ul class="cp-cm-numbers">${list.map(([label, glyph, value]) => `<li><small>${h(label)}</small><b>${icon(glyph, 14)} ${h(value)}</b></li>`).join('')}</ul>` : '';
 }
 
-/** The nostalgic header: photo, name, the numbers, description, the actions (join, invite friends, member since) and the ficha. */
+/** The nostalgic header: photo, name, the numbers, description, the actions (join, member since) and the ficha. */
 export function nostalgicHeader(view, joinButton = '') {
   const { group, membership } = view, member = isMember(membership);
   const actions = [
     joinButton,
-    member ? `<button type="button" class="cp-public-ghost" data-cm-public="invite">${icon('users', 15)} <span>Convidar amigos</span></button>` : '',
     member && membership.joinedAt ? `<span class="cp-cm-since">Membro desde ${h(monthYear(membership.joinedAt))}</span>` : ''
   ].filter(Boolean).join('');
   return `<section class="cp-public-card cp-cm-profile">
