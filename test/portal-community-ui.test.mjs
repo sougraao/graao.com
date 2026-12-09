@@ -312,3 +312,11 @@ test('Names link to the profile only when profiles are on', () => {
   assert.doesNotMatch(off, /#perfil=|cp-switcher/);
   delete ui.openComments;
 });
+
+test('Nostalgic band carries the name and the member links, never the side tabs again', () => {
+  const html = communityPage(nostalgic(), ui, NOW);
+  const band = html.match(/<header class="cp-cm-band">[\s\S]*?<\/header>/)[0];
+  assert.match(band, /<strong>Clube<\/strong>/);
+  assert.doesNotMatch(band, /data-cm-public="tab"|Atalhos da comunidade/, 'the tabs live only in the side');
+  assert.match(html, /<nav class="cp-cm-nav" aria-label="Seções da comunidade">/);
+});

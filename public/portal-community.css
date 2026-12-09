@@ -355,15 +355,12 @@ body.cp-cm-on:has(.cp-cm[data-style="nostalgic"]){background-color:color-mix(in 
 .cp-cm[data-style="nostalgic"] .cp-tag{padding:3px 11px;background:var(--nk-tint);color:var(--nk-ink);font-size:12px;font-weight:500}
 .cp-cm[data-style="nostalgic"] .cp-cm-new{padding:0 8px;background:var(--cm-primary);color:var(--cm-onPrimary);font-size:10.5px;font-weight:600}
 
-/* Faixa do topo: barra branca com o nome à esquerda e os atalhos à direita; o atual na cor principal. */
+/* Faixa do topo: barra branca com o nome à esquerda e, à direita, "Minhas comunidades" e "Meu perfil". As abas
+   da comunidade ficam só na lateral. */
 .cp-cm-band{grid-column:1/-1;display:flex;align-items:center;gap:18px;min-width:0;padding:10px 12px 10px 20px;border-radius:8px;background:var(--cm-surface);box-shadow:var(--nk-shadow)}
 .cp-cm .cp-cm-band strong{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--c-text);font-size:15px;font-weight:600}
-.cp-cm-band nav{display:flex;align-items:center;gap:2px;min-width:0;margin-left:auto;overflow-x:auto;scrollbar-width:none}
-.cp-cm .cp-cm-band nav button{flex:none;padding:6px 10px;border:0;border-radius:6px;background:none;color:var(--c-muted);font:inherit;font-size:13px;font-weight:500}
-.cp-cm .cp-cm-band nav button:hover{color:var(--c-text)}
-.cp-cm .cp-cm-band nav button[aria-current]{color:var(--nk-ink);font-weight:600}
 .cp-cm .cp-cm-band button:focus-visible{outline-color:var(--cm-primary)}
-.cp-cm[data-style="nostalgic"] .cp-cm-band .cp-cm-me{margin-left:0;gap:14px}
+.cp-cm[data-style="nostalgic"] .cp-cm-band .cp-cm-me{margin-left:auto;gap:14px}
 
 /* Coluna da esquerda: a capa com a foto redonda por cima, "Comunidade", o nome e os links com ícone. */
 .cp-cm[data-style="nostalgic"] .cp-cm-side{gap:4px;padding:0 12px 14px;border:0;border-radius:8px;background:var(--cm-surface);box-shadow:var(--nk-shadow);overflow:hidden}
@@ -453,7 +450,6 @@ body.cp-cm-on:has(.cp-cm[data-pattern="stars"]){background-image:radial-gradient
   radial-gradient(circle,var(--cm-tertiary) 3.4px,transparent 3.9px);background-size:46px 46px,46px 46px,92px 92px;background-position:0 0,23px 23px,11px 33px}
 @media (max-width:759px){
   .cp-cm-band{padding:8px 14px}
-  .cp-cm-band nav{display:none}
   .cp-cm-profile{grid-template-columns:64px minmax(0,1fr);gap:12px 14px;align-items:center}
   .cp-cm-photo img,.cp-cm-photo .cp-cm-tile{width:64px;height:64px;font-size:26px}
   .cp-cm-profile-body{display:contents}

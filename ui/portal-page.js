@@ -326,7 +326,7 @@ root.addEventListener('click', async event => {
     } else if (button.dataset.cmPublic) {
       const { cmPublic: verb, value, post, comment, option } = button.dataset;
       // The section buttons live in the left menu and, in the nostalgic style, in the top band too: focus returns to the one clicked.
-      if (verb === 'tab') { Object.assign(cmUi, { tab: value, topic: '', composing: false }); focus = `${button.closest('.cp-cm-band') ? '.cp-cm-band' : '.cp-cm-nav'} [data-cm-public="tab"][data-value="${value}"]`; }
+      if (verb === 'tab') { Object.assign(cmUi, { tab: value, topic: '', composing: false }); focus = `.cp-cm-nav [data-cm-public="tab"][data-value="${value}"]`; }
       else if (verb === 'channel') { Object.assign(cmUi, { channel: value, tab: 'discussion', topic: '', composing: false }); focus = `[data-cm-public="channel"][data-value="${value}"]`; }
       // The forum: open a topic, go back to the list, open or close the "Novo tópico" composer.
       else if (verb === 'topic') { cmUi.topic = value; focus = '[data-cm-public="topic-back"]'; }
