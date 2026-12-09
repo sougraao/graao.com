@@ -44,7 +44,7 @@ export function flowDrafts({ time = '07:00', weekdays = false, writeTime = '' } 
         { type: 'internal_notification', config: { body: 'Posts para revisar em Produção → Post para redes: {{vars.demandas_escritas}}. Aprove arrastando para Design ou diga no chat "aprovo o texto da D-0042".' } }] },
     art: { triggers: [{ type: 'demand_moved', config: { to: 'post-design' } }],
       steps: [{ type: 'content_art', config: { demand: '{{trigger.demandId}}', images: 'none', stopOnError: true } },
-        { type: 'internal_notification', config: { body: 'Arte da {{trigger.code}} pronta na Prancheta: {{vars.arte_link}}. Confira e use "Agendar post com esta arte".' } }] },
+        { type: 'internal_notification', config: { body: 'Arte da {{trigger.code}} pronta na Prancheta: {{vars.arte_link}}. Confira e use "Criar post" no editor: a imagem vai para o post da demanda.' } }] },
     review: { triggers: [{ type: 'daily_schedule', config: { frequency: 'weekly', weekday: '0', time: '18:00' } }],
       steps: [{ type: 'internal_notification', config: { body: 'Hora da revisão da semana do conteúdo: abra o chat da subconta e peça "revisão da semana".' } }] }
   };

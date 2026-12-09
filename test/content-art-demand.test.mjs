@@ -3,11 +3,12 @@ import assert from 'node:assert/strict';
 import { artRequest } from '../content-model.mjs';
 import { blank, execute } from '../model.mjs';
 import { postOf } from '../production-model.mjs';
+import { flowDrafts } from '../ui/content-data.js';
 import { presetFlows } from '../ui/production-data.js';
 import { actionSpec } from '../ui/workflow-data.js';
 
 // Spec 2026-12-08, 4.3: a arte é montada quando a demanda com texto entra em Design, fica na Prancheta ligada à
-// demanda e, com "Agendar post com esta arte", vai para o post da própria demanda.
+// demanda e, com o "Criar post" do editor da Prancheta, vai para o post da própria demanda.
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
 const key = { session: 'user-1', user: 'u1', agency: 'agency' };
 const bia = { id: 'u1', name: 'Bia', admin: true };
@@ -129,7 +130,14 @@ test('Arte com erro na conferência segura a demanda em Design; "Conferir de nov
   assert.throws(() => run(s, 'content-check', {}, { id: run(s, 'content-idea', { title: 'Sem arte' }) }), /ainda não tem arte/);
 });
 
-test('Agendar post com esta arte numa arte ligada põe a imagem no post da demanda', () => {
+test('O aviso da arte pronta manda usar o "Criar post" do editor, o botão que existe', () => {
+  const body = flowDrafts().art.steps.find(step => step.type === 'internal_notification').config.body;
+  assert.match(body, /"Criar post"/);
+  assert.doesNotMatch(body, /Agendar post com esta arte/);
+  assert.doesNotMatch(actionSpec('content_art').description, /Agendar post com esta arte/);
+});
+
+test('Criar post numa arte ligada põe a imagem no post da demanda', () => {
   const s = studio();
   const demand = written(s, 'Carvão ativado');
   toDesign(s, demand);
