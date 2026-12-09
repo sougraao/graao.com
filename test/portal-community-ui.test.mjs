@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { communityPage, soloPage, visitorPage } from '../ui/portal-community.js';
 import { defaultLayout, defaultTabs, withTestimonialsTab } from '../ui/community-data.js';
 import { feedTab, filterFeed, relativeTime } from '../ui/portal-community-feed.js';
@@ -320,6 +321,13 @@ test('Nostalgic band carries the name and the member links, never the side tabs 
   assert.match(band, /<strong>Clube<\/strong>/);
   assert.doesNotMatch(band, /data-cm-public="tab"|Atalhos da comunidade/, 'the tabs live only in the side');
   assert.match(html, /<nav class="cp-cm-nav" aria-label="Seções da comunidade">/);
+});
+
+test('Nostalgic band takes the place of the portal top: it carries Sair, and the CSS hides the top when a band is on the page', () => {
+  const band = communityPage(nostalgic(), ui, NOW).match(/<header class="cp-cm-band">[\s\S]*?<\/header>/)[0];
+  assert.match(band, /<button type="button" class="cp-public-link cp-cm-out" data-portal-public="logout">Sair<\/button>/);
+  assert.doesNotMatch(communityPage(makeView(), ui, NOW), /data-portal-public="logout"/, 'the modern page keeps the portal top with its own Sair');
+  assert.match(readFileSync(new URL('../ui/portal-community.css', import.meta.url), 'utf8'), /\.cp-public-shell:has\(\.cp-cm-band\)>\.cp-public-header\{display:none\}/);
 });
 
 test('A page opened from a community (profile, course) keeps its style and pattern', () => {

@@ -217,7 +217,8 @@ export function communityPage(view, ui, now = Date.now()) {
   const heading = nostalgic && (!member || home) ? nostalgicHeader(view, joinButton)
     : member ? `<header class="cp-cm-title"><h1 tabindex="-1">${h(channel ? `# ${channel.name}` : current?.label || group.name)}</h1></header>` : hero(view, joinButton);
   const count = key => { const value = nostalgic ? navCount(view, key) : null; return value ? `<span class="cp-cm-count">${value}</span>` : ''; };
-  const band = nostalgic ? `<header class="cp-cm-band"><strong>${h(group.name)}</strong>${me('band')}</header>` : '';
+  // The band takes the place of the portal's top (hidden by the CSS when a band is on the page), so it carries Sair.
+  const band = nostalgic ? `<header class="cp-cm-band"><strong>${h(group.name)}</strong>${me('band')}<button type="button" class="cp-public-link cp-cm-out" data-portal-public="logout">Sair</button></header>` : '';
   // Light or dark: the member's choice (kept in their browser) over the owner's theme.
   const theme = themeMode(group.theme, ui.mode), dark = themeIsDark(theme);
   return `<div class="cp-cm${aside ? '' : ' cp-cm-no-aside'}" ${looks(group)} style="${h(themeStyle(theme))}">

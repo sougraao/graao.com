@@ -361,6 +361,10 @@ body.cp-cm-on:has(.cp-cm[data-style="nostalgic"]){background-color:color-mix(in 
 .cp-cm .cp-cm-band strong{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--c-text);font-size:15px;font-weight:600}
 .cp-cm .cp-cm-band button:focus-visible{outline-color:var(--cm-primary)}
 .cp-cm[data-style="nostalgic"] .cp-cm-band .cp-cm-me{margin-left:auto;gap:14px}
+/* A faixa toma o lugar do topo do portal: o topo some e o Sair vai para a faixa. */
+.cp-public-shell:has(.cp-cm-band)>.cp-public-header{display:none}
+.cp-cm .cp-cm-band .cp-cm-out{flex:none;margin-left:auto;color:var(--nk-ink,var(--cm-primary));font-size:13px;font-weight:600}
+.cp-cm .cp-cm-band .cp-cm-me~.cp-cm-out{margin-left:0}
 
 /* Coluna da esquerda: a capa com a foto redonda por cima, "Comunidade", o nome e os links com ícone. */
 .cp-cm[data-style="nostalgic"] .cp-cm-side{gap:4px;padding:0 12px 14px;border:0;border-radius:8px;background:var(--cm-surface);box-shadow:var(--nk-shadow);overflow:hidden}
