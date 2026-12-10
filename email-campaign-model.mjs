@@ -225,6 +225,7 @@ export function emailCommand(s, { type, id, data: d }, { run, add }) {
   if (type === 'email-campaign-reschedule') {
     const row = campaign();
     if (row.status !== 'scheduled') fail('Só uma campanha agendada pode ser remarcada.', 409);
+    if (!d?.at) fail('Escolha a nova data de envio.');
     Object.assign(row, { scheduledAt: iso(whenOf(d.at, at)), updated: iso(at) });
     return { scheduledAt: row.scheduledAt };
   }

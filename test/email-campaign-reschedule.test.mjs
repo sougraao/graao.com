@@ -44,3 +44,13 @@ test('The new instant follows the schedule limits', () => {
   act(s, 'email-campaign-reschedule', id, { at: new Date(before - DAY).toISOString() });
   assert.ok(Date.parse(row.scheduledAt) >= before, 'a past instant becomes now');
 });
+
+test('Rescheduling needs a new date', () => {
+  const s = blank();
+  const id = scheduled(s);
+  const before = s.emailCampaigns.find(r => r.id === id).scheduledAt;
+  for (const data of [{}, { at: '' }, undefined]) {
+    assert.throws(() => execute(s, { type: 'email-campaign-reschedule', id, data }, { workspace: 'demo' }), e => e.status === 400 && e.message === 'Escolha a nova data de envio.');
+  }
+  assert.equal(s.emailCampaigns.find(r => r.id === id).scheduledAt, before);
+});
