@@ -3,7 +3,7 @@
 // sessão (routes/action.mjs): nada do navegador vale.
 import { randomUUID } from 'node:crypto';
 import { mediaMime } from './media-model.mjs';
-import { socialCommand } from './social-model.mjs';
+import { postData, reschedulePost as moveSocialPost, socialCommand } from './social-model.mjs';
 import { planPreview, productionLimits, stepDeadlines, stepOf, turnOf } from './ui/production-data.js';
 import { zonedParts } from './ui/social-data.js';
 
@@ -210,11 +210,6 @@ function backStep(flow) {
 
 const linkedPost = (s, demand) => demand.postId ? (s.socialPosts || []).find(post => post.id === demand.postId && post.demandId === demand.id) : undefined;
 
-/** Os campos atuais do post, no formato que `social-post` recebe. */
-const postData = post => ({ type: post.type, summary: post.summary, overrides: post.overrides, accountIds: post.accountIds, media: post.media, link: post.link,
-  firstComment: post.firstComment, location: post.location, userTags: post.userTags, tiktok: post.tiktok, categoryId: post.categoryId, tags: post.tags,
-  needsApproval: post.needsApproval, scheduleDate: post.scheduleDate });
-
 const postCommand = (s, command, { add, now, person }) => socialCommand(s, { actor: person.name, ...command }, { add, now });
 
 /** O rascunho que nasce com a demanda (ou com "Criar post de novo"): vazio, na data do `due`. Devolve o id do post. */
@@ -229,9 +224,9 @@ function linkPost(s, demand, postId) {
 /** Mudar o `due` reagenda o post: o rascunho continua rascunho; o que já saiu da produção é validado de novo. */
 function reschedulePost(s, demand, due, ctx) {
   const post = linkedPost(s, demand);
-  if (!post || post.status === 'published' || post.scheduleDate === due) return;
-  postCommand(s, { type: 'social-post', id: post.id, data: { ...postData(post), scheduleDate: due, mode: post.status === 'draft' ? 'draft' : 'schedule' } }, ctx);
-  demand.postFailed = post.status === 'failed';
+  if (!post) return;
+  const failed = post.status === 'failed';
+  if (moveSocialPost(s, post.id, due, { add: ctx.add, now: ctx.now, actor: ctx.person.name }) === 'moved') demand.postFailed = failed;
 }
 
 /**

@@ -204,6 +204,24 @@ export function reviewSocialCsv(s, d) {
   });
 }
 
+/** Os campos atuais do post, no formato que `social-post` recebe. */
+export const postData = post => ({ type: post.type, summary: post.summary, overrides: post.overrides, accountIds: post.accountIds, media: post.media, link: post.link,
+  firstComment: post.firstComment, location: post.location, userTags: post.userTags, tiktok: post.tiktok, categoryId: post.categoryId, tags: post.tags,
+  needsApproval: post.needsApproval, scheduleDate: post.scheduleDate });
+
+/**
+ * Muda a data de um post pelo mesmo caminho do editor: o rascunho continua rascunho; o resto é validado de novo.
+ * Devolve 'moved', 'published' (não mexe), 'same' (já está nessa data) ou 'missing'.
+ */
+export function reschedulePost(s, postId, scheduleDate, { add, now, actor }) {
+  const post = (s.socialPosts || []).find(row => row.id === postId);
+  if (!post) return 'missing';
+  if (post.status === 'published') return 'published';
+  if (post.scheduleDate === scheduleDate) return 'same';
+  socialCommand(s, { type: 'social-post', id: post.id, actor, data: { ...postData(post), scheduleDate, mode: post.status === 'draft' ? 'draft' : 'schedule' } }, { add, now });
+  return 'moved';
+}
+
 /** `social-*` commands of /api/action. Returns the id the client should focus. */
 export function socialCommand(s, command, { add, now }) {
   const { type, id, data: d = {} } = command;
