@@ -10276,6 +10276,7 @@ export default {
   "Escolher plano": "Elegir plan",
   "Escolha o plano e cadastre o cartão para continuar usando.": "Elige el plan y registra la tarjeta para seguir usando graao.",
   "Seu teste acaba hoje": "Tu prueba termina hoy",
+  "Teste · acaba hoje": "Prueba · termina hoy",
   "Seu teste acaba amanhã": "Tu prueba termina mañana",
   "Assinatura mantida.": "Suscripción mantenida.",
   "Cartão cadastrado. O plano está ativo.": "Tarjeta registrada. El plan está activo.",
@@ -10316,5 +10317,15 @@ export default {
   "O app desktop com a sua marca está no plano Growth.": "La app de escritorio con su marca está en el plan Growth.",
   "O app de celular com a sua marca está no plano Growth.": "La app de celular con su marca está en el plan Growth.",
   "O repasse de consumo com margem está no plano Growth.": "El traslado de consumo con margen está en el plan Growth.",
-  "Os planos e os limites estão em Plano e cobrança. Trocar de plano não apaga nada.": "Los planes y los límites están en Plan y cobro. Cambiar de plan no borra nada."
+  "Os planos e os limites estão em Plano e cobrança. Trocar de plano não apaga nada.": "Los planes y los límites están en Plan y cobro. Cambiar de plan no borra nada.",
+  "Despublicar o app desktop?": "¿Despublicar la app de escritorio?",
+  "Despublicar o app de celular?": "¿Despublicar la app móvil?",
+  "O link de instalação para de funcionar e o app instalado não abre mais. O que você configurou fica guardado para publicar de novo.": "El enlace de instalación deja de funcionar y la app instalada ya no abre. Lo que configuró queda guardado para publicar de nuevo.",
+  "Manter no ar": "Mantener publicada",
+  "App desktop despublicado. Publique de novo quando quiser.": "App de escritorio despublicada. Publíquela de nuevo cuando quiera.",
+  "App despublicado. Publique de novo quando quiser.": "App despublicada. Publíquela de nuevo cuando quiera.",
+  "O app está fora do ar": "La app está fuera de línea",
+  "Você despublicou o app. Publique de novo para o link de instalação voltar a funcionar.": "Usted despublicó la app. Publíquela de nuevo para que el enlace de instalación vuelva a funcionar.",
+  "Despublicado": "Despublicada",
+  "O link de instalação e o app instalado não abrem até você publicar de novo.": "El enlace de instalación y la app instalada no abren hasta que la publique de nuevo."
 };
