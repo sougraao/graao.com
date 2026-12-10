@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { createSocialRoutes } from './routes/social.mjs';
 import { createPortalRoutes } from './routes/portal.mjs';
 import { createPranchetaRoutes } from './routes/prancheta.mjs';
@@ -47,6 +47,7 @@ import { createSeoRoutes } from './routes/seo.mjs';
 import { createAbacatePayRoutes, createAbacatePayWorkspaceRoutes, createWalletRoutes } from './routes/payments.mjs';
 import { createDriveRoutes, createPublicMediaRoutes, createVideoRoutes } from './routes/media.mjs';
 import { createTrackingRoutes } from './routes/tracking.mjs';
+import { createWorkflowRunsRoutes } from './routes/workflow-runs.mjs';
 import { createProspectPublicRoutes } from './routes/prospect-public.mjs';
 import { createPublicApiRoutes } from './routes/public-api.mjs';
 import { createAccountRoutes, createWhiteLabelRoutes } from './routes/account.mjs';
@@ -2860,6 +2861,7 @@ if (window.opener) { window.opener.postMessage(m, ${JSON.stringify(base)}); wind
   const publicMediaRoute = createPublicMediaRoutes({ store, error, ready, workspaceSegment, publicAccountPolicy, sendVideo });
   const driveRoute = createDriveRoutes({ store, error, spaceId, privateSpace, payload, workspaceAccess, r2, fetchMedia, change });
   const trackingRoute = createTrackingRoutes({ store, error, spaceId, privateSpace, payload, workspaceAccess, trackingLog, socialRow, change });
+  const workflowRunsRoute = createWorkflowRunsRoutes({ error, spaceId, privateSpace, workspaceAccess, runLog });
   const videoRoute = createVideoRoutes({ store, error, spaceId, privateSpace, workspaceAccess, sendVideo });
   const publicApiRoute = createPublicApiRoutes({ store, error, bearer, payload, change, listWorkspaces, requireWorkspaceAccess, loadAgency });
   const prospectPublicRoute = createProspectPublicRoutes({ store, ready, error, changeAgency, csp });
@@ -2893,6 +2895,10 @@ if (window.opener) { window.opener.postMessage(m, ${JSON.stringify(base)}); wind
     const currentPort=server.address()?.port ?? port;
     const allowedHosts=[`127.0.0.1:${currentPort}`,`localhost:${currentPort}`];
     res.setHeader('Content-Security-Policy',csp);
+    // Support code: Vercel's own request id when there is one, so the same code finds the line in the platform logs.
+    const requestId = String(req.headers['x-vercel-id'] || '').slice(0, 64) || randomBytes(6).toString('hex');
+    res.setHeader('X-Request-Id', requestId);
+    if (isVercel || String(req.headers['x-forwarded-proto'] || '').includes('https')) res.setHeader('Strict-Transport-Security', 'max-age=31536000');
     res.setHeader('X-Content-Type-Options','nosniff');
     res.setHeader('Referrer-Policy','no-referrer');
     res.setHeader('Cache-Control','no-store');
@@ -2949,6 +2955,8 @@ if (window.opener) { window.opener.postMessage(m, ${JSON.stringify(base)}); wind
       if (driveRouteHandled !== NEXT_ROUTE) return driveRouteHandled;
       const trackingRouteHandled = await trackingRoute({ req, res, p, method, url, id, json });
       if (trackingRouteHandled !== NEXT_ROUTE) return trackingRouteHandled;
+      const workflowRunsRouteHandled = await workflowRunsRoute({ req, res, p, method, url, id, json });
+      if (workflowRunsRouteHandled !== NEXT_ROUTE) return workflowRunsRouteHandled;
       const mcpRouteHandled = await mcpRoute({ req, res, p, method, url, json, send, goTo });
       if (mcpRouteHandled !== NEXT_ROUTE) return mcpRouteHandled;
       const actionRouteHandled = await actionRoute({ req, res, p, method, url, id, json, send });
@@ -3067,16 +3075,16 @@ if (window.opener) { window.opener.postMessage(m, ${JSON.stringify(base)}); wind
       if (pageRouteHandled !== NEXT_ROUTE) return pageRouteHandled;
       throw error('Page not found.',404);
     } catch(e) {
-      if (!e.status) console.error(e.message);
+      if (!e.status) console.error(`[${requestId}] ${e.message}`);
       if (!res.headersSent && e.publicAccount && !p.startsWith('/api/')) {
         return send(e.status, 'text/html; charset=utf-8', req.method === 'HEAD' ? undefined :
           `<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>Conteúdo indisponível</title><main><h1>${e.message}</h1><p>Entre em contato com o responsável pela publicação para saber mais.</p></main></html>`);
       }
       if (!res.headersSent) json({
-        error: e.status ? e.message : 'The workspace could not complete this request.',
+        error: e.status ? e.message : 'The workspace could not complete this request.', requestId,
         ...(e.code === 'ACCOUNT_SUSPENDED' && { code: e.code, account: e.account }), ...(['FISCAL_REQUIRED', 'ACCOUNT_CHANGED', 'ACCOUNT_SIGNED_OUT'].includes(e.code) && { code: e.code }),
         ...(['PHONE_REQUIRED', 'PLAN_REQUIRED', 'AGENCY_BLOCKED', 'AGENCY_NOT_ACTIVE'].includes(e.code) && { code: e.code, billing: e.billing }),
-        ...(['PHONE_TAKEN', 'VERIFY_OFF', 'ALREADY_VERIFIED', 'SIGNUP_CLOSED', 'NOT_INVITED', 'PLAN_REPEATED'].includes(e.code) && { code: e.code }),
+        ...(['BAD_CURSOR', 'PHONE_TAKEN', 'VERIFY_OFF', 'ALREADY_VERIFIED', 'SIGNUP_CLOSED', 'NOT_INVITED', 'PLAN_REPEATED'].includes(e.code) && { code: e.code }),
         ...(e.code === 'FLOW_HAS_DEMANDS' && { code: e.code, demands: e.demands }),
         ...(e.code === 'PLAN_DOES_NOT_FIT' && { code: e.code, fit: e.fit }),
         ...(e.code === 'PLAN_LIMIT' && { code: e.code, feature: e.feature, needs: e.needs }),
