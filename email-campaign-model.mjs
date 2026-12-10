@@ -195,6 +195,14 @@ export function emailTrack(s, { token: t, event, index }, { run, at }) {
   return sequenceTrack(s, { token: t, event, index }, { run, at });
 }
 
+/** Send instant from the request (now when empty), within the schedule limits; a past instant becomes now. */
+function whenOf(value, at) {
+  const when = value ? Date.parse(value) : at;
+  if (!Number.isFinite(when)) fail('Data de envio inválida.');
+  if (when > at + 365 * 864e5) fail('Agende para no máximo um ano à frente.');
+  return Math.max(when, at);
+}
+
 export function emailCommand(s, { type, id, data: d }, { run, add }) {
   const at = Date.now();
   const campaign = () => s.emailCampaigns.find(row => row.id === id) || fail('Campanha não encontrada.', 404);
@@ -211,11 +219,14 @@ export function emailCommand(s, { type, id, data: d }, { run, add }) {
     if (row.audience?.mode === 'tags' && !row.audience.tags.length) fail('Escolha ao menos uma tag para o público.');
     const reach = audienceContacts(s, row.audience).length;
     if (!reach) fail('Nenhum contato do público tem e-mail válido e permite receber e-mails.');
-    const when = d.at ? Date.parse(d.at) : at;
-    if (!Number.isFinite(when)) fail('Data de envio inválida.');
-    if (when > at + 365 * 864e5) fail('Agende para no máximo um ano à frente.');
-    Object.assign(row, { status: 'scheduled', scheduledAt: iso(Math.max(when, at)), origin: origin(d.origin) || row.origin || '', updated: iso(at) });
+    Object.assign(row, { status: 'scheduled', scheduledAt: iso(whenOf(d.at, at)), origin: origin(d.origin) || row.origin || '', updated: iso(at) });
     return { scheduledAt: row.scheduledAt, reach: Math.min(reach, MAX_RECIPIENTS), capped: reach > MAX_RECIPIENTS };
+  }
+  if (type === 'email-campaign-reschedule') {
+    const row = campaign();
+    if (row.status !== 'scheduled') fail('Só uma campanha agendada pode ser remarcada.', 409);
+    Object.assign(row, { scheduledAt: iso(whenOf(d.at, at)), updated: iso(at) });
+    return { scheduledAt: row.scheduledAt };
   }
   if (type === 'email-campaign-cancel') {
     const row = campaign();
