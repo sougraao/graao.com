@@ -4,7 +4,7 @@
 
 **Goal:** Tirar as execuções terminadas dos workflows do documento JSONB da subconta e guardá-las em `go_workflow_runs` (Supabase) / `workflow_runs` (SQLite), sem mudar o que as telas mostram.
 
-**Architecture:** Mesmo padrão do rastreamento externo (`tracking-events.mjs`): um módulo puro com as regras (`workflow-runs.mjs`), uma tabela opcional na loja (`store.runs`, erro `runs_unavailable` quando falta), um `drain` que copia para a tabela e só depois tira do documento por `store.change`. O documento guarda só as execuções ativas e contadores pequenos por workflow.
+**Architecture:** Mesmo padrão do rastreamento externo (`tracking-events.mjs`): um módulo puro com as regras (`ui/workflow-runs-data.js`, usado pelo servidor e pelas telas), uma tabela opcional na loja (`store.runs`, erro `runs_unavailable` quando falta), um `drain` que copia para a tabela e só depois tira do documento por `store.change`. O documento guarda só as execuções ativas e contadores pequenos por workflow.
 
 **Tech Stack:** Node 24 (ESM, `node:test`, `node:sqlite`), Supabase Data API (PostgREST), JavaScript puro nas telas.
 
@@ -74,7 +74,7 @@ test('localRunsPage pages newest first and filters by workflow, contact and stat
 ```
 
 - [ ] **Step 2: Run** `node --test test/workflow-runs.test.mjs` — Expected: FAIL (módulo não existe)
-- [ ] **Step 3: Implement** `workflow-runs.mjs` com as funções acima. `ui/automation.js` passa a importar `isProblem` daqui (o arquivo da UI já importa módulos da raiz? se não, mover para `ui/workflow-runs-rules.js` e importar dos dois lados — confira como `ui/message-media.js` é importado por `message-media.mjs` e siga igual).
+- [ ] **Step 3: Implement** `ui/workflow-runs-data.js` com as funções acima, a entrada na lista de estáticos e a troca em `ui/automation.js`.
 - [ ] **Step 4: Run** `node --test test/workflow-runs.test.mjs` — Expected: PASS
 - [ ] **Step 5: Commit** `git commit -m "Execuções: regras para guardar fora do documento"`
 
