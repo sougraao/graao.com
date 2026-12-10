@@ -7,15 +7,19 @@ import { RUNS_DAYS, archive, isActive, localRunsPage, matchStatus, runPageOption
 
 const DAY = 86400000;
 const isMissing = error => error?.code === 'runs_unavailable';
+/** A finished run waits this long in the document: a delivery taken from workflowOutbox before it finished still writes its result line on it. */
+export const RUNS_GRACE_MS = 10 * 60_000;
+const endOf = run => { const finished = Date.parse(run.finished); return Number.isFinite(finished) ? finished : Date.parse(run.created) || 0; };
+const settled = (run, at) => !isActive(run) && endOf(run) <= at - RUNS_GRACE_MS;
 const newest = (a, b) => String(b.created || '').localeCompare(String(a.created || '')) || (a.id < b.id ? 1 : -1);
 
-export function createRunLog({ store }) {
+export function createRunLog({ store, notify = () => {} }) {
   let sweptOn = '', missingUntil = 0;
   const later = () => { missingUntil = Date.now() + 5 * 60_000; };
 
   /** Copies the finished runs and applies the contact operations; only then takes both out of the document, by id. Says whether it did something. */
-  async function move(workspace, state) {
-    const rows = (state.runs || []).filter(run => !isActive(run)), ops = state.runsOutbox || [];
+  async function move(workspace, state, at) {
+    const rows = (state.runs || []).filter(run => settled(run, at)), ops = state.runsOutbox || [];
     if (!rows.length && !ops.length) return false;
     if (rows.length) await store.runs.append(workspace, rows);
     // In order: a merge followed by the deletion of the kept contact must end with no contact.
@@ -24,16 +28,17 @@ export function createRunLog({ store }) {
     await store.change(workspace, s => {
       // The document as it is now: a run copied by another server is already gone (no double count), and a contact
       // deleted meanwhile is already cleared here (its operation stays in the queue for the next drain).
-      archive(s, (s.runs || []).filter(run => copied.has(run.id) && !isActive(run)));
+      archive(s, (s.runs || []).filter(run => copied.has(run.id) && settled(run, at)));
       s.runsOutbox = (s.runsOutbox || []).filter(op => !applied.has(op.id));
     });
+    notify(workspace);
     return true;
   }
 
-  /** From the cron, after the engine. A missing table does nothing; any other error is thrown and leaves the document as it was. */
-  async function drain(workspace, state) {
+  /** From the cron, after the engine (finished runs older than RUNS_GRACE_MS). A missing table does nothing; any other error is thrown and leaves the document as it was. */
+  async function drain(workspace, state, at = Date.now()) {
     if (!store.runs || Date.now() < missingUntil) return;
-    try { await move(workspace, state); }
+    try { await move(workspace, state, at); }
     catch (error) { if (isMissing(error)) later(); else throw error; }
   }
 
@@ -43,7 +48,7 @@ export function createRunLog({ store }) {
     let state = await store.load(workspace);
     if (!store.runs) return localRunsPage(state, query);
     try {
-      if (await move(workspace, state)) state = await store.load(workspace);
+      if (await move(workspace, state, Date.now())) state = await store.load(workspace);
       missingUntil = 0;
       const page = await store.runs.page(workspace, query);
       const kept = cursor ? [] : (state.runs || []).filter(run => (!workflowId || run.workflowId === workflowId) && (!contactId || run.contactId === contactId) && matchStatus(run, status)).sort(newest);

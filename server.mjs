@@ -1610,7 +1610,8 @@ export function makeServer({
   };
   const signHits = new Map(), testHits = new Map(), trackingHits = new Map();
   const trackingLog = createTrackingLog({ store });
-  const runLog = createRunLog({ store });
+  // Open screens refresh when finished runs leave the document, as after any change.
+  const runLog = createRunLog({ store, notify: id => liveBus.emit(`ws:${id}`) });
   // Tracking events: up to 300 per connection every 10 minutes.
   const allowTracking = ip => {
     const at = Date.now(), hit = trackingHits.get(ip);

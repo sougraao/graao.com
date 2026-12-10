@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { blank, execute } from '../model.mjs';
 import { createSqliteStore } from '../storage.mjs';
-import { createRunLog } from '../workflow-runs.mjs';
+import { createRunLog, RUNS_GRACE_MS } from '../workflow-runs.mjs';
 
 const DAY = 86400000;
 const iso = ms => new Date(ms).toISOString();
@@ -160,7 +160,7 @@ test('a contact already archived in a no-reentry workflow is refused again', asy
   execute(s, { type: 'workflow-enroll', id: flow, data: { contactId: ana } });
   assert.equal(s.runs.find(row => row.workflowId === flow).status, 'Completed');
   const { store, log } = setup(s);
-  await log.drain('demo', store.load('demo'));
+  await log.drain('demo', store.load('demo'), Date.now() + RUNS_GRACE_MS);
   assert.deepEqual(store.load('demo').runs, []);
   assert.throws(() => store.change('demo', state => execute(state, { type: 'workflow-enroll', id: flow, data: { contactId: ana } })), { status: 409 });
   // A workflow that allows reentry still accepts the contact.
@@ -236,4 +236,40 @@ test('sweep runs once per day and drops rows past 365 days', async () => {
   assert.deepEqual(ids(await table()), ['b']);
   await log.sweep(now + DAY);
   assert.equal(calls.length, 2);
+});
+
+test('a finished run with a delivery in flight waits RUNS_GRACE_MS in the document and leaves with the result line', async () => {
+  const now = Date.UTC(2026, 11, 9, 12);
+  const fresh = run('e', 'Completed', { created: iso(now - 60_000), finished: iso(now - 1000), results: ['Enviar e-mail: na fila'] });
+  const { store, log, table } = setup(withRuns([fresh]));
+  await log.drain('demo', store.load('demo'), now);
+  assert.deepEqual(ids(store.load('demo').runs), ['e'], 'just finished: stays');
+  assert.deepEqual(await table(), []);
+  // The background delivery answers after the run finished.
+  store.change('demo', s => execute(s, { type: 'workflow-outbox-result', data: { results: [{ runId: 'e', kind: 'email', text: 'erro: caixa cheia' }] } }));
+  await log.drain('demo', store.load('demo'), now + RUNS_GRACE_MS - 2000);
+  assert.deepEqual(ids(store.load('demo').runs), ['e'], 'still inside the grace');
+  await log.drain('demo', store.load('demo'), now + RUNS_GRACE_MS);
+  assert.deepEqual(store.load('demo').runs, []);
+  const [row] = await table({ status: 'problem' });
+  assert.equal(row.id, 'e');
+  assert.ok(row.results.includes('E-mail: erro: caixa cheia'));
+  assert.equal(store.load('demo').workflowStats.w1.problems, 1);
+});
+
+test('a run past the grace drains; without a valid finished date the creation date counts', async () => {
+  const now = Date.UTC(2026, 11, 9, 12);
+  const { store, table } = setup(withRuns([
+    run('a', 'Completed', { created: iso(now - 20 * 60_000), finished: iso(now - RUNS_GRACE_MS - 1000) }),
+    run('b', 'Failed', { created: iso(now - 30 * 60_000), finished: 'x' }),
+    run('c', 'Canceled', { created: iso(now - 60_000) })
+  ]));
+  let notified = 0;
+  const log2 = createRunLog({ store, notify: id => { if (id === 'demo') notified++; } });
+  await log2.drain('demo', store.load('demo'), now);
+  assert.deepEqual(ids(await table()), ['a', 'b']);
+  assert.deepEqual(ids(store.load('demo').runs), ['c']);
+  assert.equal(notified, 1, 'open screens are told once');
+  await log2.drain('demo', store.load('demo'), now);
+  assert.equal(notified, 1, 'nothing moved, no event');
 });

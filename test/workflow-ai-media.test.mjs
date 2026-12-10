@@ -76,13 +76,11 @@ test('Workflows generate an image (public file and link) and a video (job checke
   assert.equal((await state()).aiVideoJobs.length, 1, 'still rendering');
   videoState = 'completed';
   await tick();
-  // Finished, the run leaves the document for the runs table at the end of the cycle.
-  s = await until(s => !s.runs.some(row => row.name === 'Mídia'));
+  s = await until(s => s.runs.find(row => row.name === 'Mídia').status === 'Completed');
   assert.equal(s.aiVideoJobs.length, 0);
   const [video] = s.aiVideos;
   assert.deepEqual([video.chunks, video.bytes, video.mime], [2, 800 * 1024, 'video/mp4']);
-  const done = (await store.runs.page('demo')).runs.find(row => row.name === 'Mídia');
-  assert.equal(done.status, 'Completed');
+  const done = s.runs.find(row => row.name === 'Mídia');
   assert.equal(done.vars.video, `https://app.graao.test/m/demo/video/${video.id}`);
   assert.ok(s.messages.some(row => row.channel === 'Note' && row.body === `Imagem https://app.graao.test/m/demo/${file.id} e vídeo https://app.graao.test/m/demo/video/${video.id}`));
   const mp4 = await fetch(`${base}/m/demo/video/${video.id}`);
