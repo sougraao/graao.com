@@ -81,6 +81,43 @@ test('Changing the agenda moves the event appointment', () => {
   assert.equal(dayIn(Date.parse(appointment().start), zone), D2);
 });
 
+test('A scheduled post whose item moves into the past stays as it was, and the event saves', () => {
+  const app = orchestrated(), post = () => app.s.socialPosts.find(row => row.id === app.bound(app.ids.post).socialPostId);
+  Object.assign(post(), { status: 'scheduled', scheduleDate: local(D, '12:00') });
+  const before = structuredClone(post()), past = ahead(-3);
+  app.moveItem(app.ids.post, past);
+  assert.deepEqual(post(), before);
+  assert.equal(app.event().plan.items.find(row => row.id === app.ids.post).date, past);
+});
+
+test('A post being published right now stays as it was, and the event saves', () => {
+  const app = orchestrated(), post = () => app.s.socialPosts.find(row => row.id === app.bound(app.ids.post).socialPostId);
+  Object.assign(post(), { status: 'in_progress', scheduleDate: local(D, '12:00') });
+  const before = structuredClone(post());
+  app.moveItem(app.ids.post, D2);
+  assert.deepEqual(post(), before);
+  assert.equal(app.event().plan.items.find(row => row.id === app.ids.post).date, D2);
+});
+
+test('A scheduled campaign that cannot move stays as it was, and the event saves', () => {
+  const app = orchestrated(), campaign = () => app.s.emailCampaigns.find(row => row.id === app.bound(app.ids.mail).emailCampaignId);
+  execute(app.s, { type: 'email-campaign-schedule', id: campaign().id, data: { at: local(D, '08:30') } });
+  const before = structuredClone(campaign()), far = ahead(30 + 400);
+  app.moveItem(app.ids.mail, far);
+  assert.deepEqual(campaign(), before);
+  assert.equal(app.event().plan.items.find(row => row.id === app.ids.mail).date, far);
+});
+
+test('A copy that was deleted is skipped', () => {
+  const app = orchestrated();
+  app.s.tasks = app.s.tasks.filter(row => row.id !== app.bound(app.ids.task).taskId);
+  app.s.socialPosts = app.s.socialPosts.filter(row => row.id !== app.bound(app.ids.post).socialPostId);
+  app.edit(items => { for (const row of items.filter(item => [app.ids.task, app.ids.post].includes(item.id))) row.date = D2; });
+  assert.equal(app.s.tasks.length, 0);
+  assert.equal(app.s.socialPosts.length, 0);
+  assert.ok(app.event().plan.items.filter(row => [app.ids.task, app.ids.post].includes(row.id)).every(row => row.date === D2));
+});
+
 test('An event that was never orchestrated changes nothing else', () => {
   const app = orchestrated({ orchestrate: false });
   const before = structuredClone({ tasks: app.s.tasks, socialPosts: app.s.socialPosts, emailCampaigns: app.s.emailCampaigns, appointments: app.s.appointments });

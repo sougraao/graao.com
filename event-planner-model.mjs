@@ -211,6 +211,13 @@ function agendaSpan(items, instant) {
 const shiftDay = (day, days) => { const [y, m, d] = day.split('-').map(Number); return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10); };
 const daysBetween = (from, to) => Math.round((Date.parse(`${to}T00:00:00.000Z`) - Date.parse(`${from}T00:00:00.000Z`)) / 864e5);
 
+// A cópia que não pode ser remarcada (data no passado, publicando agora, mais de um ano à frente) fica como está
+// e o evento grava. Só a recusa do modelo (erro com `status`) é engolida; o post e a campanha validam tudo antes
+// de mudar o registro, então nada fica pela metade. Qualquer outro erro sobe.
+const unlessRefused = change => {
+  try { change(); } catch (error) { if (!Number.isInteger(error?.status)) throw error; }
+};
+
 /**
  * Depois do save de um evento: o item orquestrado que mudou de dia leva junto a tarefa, o post e a campanha
  * gerados (mesmo horário local, dia andado o tanto que o item andou); mudar a agenda ou a data do evento
@@ -233,9 +240,9 @@ export function eventPlanCascade(s, prior, row, { add, now, actor, zone }) {
     const task = bound.taskId && s.tasks.find(t => t.id === bound.taskId);
     if (task) Object.assign(task, { due: task.due ? moved(task.due, days) : new Date(item.date).toISOString(), updated: now() });
     const post = bound.socialPostId && s.socialPosts.find(p => p.id === bound.socialPostId);
-    if (post) reschedulePost(s, post.id, post.scheduleDate ? moved(post.scheduleDate, days) : new Date(instant(item.date, item.time || '09:00')).toISOString(), { add, now, actor });
+    if (post) unlessRefused(() => reschedulePost(s, post.id, post.scheduleDate ? moved(post.scheduleDate, days) : new Date(instant(item.date, item.time || '09:00')).toISOString(), { add, now, actor }));
     const campaign = bound.emailCampaignId && s.emailCampaigns.find(c => c.id === bound.emailCampaignId);
-    if (campaign?.status === 'scheduled' && campaign.scheduledAt) emailCommand(s, { type: 'email-campaign-reschedule', id: campaign.id, data: { at: moved(campaign.scheduledAt, days) } }, { run: () => {}, add });
+    if (campaign?.status === 'scheduled' && campaign.scheduledAt) unlessRefused(() => emailCommand(s, { type: 'email-campaign-reschedule', id: campaign.id, data: { at: moved(campaign.scheduledAt, days) } }, { run: () => {}, add }));
   }
   const agendaOf = event => JSON.stringify((event.plan?.items || []).filter(item => item.kind === 'agenda').map(item => [item.id, item.date, item.time, item.duration]));
   const appointment = appointmentId && s.appointments.find(a => a.id === appointmentId);
