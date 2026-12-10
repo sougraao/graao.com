@@ -1,7 +1,7 @@
 // Workflow engine: several triggers with filters, a tree of steps (if/else, router, wait, goal, goto…)
 // compiled into a graph when a contact enrolls, runs that pause and resume, scheduled triggers, and an
 // outbox for the calls the server makes after saving (outbound webhooks, WhatsApp).
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { buildWorkflowContext, evaluateExpression, resolveTemplate } from './expressions.mjs';
 import { scoreTriggerMatches } from './scoring-model.mjs';
 import { canMessage } from './preference-model.mjs';
@@ -478,7 +478,7 @@ export function createEngine({ add, now, preferencePath = null, makeAffiliate = 
 
   function enroll(s, workflow, ctx = {}, event = '') {
     const contactId = ctx.contactId || '';
-    if (contactId && workflow.allowReentry === false && s.runs.some(row => row.workflowId === workflow.id && row.contactId === contactId)) return '';
+    if (contactId && workflow.allowReentry === false && (s.workflowEntered?.[workflow.id]?.includes(contactId) || s.runs.some(row => row.workflowId === workflow.id && row.contactId === contactId))) return '';
     if (contactId && s.runs.some(row => row.workflowId === workflow.id && row.contactId === contactId && ['Running', 'Waiting'].includes(row.status))) return '';
     const graph = compile(upgradeWorkflow(workflow).steps);
     const context = Object.fromEntries(Object.entries(ctx).filter(([key, value]) => !['depth'].includes(key) && (typeof value !== 'object' || key === 'payload')).map(([key, value]) => [key, key === 'payload' ? JSON.parse(JSON.stringify(value).slice(0, 8000) || '{}') : String(value).slice(0, 500)]));
@@ -1060,9 +1060,12 @@ export function createEngine({ add, now, preferencePath = null, makeAffiliate = 
             for (const row of rows) if (row && typeof row === 'object' && row.contactId === dup.id) row.contactId = keeper.id;
           }
           for (const other of s.runs) if (other.contactId === dup.id) {
-            if (other.id !== run.id && ['Running', 'Waiting'].includes(other.status)) { dropAgentBot(s, other); Object.assign(other, { status: 'Removed', at: '', waitFor: null, wakeAt: '' }); other.results?.push('Contato mesclado em outro'); }
+            if (other.id !== run.id && ['Running', 'Waiting'].includes(other.status)) { dropAgentBot(s, other); Object.assign(other, { status: 'Removed', at: '', waitFor: null, wakeAt: '', finished: now() }); other.results?.push('Contato mesclado em outro'); }
             other.contactId = keeper.id;
           }
+          // The runs already in the table move on the next drain; the no-reentry lists move now.
+          s.runsOutbox = [...(s.runsOutbox || []), { id: randomUUID(), from: dup.id, to: keeper.id }];
+          for (const [flow, entered] of Object.entries(s.workflowEntered || {})) if (entered.includes(dup.id)) s.workflowEntered[flow] = [...new Set(entered.map(contact => contact === dup.id ? keeper.id : contact))];
           for (const [vid, owner] of Object.entries(visitors)) if (owner === dup.id) visitors[vid] = keeper.id;
           // Messenger and Direct ids keep reaching the kept contact (the kept one's own ids win).
           if (dup.metaIds) keeper.metaIds = { ...dup.metaIds, ...(keeper.metaIds || {}) };
@@ -1323,14 +1326,14 @@ export function createEngine({ add, now, preferencePath = null, makeAffiliate = 
       }
       if (node.type === 'remove_from_workflow') {
         const target = c.workflowId || run.workflowId;
-        for (const other of s.runs) if (other.id !== run.id && other.workflowId === target && other.contactId === run.contactId && ['Running', 'Waiting'].includes(other.status)) { dropAgentBot(s, other); Object.assign(other, { status: 'Removed', at: '', waitFor: null, wakeAt: '' }); }
+        for (const other of s.runs) if (other.id !== run.id && other.workflowId === target && other.contactId === run.contactId && ['Running', 'Waiting'].includes(other.status)) { dropAgentBot(s, other); Object.assign(other, { status: 'Removed', at: '', waitFor: null, wakeAt: '', finished: now() }); }
         run.results.push(`${label}: ok`);
         if (target === run.workflowId) { run.at = ''; break; }
         run.at = node.next; continue;
       }
       if (node.type === 'remove_from_all_workflows') {
         let removed = 0;
-        if (run.contactId) for (const other of s.runs) if (other.id !== run.id && other.contactId === run.contactId && ['Running', 'Waiting'].includes(other.status)) { dropAgentBot(s, other); Object.assign(other, { status: 'Removed', at: '', waitFor: null, wakeAt: '' }); removed++; }
+        if (run.contactId) for (const other of s.runs) if (other.id !== run.id && other.contactId === run.contactId && ['Running', 'Waiting'].includes(other.status)) { dropAgentBot(s, other); Object.assign(other, { status: 'Removed', at: '', waitFor: null, wakeAt: '', finished: now() }); removed++; }
         run.results.push(`${label}: ${run.contactId ? `${removed} execução(ões) encerrada(s)` : 'sem contato'}`); trace(`${removed} encerrada(s)`);
         if (c.scope === 'all') { run.at = ''; break; }
         run.at = node.next; continue;

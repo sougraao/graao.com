@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { requestIdOf } from './request-id.mjs';
 import { createSocialRoutes } from './routes/social.mjs';
 import { createPortalRoutes } from './routes/portal.mjs';
 import { createPranchetaRoutes } from './routes/prancheta.mjs';
@@ -47,6 +48,7 @@ import { createSeoRoutes } from './routes/seo.mjs';
 import { createAbacatePayRoutes, createAbacatePayWorkspaceRoutes, createWalletRoutes } from './routes/payments.mjs';
 import { createDriveRoutes, createPublicMediaRoutes, createVideoRoutes } from './routes/media.mjs';
 import { createTrackingRoutes } from './routes/tracking.mjs';
+import { createWorkflowRunsRoutes } from './routes/workflow-runs.mjs';
 import { createProspectPublicRoutes } from './routes/prospect-public.mjs';
 import { createPublicApiRoutes } from './routes/public-api.mjs';
 import { createAccountRoutes, createWhiteLabelRoutes } from './routes/account.mjs';
@@ -107,6 +109,7 @@ import { adsConfigured, changeMetaAudience, freshAdsSecret, sendMetaEvents, send
 import { expiredOrders } from './store-model.mjs';
 import { hasPixels, injectPixels, widenCsp } from './tracking.mjs';
 import { createTrackingLog } from './tracking-events.mjs';
+import { createRunLog } from './workflow-runs.mjs';
 import { scopedReads } from './read-scope.mjs';
 import { createLedgerFlush, isAgencyRow, watchLedger } from './ledger-flush.mjs';
 import { createProductionFlush, watchProduction } from './production-flush.mjs';
@@ -215,7 +218,7 @@ export const staticFiles = new Map([
   ['/reports.js','text/javascript; charset=utf-8'], ['/report-data.js','text/javascript; charset=utf-8'], ['/reports.css','text/css; charset=utf-8'],
   ['/studio.js','text/javascript; charset=utf-8'], ['/sites.js','text/javascript; charset=utf-8'], ['/forms.js','text/javascript; charset=utf-8'], ['/form-fields.js','text/javascript; charset=utf-8'], ['/forms.css','text/css; charset=utf-8'], ['/blogs.js','text/javascript; charset=utf-8'], ['/stores.js','text/javascript; charset=utf-8'], ['/webinars.js','text/javascript; charset=utf-8'], ['/webinar-data.js','text/javascript; charset=utf-8'], ['/live.js','text/javascript; charset=utf-8'], ['/live-data.js','text/javascript; charset=utf-8'], ['/live.css','text/css; charset=utf-8'], ['/qr.js','text/javascript; charset=utf-8'], ['/verify.js','text/javascript; charset=utf-8'], ['/verify.css','text/css; charset=utf-8'], ['/qr-codes.js','text/javascript; charset=utf-8'], ['/sites-analytics.js','text/javascript; charset=utf-8'], ['/marketing-sites.css','text/css; charset=utf-8'], ['/stores.css','text/css; charset=utf-8'], ['/store-data.js','text/javascript; charset=utf-8'], ['/blogs.css','text/css; charset=utf-8'], ['/blog-data.js','text/javascript; charset=utf-8'], ['/chat-widgets.js','text/javascript; charset=utf-8'], ['/chat-widgets.css','text/css; charset=utf-8'], ['/chat-widget-data.js','text/javascript; charset=utf-8'], ['/studio-builder.js','text/javascript; charset=utf-8'], ['/resposta-da-api.js','text/javascript; charset=utf-8'], ['/studio-design.js','text/javascript; charset=utf-8'], ['/studio-builder.css','text/css; charset=utf-8'], ['/sites.css','text/css; charset=utf-8'], ['/studio-data.js','text/javascript; charset=utf-8'], ['/studio-blocks.js','text/javascript; charset=utf-8'], ['/site-template-data.js','text/javascript; charset=utf-8'], ['/studio.css','text/css; charset=utf-8'],
   ['/design-workspace.js','text/javascript; charset=utf-8'], ['/design-workspace.css','text/css; charset=utf-8'],
-  ['/automation.js','text/javascript; charset=utf-8'], ['/automation.css','text/css; charset=utf-8'], ['/expressions.js','text/javascript; charset=utf-8'], ['/workflow-data.js','text/javascript; charset=utf-8'], ['/workflow-builder.js','text/javascript; charset=utf-8'],
+  ['/automation.js','text/javascript; charset=utf-8'], ['/automation.css','text/css; charset=utf-8'], ['/expressions.js','text/javascript; charset=utf-8'], ['/workflow-data.js','text/javascript; charset=utf-8'], ['/workflow-runs-data.js','text/javascript; charset=utf-8'], ['/workflow-runs-feed.js','text/javascript; charset=utf-8'], ['/workflow-builder.js','text/javascript; charset=utf-8'],
   ['/client-portal.js','text/javascript; charset=utf-8'], ['/app-link.js','text/javascript; charset=utf-8'], ['/media.js','text/javascript; charset=utf-8'], ['/media.css','text/css; charset=utf-8'], ['/scheduling.js','text/javascript; charset=utf-8'], ['/meetings.js','text/javascript; charset=utf-8'], ['/seo.js','text/javascript; charset=utf-8'], ['/wallet.js','text/javascript; charset=utf-8'], ['/wallet.css','text/css; charset=utf-8'], ['/labs.js','text/javascript; charset=utf-8'], ['/conversation-ai.js','text/javascript; charset=utf-8'], ['/labs-data.js','text/javascript; charset=utf-8'], ['/labs.css','text/css; charset=utf-8'], ['/seo.css','text/css; charset=utf-8'], ['/scheduling.css','text/css; charset=utf-8'], ['/portal-page.js','text/javascript; charset=utf-8'], ['/portal-community.js','text/javascript; charset=utf-8'], ['/portal-community-feed.js','text/javascript; charset=utf-8'], ['/portal-community-forum.js','text/javascript; charset=utf-8'], ['/portal-community-personality.js','text/javascript; charset=utf-8'], ['/portal-profile.js','text/javascript; charset=utf-8'], ['/portal-wall.js','text/javascript; charset=utf-8'], ['/portal-community-academy.js','text/javascript; charset=utf-8'], ['/portal-community.css','text/css; charset=utf-8'], ['/portal-smooth-scroll.js','text/javascript; charset=utf-8'],['/portal-loyalty.js','text/javascript; charset=utf-8'], ['/portal-course-extra.js','text/javascript; charset=utf-8'], ['/phone-input.js','text/javascript; charset=utf-8'], ['/locales/es.js','text/javascript; charset=utf-8'], ['/client-portal.css','text/css; charset=utf-8'], ['/courses.js','text/javascript; charset=utf-8'], ['/courses.css','text/css; charset=utf-8'], ['/communities.js','text/javascript; charset=utf-8'], ['/community-events.js','text/javascript; charset=utf-8'], ['/community-data.js','text/javascript; charset=utf-8'], ['/community-admin.js','text/javascript; charset=utf-8'], ['/course-builder-extra.js','text/javascript; charset=utf-8'], ['/certificates.js','text/javascript; charset=utf-8'], ['/tickets.js','text/javascript; charset=utf-8'], ['/sequences.js','text/javascript; charset=utf-8'], ['/loyalty.js','text/javascript; charset=utf-8'], ['/preferences.js','text/javascript; charset=utf-8'], ['/contact-trash.js','text/javascript; charset=utf-8'], ['/ticket-data.js','text/javascript; charset=utf-8'], ['/agency-desktop.js','text/javascript; charset=utf-8'], ['/certificate-data.js','text/javascript; charset=utf-8'],['/offers.js','text/javascript; charset=utf-8'], ['/documents.js','text/javascript; charset=utf-8'], ['/document-render.js','text/javascript; charset=utf-8'], ['/document-sign.js','text/javascript; charset=utf-8'], ['/document-sign.css','text/css; charset=utf-8'], ['/estimate-render.js','text/javascript; charset=utf-8'], ['/estimate-view.js','text/javascript; charset=utf-8'], ['/estimates.js','text/javascript; charset=utf-8'], ['/estimates.css','text/css; charset=utf-8'], ['/invoices.js','text/javascript; charset=utf-8'], ['/invoices.css','text/css; charset=utf-8'], ['/invoice-data.js','text/javascript; charset=utf-8'], ['/fiscal.js','text/javascript; charset=utf-8'], ['/tax-id.js','text/javascript; charset=utf-8'], ['/ledger.js','text/javascript; charset=utf-8'], ['/invoice-render.js','text/javascript; charset=utf-8'], ['/invoice-view.js','text/javascript; charset=utf-8'], ['/payment-settings.js','text/javascript; charset=utf-8'], ['/email-services.js','text/javascript; charset=utf-8'], ['/call-report.js','text/javascript; charset=utf-8'], ['/mobile-shell.js','text/javascript; charset=utf-8'], ['/agency-mobile.js','text/javascript; charset=utf-8'], ['/connectors.js','text/javascript; charset=utf-8'], ['/connectors-data.js','text/javascript; charset=utf-8'], ['/email-blocks.js','text/javascript; charset=utf-8'], ['/email-marketing.js','text/javascript; charset=utf-8'], ['/countdown-data.js','text/javascript; charset=utf-8'], ['/countdowns.js','text/javascript; charset=utf-8'], ['/checkout-data.js','text/javascript; charset=utf-8'], ['/catalog.js','text/javascript; charset=utf-8'], ['/orders.js','text/javascript; charset=utf-8'], ['/line-items.js','text/javascript; charset=utf-8'], ['/document-data.js','text/javascript; charset=utf-8'], ['/documents.css','text/css; charset=utf-8'], ['/communities.css','text/css; charset=utf-8'],
   ['/agents.js','text/javascript; charset=utf-8'], ['/agents-data.js','text/javascript; charset=utf-8'], ['/ai-data.js','text/javascript; charset=utf-8'], ['/content-ai.js','text/javascript; charset=utf-8'], ['/content-ai-data.js','text/javascript; charset=utf-8'], ['/content-ai.css','text/css; charset=utf-8'], ['/reputation.js','text/javascript; charset=utf-8'], ['/gbp-data.js','text/javascript; charset=utf-8'], ['/affiliates.js','text/javascript; charset=utf-8'], ['/ads.js','text/javascript; charset=utf-8'], ['/ads-data.js','text/javascript; charset=utf-8'], ['/ads.css','text/css; charset=utf-8'], ['/affiliates.css','text/css; charset=utf-8'], ['/brand-data.js','text/javascript; charset=utf-8'], ['/brand.js','text/javascript; charset=utf-8'], ['/brand.css','text/css; charset=utf-8'], ['/content-data.js','text/javascript; charset=utf-8'], ['/content-studio.js','text/javascript; charset=utf-8'], ['/content-studio.css','text/css; charset=utf-8'], ['/tracking.js','text/javascript; charset=utf-8'], ['/tracking.css','text/css; charset=utf-8'], ['/scoring-data.js','text/javascript; charset=utf-8'],['/destination-field.js','text/javascript; charset=utf-8'],['/reputation.css','text/css; charset=utf-8'], ['/production.js','text/javascript; charset=utf-8'], ['/production.css','text/css; charset=utf-8'], ['/production-data.js','text/javascript; charset=utf-8'], ['/state-diff.js','text/javascript; charset=utf-8'], ['/production-agency.js','text/javascript; charset=utf-8'], ['/agent-hub.js','text/javascript; charset=utf-8'], ['/agents.css','text/css; charset=utf-8'],
   ['/agency.js','text/javascript; charset=utf-8'], ['/agency-data.js','text/javascript; charset=utf-8'], ['/platform.js','text/javascript; charset=utf-8'], ['/ghl-import-view.js','text/javascript; charset=utf-8'], ['/agency-charts.js','text/javascript; charset=utf-8'], ['/fluid-chart.js','text/javascript; charset=utf-8'], ['/platform-format.js','text/javascript; charset=utf-8'], ['/agency-plan.js','text/javascript; charset=utf-8'], ['/setup-art.js','text/javascript; charset=utf-8'], ['/agency.css','text/css; charset=utf-8'],
@@ -1609,6 +1612,8 @@ export function makeServer({
   };
   const signHits = new Map(), testHits = new Map(), trackingHits = new Map();
   const trackingLog = createTrackingLog({ store });
+  // Open screens refresh when finished runs leave the document, as after any change.
+  const runLog = createRunLog({ store, notify: id => liveBus.emit(`ws:${id}`) });
   // Tracking events: up to 300 per connection every 10 minutes.
   const allowTracking = ip => {
     const at = Date.now(), hit = trackingHits.get(ip);
@@ -2351,12 +2356,17 @@ export function makeServer({
   async function runWorkflows(workspace, at = Date.now()) {
     const state = await store.load(workspace);
     await resumeKnowledgeIndex(workspace, state, at);
-    if (!state.workflows?.some(row => row.active) && !state.runs?.some(row => row.status === 'Waiting')) return null;
-    if (!privateSpace.test(workspace) && !(await accountIsActive(state.agencyId || AGENCY_ID, workspace, 'automation').catch(() => false))) return null;
+    // Finished runs go to their table and contact erasures/merges reach it (LGPD) even when the engine has nothing to
+    // do here (no active workflow, or the module is off); an error leaves them in the document for the next minute.
+    const drainRuns = async current => { await runLog.drain(workspace, current).catch(e => console.error(`Execuções (${workspace}): ${e.message}`)); };
+    const pendingRuns = state.runsOutbox?.length || state.runs?.some(row => !['Running', 'Waiting'].includes(row.status));
+    if (!state.workflows?.some(row => row.active) && !state.runs?.some(row => row.status === 'Waiting')) { if (pendingRuns) await drainRuns(state); return null; }
+    if (!privateSpace.test(workspace) && !(await accountIsActive(state.agencyId || AGENCY_ID, workspace, 'automation').catch(() => false))) { if (pendingRuns) await drainRuns(state); return null; }
     if (state.aiVideoJobs?.length) await pollAiVideos(workspace, state).catch(e => console.error(`AI video (${workspace}): ${e.message}`));
     await pollConnectors(workspace, state, at).catch(e => console.error(`Conectores (${workspace}): ${e.message}`));
     const result = (await change(workspace, { type: 'workflow-tick', data: { at: new Date(at).toISOString() } })).id;
     await flushWorkflows(workspace);
+    await drainRuns(await store.load(workspace));
     return result;
   }
   // Recurring invoices: every minute, issue what is due today and deliver the e-mails with the payment links.
@@ -2552,6 +2562,7 @@ export function makeServer({
       try { await purgeTrash(id, at); } catch (e) { console.error(`Lixeira de subcontas (${id}): ${e.message}`); }
     }
     await trackingLog.sweep(at);
+    await runLog.sweep(at);
     await auditLog.sweep(at);
     if (skipped.length) console.warn(`Cron: ${skipped.length} de ${spaces.length} workspaces ficaram para o próximo minuto.`);
     return total;
@@ -2854,6 +2865,7 @@ if (window.opener) { window.opener.postMessage(m, ${JSON.stringify(base)}); wind
   const publicMediaRoute = createPublicMediaRoutes({ store, error, ready, workspaceSegment, publicAccountPolicy, sendVideo });
   const driveRoute = createDriveRoutes({ store, error, spaceId, privateSpace, payload, workspaceAccess, r2, fetchMedia, change });
   const trackingRoute = createTrackingRoutes({ store, error, spaceId, privateSpace, payload, workspaceAccess, trackingLog, socialRow, change });
+  const workflowRunsRoute = createWorkflowRunsRoutes({ error, spaceId, privateSpace, workspaceAccess, runLog });
   const videoRoute = createVideoRoutes({ store, error, spaceId, privateSpace, workspaceAccess, sendVideo });
   const publicApiRoute = createPublicApiRoutes({ store, error, bearer, payload, change, listWorkspaces, requireWorkspaceAccess, loadAgency });
   const prospectPublicRoute = createProspectPublicRoutes({ store, ready, error, changeAgency, csp });
@@ -2887,6 +2899,10 @@ if (window.opener) { window.opener.postMessage(m, ${JSON.stringify(base)}); wind
     const currentPort=server.address()?.port ?? port;
     const allowedHosts=[`127.0.0.1:${currentPort}`,`localhost:${currentPort}`];
     res.setHeader('Content-Security-Policy',csp);
+    // Support code: Vercel's own request id when there is one, so the same code finds the line in the platform logs.
+    const requestId = requestIdOf(req, isVercel);
+    res.setHeader('X-Request-Id', requestId);
+    if (isVercel || String(req.headers['x-forwarded-proto'] || '').includes('https')) res.setHeader('Strict-Transport-Security', 'max-age=31536000');
     res.setHeader('X-Content-Type-Options','nosniff');
     res.setHeader('Referrer-Policy','no-referrer');
     res.setHeader('Cache-Control','no-store');
@@ -2943,6 +2959,8 @@ if (window.opener) { window.opener.postMessage(m, ${JSON.stringify(base)}); wind
       if (driveRouteHandled !== NEXT_ROUTE) return driveRouteHandled;
       const trackingRouteHandled = await trackingRoute({ req, res, p, method, url, id, json });
       if (trackingRouteHandled !== NEXT_ROUTE) return trackingRouteHandled;
+      const workflowRunsRouteHandled = await workflowRunsRoute({ req, res, p, method, url, id, json });
+      if (workflowRunsRouteHandled !== NEXT_ROUTE) return workflowRunsRouteHandled;
       const mcpRouteHandled = await mcpRoute({ req, res, p, method, url, json, send, goTo });
       if (mcpRouteHandled !== NEXT_ROUTE) return mcpRouteHandled;
       const actionRouteHandled = await actionRoute({ req, res, p, method, url, id, json, send });
@@ -3061,16 +3079,16 @@ if (window.opener) { window.opener.postMessage(m, ${JSON.stringify(base)}); wind
       if (pageRouteHandled !== NEXT_ROUTE) return pageRouteHandled;
       throw error('Page not found.',404);
     } catch(e) {
-      if (!e.status) console.error(e.message);
+      if (!e.status) console.error(`[${requestId}] ${e.message}`);
       if (!res.headersSent && e.publicAccount && !p.startsWith('/api/')) {
         return send(e.status, 'text/html; charset=utf-8', req.method === 'HEAD' ? undefined :
           `<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>Conteúdo indisponível</title><main><h1>${e.message}</h1><p>Entre em contato com o responsável pela publicação para saber mais.</p></main></html>`);
       }
       if (!res.headersSent) json({
-        error: e.status ? e.message : 'The workspace could not complete this request.',
+        error: e.status ? e.message : 'The workspace could not complete this request.', requestId,
         ...(e.code === 'ACCOUNT_SUSPENDED' && { code: e.code, account: e.account }), ...(['FISCAL_REQUIRED', 'ACCOUNT_CHANGED', 'ACCOUNT_SIGNED_OUT'].includes(e.code) && { code: e.code }),
         ...(['PHONE_REQUIRED', 'PLAN_REQUIRED', 'AGENCY_BLOCKED', 'AGENCY_NOT_ACTIVE'].includes(e.code) && { code: e.code, billing: e.billing }),
-        ...(['PHONE_TAKEN', 'VERIFY_OFF', 'ALREADY_VERIFIED', 'SIGNUP_CLOSED', 'NOT_INVITED', 'PLAN_REPEATED'].includes(e.code) && { code: e.code }),
+        ...(['BAD_CURSOR', 'PHONE_TAKEN', 'VERIFY_OFF', 'ALREADY_VERIFIED', 'SIGNUP_CLOSED', 'NOT_INVITED', 'PLAN_REPEATED'].includes(e.code) && { code: e.code }),
         ...(e.code === 'FLOW_HAS_DEMANDS' && { code: e.code, demands: e.demands }),
         ...(e.code === 'PLAN_DOES_NOT_FIT' && { code: e.code, fit: e.fit }),
         ...(e.code === 'PLAN_LIMIT' && { code: e.code, feature: e.feature, needs: e.needs }),
