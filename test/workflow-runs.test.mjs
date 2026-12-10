@@ -1,7 +1,7 @@
 // Regras puras das execuções dos workflows (ui/workflow-runs-data.js): arquivar, resumir, paginar.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { archive, isActive, isProblem, localRunsPage, runPageOf, runPageOptions, storedRun, workflowSummary } from '../ui/workflow-runs-data.js';
+import { appendRunPage, archive, isActive, isProblem, localRunsPage, runPageOf, runPageOptions, runsTotal, storedRun, workflowSummary } from '../ui/workflow-runs-data.js';
 
 const T0 = Date.parse('2026-12-01T10:00:00.000Z');
 const run = (id, status, workflowId, contactId, extra = {}) => ({ id, status, workflowId, contactId, created: new Date(T0).toISOString(), results: [], graph: { nodes: [] }, ...extra });
@@ -107,4 +107,34 @@ test('runs without a valid created date do not break paging or archiving', () =>
   archive(s, [...s.runs]);
   assert.equal(s.workflowStats.w1.done, 3);
   assert.equal(s.workflowStats.w1.lastAt, new Date(T0).toISOString());
+});
+
+test('screen totals stay the same after half the runs are archived', () => {
+  const runs = [
+    run('a', 'Completed', 'w1', 'c1'), run('b', 'Failed', 'w1', 'c2'), run('c', 'Waiting', 'w1', 'c3'), run('d', 'Running', 'w2', 'c4'),
+    run('e', 'Completed', 'w2', 'c1'), run('f', 'Canceled', 'w2', 'c2'), run('g', 'Completed', 'w3', 'c3'), run('h', 'Completed', 'w3', 'c4')
+  ];
+  const before = { runs: structuredClone(runs), workflows: [] };
+  const after = { runs: structuredClone(runs), workflows: [{ id: 'w1' }, { id: 'w2' }, { id: 'w3' }] };
+  archive(after, after.runs.filter(r => !isActive(r)).slice(0, 3));
+  assert.equal(after.runs.length, runs.length - 3);
+  const screen = s => {
+    const summary = workflowSummary(s);
+    // Overview cards, the workflow list columns, the "Revisar" tab, Relatórios and the agency panel.
+    return { total: [...summary.values()].reduce((n, row) => n + row.total, 0), active: s.runs.filter(isActive).length,
+      review: [...summary].filter(([, row]) => row.review).map(([id]) => id).sort(), panel: runsTotal(s), rows: Object.fromEntries(summary) };
+  };
+  assert.deepEqual(screen(after), screen(before));
+  assert.equal(runsTotal(before), runs.length);
+  assert.equal(runsTotal(after), runs.length);
+  assert.equal(runsTotal({}), 0);
+});
+
+test('appendRunPage skips runs already shown when one moved from the document to the table between pages', () => {
+  const first = [run('a', 'Waiting', 'w1', 'c1'), run('b', 'Completed', 'w1', 'c2')];
+  // "b" was in the document on page 1; by page 2 it was drained into the table and comes again.
+  const second = [run('b', 'Completed', 'w1', 'c2'), run('c', 'Completed', 'w1', 'c3')];
+  assert.deepEqual(appendRunPage(first, second).map(r => r.id), ['a', 'b', 'c']);
+  assert.deepEqual(appendRunPage([], second).map(r => r.id), ['b', 'c']);
+  assert.deepEqual(appendRunPage(first, []).map(r => r.id), ['a', 'b']);
 });

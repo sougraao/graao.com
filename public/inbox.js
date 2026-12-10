@@ -9,6 +9,7 @@ import { attachMentionInput } from './mention-input.js';
 import { pillHtml } from './mentions.js';
 import { personPushOff, personPushOn, personPushState } from './person-push.js';
 import { composerAction, composerChannels, fixedRuleValues, inboxFilterFields, inboxRule, inboxSorts, replyChannel } from './inbox-data.js';
+import { runsFeed } from './workflow-runs-feed.js';
 
 // Inbox layout: box navigation | conversation list | open thread | contact panel with a section rail.
 // On a phone the conversation list opens first; the folders are one tap away.
@@ -313,7 +314,7 @@ function panelBody(c, st, t) {
   switch (st.panel) {
     case 'activity': {
       const events = [...t.messages.map(m => ({ at:m.created, text:`${m.direction === 'Outbound' ? 'Mensagem enviada' : 'Mensagem recebida'} · ${tr(m.channel)}` })),
-        ...c.s.runs.filter(r => r.contactId === id).map(r => ({ at:r.created, text:`Automação “${r.name}” · ${tr(r.status)}` })),
+        ...runsFeed(c, { contactId: id }).runs.map(r => ({ at:r.created, text:`Automação “${r.name}” · ${tr(r.status)}` })),
         ...c.s.tasks.filter(r => r.contactId === id).map(r => ({ at:r.created, text:`Tarefa criada: ${r.title}` }))]
         .sort((a,b) => b.at.localeCompare(a.at)).slice(0, 30);
       return items(events.map(e => `<li><span>${h(e.text)}</span><small>${date(e.at,c,true)}</small></li>`), 'Nenhuma atividade registrada.');

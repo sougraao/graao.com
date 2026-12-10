@@ -1,6 +1,7 @@
 import { icon } from './icons.js';
 import { fmt, h, pageShell, utabs } from './screens.js';
-import { isActive, isProblem } from './workflow-runs-data.js';
+import { isActive, isProblem, workflowSummary } from './workflow-runs-data.js';
+import { moreRuns, runsFeed, shownRun } from './workflow-runs-feed.js';
 import { asTree, blankWorkflow, builderCanvas, builderClick, builderInput, canMoveStep, moveStep, nodeExists, pickerHtml, testReport, workflowTriggerText } from './workflow-builder.js';
 
 const triggers = [
@@ -274,14 +275,8 @@ function workflowList(c, tab, id) {
   const folder = tab === 'folder' && s.workflowFolders.find(row => row.id === id);
   const saved = tab === 'smart' && s.workflowLists.find(row => row.id === id);
   const deleted = tab === 'deleted';
-  const summaryById = new Map();
-  for (const run of s.runs) {
-    const summary = summaryById.get(run.workflowId) || { total: 0, active: 0, review: false };
-    summary.total++;
-    if (isActive(run)) summary.active++;
-    if (isProblem(run)) summary.review = true;
-    summaryById.set(run.workflowId, summary);
-  }
+  // Finished runs leave the document for their own table; the document keeps their counters (workflowStats).
+  const summaryById = workflowSummary(s);
   const reviewCount = s.workflows.filter(row => summaryById.get(row.id)?.review).length;
   const source = deleted ? s.deletedWorkflows : s.workflows;
   const scope = folder?.id || saved?.folderId;
@@ -341,29 +336,37 @@ function workflowList(c, tab, id) {
   });
 }
 
-function history(c, runs, mode, showWorkflow) {
-  const showSteps = mode === 'logs';
+// Which runs a history list shows: the whole sub-account, or one workflow (its "Inscrições" and "Registros" tabs).
+const historyQuery = c => editorTabs.some(([key]) => key === c.tab) && c.automationId ? { workflowId: c.automationId } : {};
+const partialNotice = '<p class="wf-sub" role="status">Mostrando só as execuções recentes: o histórico completo não respondeu.</p>';
+
+/** feed: { runs (newest first), next, partial, loaded } from ui/workflow-runs-feed.js. */
+function history(c, feed, mode, showWorkflow, more = true) {
+  const showSteps = mode === 'logs', runs = feed.runs;
   const heads = [...(showWorkflow ? ['Fluxo'] : []), 'Contato', 'Evento', 'Status', 'Inscrito em', showSteps ? 'Ações registradas' : 'Detalhes'];
-  if (!runs.length) return `<div class="wf-panel">${empty('Nenhuma inscrição registrada', '', 'clock')}</div>`;
-  return `<div class="wf-panel">${paginate(runs.slice().reverse(), listing(c).page, 15, page => table(heads, page.map(run => {
+  const notice = feed.partial ? partialNotice : '';
+  if (!runs.length) return `<div class="wf-panel">${notice}${feed.loaded ? empty('Nenhuma inscrição registrada', '', 'clock') : empty('Carregando…', '', 'clock')}</div>`;
+  const loadMore = more && feed.next ? `<div class="wf-pagination">${button('runs-more', feed.busy ? 'Carregando…' : 'Carregar mais', { disabled: feed.busy })}</div>` : '';
+  return `<div class="wf-panel">${notice}${paginate(runs, listing(c).page, 15, page => table(heads, page.map(run => {
     const contact = c.s.contacts.find(row => row.id === run.contactId);
     const workflow = c.s.workflows.find(row => row.id === run.workflowId);
     return `<tr>${showWorkflow ? `<td>${workflow ? link('builder', h(run.name), workflow.id) : h(run.name)}</td>` : ''}
       <td>${h(contact?.name || '—')}</td><td>${h(triggerLabels[run.event] || run.event)}</td>
       <td><span class="wf-status ${isProblem(run) ? 'review' : isActive(run) ? '' : 'published'}">${isProblem(run) ? 'Revisar' : h(runStatuses[run.status] || run.status || 'Concluída')}</span></td>
-      <td>${date(c, run.created)}</td><td>${button('run', showSteps ? `Ver ações (${run.results.length})` : 'Ver execução', { id: run.id, cls: 'wf-text' })}</td></tr>`;
-  })))}</div>`;
+      <td>${date(c, run.created)}</td><td>${button('run', showSteps ? `Ver ações (${run.results?.length || 0})` : 'Ver execução', { id: run.id, cls: 'wf-text' })}</td></tr>`;
+  })))}${loadMore}</div>`;
 }
 
 function overview(c) {
   const { workflows, runs } = c.s;
+  const total = [...workflowSummary(c.s).values()].reduce((sum, row) => sum + row.total, 0);
   const metrics = [
     ['Publicados', workflows.filter(row => row.active).length, 'flow'], ['Rascunhos', workflows.filter(row => !row.active).length, 'edit'],
-    ['Total de inscrições', runs.length, 'users'], ['Inscrições ativas', runs.filter(isActive).length, 'clock']
+    ['Total de inscrições', total, 'users'], ['Inscrições ativas', runs.filter(isActive).length, 'clock']
   ];
   return `<div class="wf-metrics">${metrics.map(([label, value, glyph]) =>
     `<div>${icon(glyph, 19)}<span>${label}</span><strong>${value}</strong></div>`).join('')}</div>
-    <h2>Execuções recentes</h2>${history(c, runs.slice(-10), 'logs', true)}`;
+    <h2>Execuções recentes</h2>${history(c, runsFeed(c, { limit: 10 }), 'logs', true, false)}`;
 }
 
 function recordFieldSnapshot(el) {
@@ -485,7 +488,7 @@ function editorScreen(c, tab, id) {
     <div class="wf-builder-meta">${stateBadge(live?.active)}<span class="wf-sub" data-wf-unsaved ${editor.dirty ? '' : 'hidden'}>Alterações pendentes</span>${navigation}</div></header>`;
   if (tab === 'builder') return `<div class="wf-editor wf-builder" data-wf-editor>${builderHeader}${canvas(c, editor)}</div>`;
   const inner = `${['builder', 'settings'].includes(tab) ? `<div class="wf-workflow-name">${name}</div>` : ''}
-    ${tab === 'settings' ? settings : history(c, c.s.runs.filter(run => run.workflowId === id), tab, false)}`;
+    ${tab === 'settings' ? settings : history(c, runsFeed(c, { workflowId: id }), tab, false)}`;
   const cta = `<span class="wf-sub" data-wf-unsaved ${editor.dirty ? '' : 'hidden'}>Alterações pendentes</span>${stateBadge(live?.active)}
     ${tab === 'enrollments' && live.active ? button('enroll', 'Inscrever contato', { glyph: 'plus', cls: 'primary', id }) : ''}
     ${['builder', 'settings'].includes(tab) ? button('save-draft', live?.active ? 'Salvar alterações' : 'Salvar rascunho') +
@@ -524,7 +527,7 @@ export function automationScreen(c) {
       current: activeRoute,
       items: routeTabs.map(([key, label]) => ({ value: key, label, href: `#automation/${key}` }))
     },
-    content: tab === 'overview' ? overview(c) : tab === 'logs' ? history(c, c.s.runs, 'logs', true) : workflowList(c, tab, id)
+    content: tab === 'overview' ? overview(c) : tab === 'logs' ? history(c, runsFeed(c), 'logs', true) : workflowList(c, tab, id)
   });
 }
 
@@ -1019,6 +1022,11 @@ export function installAutomation({ c, mutate, render, flash, dialog, close }) {
           show('builder');
           flash('Receita aplicada no construtor. Revise e publique quando desejar.');
         }
+      } else if (op === 'runs-more') {
+        btn.disabled = true;
+        const { before, after } = await moreRuns(c, historyQuery(c));
+        // The first page of what just arrived.
+        if (after > before) { listing(c).page = Math.floor(before / 15); render(); }
       } else if (op === 'page') {
         listing(c).page = Number(id);
         render();
@@ -1068,8 +1076,10 @@ export function installAutomation({ c, mutate, render, flash, dialog, close }) {
           contact.email ? `${contact.name} · ${contact.email}` : contact.name])];
         modal('Inscrever contato', select('contactId', 'Contato', choices), op, id, 'Inscrever');
       } else if (op === 'run') {
-        const run = find('runs', id);
-        const details = run.results.map(result => {
+        // From the list on screen (the history comes from the table), else from the document.
+        const run = shownRun(c, id) || find('runs', id);
+        if (!run) return;
+        const details = (run.results || []).map(result => {
           const separator = result.indexOf(': ');
           if (separator === -1) return h(result === 'Contact deleted.' ? 'Contato excluído.' : result);
           const type = result.slice(0, separator), outcome = result.slice(separator + 2);

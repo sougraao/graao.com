@@ -15,6 +15,7 @@ import { pranchetaFileRecord, createCanonicalTemplates, checkPranchetaSave, appl
 import { walletKeys, walletProducts, walletSummary } from './wallet-model.mjs';
 import { labCatalog, labModes } from './ui/labs-data.js';
 import { presetFlows, productionLimits } from './ui/production-data.js';
+import { runsTotal } from './ui/workflow-runs-data.js';
 import { productionFlowCommand } from './production-flows.mjs';
 import { whiteLabelHost } from './white-label.mjs';
 import { handleProblem, normalizeHandle, suggestHandle } from './ui/mention-format.js';
@@ -1135,7 +1136,7 @@ export function agencyOverview(agency, workspaces) {
       id, name, logo: logoVersion(state), status: meta.status || 'Active', created: meta.created || '', lastLogin: meta.lastLogin || '', plan: plan?.name || '', planPrice: plan?.price || 0,
       address: meta.address || '', phone: meta.phone || state.profile.phone || '', website: meta.website || '', email: state.profile.email,
       currency: state.profile.currency, contacts: m.contacts, open: m.open, openValue: m.openValue, won: m.won, wonValue: m.wonValue,
-      invoicesPaid: m.invoicesPaid, appointments: m.appointments, workflows: state.workflows.length, runs: state.runs.length, files: state.files.length, storage,
+      invoicesPaid: m.invoicesPaid, appointments: m.appointments, workflows: state.workflows.length, runs: runsTotal(state), files: state.files.length, storage,
       aiCost: usageSummary(state.ai).cost, aiLimit: Number(state.ai?.limit) || 0, aiAlertAt: Number(state.ai?.alertAt) || 0.8,
       aiEnabled: !state.ai?.disabled, aiResold: Boolean(state.wallet?.pricing?.ai), agents: (state.agents || []).length, wallet: walletSummary(state),
       labsOn: Object.keys(state.labs?.on || {}),

@@ -87,3 +87,12 @@ export function localRunsPage(s, query) {
     && (!cursor || run.created < cursor.created || (run.created === cursor.created && run.id < cursor.id)));
   return runPageOf(found.sort(newest).slice(0, limit + 1), limit);
 }
+
+/** How many runs the sub-account ever had: the archived ones (counters) plus those still in the document. */
+export const runsTotal = s => Object.values(s.workflowStats || {}).reduce((sum, stats) => sum + (stats.done || 0), 0) + (s.runs || []).length;
+
+/** Adds the next page to what is on screen. A run can leave the document for the table between two pages: it is shown once. */
+export function appendRunPage(shown, page) {
+  const seen = new Set(shown.map(run => run.id));
+  return [...shown, ...page.filter(run => !seen.has(run.id))];
+}
