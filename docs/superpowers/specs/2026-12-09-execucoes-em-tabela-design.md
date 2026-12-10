@@ -4,10 +4,8 @@ Data: 2026-12-09 · Estado: aguardando aprovação
 
 ## Por quê
 
-Cada subconta é uma linha JSONB em `go_workspaces`, e cada gravação regrava a linha inteira. Medido em produção em 9/12/2026 (19 subcontas):
+Cada subconta é uma linha JSONB em `go_workspaces`, e cada gravação regrava a linha inteira. Medido em produção: o documento das maiores subcontas é dominado pelas execuções.
 
-- maior documento: 363 kB; média: 135 kB;
-- `runs` (execuções dos workflows) ocupa 138 a 170 kB nas maiores, mais que contatos (21 a 24 kB) e mensagens (31 a 71 kB) juntos;
 - o motor guarda até 20.000 execuções por subconta (`workflow-engine.mjs`, `enroll`). No ritmo de uso, isso vira vários MB por documento, e toda gravação de qualquer módulo paga esse peso.
 
 Execuções terminadas são histórico: depois de concluídas, não mudam mais (exceto quando o contato é excluído ou mesclado). É o mesmo caso do rastreamento externo, da auditoria e do livro da cobrança, que já saíram do documento.
@@ -41,7 +39,7 @@ Também prepara o grupo de automações (teste passo a passo, saúde dos fluxos)
 2. Contatos e mensagens primeiro. Mexe em 88 arquivos (241 pontos do código) para um ganho pequeno hoje; fica para quando o CRM precisar de busca.
 3. Tudo de uma vez (execuções, mídias, contatos, mensagens). PR grande e arriscado, sem benefício que justifique agora.
 
-Escolha do Junior em 9/12/2026: caminho 1.
+Escolha do dono do produto: caminho 1.
 
 ## Design
 
@@ -146,7 +144,7 @@ Cada passo com autorização:
 2. Rodar de novo `supabase/provision-storage.sql` com o hash da chave do servidor.
 3. Publicar o app. As execuções saem dos documentos nas gravações seguintes.
 4. Rodar `node --env-file=.env.local scripts/runs-drain.mjs` (simulação) e, conferido, com `--apply`.
-5. Conferir o tamanho dos documentos com a mesma consulta de 9/12/2026.
+5. Medir `pg_column_size(state)` de cada linha de `go_workspaces`, antes do passo 3 e depois do passo 4.
 
 Sem os passos 1 e 2, o app publicado continua funcionando como hoje.
 

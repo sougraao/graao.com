@@ -58,7 +58,9 @@ As execuções terminadas dos workflows ficam na tabela `go_workflow_runs`; o do
 2. Rodar de novo `supabase/provision-storage.sql` com o hash da chave do servidor (só depois do passo 1).
 3. Publicar o app. As execuções saem dos documentos nas gravações seguintes.
 4. `node --env-file=.env.local scripts/runs-drain.mjs` (simulação, não grava) e, conferido, o mesmo com `--apply`. Pode rodar de novo sem duplicar.
-5. Conferir o tamanho dos documentos com a mesma consulta de 9/12/2026.
+5. Medir `pg_column_size(state)` de cada linha de `go_workspaces`, antes do passo 3 e depois do passo 4.
+
+Mudança de comportamento: se "permitir reentrada" for desligado depois, os contatos cujas execuções já foram para a tabela podem entrar de novo no fluxo (a lista `workflowEntered` só guarda quem foi arquivado com a reentrada já desligada).
 
 ## Visão da agência
 
