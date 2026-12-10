@@ -251,8 +251,6 @@ const date = (c, value) => h(fmt(value, c.s.profile.timezone, true));
 const stateBadge = active => `<span class="wf-status ${active ? 'published' : ''}">${active ? 'Publicado' : 'Rascunho'}</span>`;
 const empty = (title, label = '', glyph = 'flow') =>
   `<div class="wf-empty">${icon(glyph, 24)}<strong>${title}</strong>${label ? `<p>${label}</p>` : ''}</div>`;
-const problem = run => run.status === 'Failed' || run.results?.some(result => /: (no linked contact|sem contato|erro: .*|campo removido|campo inválido)$/.test(result));
-const pending = run => ['Running', 'Waiting'].includes(run.status);
 const routeTabs = [['workflows', 'Fluxos de trabalho'], ['overview', 'Visão geral'], ['logs', 'Histórico de execuções']];
 const editorTabs = [['builder', 'Construtor'], ['settings', 'Configurações'], ['enrollments', 'Inscrições'], ['logs', 'Registros de execução']];
 const filterText = value => String(value || '').normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
@@ -361,7 +359,7 @@ function overview(c) {
   const { workflows, runs } = c.s;
   const metrics = [
     ['Publicados', workflows.filter(row => row.active).length, 'flow'], ['Rascunhos', workflows.filter(row => !row.active).length, 'edit'],
-    ['Total de inscrições', runs.length, 'users'], ['Inscrições ativas', runs.filter(pending).length, 'clock']
+    ['Total de inscrições', runs.length, 'users'], ['Inscrições ativas', runs.filter(isActive).length, 'clock']
   ];
   return `<div class="wf-metrics">${metrics.map(([label, value, glyph]) =>
     `<div>${icon(glyph, 19)}<span>${label}</span><strong>${value}</strong></div>`).join('')}</div>

@@ -96,3 +96,15 @@ test('localRunsPage pages newest first and filters by workflow, contact and stat
   const mixed = { runs: [run('a', 'Running', 'w1', 'c1'), run('b', 'Waiting', 'w1', 'c1'), run('c', 'Completed', 'w1', 'c1')] };
   assert.equal(localRunsPage(mixed, { status: 'active' }).runs.length, 2);
 });
+
+test('runs without a valid created date do not break paging or archiving', () => {
+  const s = { runs: [run('a', 'Completed', 'w1', 'c1', { created: undefined }), run('b', 'Completed', 'w1', 'c2', { created: 'lixo' }), run('c', 'Completed', 'w1', 'c3')], workflows: [] };
+  const first = localRunsPage(s, { limit: 2 });
+  assert.equal(first.runs[0].id, 'c');
+  assert.match(first.next, /^\d{4}-\d\d-\d\dT[\d:.]+Z_/);
+  const second = localRunsPage(s, { limit: 2, before: first.next });
+  assert.equal(first.runs.length + second.runs.length, 3);
+  archive(s, [...s.runs]);
+  assert.equal(s.workflowStats.w1.done, 3);
+  assert.equal(s.workflowStats.w1.lastAt, new Date(T0).toISOString());
+});

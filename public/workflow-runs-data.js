@@ -10,10 +10,11 @@ export const isActive = run => ['Running', 'Waiting'].includes(run.status);
 export const isProblem = run => run.status === 'Failed' || Boolean(run.results?.some(result => /: (no linked contact|sem contato|erro: .*|campo removido|campo inválido)$/.test(result)));
 
 /** The run as it is stored in a table: without the graph copy, and with a valid date. */
+const isoOf = value => { const at = Date.parse(value); return new Date(Number.isFinite(at) ? at : Date.now()).toISOString(); };
+const validDate = value => Number.isFinite(Date.parse(value)) ? new Date(Date.parse(value)).toISOString() : '';
 export function storedRun(run) {
   const { graph, ...rest } = run;
-  const at = Date.parse(rest.created);
-  return { ...rest, created: new Date(Number.isFinite(at) ? at : Date.now()).toISOString() };
+  return { ...rest, created: isoOf(rest.created) };
 }
 
 const fail = (message, status, code) => { throw Object.assign(new Error(message), { status, code }); };
@@ -46,7 +47,8 @@ export function archive(s, rows) {
     const stats = s.workflowStats[run.workflowId] ??= { done: 0, problems: 0, lastAt: '' };
     stats.done++;
     if (isProblem(run)) stats.problems++;
-    if (run.created && run.created > stats.lastAt) stats.lastAt = run.created;
+    const at = validDate(run.created);
+    if (at > stats.lastAt) stats.lastAt = at;
     const flow = (s.workflows || []).find(row => row.id === run.workflowId);
     if (flow?.allowReentry === false && run.contactId) {
       const entered = s.workflowEntered[run.workflowId] ??= [];
@@ -80,7 +82,8 @@ const newest = (a, b) => b.created.localeCompare(a.created) || (a.id < b.id ? 1 
 const matchStatus = (run, status) => !status || (status === 'active' ? isActive(run) : status === 'problem' ? isProblem(run) : run.status === status);
 export function localRunsPage(s, query) {
   const { workflowId, contactId, status, cursor, limit } = runPageOptions(query);
-  const found = (s.runs || []).filter(run => (!workflowId || run.workflowId === workflowId) && (!contactId || run.contactId === contactId) && matchStatus(run, status)
+  // A date that is missing or invalid sorts as the oldest, the same on every page, and the cursor stays parseable.
+  const found = (s.runs || []).map(run => ({ ...run, created: validDate(run.created) || '1970-01-01T00:00:00.000Z' })).filter(run => (!workflowId || run.workflowId === workflowId) && (!contactId || run.contactId === contactId) && matchStatus(run, status)
     && (!cursor || run.created < cursor.created || (run.created === cursor.created && run.id < cursor.id)));
   return runPageOf(found.sort(newest).slice(0, limit + 1), limit);
 }
