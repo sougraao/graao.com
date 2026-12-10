@@ -2,7 +2,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { billingPage, choosePlanView, fitText, pickPlan, planBanner, planChoices, planLock, planLockCard, planWaitView } from '../ui/agency-plan.js';
+import { billingPage, choosePlanView, fitText, pickPlan, planBanner, planChoices, planLock, planLockCard, planWaitView, trialCounter } from '../ui/agency-plan.js';
+import { topbar } from '../ui/topbar.js';
 import { desktopPage } from '../ui/agency-desktop.js';
 import { planNeeds } from '../ui/agency-data.js';
 import { gateView } from '../ui/verify.js';
@@ -179,4 +180,24 @@ test('App desktop: Despublicar no app no ar; fora do ar, a data e Publicar de no
   const fresh = page({ ...base, status: 'draft', version: 0 });
   assert.match(fresh, /Rascunho<\/span>/);
   assert.match(fresh, /Publicar o app/);
+});
+
+test('O contador do teste fica no topo durante todo o teste e leva a Plano e cobrança', () => {
+  const trial = days => ({ status: 'Trial', daysLeft: days, trialEndsAt: '2026-12-18T13:36:00.000Z' });
+  const eight = trialCounter(trial(8));
+  assert.match(eight, /href="#agency\/settings\/billing"/);
+  assert.match(eight, /<span>Teste · 8 dias<\/span>/);
+  assert.match(eight, /data-tip="Seu teste grátis vai até 18\/12"/);
+  assert.doesNotMatch(eight, /is-ending/, 'longe do fim, discreto');
+  assert.match(trialCounter(trial(3)), /class="top-trial is-ending"/, 'nos 3 últimos dias, em destaque');
+  assert.match(trialCounter(trial(1)), /Teste · 1 dia</);
+  assert.match(trialCounter(trial(0)), /Teste · acaba hoje</);
+  for (const billing of [null, { status: 'Active', daysLeft: null }, { status: 'Exempt', daysLeft: null }, { status: 'Courtesy', daysLeft: 5 }, { status: 'Trial', daysLeft: null }]) {
+    assert.equal(trialCounter(billing), '', String(billing?.status));
+  }
+  // A barra do topo mostra o que vier em `lead` antes das ferramentas; o painel da agência só manda o contador a quem vê as configurações.
+  const bar = topbar({ crumbs: [{ label: 'Agência' }], lead: eight, tools: [] });
+  assert.ok(bar.indexOf('top-trial') < bar.indexOf('tool-group'));
+  const agency = readFileSync(new URL('../ui/agency.js', import.meta.url), 'utf8');
+  assert.ok(agency.includes("lead: A.data.access?.settings ? trialCounter(A.data.billing) : ''"));
 });

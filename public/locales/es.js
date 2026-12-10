@@ -10276,6 +10276,7 @@ export default {
   "Escolher plano": "Elegir plan",
   "Escolha o plano e cadastre o cartão para continuar usando.": "Elige el plan y registra la tarjeta para seguir usando graao.",
   "Seu teste acaba hoje": "Tu prueba termina hoy",
+  "Teste · acaba hoje": "Prueba · termina hoy",
   "Seu teste acaba amanhã": "Tu prueba termina mañana",
   "Assinatura mantida.": "Suscripción mantenida.",
   "Cartão cadastrado. O plano está ativo.": "Tarjeta registrada. El plan está activo.",

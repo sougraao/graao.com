@@ -30,7 +30,7 @@ import { apiScopes,
 import { setupArt } from './setup-art.js';
 import { finishGhlImport, GHL_RUNNING, ghlImportBody, ghlImportState } from './ghl-import-view.js';
 import { agencyMatches, platformAgencies, platformPage, platformBanner } from './platform.js';
-import { billingPage, brl, dayMonth, planBanner, planLock, planLockCard, PLAN_WAIT_MS, priceOf } from './agency-plan.js';
+import { billingPage, brl, dayMonth, planBanner, planLock, planLockCard, PLAN_WAIT_MS, priceOf, trialCounter } from './agency-plan.js';
 import { ask } from './ask.js';
 import { flowsPage, leaveFlows, myDemandsPage } from './production-agency.js';
 
@@ -277,6 +277,8 @@ export function startAgency(env) {
         { label: currentPageLabel }
       ],
       search: 'data-act="search"',
+      // Dias de teste que faltam, para quem pode escolher o plano.
+      lead: A.data.access?.settings ? trialCounter(A.data.billing) : '',
       tools: [
         { icon: 'bell', label: tr('Notificações'), attr: 'data-act="notifications"' }
       ],
