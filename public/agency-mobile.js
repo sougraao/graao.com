@@ -114,15 +114,17 @@ export function createMobileCreator({ getApp, agencyId, origin, head, act, flash
     ${draft.custom.length < MAX_LINKS ? `<button type="button" class="secondary" data-mc="link-add">${i('plus', 15)}${t('Adicionar link')}</button>` : `<p class="dim">${t('Limite de cinco links.')}</p>`}`;
   const drawPublish = () => {
     const published = app().status === 'published';
-    return `${published ? `<div class="mc-link"><code>${h(link())}</code><span class="inline-gap"><button type="button" class="secondary" data-mc="copy">${i('copy', 15)}${t('Copiar link')}</button><a class="secondary" href="${h(link())}" target="_blank" rel="noopener">${i('external', 15)}${t('Abrir')}</a></span></div>`
-      : `<div class="mc-empty"><span>${i('send', 20)}</span><b>${t('O app ainda não está no ar')}</b><p class="dim">${t('Publique para receber o link de instalação e enviar à equipe dos seus clientes.')}</p><button type="button" class="primary" data-mc="publish">${i('send', 16)}${t('Publicar app')}</button></div>`}
+    const off = !published && app().version > 0;
+    return `${published ? `<div class="mc-link"><code>${h(link())}</code><span class="inline-gap"><button type="button" class="secondary" data-mc="copy">${i('copy', 15)}${t('Copiar link')}</button><a class="secondary" href="${h(link())}" target="_blank" rel="noopener">${i('external', 15)}${t('Abrir')}</a></span></div>
+      <button type="button" class="secondary mc-unpublish" data-mc="unpublish">${i('stop', 15)}${t('Despublicar')}</button>`
+      : `<div class="mc-empty"><span>${i('send', 20)}</span><b>${t(off ? 'O app está fora do ar' : 'O app ainda não está no ar')}</b><p class="dim">${t(off ? 'Você despublicou o app. Publique de novo para o link de instalação voltar a funcionar.' : 'Publique para receber o link de instalação e enviar à equipe dos seus clientes.')}</p><button type="button" class="primary" data-mc="publish">${i('send', 16)}${t(off ? 'Publicar de novo' : 'Publicar app')}</button></div>`}
       <p class="dim">${t('Incluso no plano da agência. O app é instalável no Android e no iPhone por esse link e abre a plataforma com a sua marca, os módulos que você escolheu e notificações.')}</p>`;
   };
 
   // ---- Columns
   const drawSide = () => {
     const status = sectionStatus(app(), draft), published = app().status === 'published';
-    return `<div class="mc-id"><span class="mc-tile">${draft.icon ? `<img src="${h(draft.icon)}" alt="">` : h((draft.appName.trim()[0] || 'A').toUpperCase())}</span><div><strong>${h(draft.appName.trim() || tr('Sem nome'))}</strong><small>${published ? `${t('Publicado')} · ${t('versão')} ${h(app().version)}` : t('Rascunho')}</small></div></div>
+    return `<div class="mc-id"><span class="mc-tile">${draft.icon ? `<img src="${h(draft.icon)}" alt="">` : h((draft.appName.trim()[0] || 'A').toUpperCase())}</span><div><strong>${h(draft.appName.trim() || tr('Sem nome'))}</strong><small>${published ? `${t('Publicado')} · ${t('versão')} ${h(app().version)}` : t(app().version ? 'Fora do ar' : 'Rascunho')}</small></div></div>
       <nav class="mc-nav" aria-label="${t('Partes do app')}">${sections.map(([key, label, icn]) => `<button type="button" data-mc="section" data-key="${key}"${section === key ? ' aria-current="true"' : ''}>${i(icn, 17)}<span>${t(label)}</span><small class="${status[key][1] === true ? 'ok' : status[key][1] === false ? 'miss' : ''}">${status[key][1] === true && key !== 'modules' ? `${i('check', 12)}<span class="mc-sr">${t(status[key][0])}</span>` : t(status[key][0])}</small></button>`).join('')}</nav>`;
   };
   const drawPreview = () => {
@@ -140,7 +142,7 @@ export function createMobileCreator({ getApp, agencyId, origin, head, act, flash
   function page() {
     if (!draft) start();
     const published = app().status === 'published';
-    return `<div class="page mc" data-mobile-creator>${head('Aplicativo móvel', 'O app com a sua marca que a equipe dos seus clientes instala no celular.', `<button type="button" class="primary" data-mc="publish">${i('send', 16)}${t(published ? 'Publicar nova versão' : 'Publicar app')}</button>`)}
+    return `<div class="page mc" data-mobile-creator>${head('Aplicativo móvel', 'O app com a sua marca que a equipe dos seus clientes instala no celular.', `<button type="button" class="primary" data-mc="publish">${i('send', 16)}${t(published ? 'Publicar nova versão' : app().version ? 'Publicar de novo' : 'Publicar app')}</button>`)}
       <div class="mc-grid"><aside class="surface mc-side" data-mc-side>${drawSide()}</aside>
       <form class="surface settings-form set-form mc-form" novalidate>
         ${sec('identity', 'Identidade', 'O nome, o ícone e as cores que aparecem no app inteiro.', `<label>${t('Nome do app')}<input name="appName" required maxlength="40" value="${h(draft.appName)}"></label><div data-mc-part="icon">${drawPicture('icon')}</div><div data-mc-part="themes" class="mc-part">${drawThemes()}</div>`)}
@@ -208,6 +210,13 @@ export function createMobileCreator({ getApp, agencyId, origin, head, act, flash
     start(); section = 'publish';
     rerender();
     flash(tr('App publicado. Envie o link de instalação para a equipe.'));
+  }
+  async function unpublish() {
+    if (!await ask(tr('Despublicar o app de celular?'), { text: tr('O link de instalação para de funcionar e o app instalado não abre mais. O que você configurou fica guardado para publicar de novo.'), ok: tr('Despublicar'), cancel: tr('Manter no ar') })) return;
+    await act('mobile-app-unpublish');
+    start(); section = 'publish';
+    rerender();
+    flash(tr('App despublicado. Publique de novo quando quiser.'));
   }
   const guarded = async work => {
     if (busy) return;
@@ -288,6 +297,7 @@ export function createMobileCreator({ getApp, agencyId, origin, head, act, flash
     else if (mc === 'copy') await navigator.clipboard.writeText(link()).then(() => flash(tr('Link copiado.')), () => flash(tr('Selecione o link e copie.'), true));
     else if (mc === 'discard') { start(); rerender(); }
     else if (mc === 'publish') await guarded(publish);
+    else if (mc === 'unpublish') await guarded(unpublish);
   }
 
   function mount(el) {

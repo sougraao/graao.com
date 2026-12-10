@@ -218,3 +218,21 @@ test('API: o Starter faz 60 chamadas por minuto; a 61ª recebe 429', async t => 
   assert.equal(over.body.code, 'RATE_LIMIT');
   assert.ok(over.body.retryAfter > 0 && over.body.retryAfter <= 60);
 });
+
+test('Despublicar os apps nunca é travado e devolve o Starter às escolhas de quem já publicou', async t => {
+  const s = await boot(t, paid('Growth'));
+  const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+  assert.equal((await s.action('desktop-app', { icon: PNG })).status, 200);
+  assert.equal((await s.action('desktop-app-publish')).status, 200);
+  assert.equal((await s.action('mobile-app-icon', { icon: PNG })).status, 200);
+  assert.equal((await s.action('mobile-app-publish')).status, 200);
+  assert.deepEqual((await s.call('/api/billing/agency')).body.fit.Starter, ['desktop', 'mobile']);
+  // Mesmo num plano que não tem os apps, tirar do ar é aceito.
+  await s.set({ plan: 'Starter' });
+  for (const type of ['desktop-app-unpublish', 'mobile-app-unpublish']) {
+    assert.equal(planCommand({}, { type }), '', type);
+    const r = await s.action(type);
+    assert.equal(r.status, 200, `${type} ${JSON.stringify(r.body)}`);
+  }
+  assert.deepEqual((await s.call('/api/billing/agency')).body.fit.Starter, []);
+});

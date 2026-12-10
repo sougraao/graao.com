@@ -33,19 +33,20 @@ const picture = (value, label, limit, { png = false } = {}) => {
 };
 
 export const desktopDefaults = () => ({ appName: 'Minha agência', title: 'Todas as ferramentas de vendas e marketing em um só lugar', subtitle: 'Entre para acessar seus clientes, conversas e automações.',
-  theme: { preset: 'graao', ...desktopPresets[0] }, icon: '', icon512: '', icon192: '', logo: '', background: '', illustration: '', domain: '', status: 'draft', version: 0, publishedAt: '' });
+  theme: { preset: 'graao', ...desktopPresets[0] }, icon: '', icon512: '', icon192: '', logo: '', background: '', illustration: '', domain: '', status: 'draft', version: 0, publishedAt: '', unpublishedAt: '' });
 
 /** Fills the fields older agencies do not have (they only had name, color and domain). */
 export function desktopOf(state) {
   const base = desktopDefaults(), prior = state.desktopApp || {};
   state.desktopApp = { ...base, ...prior, theme: { ...base.theme, ...(prior.theme || {}), ...(prior.primary && !prior.theme ? { button: prior.primary } : {}) } };
-  // Um rascunho ainda no padrão antigo (Rosa Graao) passa para o padrão novo; app publicado fica como está.
-  const app = state.desktopApp;
+  // Um rascunho ainda no padrão antigo (Rosa Graao) passa para o padrão novo; app publicado fica como está, e também
+  // o que já foi publicado e saiu do ar (tem versão).
+  const app = state.desktopApp, fresh = app.status !== 'published' && !app.version;
   // O nome padrão antigo era em inglês; um rascunho que ninguém renomeou passa para o português.
-  if (app.status !== 'published' && app.appName === 'My Agency') app.appName = base.appName;
+  if (fresh && app.appName === 'My Agency') app.appName = base.appName;
   const rosaAntigo = app.theme.preset === 'rosa' && app.theme.button === '#b71889' && app.theme.background === '#fff5fa';
   const laranjaQuente = app.theme.preset === 'graao' && app.theme.background === '#100d0a';
-  if (app.status !== 'published' && (rosaAntigo || laranjaQuente)) app.theme = { ...base.theme };
+  if (fresh && (rosaAntigo || laranjaQuente)) app.theme = { ...base.theme };
   return app;
 }
 
@@ -69,7 +70,18 @@ export function saveDesktop(state, d) {
 export function publishDesktop(state) {
   const app = desktopOf(state);
   if (!app.icon) fail('Envie o ícone do app (1024 × 1024) antes de publicar.');
-  Object.assign(app, { status: 'published', version: (app.version || 0) + 1, publishedAt: new Date().toISOString() });
+  Object.assign(app, { status: 'published', version: (app.version || 0) + 1, publishedAt: new Date().toISOString(), unpublishedAt: '' });
+  return app;
+}
+
+/**
+ * 'desktop-app-unpublish': tira o app do ar. O link de instalação e o app instalado deixam de abrir; o que foi
+ * configurado fica, e a próxima publicação sobe a versão. Nunca é travado pelo plano (desligar sempre pode).
+ */
+export function unpublishDesktop(state) {
+  const app = desktopOf(state);
+  if (app.status !== 'published') fail('O app desktop não está publicado.', 409);
+  Object.assign(app, { status: 'draft', unpublishedAt: new Date().toISOString() });
   return app;
 }
 

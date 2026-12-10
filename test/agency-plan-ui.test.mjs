@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { billingPage, choosePlanView, fitText, pickPlan, planBanner, planChoices, planLock, planLockCard, planWaitView } from '../ui/agency-plan.js';
+import { desktopPage } from '../ui/agency-desktop.js';
 import { planNeeds } from '../ui/agency-data.js';
 import { gateView } from '../ui/verify.js';
 
@@ -153,7 +154,29 @@ test('A tela da agência troca os botões de criar e ligar pelo selo quando o pl
   assert.match(agency, /locked\('saas', btn\('Ativar o modo SaaS'/);
   assert.ok(agency.includes("planLockCard('rebilling', needsPlan('rebilling'))"), 'revenda com margem');
   assert.ok(agency.includes('const card = planLockCard(feature, needsPlan(feature))'), 'páginas dos apps');
-  for (const feature of ['desktop', 'mobile']) assert.ok(agency.includes(`lockedPage('${feature}', `), feature);
+  for (const [feature, app] of [['desktop', 'desktopApp'], ['mobile', 'mobileApp']]) assert.ok(agency.includes(`appLocked(D().${app}, '${feature}', `), feature);
+  // App ainda publicado num plano sem apps: a página fica aberta para despublicar.
+  assert.ok(agency.includes("app?.status === 'published' ? '' : lockedPage(...args)"), 'app publicado não é trocado pelo selo');
   // A trava só aparece quando o servidor aplica os limites (linha de confirmação ligada).
   assert.match(agency, /A\.data\.features\?\.planLimits/);
+});
+
+test('Não cabe por app publicado manda despublicar; com outras causas, pausar, desligar ou despublicar', () => {
+  assert.equal(fitText(['desktop', 'mobile']), 'Não cabe: a agência tem o app desktop publicado e o app de celular publicado. Despublique os apps antes de escolher este plano.');
+  assert.equal(fitText(['mobile']), 'Não cabe: a agência tem o app de celular publicado. Despublique o app antes de escolher este plano.');
+  assert.equal(fitText(['subaccounts:2', 'desktop']), 'Não cabe: a agência tem 2 subcontas ativas a mais e o app desktop publicado. Pause, desligue ou despublique antes de escolher este plano.');
+});
+
+test('App desktop: Despublicar no app no ar; fora do ar, a data e Publicar de novo; rascunho novo como antes', () => {
+  const base = { appName: 'Norte', title: 'T', subtitle: 'S', icon: '/x.png' };
+  const page = desktopApp => desktopPage({ company: { domain: '' }, desktopApp }, 'https://www.graao.com', 'agency-x');
+  const live = page({ ...base, status: 'published', version: 2, publishedAt: '2026-12-01T12:00:00.000Z' });
+  assert.match(live, /data-ag="desktop-unpublish"/);
+  const off = page({ ...base, status: 'draft', version: 2, publishedAt: '2026-12-01T12:00:00.000Z', unpublishedAt: '2026-12-09T12:00:00.000Z' });
+  assert.match(off, /Fora do ar<\/span> Despublicado em /);
+  assert.match(off, /Publicar de novo/);
+  assert.doesNotMatch(off, /desktop-unpublish/);
+  const fresh = page({ ...base, status: 'draft', version: 0 });
+  assert.match(fresh, /Rascunho<\/span>/);
+  assert.match(fresh, /Publicar o app/);
 });
