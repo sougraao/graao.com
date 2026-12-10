@@ -28,7 +28,7 @@ grant select, insert, update, delete on table public.go_workflow_runs to service
 create function public.go_workflow_runs_contact(p_workspace text, p_from text, p_to text) returns void
 language sql security invoker set search_path = '' as $$
   update public.go_workflow_runs set contact_id = p_to, data = jsonb_set(data, '{contactId}', to_jsonb(p_to))
-  where workspace = p_workspace and contact_id = p_from;
+  where workspace = p_workspace and p_from <> '' and contact_id = p_from;
 $$;
 
 revoke all on function public.go_workflow_runs_contact(text, text, text) from public, anon, authenticated;

@@ -79,7 +79,7 @@ export function workflowSummary(s) {
 
 // ---- The same answers as the table, from the runs still in the document ----------------------------
 const newest = (a, b) => b.created.localeCompare(a.created) || (a.id < b.id ? 1 : -1);
-const matchStatus = (run, status) => !status || (status === 'active' ? isActive(run) : status === 'problem' ? isProblem(run) : run.status === status);
+export const matchStatus = (run, status) => !status || (status === 'active' ? isActive(run) : status === 'problem' ? isProblem(run) : run.status === status);
 export function localRunsPage(s, query) {
   const { workflowId, contactId, status, cursor, limit } = runPageOptions(query);
   // A date that is missing or invalid sorts as the oldest, the same on every page, and the cursor stays parseable.

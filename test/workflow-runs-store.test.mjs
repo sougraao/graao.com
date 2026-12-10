@@ -147,3 +147,16 @@ test('copyWorkflowRuns copies every row to another store and says how many', asy
   source.close?.();
   rmSync(dir, { recursive: true, force: true });
 });
+
+test("contact with an empty 'from', or 'from' equal to 'to', changes nothing (SQLite) and calls nothing (Supabase)", async () => {
+  const { runs } = createSqliteStore(':memory:');
+  await runs.append('demo', [run(1), run(2, { contactId: '' })]);
+  await runs.contact('demo', '', 'c9');
+  await runs.contact('demo', 'c1', 'c1');
+  assert.deepEqual((await runs.page('demo')).runs.map(r => [r.id, r.contactId]), [[run(2).id, ''], [run(1).id, 'c1']], 'contactless runs are not stamped');
+  let calls = 0;
+  const remote = supabase(async () => { calls++; return new Response(null, { status: 204 }); }).runs;
+  await remote.contact('demo', '', 'c9');
+  await remote.contact('demo', 'c1', 'c1');
+  assert.equal(calls, 0);
+});

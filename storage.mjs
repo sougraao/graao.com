@@ -122,7 +122,8 @@ function sqliteRuns(db) {
       const { workflowId, contactId, status, cursor, limit } = runPageOptions(query);
       return runPageOf(page.all(workspace, workflowId, contactId, status, cursor?.created || '', cursor?.id || '', limit + 1).map(row => JSON.parse(String(row.data))), limit);
     },
-    async contact(workspace, from, to) { contact.run(workspace, from, to); },
+    // An empty `from` would stamp every contactless run; `from === to` changes nothing.
+    async contact(workspace, from, to) { if (from && from !== to) contact.run(workspace, from, to); },
     async prune(before) { prune.run(before); },
     async removeWorkspace(workspace) { dropWorkspace.run(workspace); }
   };
@@ -437,6 +438,7 @@ export function createSupabaseStore({ projectUrl, publishableKey, storageKey, re
       return runPageOf((await response.json()).map(row => row.data), limit);
     },
     async contact(workspace, from, to) {
+      if (!from || from === to) return;
       await finishedRuns('rpc/go_workflow_runs_contact', {}, { method: 'POST', body: { p_workspace: workspace, p_from: from, p_to: to } });
     },
     async prune(before) {

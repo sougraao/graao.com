@@ -107,6 +107,7 @@ import { adsConfigured, changeMetaAudience, freshAdsSecret, sendMetaEvents, send
 import { expiredOrders } from './store-model.mjs';
 import { hasPixels, injectPixels, widenCsp } from './tracking.mjs';
 import { createTrackingLog } from './tracking-events.mjs';
+import { createRunLog } from './workflow-runs.mjs';
 import { scopedReads } from './read-scope.mjs';
 import { createLedgerFlush, isAgencyRow, watchLedger } from './ledger-flush.mjs';
 import { createProductionFlush, watchProduction } from './production-flush.mjs';
@@ -1609,6 +1610,7 @@ export function makeServer({
   };
   const signHits = new Map(), testHits = new Map(), trackingHits = new Map();
   const trackingLog = createTrackingLog({ store });
+  const runLog = createRunLog({ store });
   // Tracking events: up to 300 per connection every 10 minutes.
   const allowTracking = ip => {
     const at = Date.now(), hit = trackingHits.get(ip);
@@ -2357,6 +2359,8 @@ export function makeServer({
     await pollConnectors(workspace, state, at).catch(e => console.error(`Conectores (${workspace}): ${e.message}`));
     const result = (await change(workspace, { type: 'workflow-tick', data: { at: new Date(at).toISOString() } })).id;
     await flushWorkflows(workspace);
+    // Finished runs go to their table; an error leaves them in the document for the next minute.
+    await runLog.drain(workspace, await store.load(workspace)).catch(e => console.error(`Execuções (${workspace}): ${e.message}`));
     return result;
   }
   // Recurring invoices: every minute, issue what is due today and deliver the e-mails with the payment links.
@@ -2552,6 +2556,7 @@ export function makeServer({
       try { await purgeTrash(id, at); } catch (e) { console.error(`Lixeira de subcontas (${id}): ${e.message}`); }
     }
     await trackingLog.sweep(at);
+    await runLog.sweep(at);
     await auditLog.sweep(at);
     if (skipped.length) console.warn(`Cron: ${skipped.length} de ${spaces.length} workspaces ficaram para o próximo minuto.`);
     return total;
