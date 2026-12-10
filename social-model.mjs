@@ -1,7 +1,7 @@
 // Social Planner records of a sub-account: connected accounts (public part only; tokens live in the
 // separate `social-<workspace>` row handled by social-providers.mjs), posts, categories with an
 // evergreen queue, hashtag groups and RSS feeds. model.mjs routes `social-*` commands and saves here.
-import { dateKey, minutes, network, networks, nextOccurrence, postIssues, postStatuses, postTypes, queuePick, tiktokPrivacy, queuePool, weekdayOf, weekdays, zonedIso, zonedParts } from './ui/social-data.js';
+import { dateKey, minutes, network, networks, nextOccurrence, postData, postIssues, postStatuses, postTypes, queuePick, tiktokPrivacy, queuePool, weekdayOf, weekdays, zonedIso, zonedParts } from './ui/social-data.js';
 export { queueNext, queuePool } from './ui/social-data.js';
 
 export const socialCollections = ['socialAccounts', 'socialPosts', 'socialCategories', 'socialHashtags', 'socialFeeds', 'socialImports', 'socialWebhooks', 'socialCompetitors'];
@@ -204,10 +204,9 @@ export function reviewSocialCsv(s, d) {
   });
 }
 
-/** Os campos atuais do post, no formato que `social-post` recebe. */
-export const postData = post => ({ type: post.type, summary: post.summary, overrides: post.overrides, accountIds: post.accountIds, media: post.media, link: post.link,
-  firstComment: post.firstComment, location: post.location, userTags: post.userTags, tiktok: post.tiktok, categoryId: post.categoryId, tags: post.tags,
-  needsApproval: post.needsApproval, scheduleDate: post.scheduleDate });
+// Os campos atuais do post, no formato que `social-post` recebe: mora em ui/social-data.js porque o Calendário
+// (no navegador) também monta o comando.
+export { postData };
 
 /**
  * Muda a data de um post pelo mesmo caminho do editor: o rascunho continua rascunho; o resto é validado de novo.
