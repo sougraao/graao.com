@@ -62,6 +62,15 @@ test('the route with the table failing (500) answers the document with partial: 
   } finally { console.error = originalError; }
 });
 
+test('an empty, absent or huge limit is clamped to a page', async t => {
+  const { get } = await serve(t, { table: ['a', 'b', 'c'].map(id => run(id, 'Completed')) });
+  for (const q of ['', '&limit=', '&limit=0', '&limit=abc', '&limit=999999']) {
+    const page = await get(`/api/workflows/runs?workspace=demo${q}`);
+    assert.equal(page.status, 200, q);
+    assert.deepEqual(ids(page.body.runs), ['c', 'b', 'a'], q);
+  }
+});
+
 test('a bad cursor answers 400 with code BAD_CURSOR and requestId', async t => {
   const { get } = await serve(t);
   const page = await get('/api/workflows/runs?workspace=demo&before=lixo');

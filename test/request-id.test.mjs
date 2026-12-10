@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { request } from 'node:http';
 import { makeServer } from '../server.mjs';
+import { requestIdOf } from '../request-id.mjs';
 import { createSqliteStore } from '../storage.mjs';
 
 async function serve(t) {
@@ -23,13 +24,21 @@ test('every response carries X-Request-Id; x-vercel-id is reused', async t => {
     const r = await get(path);
     assert.match(r.headers['x-request-id'], /^[0-9a-f]{12}$/, path);
   }
-  const other = await get('/api/versao');
-  assert.notEqual(other.headers['x-request-id'], (await get('/api/versao')).headers['x-request-id'], 'a new code each time');
-  const reused = await get('/api/versao', { 'x-vercel-id': 'gru1::abcde-1234' });
-  assert.equal(reused.headers['x-request-id'], 'gru1::abcde-1234');
-  const failed = await get('/nao-existe', { 'x-vercel-id': 'gru1::falha-1' });
+  const first = await get('/api/versao'), second = await get('/api/versao');
+  assert.notEqual(first.headers['x-request-id'], second.headers['x-request-id'], 'each request gets its own code');
+  const failed = await get('/nao-existe');
   assert.equal(failed.status, 404);
-  assert.equal(JSON.parse(failed.body).requestId, 'gru1::falha-1');
+  assert.equal(JSON.parse(failed.body).requestId, failed.headers['x-request-id']);
+});
+
+test('x-vercel-id is reused only on Vercel and only when plain', async t => {
+  const req = id => ({ headers: { 'x-vercel-id': id } });
+  assert.equal(requestIdOf(req('gru1::abcde-1234'), true), 'gru1::abcde-1234');
+  for (const junk of ['a b]x', 'x'.repeat(65), 'café', '']) assert.match(requestIdOf(req(junk), true), /^[0-9a-f]{12}$/, junk);
+  assert.match(requestIdOf(req('gru1::abcde-1234'), false), /^[0-9a-f]{12}$/, 'off Vercel the client does not choose the id');
+  const get = await serve(t);
+  const r = await get('/api/versao', { 'x-vercel-id': 'gru1::abcde-1234' });
+  assert.match(r.headers['x-request-id'], /^[0-9a-f]{12}$/);
 });
 
 test('HSTS only over https', async t => {

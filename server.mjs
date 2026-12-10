@@ -1,4 +1,5 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash } from 'node:crypto';
+import { requestIdOf } from './request-id.mjs';
 import { createSocialRoutes } from './routes/social.mjs';
 import { createPortalRoutes } from './routes/portal.mjs';
 import { createPranchetaRoutes } from './routes/prancheta.mjs';
@@ -2896,7 +2897,7 @@ if (window.opener) { window.opener.postMessage(m, ${JSON.stringify(base)}); wind
     const allowedHosts=[`127.0.0.1:${currentPort}`,`localhost:${currentPort}`];
     res.setHeader('Content-Security-Policy',csp);
     // Support code: Vercel's own request id when there is one, so the same code finds the line in the platform logs.
-    const requestId = String(req.headers['x-vercel-id'] || '').slice(0, 64) || randomBytes(6).toString('hex');
+    const requestId = requestIdOf(req, isVercel);
     res.setHeader('X-Request-Id', requestId);
     if (isVercel || String(req.headers['x-forwarded-proto'] || '').includes('https')) res.setHeader('Strict-Transport-Security', 'max-age=31536000');
     res.setHeader('X-Content-Type-Options','nosniff');
