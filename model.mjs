@@ -30,7 +30,7 @@ import { mediaBeforeDelete, mediaCollections as driveCollections, mediaCommand, 
 import { courseFields } from './course-model.mjs';
 import { communityCollections, communityFields } from './community.mjs';
 import { communityEventBeforeDelete, communityEventCollections, communityEventCommand, communityEventFields } from './community-events.mjs';
-import { eventPlanAfterSave, eventPlanCollections, eventPlanCommand, eventPlanFields } from './event-planner-model.mjs';
+import { eventPlanAfterSave, eventPlanCascade, eventPlanCollections, eventPlanCommand, eventPlanFields } from './event-planner-model.mjs';
 import { eventSendCollections, eventSendCommand, eventSendDefaults, eventSendsAfterSave, eventSendsBeforeDelete, eventSendSettingsOf } from './event-send-model.mjs';
 import { communityCommand } from './community-config.mjs';
 import { courseActivityCommand } from './course-learning.mjs';
@@ -907,6 +907,7 @@ function executeCommand(s, command, { workspace = 'demo', trackClick = true } = 
     engine.recordChange(s, key, prior, row);
     if (key === 'eventPlans') {
       eventSendsAfterSave(s, prior, row, { instant: (day, time) => zonedInstant(day, time, s.profile?.timezone || 'America/Sao_Paulo') });
+      eventPlanCascade(s, prior, row, { add, now, actor: command.actor, zone: s.profile?.timezone || 'America/Sao_Paulo' });
       eventPlanAfterSave(prior, row, (event, ctx) => run(s, event, ctx));
     }
     if (key === 'affiliates') affiliateCampaignChanges(s, prior, row, { emit: (st, event, ctx) => engine.emit(st, event, ctx) });
