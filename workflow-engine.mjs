@@ -1060,7 +1060,7 @@ export function createEngine({ add, now, preferencePath = null, makeAffiliate = 
             for (const row of rows) if (row && typeof row === 'object' && row.contactId === dup.id) row.contactId = keeper.id;
           }
           for (const other of s.runs) if (other.contactId === dup.id) {
-            if (other.id !== run.id && ['Running', 'Waiting'].includes(other.status)) { dropAgentBot(s, other); Object.assign(other, { status: 'Removed', at: '', waitFor: null, wakeAt: '' }); other.results?.push('Contato mesclado em outro'); }
+            if (other.id !== run.id && ['Running', 'Waiting'].includes(other.status)) { dropAgentBot(s, other); Object.assign(other, { status: 'Removed', at: '', waitFor: null, wakeAt: '', finished: now() }); other.results?.push('Contato mesclado em outro'); }
             other.contactId = keeper.id;
           }
           // The runs already in the table move on the next drain; the no-reentry lists move now.
@@ -1326,14 +1326,14 @@ export function createEngine({ add, now, preferencePath = null, makeAffiliate = 
       }
       if (node.type === 'remove_from_workflow') {
         const target = c.workflowId || run.workflowId;
-        for (const other of s.runs) if (other.id !== run.id && other.workflowId === target && other.contactId === run.contactId && ['Running', 'Waiting'].includes(other.status)) { dropAgentBot(s, other); Object.assign(other, { status: 'Removed', at: '', waitFor: null, wakeAt: '' }); }
+        for (const other of s.runs) if (other.id !== run.id && other.workflowId === target && other.contactId === run.contactId && ['Running', 'Waiting'].includes(other.status)) { dropAgentBot(s, other); Object.assign(other, { status: 'Removed', at: '', waitFor: null, wakeAt: '', finished: now() }); }
         run.results.push(`${label}: ok`);
         if (target === run.workflowId) { run.at = ''; break; }
         run.at = node.next; continue;
       }
       if (node.type === 'remove_from_all_workflows') {
         let removed = 0;
-        if (run.contactId) for (const other of s.runs) if (other.id !== run.id && other.contactId === run.contactId && ['Running', 'Waiting'].includes(other.status)) { dropAgentBot(s, other); Object.assign(other, { status: 'Removed', at: '', waitFor: null, wakeAt: '' }); removed++; }
+        if (run.contactId) for (const other of s.runs) if (other.id !== run.id && other.contactId === run.contactId && ['Running', 'Waiting'].includes(other.status)) { dropAgentBot(s, other); Object.assign(other, { status: 'Removed', at: '', waitFor: null, wakeAt: '', finished: now() }); removed++; }
         run.results.push(`${label}: ${run.contactId ? `${removed} execução(ões) encerrada(s)` : 'sem contato'}`); trace(`${removed} encerrada(s)`);
         if (c.scope === 'all') { run.at = ''; break; }
         run.at = node.next; continue;

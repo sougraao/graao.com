@@ -961,6 +961,7 @@ function remove(s, key, id) {
         execution.contactId = '';
         if (execution.status === 'Waiting') {
           execution.status = 'Canceled';
+          execution.finished = now();
           execution.results.push('Contact deleted.');
         }
       }

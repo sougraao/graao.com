@@ -2,6 +2,7 @@
 // tabela pela fila runsOutbox; um contato já arquivado num fluxo sem reentrada continua recusado.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { workspaceView } from '../authorization.mjs';
 import { blank, execute } from '../model.mjs';
 import { createSqliteStore } from '../storage.mjs';
 import { createRunLog, RUNS_GRACE_MS } from '../workflow-runs.mjs';
@@ -272,4 +273,32 @@ test('a run past the grace drains; without a valid finished date the creation da
   assert.equal(notified, 1, 'open screens are told once');
   await log2.drain('demo', store.load('demo'), now);
   assert.equal(notified, 1, 'nothing moved, no event');
+});
+
+test('a member with only automation sees workflowStats; nobody receives runsOutbox nor workflowEntered', async () => {
+  const s = withRuns([]);
+  s.workflowStats = { w1: { done: 3, problems: 1, lastAt: '2026-11-01T00:00:00.000Z' } };
+  s.workflowEntered = { w1: ['c1'] };
+  s.runsOutbox = [{ id: 'op1', from: 'c1', to: '' }];
+  const member = workspaceView({ modules: ['automation'] }, s).state, admin = workspaceView({ modules: null }, s).state;
+  assert.deepEqual(member.workflowStats, s.workflowStats);
+  assert.deepEqual(workspaceView({ modules: ['contacts'] }, s).state.workflowStats, {}, 'without automation: no counters');
+  for (const view of [member, admin]) {
+    assert.equal('runsOutbox' in view, false);
+    assert.equal('workflowEntered' in view, false);
+  }
+});
+
+test('deleting a contact stamps finished on the canceled run, so it waits the grace like the others', async () => {
+  const s = withRuns([]);
+  const ana = execute(s, { type: 'save', key: 'contacts', data: { name: 'Ana', email: 'ana@exemplo.test', tags: [], custom: {} } });
+  s.runs = [run('w', 'Waiting', { contactId: ana, created: iso(Date.now() - 60 * DAY) })];
+  execute(s, { type: 'delete', key: 'contacts', id: ana });
+  const [canceled] = s.runs;
+  assert.equal(canceled.status, 'Canceled');
+  assert.ok(Date.now() - Date.parse(canceled.finished) < 60_000, 'finished is now');
+  const { store, log, table } = setup(s);
+  await log.drain('demo', store.load('demo'));
+  assert.deepEqual(ids(store.load('demo').runs), ['w'], 'just canceled: stays inside the grace');
+  assert.deepEqual(await table(), []);
 });
