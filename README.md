@@ -43,12 +43,22 @@ Para desenvolver apenas com SQLite, é possível iniciar em loopback com `GO_DEV
 
 A plataforma se chama **graao**. A camada visual fica em dois arquivos carregados depois de todos os outros, sem alterar a estrutura das telas:
 
-- `ui/graao.css` define o pink `#FF00BB` como cor principal do graao, com superfícies neutras e tons de pink para estados e destaques. Também define as curvas de animação do microkit e carrega a fonte Plus Jakarta Sans de `ui/fonts/`.
+- `ui/graao.css` aplica a paleta oficial de `ui/tokens.css`: laranja `#FF6B1A` como cor principal do graao (ação principal e item ativo), brasa `#C2410C` como secundária e ciano neon `#1FE5F0` como acento, sobre cinzas neutros nos dois temas (escuro por padrão). Também define as curvas de animação do microkit e carrega a fonte Plus Jakarta Sans de `ui/fonts/`.
 - `ui/graao.js`: versões em JavaScript puro dos componentes do [microkit.co](https://microkit.co) (MIT). Inclui a pílula que desliza entre as abas, o destaque de hover que desliza entre itens do menu, cartões e opções, a barra de destaque no item ativo do menu, o contador animado nas métricas, a linha deslizante nas subabas de Conversas e a luz que acompanha o cursor nos botões. O campo com halo de foco e a caixa de seleção com mola são só CSS.
 
 O menu lateral vem de `ui/sidebar.js` e é o mesmo na subconta e na agência. Recolhido, vira uma coluna de 64px só com ícones e mostra o nome de cada item num balão ao passar o mouse. Aberto, ocupa 248px e mostra o cartão do workspace, a busca (Ctrl K), as ações rápidas e os módulos em grupos com título. A largura muda com animação. No celular, o menu aberto fica sobre a página.
 
-As telas são redesenhadas com `innerHTML`, então os indicadores guardam a última posição e deslizam a partir dela a cada nova renderização. A entrada escalonada da página só acontece quando a tela muda, e não ao trocar de aba. Com `prefers-reduced-motion`, as animações são desativadas. Workspaces criados antes da mudança de nome ainda guardam "GO Workspace" e `#1570ef`; a interface exibe esses valores como graao e rosa `#ff00bb`.
+As telas são redesenhadas com `innerHTML`, então os indicadores guardam a última posição e deslizam a partir dela a cada nova renderização. A entrada escalonada da página só acontece quando a tela muda, e não ao trocar de aba. Com `prefers-reduced-motion`, as animações são desativadas. Workspaces criados antes da mudança de nome ainda guardam "GO Workspace" e `#1570ef`; a interface exibe esses valores como graao e laranja `#ff6b1a`.
+
+## Execuções dos workflows
+
+As execuções terminadas dos workflows ficam na tabela `go_workflow_runs`; o documento de cada subconta guarda só as ativas, os contadores (`workflowStats`) e a lista de quem já entrou (`workflowEntered`). Sem a tabela, tudo continua no documento, como antes. Passos em produção, cada um com autorização, nesta ordem:
+
+1. Aplicar `supabase/migrations/20261210120000_go_workflow_runs.sql` e acertar a versão da migração.
+2. Rodar de novo `supabase/provision-storage.sql` com o hash da chave do servidor (só depois do passo 1).
+3. Publicar o app. As execuções saem dos documentos nas gravações seguintes.
+4. `node --env-file=.env.local scripts/runs-drain.mjs` (simulação, não grava) e, conferido, o mesmo com `--apply`. Pode rodar de novo sem duplicar.
+5. Conferir o tamanho dos documentos com a mesma consulta de 9/12/2026.
 
 ## Visão da agência
 
