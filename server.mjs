@@ -2356,14 +2356,17 @@ export function makeServer({
   async function runWorkflows(workspace, at = Date.now()) {
     const state = await store.load(workspace);
     await resumeKnowledgeIndex(workspace, state, at);
-    if (!state.workflows?.some(row => row.active) && !state.runs?.some(row => row.status === 'Waiting')) return null;
-    if (!privateSpace.test(workspace) && !(await accountIsActive(state.agencyId || AGENCY_ID, workspace, 'automation').catch(() => false))) return null;
+    // Finished runs go to their table and contact erasures/merges reach it (LGPD) even when the engine has nothing to
+    // do here (no active workflow, or the module is off); an error leaves them in the document for the next minute.
+    const drainRuns = async current => { await runLog.drain(workspace, current).catch(e => console.error(`Execuções (${workspace}): ${e.message}`)); };
+    const pendingRuns = state.runsOutbox?.length || state.runs?.some(row => !['Running', 'Waiting'].includes(row.status));
+    if (!state.workflows?.some(row => row.active) && !state.runs?.some(row => row.status === 'Waiting')) { if (pendingRuns) await drainRuns(state); return null; }
+    if (!privateSpace.test(workspace) && !(await accountIsActive(state.agencyId || AGENCY_ID, workspace, 'automation').catch(() => false))) { if (pendingRuns) await drainRuns(state); return null; }
     if (state.aiVideoJobs?.length) await pollAiVideos(workspace, state).catch(e => console.error(`AI video (${workspace}): ${e.message}`));
     await pollConnectors(workspace, state, at).catch(e => console.error(`Conectores (${workspace}): ${e.message}`));
     const result = (await change(workspace, { type: 'workflow-tick', data: { at: new Date(at).toISOString() } })).id;
     await flushWorkflows(workspace);
-    // Finished runs go to their table; an error leaves them in the document for the next minute.
-    await runLog.drain(workspace, await store.load(workspace)).catch(e => console.error(`Execuções (${workspace}): ${e.message}`));
+    await drainRuns(await store.load(workspace));
     return result;
   }
   // Recurring invoices: every minute, issue what is due today and deliver the e-mails with the payment links.

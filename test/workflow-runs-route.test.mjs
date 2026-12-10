@@ -20,7 +20,7 @@ async function serve(t, { runs = [], table = [], wrap = s => s } = {}) {
   await new Promise(resolve => server.listen(0, host, resolve));
   t.after(() => new Promise(resolve => server.close(resolve)));
   const url = `http://${host}:${server.address().port}`;
-  return { get: async path => { const r = await fetch(url + path); return { status: r.status, headers: r.headers, body: await r.json().catch(() => ({})) }; } };
+  return { store: base, url, get: async path => { const r = await fetch(url + path); return { status: r.status, headers: r.headers, body: await r.json().catch(() => ({})) }; } };
 }
 const ids = rows => rows.map(r => r.id);
 
@@ -101,4 +101,17 @@ test('a user without the automation module gets 403', async t => {
   await store.change('agency-u1', state => { for (const row of state.users) delete row.invitePending; });
   assert.equal((await call(`/api/workflows/runs?workspace=${ws}`, 'vendas')).status, 403);
   assert.equal((await call(`/api/workflows/runs?workspace=${ws}`, 'dona')).status, 200);
+});
+
+test('the cron applies a queued contact erase even when the sub-account has no active workflow (LGPD)', async t => {
+  const previous = process.env.CRON_SECRET;
+  process.env.CRON_SECRET = 'cron-test';
+  t.after(() => { process.env.CRON_SECRET = previous || ''; });
+  const { store, url } = await serve(t, { table: [run('a', 'Completed', { contactId: 'c9' })] });
+  store.change('demo', s => { s.runsOutbox = [{ id: 'op1', from: 'c9', to: '' }]; });
+  const answer = await fetch(`${url}/api/social/cron`, { headers: { Authorization: 'Bearer cron-test' } });
+  assert.equal(answer.status, 200);
+  const [row] = (await store.runs.page('demo', {})).runs;
+  assert.equal(row.contactId, '', 'the archived run lost the contact');
+  assert.deepEqual(store.load('demo').runsOutbox, []);
 });
