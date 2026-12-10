@@ -1,5 +1,6 @@
 import { icon } from './icons.js';
 import { fmt, h, pageShell, utabs } from './screens.js';
+import { isActive, isProblem } from './workflow-runs-data.js';
 import { asTree, blankWorkflow, builderCanvas, builderClick, builderInput, canMoveStep, moveStep, nodeExists, pickerHtml, testReport, workflowTriggerText } from './workflow-builder.js';
 
 const triggers = [
@@ -279,8 +280,8 @@ function workflowList(c, tab, id) {
   for (const run of s.runs) {
     const summary = summaryById.get(run.workflowId) || { total: 0, active: 0, review: false };
     summary.total++;
-    if (pending(run)) summary.active++;
-    if (problem(run)) summary.review = true;
+    if (isActive(run)) summary.active++;
+    if (isProblem(run)) summary.review = true;
     summaryById.set(run.workflowId, summary);
   }
   const reviewCount = s.workflows.filter(row => summaryById.get(row.id)?.review).length;
@@ -351,7 +352,7 @@ function history(c, runs, mode, showWorkflow) {
     const workflow = c.s.workflows.find(row => row.id === run.workflowId);
     return `<tr>${showWorkflow ? `<td>${workflow ? link('builder', h(run.name), workflow.id) : h(run.name)}</td>` : ''}
       <td>${h(contact?.name || '—')}</td><td>${h(triggerLabels[run.event] || run.event)}</td>
-      <td><span class="wf-status ${problem(run) ? 'review' : pending(run) ? '' : 'published'}">${problem(run) ? 'Revisar' : h(runStatuses[run.status] || run.status || 'Concluída')}</span></td>
+      <td><span class="wf-status ${isProblem(run) ? 'review' : isActive(run) ? '' : 'published'}">${isProblem(run) ? 'Revisar' : h(runStatuses[run.status] || run.status || 'Concluída')}</span></td>
       <td>${date(c, run.created)}</td><td>${button('run', showSteps ? `Ver ações (${run.results.length})` : 'Ver execução', { id: run.id, cls: 'wf-text' })}</td></tr>`;
   })))}</div>`;
 }
