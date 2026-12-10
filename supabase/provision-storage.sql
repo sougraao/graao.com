@@ -1,6 +1,6 @@
 -- Replace GO_STORAGE_KEY_SHA256 below with the hexadecimal SHA-256 of the
 -- server's random 32-byte GO_STORAGE_KEY as stored in .env.local.
--- Apply after the storage migrations (go_workspaces, go_tracking_events, go_kb_chunks, go_agency_audit, go_production_index, go_member_profiles and go_member_communities). Reapply with a new hash to rotate the key.
+-- Apply after the storage migrations (go_workspaces, go_tracking_events, go_workflow_runs, go_kb_chunks, go_agency_audit, go_production_index, go_member_profiles and go_member_communities). Reapply with a new hash to rotate the key.
 begin;
 
 grant select, insert, update, delete on table public.go_workspaces to anon;
@@ -37,6 +37,27 @@ create policy go_tracking_insert on public.go_tracking_events for insert to anon
 with check ((select encode(sha256(convert_to(coalesce(nullif(current_setting('request.headers', true), '')::jsonb ->> 'x-go-storage-key', ''), 'UTF8')), 'hex') = 'GO_STORAGE_KEY_SHA256'));
 
 create policy go_tracking_delete on public.go_tracking_events for delete to anon
+using ((select encode(sha256(convert_to(coalesce(nullif(current_setting('request.headers', true), '')::jsonb ->> 'x-go-storage-key', ''), 'UTF8')), 'hex') = 'GO_STORAGE_KEY_SHA256'));
+
+-- Execuções terminadas dos workflows (migração 20261210120000_go_workflow_runs.sql).
+grant select, insert, update, delete on table public.go_workflow_runs to anon;
+grant execute on function public.go_workflow_runs_contact(text, text, text) to anon;
+drop policy if exists go_workflow_runs_read on public.go_workflow_runs;
+drop policy if exists go_workflow_runs_insert on public.go_workflow_runs;
+drop policy if exists go_workflow_runs_update on public.go_workflow_runs;
+drop policy if exists go_workflow_runs_delete on public.go_workflow_runs;
+
+create policy go_workflow_runs_read on public.go_workflow_runs for select to anon
+using ((select encode(sha256(convert_to(coalesce(nullif(current_setting('request.headers', true), '')::jsonb ->> 'x-go-storage-key', ''), 'UTF8')), 'hex') = 'GO_STORAGE_KEY_SHA256'));
+
+create policy go_workflow_runs_insert on public.go_workflow_runs for insert to anon
+with check ((select encode(sha256(convert_to(coalesce(nullif(current_setting('request.headers', true), '')::jsonb ->> 'x-go-storage-key', ''), 'UTF8')), 'hex') = 'GO_STORAGE_KEY_SHA256'));
+
+create policy go_workflow_runs_update on public.go_workflow_runs for update to anon
+using ((select encode(sha256(convert_to(coalesce(nullif(current_setting('request.headers', true), '')::jsonb ->> 'x-go-storage-key', ''), 'UTF8')), 'hex') = 'GO_STORAGE_KEY_SHA256'))
+with check ((select encode(sha256(convert_to(coalesce(nullif(current_setting('request.headers', true), '')::jsonb ->> 'x-go-storage-key', ''), 'UTF8')), 'hex') = 'GO_STORAGE_KEY_SHA256'));
+
+create policy go_workflow_runs_delete on public.go_workflow_runs for delete to anon
 using ((select encode(sha256(convert_to(coalesce(nullif(current_setting('request.headers', true), '')::jsonb ->> 'x-go-storage-key', ''), 'UTF8')), 'hex') = 'GO_STORAGE_KEY_SHA256'));
 
 -- Vetores das bases de conhecimento dos agentes (migração 20261201120000_go_kb_chunks.sql).
