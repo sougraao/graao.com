@@ -1,7 +1,7 @@
 // Regras puras das execuções dos workflows (ui/workflow-runs-data.js): arquivar, resumir, paginar.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { appendRunPage, archive, isActive, isProblem, localRunsPage, runPageOf, runPageOptions, runsTotal, storedRun, workflowSummary } from '../ui/workflow-runs-data.js';
+import { appendRunPage, archive, isActive, isProblem, localRunsPage, newestRuns, runPageOf, runPageOptions, runsTotal, storedRun, workflowSummary } from '../ui/workflow-runs-data.js';
 
 const T0 = Date.parse('2026-12-01T10:00:00.000Z');
 const run = (id, status, workflowId, contactId, extra = {}) => ({ id, status, workflowId, contactId, created: new Date(T0).toISOString(), results: [], graph: { nodes: [] }, ...extra });
@@ -137,4 +137,15 @@ test('appendRunPage skips runs already shown when one moved from the document to
   assert.deepEqual(appendRunPage(first, second).map(r => r.id), ['a', 'b', 'c']);
   assert.deepEqual(appendRunPage([], second).map(r => r.id), ['b', 'c']);
   assert.deepEqual(appendRunPage(first, []).map(r => r.id), ['a', 'b']);
+});
+
+test('newestRuns reads page 1 by date: an old Waiting run from the document goes below newer finished ones', () => {
+  const at = minutes => new Date(T0 + minutes * 60000).toISOString();
+  // Page 1 as the route sends it: the document runs first, then the table rows.
+  const page = [run('w', 'Waiting', 'w1', 'c1', { created: at(0) }), run('a', 'Completed', 'w1', 'c2', { created: at(30) }),
+    run('c', 'Completed', 'w1', 'c3', { created: at(20) }), run('b', 'Completed', 'w1', 'c4', { created: at(20) }), run('z', 'Completed', 'w1', 'c5', { created: 'never' })];
+  assert.deepEqual(newestRuns(page).map(r => r.id), ['a', 'c', 'b', 'w', 'z']);
+  assert.deepEqual(newestRuns([...page].reverse()).map(r => r.id), ['a', 'c', 'b', 'w', 'z']);
+  assert.deepEqual(page.map(r => r.id), ['w', 'a', 'c', 'b', 'z'], 'the list given is not changed');
+  assert.deepEqual(newestRuns(page).slice(0, 2).map(r => r.id), ['a', 'c']);
 });

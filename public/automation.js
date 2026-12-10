@@ -1,6 +1,6 @@
 import { icon } from './icons.js';
 import { fmt, h, pageShell, utabs } from './screens.js';
-import { isActive, isProblem, workflowSummary } from './workflow-runs-data.js';
+import { isActive, isProblem, newestRuns, runsTotal, workflowSummary } from './workflow-runs-data.js';
 import { moreRuns, runsFeed, shownRun } from './workflow-runs-feed.js';
 import { asTree, blankWorkflow, builderCanvas, builderClick, builderInput, canMoveStep, moveStep, nodeExists, pickerHtml, testReport, workflowTriggerText } from './workflow-builder.js';
 
@@ -342,7 +342,7 @@ const partialNotice = '<p class="wf-sub" role="status">Mostrando só as execuç�
 
 /** feed: { runs (newest first), next, partial, loaded } from ui/workflow-runs-feed.js. */
 function history(c, feed, mode, showWorkflow, more = true) {
-  const showSteps = mode === 'logs', runs = feed.runs;
+  const showSteps = mode === 'logs', runs = newestRuns(feed.runs);
   const heads = [...(showWorkflow ? ['Fluxo'] : []), 'Contato', 'Evento', 'Status', 'Inscrito em', showSteps ? 'Ações registradas' : 'Detalhes'];
   const notice = feed.partial ? partialNotice : '';
   if (!runs.length) return `<div class="wf-panel">${notice}${feed.loaded ? empty('Nenhuma inscrição registrada', '', 'clock') : empty('Carregando…', '', 'clock')}</div>`;
@@ -359,14 +359,15 @@ function history(c, feed, mode, showWorkflow, more = true) {
 
 function overview(c) {
   const { workflows, runs } = c.s;
-  const total = [...workflowSummary(c.s).values()].reduce((sum, row) => sum + row.total, 0);
+  // Page 1 brings every active run of the document ahead of the table rows: the 10 newest of all of them.
+  const feed = runsFeed(c, { limit: 10 }), recent = { ...feed, runs: newestRuns(feed.runs).slice(0, 10) };
   const metrics = [
     ['Publicados', workflows.filter(row => row.active).length, 'flow'], ['Rascunhos', workflows.filter(row => !row.active).length, 'edit'],
-    ['Total de inscrições', total, 'users'], ['Inscrições ativas', runs.filter(isActive).length, 'clock']
+    ['Total de inscrições', runsTotal(c.s), 'users'], ['Inscrições ativas', runs.filter(isActive).length, 'clock']
   ];
   return `<div class="wf-metrics">${metrics.map(([label, value, glyph]) =>
     `<div>${icon(glyph, 19)}<span>${label}</span><strong>${value}</strong></div>`).join('')}</div>
-    <h2>Execuções recentes</h2>${history(c, runsFeed(c, { limit: 10 }), 'logs', true, false)}`;
+    <h2>Execuções recentes</h2>${history(c, recent, 'logs', true, false)}`;
 }
 
 function recordFieldSnapshot(el) {

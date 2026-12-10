@@ -91,6 +91,13 @@ export function localRunsPage(s, query) {
 /** How many runs the sub-account ever had: the archived ones (counters) plus those still in the document. */
 export const runsTotal = s => Object.values(s.workflowStats || {}).reduce((sum, stats) => sum + (stats.done || 0), 0) + (s.runs || []).length;
 
+/** The runs of a list, newest first (a copy). Page 1 puts the document runs ahead of the table rows; this reads them by date.
+ * Equal dates: the larger id first, as the route orders them. A missing or invalid date sorts as the oldest. */
+export function newestRuns(runs) {
+  const at = run => validDate(run.created) || '1970-01-01T00:00:00.000Z';
+  return runs.map(run => [at(run), run]).sort(([a, x], [b, y]) => b.localeCompare(a) || (x.id < y.id ? 1 : x.id > y.id ? -1 : 0)).map(([, run]) => run);
+}
+
 /** Adds the next page to what is on screen. A run can leave the document for the table between two pages: it is shown once. */
 export function appendRunPage(shown, page) {
   const seen = new Set(shown.map(run => run.id));

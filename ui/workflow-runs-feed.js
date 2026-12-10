@@ -14,8 +14,14 @@ const markOf = s => `${runsTotal(s)}|${(s.runs || []).map(run => `${run.id}:${ru
 /** api(path) → JSON · render() redraws the screen · showing() says whether a list of runs is on screen now. */
 export function installRunsFeed({ api, render, showing }) {
   fetchRuns = (workspace, query) => api(`/api/workflows/runs?${new URLSearchParams({ workspace, ...Object.fromEntries(Object.entries(query).filter(([, value]) => value)) })}`);
-  // Not over a field being typed in (it would drop the text); the page keeps its scroll (render does that for the same view).
-  redraw = () => { if (showing() && !document.querySelector('form :focus')) render(); };
+  // Not over a field being typed in (it would drop the text). The app's render puts #screen back at the top and the open
+  // conversation at its end: the scroll of the page, the conversation and the contact panel goes back where it was.
+  redraw = () => {
+    if (!showing() || document.querySelector('form :focus')) return;
+    const places = ['#screen', '.thread-messages', '.contact-panel-body'], tops = places.map(place => document.querySelector(place)?.scrollTop);
+    render();
+    places.forEach((place, index) => { const el = document.querySelector(place); if (el && tops[index] !== undefined) el.scrollTop = tops[index]; });
+  };
 }
 
 async function loadRuns(c, query, more = false) {
@@ -32,8 +38,8 @@ async function loadRuns(c, query, more = false) {
     else { feed.runs = runs; feed.next = page.next || ''; }
     feed.partial = Boolean(page?.partial);
   } catch {
-    // The route did not answer: the runs still in the document, with the notice.
-    if (!more) { feed.runs = localRunsPage(s, query).runs; feed.next = ''; feed.more = false; }
+    // The route did not answer: the runs still in the document, with the notice. Pages already loaded stay.
+    if (!more && !feed.more) { feed.runs = localRunsPage(s, query).runs; feed.next = ''; }
     feed.partial = true;
   }
   feed.busy = false; feed.loaded = true; feed.at = Date.now(); feed.mark = mark;
