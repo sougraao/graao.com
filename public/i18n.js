@@ -262,7 +262,11 @@ export const DYNAMIC_PATTERNS = [
   [/^(\d+)\s+subconta(s)\s+cadastradas$/i, '$1 subcuenta(s) registradas'],
   [/^votar em\s+(.+)$/i, 'votar por $1'],
   [/^comentários\s+\((\d+)\)$/i, 'comentarios ($1)'],
-  [/^boas-vindas,\s+(.+)\.\s+(.+)$/i, '¡Bienvenido(a), $1! $2']
+  [/^boas-vindas,\s+(.+)\.\s+(.+)$/i, '¡Bienvenido(a), $1! $2'],
+  // Contador do teste no topo do painel da agência.
+  [/^teste · 1 dia$/i, 'Prueba · 1 día'],
+  [/^teste · (\d+) dias$/i, 'Prueba · $1 días'],
+  [/^seu teste grátis vai até (\d{2}\/\d{2})$/i, 'Tu prueba gratis va hasta el $1']
 ];
 
 export function translateText(text) {

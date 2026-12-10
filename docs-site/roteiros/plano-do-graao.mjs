@@ -102,6 +102,21 @@ export default {
       // O endereço local muda de porta a cada captura: o print mostra um endereço de exemplo.
       await page.locator('main .dk-status input[readonly]').evaluate(campo => { campo.value = 'https://app.exemplo.test/desktop/agencia/'; });
       await page.locator('main .dk-status').scrollIntoViewIfNeeded();
-    }, destacar: 'main [data-ag="desktop-unpublish"]' }
+    }, destacar: 'main [data-ag="desktop-unpublish"]' },
+    // Agência em teste, faltando 8 dias: o contador no topo, ao lado do sino.
+    { nome: 'contador-de-teste', acao: async page => {
+      await page.unroute('**/api/agency');
+      await page.route('**/api/agency', async route => {
+        const resposta = await route.fetch();
+        const dados = await resposta.json();
+        dados.billing = { ...dados.billing, status: 'Trial', plan: 'Growth', daysLeft: 8, trialEndsAt: '2026-12-18T13:36:00.000Z' };
+        await route.fulfill({ response: resposta, json: dados });
+      });
+      await page.evaluate(() => { location.hash = '#agency/dashboard'; });
+      await page.reload();
+      await page.locator('.topbar .top-trial').waitFor();
+      await page.locator('.topbar .top-trial').hover();
+      await page.waitForTimeout(600);
+    }, destacar: '.topbar .top-trial' }
   ]
 };
