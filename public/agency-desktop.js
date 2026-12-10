@@ -55,9 +55,11 @@ export function desktopPage(agency, origin, agencyId) {
           ${app.status === 'published' ? `<p><span class="badge green">Publicado</span> versão ${app.version} · ${h(new Date(app.publishedAt).toLocaleString('pt-BR'))}</p>
             <label>Link para instalar<input readonly value="${h(link)}"></label>
             <div class="inline-gap"><a class="secondary" href="${h(link)}" target="_blank" rel="noopener">${icon('external', 15)} Abrir</a><button type="button" class="secondary" data-ag="desktop-copy" data-id="${h(link)}">${icon('copy', 15)} Copiar link</button>
-              <button type="button" class="primary" data-ag="desktop-publish">${icon('send', 15)} Publicar alterações</button></div>`
-            : `<p><span class="badge">Rascunho</span> Salve o tema, o nome e o ícone e publique para gerar o link de instalação.</p>
-            <button type="button" class="primary" data-ag="desktop-publish" ${app.icon ? '' : 'disabled'}>${icon('send', 15)} Publicar o app</button>${app.icon ? '' : '<p class="dim">Envie o ícone para publicar.</p>'}`}
+              <button type="button" class="primary" data-ag="desktop-publish">${icon('send', 15)} Publicar alterações</button></div>
+            <button type="button" class="secondary dk-unpublish" data-ag="desktop-unpublish">${icon('stop', 15)} Despublicar</button>`
+            : `${app.version ? `<p><span class="badge">Fora do ar</span> Despublicado${app.unpublishedAt ? ` em ${h(new Date(app.unpublishedAt).toLocaleString('pt-BR'))}` : ''}. O link de instalação e o app instalado não abrem até você publicar de novo.</p>`
+              : '<p><span class="badge">Rascunho</span> Salve o tema, o nome e o ícone e publique para gerar o link de instalação.</p>'}
+            <button type="button" class="primary" data-ag="desktop-publish" ${app.icon ? '' : 'disabled'}>${icon('send', 15)} ${app.version ? 'Publicar de novo' : 'Publicar o app'}</button>${app.icon ? '' : '<p class="dim">Envie o ícone para publicar.</p>'}`}
           <h3>Como os clientes instalam</h3><ol class="dk-steps"><li>Abrem o link no Chrome ou no Edge.</li><li>Clicam em <b>Instalar o app</b> (ou no ícone de instalar da barra de endereço).</li>
             <li>O ${h(app.appName)} aparece no menu iniciar ou no Launchpad, com o seu ícone, e abre na tela de entrada com a sua marca.</li></ol>
           <p class="dim">Mudanças publicadas chegam no próximo uso do app, sem reinstalar.</p></section></aside></div></div>`;

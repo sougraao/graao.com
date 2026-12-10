@@ -797,9 +797,12 @@ export function startAgency(env) {
   let mobileCreator;
   // Plano sem o recurso: a página mostra o selo no lugar do editor.
   const lockedPage = (feature, title, desc) => { const card = planLockCard(feature, needsPlan(feature)); return card && `<div class="page">${head(title, desc)}${card}</div>`; };
-  pages['mobile-app'] = () => lockedPage('mobile', 'App de celular', 'O app da agência e dos clientes, com a sua marca.') || (mobileCreator ??= createMobileCreator({ getApp: () => D().mobileApp, agencyId: () => A.data.access?.agencyId || 'agency', origin: () => appOrigin(D().company?.domain, location.origin), head, act, flash, rerender: render })).page();
+  // App publicado num plano sem apps (cortesia, ajuste do graao): a página fica aberta para despublicar; publicar e salvar
+  // continuam recusados pelo servidor.
+  const appLocked = (app, ...args) => app?.status === 'published' ? '' : lockedPage(...args);
+  pages['mobile-app'] = () => appLocked(D().mobileApp, 'mobile', 'App de celular', 'O app da agência e dos clientes, com a sua marca.') || (mobileCreator ??= createMobileCreator({ getApp: () => D().mobileApp, agencyId: () => A.data.access?.agencyId || 'agency', origin: () => appOrigin(D().company?.domain, location.origin), head, act, flash, rerender: render })).page();
 
-  pages['desktop-app'] = () => lockedPage('desktop', 'App desktop', 'O app para Windows e Mac, com a sua marca.') || desktopPage(D(), location.origin, A.data.access?.agencyId || 'agency');
+  pages['desktop-app'] = () => appLocked(D().desktopApp, 'desktop', 'App desktop', 'O app para Windows e Mac, com a sua marca.') || desktopPage(D(), location.origin, A.data.access?.agencyId || 'agency');
 
   // ---- SaaS Configurator --------------------------------------------------
   pages.saas = () => {
@@ -1768,6 +1771,9 @@ Authorization: Bearer &lt;sua-chave&gt;</pre></div>`,
         case 'private-integration': dialog('Criar integração privada', `<label>Nome da integração<input name="name" required maxlength="80"></label><label>Descrição do propósito<input name="description" maxlength="500"></label><fieldset class="ag-checks"><legend>Escopos de acesso</legend>${apiScopes.map(([scope, label]) => `<label class="check"><input type="checkbox" name="scopes" value="${scope}"> ${h(tr(label))} <small class="dim">${scope}</small></label>`).join('')}</fieldset>`, { form: 'private-integration', submit: 'Criar token' }); break;
         case 'private-integration-delete': confirmBox('Excluir esta integração?', 'O token associado deixará de funcionar imediatamente.', 'private-integration-delete', id, 'Excluir'); break;
         case 'desktop-publish': await act('desktop-app-publish'); go('desktop-app'); flash('App desktop publicado. Envie o link de instalação para a equipe e os clientes.'); break;
+        case 'desktop-unpublish':
+          if (!await ask(tr('Despublicar o app desktop?'), { text: tr('O link de instalação para de funcionar e o app instalado não abre mais. O que você configurou fica guardado para publicar de novo.'), ok: tr('Despublicar'), cancel: tr('Manter no ar') })) break;
+          await act('desktop-app-unpublish'); go('desktop-app'); flash('App desktop despublicado. Publique de novo quando quiser.'); break;
         case 'desktop-remove': await act('desktop-app', { data: { [id]: 'remove' } }); go('desktop-app'); flash('Imagem removida.'); break;
         case 'desktop-copy': await navigator.clipboard.writeText(id).then(() => flash('Link copiado.'), () => flash('Selecione o link e copie.', true)); break;
         case 'saas-mode': await act('saas-mode', { data: { enabled: Boolean(d.on) } }); go('saas'); flash(d.on ? 'Modo SaaS ativado.' : 'Modo SaaS desativado.'); break;

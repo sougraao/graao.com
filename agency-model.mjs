@@ -1,8 +1,8 @@
 import { AUDIT_IN_DOCUMENT } from './agency-audit.mjs';
 import { usageSummary } from './ui/ai-data.js';
 import { sanitizeFiscal } from './tax-id.mjs';
-import { desktopDefaults, desktopOf, publishDesktop, saveDesktop } from './agency-desktop.mjs';
-import { mobileDefaults, mobileOf, publishMobile, saveMobileIcon, saveMobileLook } from './agency-mobile.mjs';
+import { desktopDefaults, desktopOf, publishDesktop, saveDesktop, unpublishDesktop } from './agency-desktop.mjs';
+import { mobileDefaults, mobileOf, publishMobile, saveMobileIcon, saveMobileLook, unpublishMobile } from './agency-mobile.mjs';
 import { createHash, randomBytes } from 'node:crypto';
 import { isAssetUrl } from './asset-store.mjs';
 import { defaults, metrics, uid, now } from './model.mjs';
@@ -705,6 +705,16 @@ export function executeAgency(state, command, { accountIds = [], actor, sharedSn
     case 'desktop-app-publish': {
       const app = publishDesktop(state);
       log('Desktop app published', `${app.appName} v${app.version}`);
+      return 'desktop';
+    }
+    case 'mobile-app-unpublish': {
+      const app = unpublishMobile(state);
+      log('Mobile app unpublished', `${app.appName} v${app.version}`);
+      return 'mobile';
+    }
+    case 'desktop-app-unpublish': {
+      const app = unpublishDesktop(state);
+      log('Desktop app unpublished', `${app.appName} v${app.version}`);
       return 'desktop';
     }
     case 'integration': {

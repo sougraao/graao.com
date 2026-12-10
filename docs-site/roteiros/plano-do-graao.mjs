@@ -1,6 +1,11 @@
 // Roteiro de prints do artigo agencia/plano-do-graao. A Agência Demo é a agência do graao (não paga plano), então
 // as telas de plano aparecem com respostas simuladas: o portão é montado com o código de ui/verify.js e uma API de
 // mentira, e Plano e cobrança lê uma cobrança de exemplo pelo page.route. Nada vai ao AbacatePay.
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
+const ICONE = fileURLToPath(new URL('./arquivos/logo-agencia-demo.png', import.meta.url));
+
 const DAY = 86400000;
 const tudoCabe = { Starter: [], Growth: [], 'Agency Pro': [] };
 const base = { everPaid: false, blockedReason: '', fit: tudoCabe, pending: null, payments: [], subscription: null, plan: '', effectivePlan: null,
@@ -78,6 +83,25 @@ export default {
     { nome: 'modo-saas-no-agency-pro', acao: async page => {
       await page.evaluate(() => { location.hash = '#agency/saas'; });
       await page.locator('main .ag-hero .ag-plan-lock').waitFor();
-    }, destacar: 'main .ag-hero .ag-plan-lock' }
+    }, destacar: 'main .ag-hero .ag-plan-lock' },
+    // Descer para o Starter com o app desktop ainda publicado: a página fica aberta para despublicar.
+    { nome: 'despublicar-app', acao: async page => {
+      const icone = `data:image/png;base64,${readFileSync(ICONE).toString('base64')}`;
+      await page.unroute('**/api/agency');
+      await page.route('**/api/agency', async route => {
+        const resposta = await route.fetch();
+        const dados = await resposta.json();
+        dados.features = { ...dados.features, planLimits: true };
+        dados.billing = { ...dados.billing, status: 'Active', plan: 'Starter', effectivePlan: 'Starter' };
+        dados.agency.desktopApp = { ...dados.agency.desktopApp, appName: 'Agência Demo', icon: icone, status: 'published', version: 3, publishedAt: '2026-12-01T13:00:00.000Z' };
+        await route.fulfill({ response: resposta, json: dados });
+      });
+      await page.evaluate(() => { location.hash = '#agency/desktop-app'; });
+      await page.reload();
+      await page.locator('main [data-ag="desktop-unpublish"]').waitFor();
+      // O endereço local muda de porta a cada captura: o print mostra um endereço de exemplo.
+      await page.locator('main .dk-status input[readonly]').evaluate(campo => { campo.value = 'https://app.exemplo.test/desktop/agencia/'; });
+      await page.locator('main .dk-status').scrollIntoViewIfNeeded();
+    }, destacar: 'main [data-ag="desktop-unpublish"]' }
   ]
 };

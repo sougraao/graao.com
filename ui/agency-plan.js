@@ -46,7 +46,11 @@ const joinAnd = list => list.length < 2 ? list.join('') : `${list.slice(0, -1).j
 /** Por que o plano não cabe, a partir do `fit` do servidor (['subaccounts:2', 'saas']). Vazio quando cabe. */
 export function fitText(fit = []) {
   const parts = fit.map(item => { const [key, count] = String(item).split(':'); return FIT[key]?.(Number(count) || 0) || ''; }).filter(Boolean);
-  return parts.length ? `Não cabe: a agência tem ${joinAnd(parts)}. Pause ou desligue antes de escolher este plano.` : '';
+  if (!parts.length) return '';
+  // Os apps saem do ar com Despublicar; o resto se pausa ou se desliga.
+  const apps = fit.filter(item => ['desktop', 'mobile'].includes(String(item))).length;
+  const todo = apps === fit.length ? `Despublique ${apps > 1 ? 'os apps' : 'o app'}` : apps ? 'Pause, desligue ou despublique' : 'Pause ou desligue';
+  return `Não cabe: a agência tem ${joinAnd(parts)}. ${todo} antes de escolher este plano.`;
 }
 
 /**
