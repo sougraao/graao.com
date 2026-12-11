@@ -1,5 +1,6 @@
 // O documento das páginas da rede. `gatePage`: antes de entrar (convite, boas-vindas, avisos). `appPage`: dentro da rede.
-import { esc, face } from '../rede-social/app/base.js';
+import { esc } from '../rede-social/app/base.js';
+import { renderCard } from '../rede-social/app/perfil.js';
 
 const head = title => `<!doctype html>
 <html lang="pt-BR">
@@ -37,13 +38,12 @@ const destinations = person => [
 export function appPage({ title, person, current, main, side }) {
   const links = destinations(person);
   const at = id => id === current ? ' aria-current="page"' : '';
-  const own = side ?? `<section class="box me">${face(person)}<p><strong>${esc(person.name)}</strong><span class="soft small">@${esc(person.handle)}</span></p></section>`;
   return `${head(title)}
 <body class="in">${skip}
 <header class="top"><div class="wrap"><a class="brand" href="/perfil/${esc(person.handle)}" aria-label="graao, meu perfil">graao</a>
 <nav class="tabs" aria-label="Principal">${links.map(([id, href, label]) => `<a class="tab" href="${esc(href)}"${at(id)}>${label}</a>`).join('')}</nav>
 <form class="push" action="/rede-social/auth/sair" method="post"><button class="tab">Sair</button></form></div></header>
-<div class="wrap body"><aside class="left">${own}</aside><main id="conteudo" tabindex="-1">${main}</main></div>
+<div class="wrap body"><aside class="left">${side ?? renderCard(person)}</aside><main id="conteudo" tabindex="-1">${main}</main></div>
 ${foot}
 <nav class="bottom" aria-label="Principal, no celular">${links.map(([id, href, label, path]) => `<a href="${esc(href)}"${at(id)}>${icon(path)}${label}</a>`).join('')}</nav>
 </body></html>`;

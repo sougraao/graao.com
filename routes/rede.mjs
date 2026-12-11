@@ -1,4 +1,5 @@
 // Rotas da rede social do graao: boas-vindas, cadastro e os arquivos das telas. Só em graao.com e no endereço local.
+import { randomBytes } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { serializeCookieHeader, parseCookieHeader } from '@supabase/ssr';
@@ -7,9 +8,11 @@ import { readCode } from '../rede/invites.mjs';
 import { appPage, gatePage } from '../rede/page.mjs';
 import { refusal, refusalOf, suggestHandle } from '../rede/people.mjs';
 import { loopback, site } from '../rede/session.mjs';
-import { esc } from '../rede-social/app/base.js';
+import { readPhoto } from '../rede/photo.mjs';
+import { esc, photoUrl } from '../rede-social/app/base.js';
 import { renderWelcome } from '../rede-social/app/boas-vindas.js';
 import { renderAskCode, renderInvitation, renderInvites } from '../rede-social/app/convites.js';
+import { renderCard, renderProfile, renderProfileForm } from '../rede-social/app/perfil.js';
 import { NEXT_ROUTE } from './next-route.mjs';
 
 const base = '/rede-social', welcome = base + '/boas-vindas', start = base + '/inicio', signUp = base + '/cadastro';
@@ -19,7 +22,7 @@ const onSite = url => loopback(url) || url.origin === site.origin || url.origin 
 const tooMany = () => refusal('Muitas tentativas a partir desta conexão. Aguarde um minuto.', 429);
 const underage = () => refusal('A rede social do graao é para maiores de 18 anos.', 403, 'underage');
 
-export function createRedeRoutes({ root, session, people, invites, accessLog, payload, enabled = false }) {
+export function createRedeRoutes({ root, session, people, invites, accessLog, payload, r2 = null, redirectToR2, enabled = false }) {
   const screens = resolve(root, 'rede-social', 'app');
   const registerLimit = makeLimit(10), handleLimit = makeLimit(60), codeLimit = makeLimit(20);
 
@@ -111,7 +114,38 @@ export function createRedeRoutes({ root, session, people, invites, accessLog, pa
     if (state !== 'ready') throw refusal('Complete o seu cadastro para continuar.', 403);
 
     if (path === '/api/rede/convites' && method === 'GET') return json(await invitesOf(person, url));
+    if (path === '/api/rede/perfil' && method === 'POST') {
+      const { handle } = await people.save(person.id, await payload(req));
+      return json({ url: '/perfil/' + handle });
+    }
+    if (path === '/api/rede/foto' && method === 'POST') return json({ photo: photoUrl(await changePhoto(person, (await payload(req)).data)) });
     throw refusal('Página não encontrada.', 404);
+  }
+
+  // Grava a foto nova (ou nenhuma, para tirar) e apaga a anterior.
+  async function changePhoto(person, data) {
+    let path = '';
+    if (data) {
+      if (!r2) throw refusal('A troca de foto não está disponível.', 409);
+      const { bytes, type, problem } = readPhoto(data);
+      if (problem) throw refusal(problem);
+      path = `rede/fotos/${randomBytes(16).toString('base64url')}.jpg`;
+      await r2.put(path, bytes, type);
+    }
+    await people.setPhoto(person.id, path);
+    await dropPhoto(person.photo);
+    return path;
+  }
+  async function dropPhoto(path) {
+    if (path && r2) await r2.remove(path).catch(problem => console.error(`Rede social (foto): ${problem.message}`));
+  }
+
+  async function profile(res, person, path, url) {
+    const handle = path.slice('/perfil/'.length), seen = /^[\w.]{3,30}$/.test(handle) ? await people.view(person.id, handle) : null;
+    if (!seen) return write(res, 404, appPage({ title: 'Perfil', person, current: '', main: '<section class="box"><h1>Perfil não encontrado.</h1><p>Confira o endereço ou peça o link de novo.</p></section>' }));
+    const editing = seen.mine && url.searchParams.get('editar') === '1';
+    return write(res, 200, appPage({ title: editing ? 'Editar perfil' : seen.name, person, current: seen.mine ? 'perfil' : '', side: renderCard(seen),
+      main: editing ? renderProfileForm(seen, { photoUpload: Boolean(r2) }) : renderProfile(seen) }));
   }
 
   // Os convites da pessoa com o link pronto. Antes da abertura, o código nem sai do servidor.
@@ -140,6 +174,7 @@ export function createRedeRoutes({ root, session, people, invites, accessLog, pa
     }
     if (await stopped(res, state, goTo)) return;
     if (path === welcome) return goTo(start);
+    if (path.startsWith('/perfil/')) return profile(res, person, path, url);
     if (path === '/convites') return write(res, 200, appPage({ title: 'Convites', person, current: 'convites', main: renderInvites(await invitesOf(person, url)) }));
     return NEXT_ROUTE;
   }
@@ -162,9 +197,12 @@ export function createRedeRoutes({ root, session, people, invites, accessLog, pa
     }
     if (!enabled) return NEXT_ROUTE;
 
+    const photo = path.match(/^\/rede-social\/foto\/([\w-]{22}\.jpg)$/);
+    if (photo && reading) return redirectToR2(res, 'rede/fotos/' + photo[1]);
+
     const asApi = path.startsWith('/api/rede/');
     const { portal, workspace } = session.config();
-    const invite = path === '/convite' || path.startsWith('/convite/'), inside = path === '/convites';
+    const invite = path === '/convite' || path.startsWith('/convite/'), inside = path === '/convites' || path.startsWith('/perfil/');
     const guarded = invite || inside || path === welcome || path === signUp || path === start || portal && path === `/api/client-portal/${workspace}/entrada-social`;
     if (!asApi && !(reading && guarded)) return NEXT_ROUTE;
     // Os cookies valem só para graao.com: o link com www recomeça lá.

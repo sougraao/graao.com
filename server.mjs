@@ -2808,7 +2808,7 @@ if (window.opener) { window.opener.postMessage(m, ${JSON.stringify(base)}); wind
   const redeData = redeOn ? redeDb || redeDbFromEnv(platformEnv) : null;
   const socialSession = createSocialSession({ env: platformEnv, authFetch: socialAuthRequest });
   const redeAccess = redeOn ? makeAccessLog({ db: redeData }) : null;
-  const redeRoute = createRedeRoutes({ root, session: socialSession, enabled: redeOn, payload, accessLog: redeAccess,
+  const redeRoute = createRedeRoutes({ root, session: socialSession, enabled: redeOn, payload, accessLog: redeAccess, r2, redirectToR2,
     people: makePeople({ db: redeData, open: redeOpen }), invites: makeInvites({ db: redeData, open: redeOpen }) });
   const socialRoute = createSocialRoutes({ redeAccess, platformMonitor, agencyBillingSweep: agencyPlan.sweep, store, auth, localAccess, redirectToR2, ready, root, error, spaceId, privateSpace, stamp, socialFilePath, socialInvitePath, socialApprovePath, accountIsActive, approvalView, brandVoiceOf, callbackPath, change, content, fileBytes, inviteAttach, meteredAI, openAI, payload, publicAccountPolicy, publicBase, clientBase, routeMetaAccounts, runAllSocial, runSocial, socialActor, socialPopup, socialRow, socialSecrets, startSocialOAuth, validateApproval, validateInvite, whatsapp, workspaceAccess });
   const adsRoute = createAdsRoutes({ store, localAccess, error, spaceId, privateSpace, stamp, adsAccess, adsCallbackPath, adsPopup, adsView, payload, publicBase, recordAudit, runAds, socialActor, socialPopupOrigin, socialRow, workspaceAccess });

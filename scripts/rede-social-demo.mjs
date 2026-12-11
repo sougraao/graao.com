@@ -101,7 +101,7 @@ try {
   await post(wall, { action: 'fan' }, mila.cookie);
   platformEnv.GRAAO_SOCIAL_WORKSPACE = workspace;
   platformEnv.GRAAO_SOCIAL_COMMUNITY = social;
-  if (rede) await rede.start(base);
+  if (rede) await rede.start(base, server);
   else if (loginPreview) {
     console.log('Abra a página de entrada da rede social: ' + base + '/rede-social');
   } else {

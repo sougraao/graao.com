@@ -9,7 +9,28 @@ const people = [
   { id: '33333333-3333-4333-8333-333333333333', email: 'laura@exemplo.test', name: 'Laura Mendes' },
 ];
 
+// As fotos da prévia ficam na memória e saem pelo mesmo endereço do site, que é o que a política de imagens aceita.
+function memoryBucket() {
+  const files = new Map();
+  return {
+    put: async (key, bytes, type) => { files.set('/previa/' + key, { bytes, type }); },
+    remove: async key => { files.delete('/previa/' + key); },
+    downloadUrl: key => '/previa/' + key,
+    serveFrom(server) {
+      const [app] = server.listeners('request');
+      server.removeAllListeners('request');
+      server.on('request', (req, res) => {
+        const file = files.get(req.url);
+        if (!file) return app(req, res);
+        res.writeHead(200, { 'Content-Type': file.type });
+        res.end(file.bytes);
+      });
+    },
+  };
+}
+
 export async function redePreview() {
+  const r2 = memoryBucket();
   const db = await createTestRedeDb(), supabase = fakeSupabase(people);
   const join = (who, code) => db.rpc('go_rede_person_create', { p_auth: who.id, p_code: code, p_open: true,
     p: { name: who.name, handle: who.handle, birth_date: '1990-05-20', terms_version: TERMS_VERSION } });
@@ -18,8 +39,9 @@ export async function redePreview() {
   await join(people[1], await codeOf(rafa));
   return {
     env: { ...supabase.env, GRAAO_REDE: '1', GRAAO_REDE_CONVITES: '1' },
-    options: { redeDb: db, socialAuthRequest: supabase.request },
-    async start(base) {
+    options: { redeDb: db, socialAuthRequest: supabase.request, r2 },
+    async start(base, server) {
+      r2.serveFrom(server);
       console.log(`Entrada: ${base}/rede-social`);
       console.log('Qualquer senha serve. rafa@exemplo.test e nina@exemplo.test já têm perfil; laura@exemplo.test ainda não se cadastrou.');
       console.log(`Convite de Rafa: ${base}/convite/${await codeOf(rafa)}`);
