@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { NEXT_ROUTE } from '../routes/next-route.mjs';
+import { createPortalRoutes } from '../routes/portal.mjs';
 import { createRedeRoutes } from '../routes/rede.mjs';
 import { redeError } from '../rede/db.mjs';
 import { ana, redeApp } from './helpers/rede-app.mjs';
@@ -155,4 +156,72 @@ test('rede: sem login a API responde 401, e de outro site responde 403', async t
   const response = await post('/api/rede/cadastro', registration);
   assert.deepEqual([response.status, (await response.json()).error], [401, 'Entre para continuar.']);
   assert.equal((await post('/api/rede/cadastro', registration, '', { 'sec-fetch-site': 'same-site' })).status, 403);
+});
+
+test('rede: uma sessão antiga do portal da rede passa pelas boas-vindas', async t => {
+  const { get, join, signIn, post } = await redeApp(t);
+  const old = await get('/portal/demo', 'graao_portal=sessao-antiga');
+  assert.deepEqual([old.status, old.headers.get('location')], [303, start]);
+  assert.equal((await get('/portal/demo', await signIn(ana))).headers.get('location'), start);
+  const { cookie } = await join(ana, 'ana.souza');
+  const page = await get('/portal/demo', cookie);
+  assert.equal(page.status, 200);
+  assert.match(await page.text(), /identidade\.css/);
+  assert.equal((await post('/api/client-portal/demo/exchange', { token: 'x'.repeat(43) })).status, 403);
+});
+
+test('rede: a API do portal da rede também exige o cadastro', async t => {
+  const { db, get, join, signIn } = await redeApp(t);
+  const refused = await get('/api/client-portal/demo/my-communities', await signIn(ana));
+  assert.deepEqual([refused.status, (await refused.json()).error], [403, 'Entre por graao.com para participar.']);
+  const { cookie } = await join(ana, 'ana.souza');
+  const entry = await get(direct, cookie), portal = entry.headers.getSetCookie().find(line => line.startsWith('graao_portal=')).split(';')[0];
+  assert.equal((await get('/api/client-portal/demo/my-communities', `${cookie}; ${portal}`)).status, 200);
+  await db.sql("update public.go_rede_people set status = 'suspended'");
+  assert.equal((await get('/api/client-portal/demo/my-communities', `${cookie}; ${portal}`)).status, 403, 'suspender fecha a comunidade na hora');
+});
+
+test('rede: o portal da rede não aceita entrada só por e-mail', async t => {
+  const { post, env } = await redeApp(t);
+  const refused = await post(`/api/client-portal/demo/community-visit/${env.GRAAO_SOCIAL_COMMUNITY}`, { email: 'caio@example.test' });
+  assert.deepEqual([refused.status, (await refused.json()).error], [403, 'Entre por graao.com para participar.']);
+});
+
+test('rede: os portais das outras subcontas não mudam', async t => {
+  const { env, get, post } = await redeApp(t), community = env.GRAAO_SOCIAL_COMMUNITY;
+  env.GRAAO_SOCIAL_WORKSPACE = 'outra-subconta';
+  assert.equal((await get('/portal/demo')).status, 200);
+  assert.equal((await get('/api/client-portal/demo/my-communities')).status, 401);
+  assert.notEqual((await post(`/api/client-portal/demo/community-visit/${community}`, { email: 'caio@example.test' })).status, 403);
+});
+
+test('rede: com a rede desligada o portal da rede segue como hoje', async t => {
+  const { env, get } = await redeApp(t, { rede: '0' });
+  assert.equal((await get('/portal/demo')).status, 200);
+  assert.equal((await get(`/api/client-portal/demo/community-visit/${env.GRAAO_SOCIAL_COMMUNITY}`)).status, 200);
+});
+
+test('rede: cada acesso guarda o IP de quem entrou', async t => {
+  const { db, get, join } = await redeApp(t);
+  const { cookie } = await join(ana, 'ana.souza');
+  await db.sql('delete from public.go_rede_access_log');
+  assert.equal((await get('/convites', cookie, { 'x-forwarded-for': '203.0.113.7, 10.0.0.1' })).status, 200);
+  assert.equal((await get('/portal/demo', cookie, { 'x-forwarded-for': '203.0.113.8' })).status, 200);
+  assert.equal((await get('/convites', cookie, { 'x-forwarded-for': 'isto não é um ip'.normalize('NFD').replace(/[^\x20-\x7e]/g, '') })).status, 200);
+  const rows = await db.sql('select host(ip) as ip from public.go_rede_access_log order by ip');
+  assert.deepEqual(rows.map(row => row.ip), ['203.0.113.7', '203.0.113.8']);
+});
+
+test('rede: a equipe da subconta entra no portal sem cadastro na rede, e quem não é da equipe não', async () => {
+  const visit = async workspaceAccess => {
+    let status = 0;
+    const route = createPortalRoutes({ root: '.', ready: null, portalApi: /^$/, portalPage: /^\/portal\/([\w-]+)$/, clientPortal: {}, auth: { hasSession: () => true },
+      publicAccountPolicy: async () => true, workspaceAccess, isSocialPortal: () => false, redeGate: async () => false });
+    const url = new URL('https://gestordenegocios.graao.com/portal/demo');
+    const res = { setHeader() {}, writeHead: (code, headers) => { status = [code, headers.Location]; }, end() {} };
+    await route({ req: { headers: {} }, res, p: url.pathname, method: 'GET', url, proto: 'https', send: code => { status = code; } });
+    return status;
+  };
+  assert.equal(await visit(async () => ({})), 200);
+  assert.deepEqual(await visit(async () => { throw new Error('sem acesso'); }), [303, 'https://graao.com/rede-social/inicio']);
 });

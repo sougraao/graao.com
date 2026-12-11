@@ -42,7 +42,7 @@ export async function redeApp(t, { rede = '1', convites = '1', people = [ana, bi
   };
   const code = () => founderCode(db);
   return {
-    base, db, store, calls, get, post, cookiesOf, signIn, code, registration,
+    base, db, store, calls, env: platformEnv, get, post, cookiesOf, signIn, code, registration,
     members: async () => { try { return store.load('portal-demo').members; } catch { return []; } },
     /** Entra e conclui o cadastro. Devolve o cookie e a pessoa. */
     async join(who, handle, extra = {}) {

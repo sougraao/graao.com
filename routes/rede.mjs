@@ -15,10 +15,11 @@ import { NEXT_ROUTE } from './next-route.mjs';
 const base = '/rede-social', welcome = base + '/boas-vindas', start = base + '/inicio', signUp = base + '/cadastro';
 const html = 'text/html; charset=utf-8';
 const types = { css: 'text/css; charset=utf-8', js: 'text/javascript; charset=utf-8', svg: 'image/svg+xml', webmanifest: 'application/manifest+json; charset=utf-8' };
+const onSite = url => loopback(url) || url.origin === site.origin || url.origin === 'https://www.graao.com';
 const tooMany = () => refusal('Muitas tentativas a partir desta conexão. Aguarde um minuto.', 429);
 const underage = () => refusal('A rede social do graao é para maiores de 18 anos.', 403, 'underage');
 
-export function createRedeRoutes({ root, session, people, invites, payload, enabled = false }) {
+export function createRedeRoutes({ root, session, people, invites, accessLog, payload, enabled = false }) {
   const screens = resolve(root, 'rede-social', 'app');
   const registerLimit = makeLimit(10), handleLimit = makeLimit(60), codeLimit = makeLimit(20);
 
@@ -34,7 +35,10 @@ export function createRedeRoutes({ root, session, people, invites, payload, enab
 
   async function signedIn(req, res, url) {
     const user = await session.user(req, res, url);
-    return user ? { user, ...await people.of(user.id) } : { user: null, person: null, state: 'out' };
+    if (!user) return { user: null, person: null, state: 'out' };
+    const found = await people.of(user.id);
+    if (found.person) await accessLog.note(found.person.id, clientIp(req));
+    return { user, ...found };
   }
 
   // Quem convidou com este código, ou null. Só os códigos errados contam no limite de tentativas.
@@ -147,7 +151,7 @@ export function createRedeRoutes({ root, session, people, invites, payload, enab
   }
 
   async function redeRoute({ req, res, p, method, url, send, json, goTo }) {
-    if (!loopback(url) && url.origin !== site.origin && url.origin !== 'https://www.graao.com') return NEXT_ROUTE;
+    if (!onSite(url)) return NEXT_ROUTE;
     const path = p.replace(/\/$/, '') || '/', reading = method === 'GET' || method === 'HEAD';
     const file = path.match(/^\/rede-social\/app\/([a-z-]+)\.(css|js|svg|webmanifest)$/);
     if (file && reading) {
@@ -181,5 +185,17 @@ export function createRedeRoutes({ root, session, people, invites, payload, enab
         : notice(res, invite ? 'Convite' : 'graao', message, problem.status, invite && !down ? '<p class="buttons"><a class="button" href="/convite">Digitar outro código</a></p>' : '');
     }
   }
-  return Object.assign(redeRoute, { signUpRefusal });
+  /** O portal da comunidade da rede, em qualquer endereço, só abre para quem tem o cadastro em dia. Outra subconta passa. */
+  async function gate(req, res, url, workspace) {
+    const config = session.config();
+    if (!config.portal || workspace !== config.workspace) return true;
+    if (!onSite(url)) return false;
+    try { return (await signedIn(req, res, url)).state === 'ready'; }
+    catch (problem) {
+      console.error(`Rede social: ${problem.message}`);
+      return false;
+    }
+  }
+
+  return Object.assign(redeRoute, { signUpRefusal, gate });
 }

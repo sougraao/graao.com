@@ -66,6 +66,7 @@ import { createSocialSession } from './rede/session.mjs';
 import { redeDbFromEnv } from './rede/db.mjs';
 import { makePeople } from './rede/people.mjs';
 import { makeInvites } from './rede/invites.mjs';
+import { makeAccessLog } from './rede/access-log.mjs';
 import { createPushRoutes } from './routes/push.mjs';
 import { createProductionRoutes } from './routes/production.mjs';
 import { createMentionRoutes } from './routes/mentions.mjs';
@@ -2802,7 +2803,14 @@ if (window.opener) { window.opener.postMessage(m, ${JSON.stringify(base)}); wind
   const agencyPlan = createAgencyPlanRoutes({ AGENCY_ID, abacate, accessContext, verifiedUser, changeAgency, loadFresh, payload, publicBase, documentMail, mailSent, recordAudit, error, store,
     platformOwner: platformOwner({ verifiedUser, agencyOwnerId, auth, localAccess, error }) });
   const platformRoute = createPlatformRoutes({ monitor: platformMonitor, verifiedUser, agencyOwnerId, auth, localAccess, error, payload });
-  const socialRoute = createSocialRoutes({ platformMonitor, agencyBillingSweep: agencyPlan.sweep, store, auth, localAccess, redirectToR2, ready, root, error, spaceId, privateSpace, stamp, socialFilePath, socialInvitePath, socialApprovePath, accountIsActive, approvalView, brandVoiceOf, callbackPath, change, content, fileBytes, inviteAttach, meteredAI, openAI, payload, publicAccountPolicy, publicBase, clientBase, routeMetaAccounts, runAllSocial, runSocial, socialActor, socialPopup, socialRow, socialSecrets, startSocialOAuth, validateApproval, validateInvite, whatsapp, workspaceAccess });
+  // A rede social (GRAAO_REDE=1): cadastro, convites e perfil. As pessoas abrem convites com GRAAO_REDE_CONVITES=1.
+  const redeOn = platformEnv.GRAAO_REDE === '1', redeOpen = platformEnv.GRAAO_REDE_CONVITES === '1';
+  const redeData = redeOn ? redeDb || redeDbFromEnv(platformEnv) : null;
+  const socialSession = createSocialSession({ env: platformEnv, authFetch: socialAuthRequest });
+  const redeAccess = redeOn ? makeAccessLog({ db: redeData }) : null;
+  const redeRoute = createRedeRoutes({ root, session: socialSession, enabled: redeOn, payload, accessLog: redeAccess,
+    people: makePeople({ db: redeData, open: redeOpen }), invites: makeInvites({ db: redeData, open: redeOpen }) });
+  const socialRoute = createSocialRoutes({ redeAccess, platformMonitor, agencyBillingSweep: agencyPlan.sweep, store, auth, localAccess, redirectToR2, ready, root, error, spaceId, privateSpace, stamp, socialFilePath, socialInvitePath, socialApprovePath, accountIsActive, approvalView, brandVoiceOf, callbackPath, change, content, fileBytes, inviteAttach, meteredAI, openAI, payload, publicAccountPolicy, publicBase, clientBase, routeMetaAccounts, runAllSocial, runSocial, socialActor, socialPopup, socialRow, socialSecrets, startSocialOAuth, validateApproval, validateInvite, whatsapp, workspaceAccess });
   const adsRoute = createAdsRoutes({ store, localAccess, error, spaceId, privateSpace, stamp, adsAccess, adsCallbackPath, adsPopup, adsView, payload, publicBase, recordAudit, runAds, socialActor, socialPopupOrigin, socialRow, workspaceAccess });
   const runCommand = createCommandRunner({ store, r2, messageMedia, clearVideoChunks, documentMail, error, privateSpace, mailSent, deliveryFailure, accountIsActive, change, deliverMetaMessage, emailLater, eventSendsLater, flushLater, listWorkspaces, publicBase, clientBase, recordAudit, sendingAddress, whatsapp, workspaceAccess, ensureFlows, loadAgency });
   const actionRoute = createActionRoutes({ error, spaceId, privateSpace, payload, workspaceAccess, runCommand });
@@ -2822,6 +2830,7 @@ if (window.opener) { window.opener.postMessage(m, ${JSON.stringify(base)}); wind
     store, auth, ready, root, error, portalApi, portalPage, abacate, change, clientPortal, community, accounts, wall,
     flushLater, grantOffer, payload, publicAccountPolicy, publicBase, clientBase, redirectToR2, requireActiveAccount, workspaceAccess, allowVisit,
     isSocialPortal: (workspace, url) => isGraaoSocialPortal(workspace, url, platformEnv),
+    redeGate: redeOn ? redeRoute.gate : null,
   });
   const documentRoute = createDocumentRoutes({ store, ready, root, error, workspaceSegment, abacate, allowSign, change, flushLater, payload, publicAccountPolicy, publicBase, clientBase });
   const affiliateRoute = createAffiliateRoutes({ store, ready, error, workspaceSegment, allowSign, change, flushLater, payload, publicAccountPolicy, publicBase, clientBase, referralsOf });
@@ -2847,12 +2856,6 @@ if (window.opener) { window.opener.postMessage(m, ${JSON.stringify(base)}); wind
   const platformOrigin = String(process.env.PLATFORM_PUBLIC_ORIGIN || process.env.PORTAL_PUBLIC_ORIGIN || process.env.SOCIAL_PUBLIC_URL || '').replace(/\/+$/, '');
   // O repasse do login para os domínios das agências só liga com GO_AUTH_RELAY=1 e só para domínios que a hospedagem serve.
   const authRoute = createAuthRoutes({ auth, ready, error, payload, accessContext, store, platformOrigin, hosting, relay: platformEnv.GO_AUTH_RELAY === '1' });
-  // A rede social (GRAAO_REDE=1): cadastro, convites e perfil. As pessoas abrem convites com GRAAO_REDE_CONVITES=1.
-  const redeOn = platformEnv.GRAAO_REDE === '1', redeOpen = platformEnv.GRAAO_REDE_CONVITES === '1';
-  const redeData = redeOn ? redeDb || redeDbFromEnv(platformEnv) : null;
-  const socialSession = createSocialSession({ env: platformEnv, authFetch: socialAuthRequest });
-  const redeRoute = createRedeRoutes({ root, session: socialSession, enabled: redeOn, payload,
-    people: makePeople({ db: redeData, open: redeOpen }), invites: makeInvites({ db: redeData, open: redeOpen }) });
   const socialAccess = createSocialAccessRoutes({
     root,
     env: platformEnv,
