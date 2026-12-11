@@ -1,4 +1,5 @@
 import { readFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
 import { createServerClient, parseCookieHeader, serializeCookieHeader } from '@supabase/ssr';
 import { NEXT_ROUTE } from './next-route.mjs';
 import { portalCookie } from '../client-portal.mjs';
@@ -6,20 +7,19 @@ import { portalCookie } from '../client-portal.mjs';
 const base = '/rede-social';
 const site = new URL('https://graao.com');
 const business = 'https://gestordenegocios.graao.com';
-const photo = new URL('../rede-social/media/encontro.webp', import.meta.url);
 const pages = new Set([base, base + '/cadastro', base + '/recuperar', base + '/nova-senha']);
 const assets = new Map([
-  [base + '/acesso.css', ['text/css; charset=utf-8', new URL('../rede-social/acesso.css', import.meta.url)]],
-  [base + '/identidade.css', ['text/css; charset=utf-8', new URL('../rede-social/identidade.css', import.meta.url)]],
-  [base + '/acesso.js', ['application/javascript; charset=utf-8', new URL('../rede-social/acesso.js', import.meta.url)]],
-  [base + '/media/encontro.webp', ['image/webp', photo]],
+  [base + '/acesso.css', ['text/css; charset=utf-8', 'acesso.css']],
+  [base + '/identidade.css', ['text/css; charset=utf-8', 'identidade.css']],
+  [base + '/acesso.js', ['application/javascript; charset=utf-8', 'acesso.js']],
+  [base + '/media/encontro.webp', ['image/webp', 'media/encontro.webp']],
 ]);
 for (const file of ['varela-round.woff2', 'pt-sans-400.woff2', 'pt-sans-700.woff2', 'arimo.woff2']) {
-  assets.set(base + '/media/fonts/' + file, ['font/woff2', new URL('../rede-social/media/fonts/' + file, import.meta.url)]);
+  assets.set(base + '/media/fonts/' + file, ['font/woff2', 'media/fonts/' + file]);
 }
 for (const file of ['motion/motion.css', 'motion/motion.js', 'moments/moments.js', 'moments/lib.js', 'moments/cursor-spotlight/moment.css', 'moments/cursor-spotlight/moment.js']) {
   const type = file.endsWith('.css') ? 'text/css; charset=utf-8' : 'application/javascript; charset=utf-8';
-  assets.set(base + '/assets/' + file, [type, new URL('../rede-social/assets/' + file, import.meta.url)]);
+  assets.set(base + '/assets/' + file, [type, 'assets/' + file]);
 }
 const postModes = new Map([
   ['entrar', base],
@@ -113,8 +113,9 @@ async function inputOf(req) {
 
 const accountPage = '<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Sua conta · graao</title><link rel="stylesheet" href="/rede-social/identidade.css"><link rel="stylesheet" href="/rede-social/acesso.css"><main class="wrap"><section class="access-panel"><div class="access-content"><a class="wordmark" href="/rede-social">graao<span>.</span></a><h1>Sua conta está pronta</h1><p class="access-description">A comunidade inicial ainda está sendo preparada.</p><form action="/rede-social/auth/sair" method="post"><button type="submit" class="action primary">Sair</button></form></div></section></main></html>';
 
-export function createSocialAccessRoutes({ env = process.env, openPortal, closePortal, authFetch } = {}) {
-  const source = new URL('../rede-social/index.html', import.meta.url);
+export function createSocialAccessRoutes({ root, env = process.env, openPortal, closePortal, authFetch }) {
+  const directory = resolve(root, 'rede-social');
+  const source = resolve(directory, 'index.html');
 
   return async function socialAccess({ req, res, p, method, url, send, json, goTo }) {
     const config = readConfig(env);
@@ -144,7 +145,7 @@ export function createSocialAccessRoutes({ env = process.env, openPortal, closeP
     const asset = assets.get(path);
     if (asset && reading) {
       res.setHeader('Cache-Control', 'public, max-age=3600');
-      return send(200, asset[0], method === 'HEAD' ? '' : await readFile(asset[1]));
+      return send(200, asset[0], method === 'HEAD' ? '' : await readFile(resolve(directory, asset[1])));
     }
     const flag = (target, key, value) => target + '?' + new URLSearchParams({ [key]: value });
     const redirectError = value => goTo(flag(base, 'erro', value));

@@ -2843,6 +2843,7 @@ if (window.opener) { window.opener.postMessage(m, ${JSON.stringify(base)}); wind
   // O repasse do login para os domínios das agências só liga com GO_AUTH_RELAY=1 e só para domínios que a hospedagem serve.
   const authRoute = createAuthRoutes({ auth, ready, error, payload, accessContext, store, platformOrigin, hosting, relay: platformEnv.GO_AUTH_RELAY === '1' });
   const socialAccess = createSocialAccessRoutes({
+    root,
     env: platformEnv,
     async openPortal({ workspace, community: communityId }, user, previous) {
       await ready;

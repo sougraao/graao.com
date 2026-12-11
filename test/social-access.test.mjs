@@ -2,12 +2,14 @@ import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { createSocialAccessRoutes } from '../routes/social-access.mjs';
 import { NEXT_ROUTE } from '../routes/next-route.mjs';
 import { makeClientPortal } from '../client-portal.mjs';
 import { createSqliteStore } from '../storage.mjs';
 
 const project = 'https://socialtest.supabase.co';
+const root = fileURLToPath(new URL('..', import.meta.url));
 const workspace = 'demo';
 const community = '12345678-aaaa-4bbb-8ccc-123456789abc';
 const person = { id: '5c34d555-7b3b-4d8c-8fe5-04875179bd90', email: 'ana@example.test', email_confirmed_at: '2026-12-10T15:00:00Z', user_metadata: { full_name: 'Ana' }, aud: 'authenticated', role: 'authenticated' };
@@ -37,6 +39,7 @@ function fixtureAuth(data, google, calls) {
 async function setup(t, { google = true, data = person } = {}) {
   const calls = [], visits = [], closed = [];
   const route = createSocialAccessRoutes({
+    root,
     env: {
       GRAAO_SOCIAL_SUPABASE_URL: project, GRAAO_SOCIAL_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_local_fixture',
       GRAAO_SOCIAL_WORKSPACE: workspace, GRAAO_SOCIAL_COMMUNITY: community, GRAAO_SOCIAL_APEX: '1',
@@ -72,6 +75,9 @@ async function setup(t, { google = true, data = person } = {}) {
 test('cadastro e recuperação enviam retornos PKCE e preservam a confirmação de e-mail', async t => {
   const { base, get, post, calls } = await setup(t);
   assert.match(await (await get('/rede-social')).text(), /Entre na rede social/);
+  const style = await get('/rede-social/identidade.css');
+  assert.equal(style.status, 200);
+  assert.match(style.headers.get('content-type'), /^text\/css/);
   assert.equal((await get('/')).status, 404);
   const signup = await post('cadastro', { nome: 'Ana', email: person.email, senha: 'uma-senha-local' });
   assert.deepEqual(await signup.json(), { ok: 'cadastro' });
@@ -167,7 +173,7 @@ test('a troca do domínio só afeta a entrada principal e os caminhos antigos do
     GRAAO_SOCIAL_SUPABASE_URL: project, GRAAO_SOCIAL_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_local_fixture',
     GRAAO_SOCIAL_WORKSPACE: workspace, GRAAO_SOCIAL_COMMUNITY: community, GRAAO_SOCIAL_APEX: '1',
   };
-  const route = createSocialAccessRoutes({ env });
+  const route = createSocialAccessRoutes({ root, env });
   async function request(address) {
     const url = new URL(address);
     return route({

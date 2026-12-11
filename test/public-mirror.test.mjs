@@ -20,7 +20,12 @@ test('todo estático que o app serve também está em public/', () => {
   assert.deepEqual(missing, []);
 });
 
-test('a Vercel inclui ui/ e a extensão do Chrome na função que de fato atende (server.mjs), para nada faltar se public/ falhar', async () => {
+test('a Vercel inclui os arquivos da interface, da extensão e da rede social nas funções', async () => {
   const { default: config } = await import('../vercel.json', { with: { type: 'json' } });
-  assert.equal(config.functions?.['server.mjs']?.includeFiles, '{ui/**,extensions/**}');
+  const required = ['ui/**', 'extensions/**', 'rede-social/index.html', 'rede-social/*.css',
+    'rede-social/acesso.js', 'rede-social/media/**', 'rede-social/assets/**'];
+  for (const handler of ['server.mjs', 'api/index.mjs']) {
+    const paths = config.functions?.[handler]?.includeFiles?.slice(1, -1).split(',') ?? [];
+    for (const path of required) assert.ok(paths.includes(path), `${handler}: ${path}`);
+  }
 });
