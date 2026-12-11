@@ -7,7 +7,7 @@
 import { accountToolset } from './account-ask-tools.mjs';
 import { askTitle } from './ui/account-ask-data.js';
 import { subAccountModules } from './ui/agency-data.js';
-import { boardColumns, contentColumns } from './ui/content-data.js';
+import { contentSummary } from './content-model.mjs';
 
 const DAY = 864e5;
 const LIST = 12;
@@ -153,15 +153,16 @@ export function accountFacts({ view, metrics = {}, access, now = Date.now() }) {
     for (const row of reviews.slice(0, 8)) lines.push(`- ${row.score} estrela(s) · ${clip(row.author, 60)} · ${f.day(row.created)} · "${clip(row.text, 140)}"${row.reply ? ' · respondida' : ''}`);
   }
 
-  if (can(access, 'marketing') && ((s.contentCards || []).length || (s.contentRadars || []).length)) {
-    const cards = s.contentCards || [];
-    const count = Object.fromEntries(contentColumns.map(([id]) => [id, cards.filter(card => card.column === id).length]));
-    const waiting = cards.filter(card => card.column === 'review').sort((a, b) => (a.number || 0) - (b.number || 0));
-    const radar = (s.contentRadars || []).at(-1);
-    facts.content = { count, waiting, radar };
-    lines.push(`Conteúdo automático: ${boardColumns.map(([id, name]) => `${count[id]} em ${name}`).join(', ')}. Os cards são chamados pelo número (#N).`);
-    if (waiting.length) lines.push(`Esperando aprovação do texto: ${waiting.slice(0, LIST).map(card => `#${card.number} ${clip(card.title, 80)}`).join('; ')}.`);
-    if (radar) lines.push(`Última pesquisa do dia: ${radar.date}, ${radar.topics.length} assuntos${radar.topics[0] ? `, o mais quente: ${clip(radar.topics[0].title, 100)} (calor ${radar.topics[0].heat})` : ''}.`);
+  // Conteúdo automático: as demandas de post na Produção (quem tem a Produção) e a última pesquisa (quem tem Marketing).
+  const produces = access?.production === true, markets = can(access, 'marketing');
+  if ((produces || markets) && ((s.demands || []).some(row => row.content) || (s.contentRadars || []).length)) {
+    const summary = contentSummary(s), radar = (s.contentRadars || []).at(-1);
+    facts.content = { ...summary, radar };
+    if (produces && !summary.problem) {
+      lines.push(`Conteúdo automático (Produção → ${summary.flow}): ${summary.steps.map(step => `${step.count} em ${step.name}`).join(', ')}. As demandas são chamadas pelo código (D-0042).`);
+      if (summary.waiting.length) lines.push(`Esperando aprovação do texto (na ${summary.textStep}): ${summary.waiting.slice(0, LIST).map(row => `${row.code} ${clip(row.title, 80)}`).join('; ')}.`);
+    }
+    if (markets && radar) lines.push(`Conteúdo automático, última pesquisa do dia: ${radar.date}, ${radar.topics.length} assuntos${radar.topics[0] ? `, o mais quente: ${clip(radar.topics[0].title, 100)} (calor ${radar.topics[0].heat})` : ''}.`);
   }
 
   if (can(access, 'automation')) {

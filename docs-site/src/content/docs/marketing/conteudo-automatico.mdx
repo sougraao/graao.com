@@ -1,6 +1,6 @@
 ---
 title: Gerar conteúdo automático para as redes
-description: A IA pesquisa as pautas do dia, escreve os posts no tom da marca e monta o carrossel na Prancheta. Você aprova cada etapa e nada é postado sozinho.
+description: A IA pesquisa as pautas do dia, escreve os posts como demandas da Produção e monta o carrossel na Prancheta. A equipe aprova cada etapa e nada é postado sozinho.
 modulo: marketing
 sidebar:
   order: 5
@@ -12,113 +12,115 @@ import Print from '../../../components/Print.astro';
 import Requisitos from '../../../components/Requisitos.astro';
 import Automacao from '../../../components/Automacao.astro';
 
-O Conteúdo automático faz o trabalho de todo dia das redes da subconta em três etapas. Primeiro, a IA pesquisa o que está em alta para o público e dá uma nota de calor a cada assunto. Depois, escreve os posts do dia no tom da marca. Por último, monta o carrossel na Prancheta, nas cores e no estilo da marca. Você aprova o texto, confere a arte e decide quando postar. Depois, anota os números de cada post e, uma vez por semana, a revisão mostra o que deu certo para a IA repetir.
+O conteúdo automático faz o trabalho de todo dia das redes da subconta. A IA pesquisa o que está em alta para o público e dá uma nota de calor a cada pauta. As pautas mais quentes viram demandas em **Produção** → **Post para redes**. A IA escreve o texto, a equipe aprova e a arte sai pronta na Prancheta, nas cores da marca. Depois, você anota os números de cada post e, uma vez por semana, faz a revisão pelo chat da subconta.
 
-<Requisitos permissao="Acesso ao módulo Marketing na subconta; para ligar as automações, também ao módulo Automações" integracoes={['Chave da OpenAI conectada nas configurações da agência (a pesquisa, a copy e a arte usam a OpenAI de quem pediu ou de quem ligou a automação)']} />
+Nada fica num lugar novo. As automações ficam em **Automações**, o perfil fica na **Marca** e cada post é uma demanda da **Produção**.
+
+<Requisitos permissao="Acesso à Produção na subconta; para o perfil, ao Marketing; para as receitas, às Automações" integracoes={['Chave da OpenAI conectada nas configurações da agência (a pesquisa, a copy e a arte usam a OpenAI de quem ligou a automação ou de quem pediu)', 'Fluxo Post para redes na Produção e uma marca padrão em Marketing → Marca']} />
 
 ## Passo a passo
 
 <Steps>
 
-1. No menu da subconta, abra **Marketing** → **Conteúdo automático**. Enquanto o perfil não está pronto, aparece o aviso **Preencha o perfil de conteúdo**. Clique em **Fazer a entrevista**: são 13 perguntas curtas, uma de cada vez, cada uma com um exemplo. Responda do seu jeito e clique em **Salvar e seguir**, ou em **Pular**. No fim, confira o resumo e clique em **Está certo**. Para terminar outro dia, use **Continuar a entrevista**.
+1. Abra **Automações** e clique em **Criar fluxo de trabalho**. As quatro receitas do conteúdo aparecem no começo da lista: **Conteúdo · Pesquisa do dia**, **Conteúdo · Copy do dia**, **Conteúdo · Arte** e **Conteúdo · Lembrete da revisão**. Escolha uma receita, confira e clique em **Publicar**. Repita para as outras. Para criar todas de uma vez, peça no chat da subconta: "liga as automações de conteúdo".
 
-   <Print src="docs/marketing/conteudo-automatico/01-entrevista.b6350f3b.webp" alt="Janela Entrevista do perfil na pergunta 1 de 13, com o @ do Instagram preenchido e os botões Pular e Salvar e seguir." />
+   <Print src="docs/marketing/conteudo-automatico/01-receitas.1b7e2ce2.webp" alt="Janela Criar novo fluxo de automação com as receitas Conteúdo · Pesquisa do dia, Conteúdo · Copy do dia, Conteúdo · Arte e Conteúdo · Lembrete da revisão." />
 
-2. As respostas ficam na aba **Perfil e fontes**, onde dá para mudar qualquer uma. **Quem é a marca** e **Para quem fala** são obrigatórios: sem os dois, a IA não roda. Em **Fontes da pesquisa**, escreva os termos de busca e os sites que a pesquisa acompanha. Na seção **Arte**, descreva o **Estilo visual em uma frase**, **Como é a capa de referência** e **O que nunca aparece na arte**. Em **Enfeites permitidos**, marque só o que aparece nas referências da marca. Deixe **As automações podem gerar imagens pagas** desligado se a automação não deve gastar com imagem sem você pedir.
+2. As opções de cada etapa ficam na própria automação. Clique em **Pesquisar pautas do dia** para escolher **Quantas pautas pesquisar**, **Viram demanda (no máximo)**, **Viram demanda a partir do calor** e as fontes: **Termos para pesquisar**, sites, canais do YouTube, comunidades do Reddit e perfis do Instagram. Na **Copy do dia**, a ação **Escrever posts do dia** tem **Posts por dia** e **Formatos**. Na **Arte**, a ação **Montar arte na Prancheta** tem **Imagens com IA**, que por padrão é **Nenhuma (fundo da marca)**.
 
-   <Print src="docs/marketing/conteudo-automatico/02-estilo-da-arte.009b7974.webp" alt="Seção Arte com o estilo visual, o que nunca aparece, os enfeites desmarcados e a opção As automações podem gerar imagens pagas em destaque, desligada." />
+   <Print src="docs/marketing/conteudo-automatico/02-pesquisa-do-dia.c56f1a2a.webp" alt="Configuração da ação Pesquisar pautas do dia com 7 pautas, no máximo 3 viram demanda a partir do calor 70, no fluxo Post para redes, e os termos de busca." />
 
-3. Se você aparece no perfil, escolha em **Você aparece nas capas?**: **Sim, nas capas** ou **Às vezes (eu escolho no card)**. Em **Suas fotos**, clique em **Mandar foto** e mande até 5 fotos nítidas. A capa usa a sua foto como ela é, sem edição por IA e sem custo. Clique em **Salvar perfil**.
+3. Em **Marketing** → **Marca**, edite a marca padrão. **Quem é a marca** e **Para quem fala** vêm da **Voz da marca** e são obrigatórios: sem os dois, a IA não roda. Na seção **Conteúdo automático**, conte o objetivo do perfil, o que a marca vende, o @ e o tom. Em **Materiais do "Comenta PALAVRA"**, escreva um material por linha, como "GUIA: guia de cuidados depois do clareamento". Em **Estilo das artes**, descreva o estilo visual e o que nunca aparece. Clique em **Salvar conteúdo**.
 
-   <Print src="docs/marketing/conteudo-automatico/03-foto-na-capa.77fcc43d.webp" alt="Campos Você aparece nas capas, com Sim, nas capas, e Suas fotos, com uma foto guardada e o botão Mandar foto." />
+   <Print src="docs/marketing/conteudo-automatico/03-marca-conteudo.da01cb3a.webp" alt="Seção Conteúdo automático da marca padrão com o objetivo do perfil, o que vende, o @ e o tom preenchidos." />
 
-4. Para conferir o estilo antes da primeira arte, vá até **Teste de estilo**. Clique em **Mandar referência** e mande até 3 artes que a marca já postou e de que gosta. Clique em **Montar o teste**. O graao monta na Prancheta uma capa e dois slides no estilo salvo, ao lado das referências, sem IA e sem custo. Clique em **Abrir na Prancheta** e compare. Se estiver no estilo da marca, clique em **Está no estilo da marca**. Se não estiver, ajuste o estilo, salve o perfil e clique em **Montar de novo**. Mudou o estilo depois, o teste precisa ser feito de novo.
+4. Para preencher o perfil conversando, clique em **Fazer a entrevista**. São 13 perguntas curtas, uma de cada vez, cada uma com um exemplo. Responda e clique em **Salvar e seguir**, ou em **Pular**. No fim, confira o resumo e clique em **Está certo**.
 
-   <Print src="docs/marketing/conteudo-automatico/04-teste-de-estilo.8b4f8d21.webp" alt="Bloco Teste de estilo com duas artes de referência, o teste montado e os botões Montar de novo, Abrir na Prancheta e Está no estilo da marca." />
+   <Print src="docs/marketing/conteudo-automatico/04-entrevista.85e011e6.webp" alt="Janela Entrevista do perfil com a pergunta sobre falar em eu ou nós e os botões Voltar, Pular e Salvar e seguir." />
 
-5. Clique em **Ligar automação**. Escolha o **Horário da pesquisa** e os **Dias**. Em **Copy do dia**, escolha **Logo depois da pesquisa** ou **Num horário fixo**, com o **Horário da copy**. Para seguir a rotina do kit, clique em **Usar os horários do kit**: pesquisa às 9h e copy às 9h30. Marque **Lembrar da revisão da semana** para receber, todo domingo às 18h, um aviso no chat interno. Clique em **Ligar automação**. O graao cria as automações: a pesquisa do dia, a copy, a arte quando você aprova um card e, se marcado, o lembrete da revisão.
+5. Abra **Produção** e escolha o fluxo **Post para redes**. Na coluna **Pauta**, a faixa da pesquisa do dia mostra quantas pautas a IA achou e a mais quente. As pautas mais quentes já viraram demandas, com o selo **Conteúdo** e a nota de calor. Quando a pesquisa fica pronta, a copy escreve os posts do dia e leva as demandas para **Redação**. Se uma fonte falhou ou a pesquisa rodou atrasada, a faixa mostra **aviso**.
 
-   <Print src="docs/marketing/conteudo-automatico/05-ligar-automacao.7e71b54b.webp" alt="Janela Automação do conteúdo com a pesquisa às 09:00, a copy num horário fixo às 09:30 e Lembrar da revisão da semana marcado." />
+   <Print src="docs/marketing/conteudo-automatico/05-pesquisa-na-producao.66da7997.webp" alt="Quadro do Post para redes com a faixa Pesquisa de hoje na coluna Pauta e duas demandas de conteúdo em Redação, com calor 88 e 76." />
 
-6. Na aba **Pesquisa do dia**, veja os assuntos que a IA achou. Cada um mostra a nota de calor (de 0 a 100), o ângulo, o gancho, os cuidados e as fontes com data. Os assuntos mais quentes viram ideias no quadro. No topo, a pesquisa diz quantas fontes leu e quais falharam, com o motivo. Se a automação rodou mais de 3 horas depois do horário marcado, aparece **Rodou atrasada**, com a hora. Para rodar a pesquisa fora do horário, clique em **Pesquisar agora**.
+6. Clique em **Ver** na faixa para abrir a pesquisa. Cada pauta mostra a nota de calor, o ângulo, o gancho, os cuidados e as fontes com data. Para levar outra pauta à Produção, clique em **Virar demanda**. As que já viraram mostram o código, como **D-0001**. **Pesquisar agora** e **Escrever agora** rodam a pesquisa e a copy fora do horário.
 
-   <Print src="docs/marketing/conteudo-automatico/06-pesquisa-do-dia.59b7f2f5.webp" alt="Pesquisa do dia com o aviso Fontes lidas: 5 de 6 e uma fonte que falhou, acima do assunto mais quente, de calor 88." />
+   <Print src="docs/marketing/conteudo-automatico/06-virar-demanda.ba3815c2.webp" alt="Painel da pesquisa do dia com a pauta Sensibilidade nos dentes aumenta no verão, de calor 62, e o botão Virar demanda." />
 
-7. Na aba **Quadro**, os posts escritos esperam em **Texto para aprovar**. Para escrever antes da automação, clique em **Escrever agora**. Um card escrito por uma automação atrasada mostra **escrito atrasado**, com a hora.
+7. Abra uma demanda em **Redação**. A seção **Texto do post** mostra o formato, o gancho, os slides, o "Comenta" e as fontes. A legenda fica no post da demanda, no Planejador social. Para mudar o texto, clique em **Editar**. Se o texto estiver bom, clique em **Aprovar texto** ou arraste a demanda para **Design**.
 
-   <Print src="docs/marketing/conteudo-automatico/07-quadro.34707229.webp" alt="Quadro com as colunas Ideias, Texto para aprovar, Aprovado, fazer arte, Pronto para postar e Postado, com dois cards esperando aprovação." />
+   <Print src="docs/marketing/conteudo-automatico/07-texto-do-post.9d5fefad.webp" alt="Demanda D-0001 aberta em Redação com a seção Texto do post, os slides, as fontes e os botões Editar, Pedir ajuste e Aprovar texto." />
 
-8. Clique num card para ler os slides, a legenda e as fontes. Se o texto estiver bom, clique em **Aprovar texto**. O card vai para **Aprovado, fazer arte** e a automação monta o carrossel na Prancheta.
+8. Para a IA reescrever, clique em **Pedir ajuste** e escreva o que mudar. Escolha **Só este post** ou **Para sempre (vira lição)**. Com **Para sempre**, escreva em **A regra que a IA vai seguir** uma linha como "Nunca..." ou "Sempre...". A IA reescreve e a demanda continua em **Redação**. As lições aparecem na seção **Conteúdo automático** da marca.
 
-   <Print src="docs/marketing/conteudo-automatico/08-card-para-aprovar.0623b54a.webp" alt="Card aberto com os botões Pedir ajuste, Editar e Aprovar texto em destaque." />
+   <Print src="docs/marketing/conteudo-automatico/08-pedir-ajuste.b35b5111.webp" alt="Janela Pedir ajuste com o pedido, a opção Para sempre (vira lição) marcada e a regra que a IA vai seguir." />
 
-9. Se quiser mudar algo, clique em **Pedir ajuste** e escreva o que mudar. Em **Vale para**, escolha **Só este post** ou **Para sempre (vira lição)**. Para sempre, escreva a regra em uma linha, como "Nunca..." ou "Sempre...". A IA reescreve o card e segue a lição nos próximos textos.
+9. Quando a demanda entra em **Design**, a automação **Conteúdo · Arte** monta o carrossel na Prancheta e confere a arte. Ela procura texto saindo do slide, texto pequeno demais para o celular, contraste baixo e imagem que sumiu de **Arquivos**. Sem erro, a demanda vai para **Revisão** com **Arte conferida, sem erro**. Com erro, ela fica em **Design** com a lista do que corrigir: corrija na Prancheta e clique em **Conferir de novo**.
 
-   <Print src="docs/marketing/conteudo-automatico/09-pedir-ajuste.b66017ac.webp" alt="Janela Pedir ajuste com o pedido, a opção Para sempre (vira lição) marcada e a regra que a IA vai seguir." />
+   <Print src="docs/marketing/conteudo-automatico/09-arte-pronta.6f5a5cd7.webp" alt="Demanda D-0001 em Revisão com o aviso Arte conferida, sem erro, e o botão Abrir arte." />
 
-10. Quando a arte fica pronta, o graao confere a arte antes de liberar o card. Ele procura texto saindo do slide ou colado na borda, texto pequeno demais para o celular, texto em cima de texto, contraste baixo e imagem que sumiu de **Arquivos**. Sem erro, o card vai para **Pronto para postar** com **Arte conferida, sem erro**. Com erro, o card fica em **Aprovado, fazer arte** com a lista do que corrigir. Clique em **Abrir na Prancheta**, corrija e clique em **Conferir de novo**.
+10. Clique em **Abrir arte** para ver o carrossel no editor da Prancheta. Ajuste o que quiser e clique em **Criar post**: a imagem vai para o post da demanda. Daí em diante, a demanda segue o fluxo normal da Produção, com a aprovação do cliente e o agendamento.
 
-    <Print src="docs/marketing/conteudo-automatico/10-arte-pronta.3bb401cd.webp" alt="Card em Pronto para postar com o aviso Arte conferida, sem erro." />
+    <Print src="docs/marketing/conteudo-automatico/10-criar-post-com-a-arte.a3d41837.webp" alt="Editor da Prancheta com os sete slides do carrossel da D-0001 e o botão Criar post em destaque." />
 
-11. Clique em **Abrir na Prancheta** para exportar os slides. Depois, clique em **Criar rascunho no Planejador** para agendar o post. Com **Às vezes** nas capas, o botão **Capa com a sua foto** troca a capa deste card.
+11. Quando o post é publicado, a demanda vai para **Publicado**. Abra a demanda e clique em **Anotar os números**. Curtidas e comentários bastam. Clique em **Salvar números**.
 
-    <Print src="docs/marketing/conteudo-automatico/11-postar.2f9d4001.webp" alt="Card em Pronto para postar com os botões Capa com a sua foto, Abrir na Prancheta, Refazer arte, Criar rascunho no Planejador e Marcar como postado." />
+    <Print src="docs/marketing/conteudo-automatico/11-anotar-numeros.cd98392b.webp" alt="Janela Números da D-0001 com 84 curtidas e 12 comentários." />
 
-12. Quando publicar, clique em **Marcar como postado** e cole o link do post. Se já tiver os números, abra **Já tem os números?** e anote as curtidas e os comentários. Para anotar depois, abra o card em **Postado** e clique em **Anotar os números**.
+12. Uma vez por semana, abra o chat da subconta e peça "vamos fazer a revisão da semana do conteúdo". O chat mostra os posts dos últimos 7 dias com o engajamento, o melhor e o pior, as demandas paradas e as lições, e propõe até 3 decisões para a semana que vem. Clique em **Confirmar** para gravar. A receita **Conteúdo · Lembrete da revisão** lembra a equipe todo domingo às 18h.
 
-    <Print src="docs/marketing/conteudo-automatico/12-anotar-numeros.40634e14.webp" alt="Janela Postado com o link do post e os campos Curtidas, com 84, e Comentários, com 12." />
-
-13. Uma vez por semana, abra a aba **Revisão da semana**. Ela mostra os posts dos últimos 7 dias com o engajamento, o melhor e o pior, os cards parados, o que a pesquisa rendeu e as lições. Em **Para a semana que vem**, escreva até 3 decisões e clique em **Gravar a revisão**.
-
-    <Print src="docs/marketing/conteudo-automatico/13-revisao-da-semana.949b03d3.webp" alt="Revisão da semana com 1 post publicado, engajamento médio de 120 e o melhor post da semana." />
+    <Print src="docs/marketing/conteudo-automatico/12-revisao-no-chat.dc920b18.webp" alt="Chat da subconta com o pedido da revisão da semana e o cartão Gravar a revisão da semana com duas decisões e os botões Cancelar e Confirmar." />
 
 </Steps>
 
 <Aside type="caution">
-Imagem gerada por IA é paga e é cobrada na OpenAI. Por padrão, a arte sai sem imagem. Com **As automações podem gerar imagens pagas** desligado, a automação monta a arte sem imagem e avisa no histórico do card. Para gerar a imagem nesse caso, clique em **Montar arte agora** ou **Refazer arte**: o graao diz quantas imagens vai gerar e pede sua confirmação.
+Imagem gerada por IA é paga e é cobrada na OpenAI. Por padrão, a arte sai sem imagem, só com o fundo da marca. Para a automação gerar imagem, mude **Imagens com IA** na ação **Montar arte na Prancheta** da automação **Conteúdo · Arte**. Na demanda, **Montar arte agora** diz quantas imagens vai gerar e pede sua confirmação antes.
 </Aside>
 
 <Aside type="tip">
-Tudo isso também funciona pelo chat da subconta. Peça, por exemplo, "vamos fazer a entrevista do perfil", "aprova o card 3", "pede um gancho mais curto no card 5", "anota 84 curtidas e 12 comentários no card 1", "faz a revisão da semana" ou "confere de novo a arte do card 3". O chat faz uma pergunta por vez, mostra o que vai gravar e só grava depois que você confirma.
+Tudo isso também funciona pelo chat da subconta, com o código da demanda. Peça, por exemplo, "aprova o texto da D-0042", "pede um gancho mais curto na D-0042", "vira demanda a pauta 4 da pesquisa de hoje", "anota 84 curtidas e 12 comentários na D-0042" ou "confere de novo a arte da D-0042". O chat mostra o que vai fazer e só faz depois que você confirma.
 </Aside>
 
 ## Automações ligadas
 
-<Automacao gatilhos={['Horário do dia', 'Pesquisa do dia pronta', 'Card de conteúdo mudou de coluna']} acoes={['Pesquisar pautas do dia', 'Escrever posts do dia', 'Montar arte na Prancheta', 'Notificação interna']} />
+<Automacao gatilhos={['Horário do dia', 'Pesquisa do dia pronta', 'Demanda mudou de etapa']} acoes={['Pesquisar pautas do dia', 'Escrever posts do dia', 'Montar arte na Prancheta', 'Notificação interna']} />
 
 ## Perguntas frequentes
 
 **O graao posta sozinho nas redes?**
-Não. O Conteúdo automático pesquisa, escreve e monta a arte. Aprovar o texto, conferir a arte e publicar são sempre com você.
+Não. A IA pesquisa, escreve e monta a arte. Aprovar o texto, conferir a arte e publicar são sempre com a equipe.
+
+**Por que só 3 pautas viram demanda por dia?**
+Para a Produção não encher de pauta que ninguém vai escrever. A pesquisa abre no máximo 3 demandas por dia, só com calor 70 ou mais, e a copy escreve 2 posts por dia. Para mudar, abra a automação em **Automações** e mude **Viram demanda (no máximo)** na pesquisa (até 5) ou **Posts por dia** na copy (até 5). As outras pautas ficam na pesquisa do dia, com **Virar demanda**.
+
+**Criei uma demanda na mão. A IA escreve o texto?**
+Sim. Numa demanda em **Pauta** do **Post para redes**, clique em **Escrever com IA**. A próxima copy escreve o texto e leva a demanda para **Redação**. Para escrever na hora, clique em **Escrever agora** na pesquisa do dia.
 
 **De onde vem a nota de calor?**
-A IA soma quatro notas: novidade (até 25), sinal de que o assunto está crescendo (até 30), interesse do público da marca (até 25) e conversa nas redes (até 20). Todo assunto vem com a fonte e a data. Confira a fonte antes de postar.
+A IA soma quatro notas: novidade (até 25), sinal de que o assunto está crescendo (até 30), interesse do público da marca (até 25) e conversa nas redes (até 20). Toda pauta vem com a fonte e a data. Confira a fonte antes de postar.
 
-**Descartei um card. Perdi o texto?**
-Não. Descartar leva o card para o **Arquivo**, com o motivo. De lá, você pode usar **Trazer de volta**.
+**O que aconteceu com a aba Marketing → Conteúdo automático e os cards?**
+A aba saiu. Os cards abertos viraram demandas do **Post para redes**: **Ideias** foi para **Pauta**, **Texto para aprovar** para **Redação**, **Aprovado** para **Design** e **Pronto para postar** para **Revisão**. Cada uma ganhou o post de rascunho com a legenda e a arte já feita. Os cards postados e arquivados ficam guardados como histórico e continuam contando na revisão da semana. As automações de conteúdo que já estavam ligadas continuam ligadas, com o mesmo nome e a mesma pasta.
+
+**Por que o prazo da demanda nova é daqui a 9 dias?**
+É a soma dos dias das etapas do **Post para redes**: Pauta (1), Redação (2), Design (2), Revisão (1), Aprovação do cliente (2) e Agendado (1). Assim, nenhuma etapa nasce atrasada. Para adiantar uma demanda, mude o prazo nela. Para encurtar todas, diminua os dias das etapas em [Fluxos de produção](/agencia/fluxos-de-producao/).
 
 **A minha foto passa pela IA?**
-Não. A capa usa a foto como você mandou, sem edição e sem custo. As fotos ficam guardadas em **Arquivos**. Tirar uma foto do perfil de conteúdo tira de **Arquivos** também.
-
-**Como o graao sabe qual post deu certo?**
-Pelos números que você anota. O engajamento é curtidas mais 3 vezes os comentários, porque comentário vale mais. Os ganchos dos posts que mais engajaram orientam a copy dos próximos dias. O graao nunca inventa números: sem números anotados, a revisão avisa quais posts estão sem eles.
+Não. Com **Capa com a sua foto** em **Sim, nas capas** ou **Às vezes (eu escolho na demanda)**, a capa usa a foto como você mandou, sem edição e sem custo. As fotos ficam guardadas em **Arquivos**.
 
 **Corrigi um post. A IA vai lembrar da correção?**
-Só se você escolher **Para sempre (vira lição)**. Com **Só este post**, a correção vale só para aquele card. As lições aparecem em **Perfil e fontes** e na **Revisão da semana**, onde dá para tirar as repetidas.
+Só se você escolher **Para sempre (vira lição)**. Com **Só este post**, a correção vale só para aquela demanda.
 
-**Por que o card não foi para Pronto para postar?**
-A conferência da arte achou um erro. Abra o card: a lista diz o slide e o que corrigir. Corrija na Prancheta e clique em **Conferir de novo**. Pelo chat, peça "confere de novo a arte do card 3".
+**Por que a demanda ficou em Design depois da arte?**
+A conferência da arte achou um erro. Abra a demanda: a lista diz o slide e o que corrigir. Corrija na Prancheta e clique em **Conferir de novo**.
 
 **A pesquisa diz que uma fonte falhou. O que faço?**
-Nada, se acontecer uma vez: a pesquisa segue com as outras fontes. Se a mesma fonte falhar toda semana, troque ou tire a fonte em **Fontes da pesquisa**, na aba **Perfil e fontes**.
-
-**Por que a arte saiu sem a barra, o número do slide e o "deslize"?**
-Esses enfeites só entram quando você marca em **Enfeites permitidos**. Sem nada marcado, a arte fica só com foto, título e texto, para seguir o estilo da marca.
+Nada, se acontecer uma vez: a pesquisa segue com as outras fontes. Se a mesma fonte falhar toda semana, troque ou tire a fonte na ação **Pesquisar pautas do dia**, em **Automações**.
 
 ## Veja também
 
 <CardGrid>
-  <LinkCard title="Planejar e publicar posts nas redes sociais" href="/marketing/planejador-social/" description="Agende o post que saiu do Conteúdo automático." />
-  <LinkCard title="Conversar com a IA dentro da subconta" href="/ia/pergunte-a-subconta/" description="Aprove, ajuste e rode as etapas pelo chat." />
-  <LinkCard title="Gatilhos" href="/automacoes/gatilhos/" description="Os gatilhos do conteúdo automático no editor de fluxos." />
+  <LinkCard title="Organizar a produção de cada cliente" href="/marketing/producao/" description="O quadro, as etapas e a aprovação do cliente das demandas de conteúdo." />
+  <LinkCard title="Montar os fluxos de produção da agência" href="/agencia/fluxos-de-producao/" description="Mude as etapas e os prazos do Post para redes." />
+  <LinkCard title="Gatilhos" href="/automacoes/gatilhos/" description="Os gatilhos das automações de conteúdo no editor de fluxos." />
+  <LinkCard title="Conversar com a IA dentro da subconta" href="/ia/pergunte-a-subconta/" description="Aprove, ajuste e faça a revisão da semana pelo chat." />
 </CardGrid>

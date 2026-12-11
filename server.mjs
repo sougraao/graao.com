@@ -221,7 +221,7 @@ export const staticFiles = new Map([
   ['/design-workspace.js','text/javascript; charset=utf-8'], ['/design-workspace.css','text/css; charset=utf-8'],
   ['/automation.js','text/javascript; charset=utf-8'], ['/automation.css','text/css; charset=utf-8'], ['/expressions.js','text/javascript; charset=utf-8'], ['/workflow-data.js','text/javascript; charset=utf-8'], ['/workflow-runs-data.js','text/javascript; charset=utf-8'], ['/workflow-runs-feed.js','text/javascript; charset=utf-8'], ['/workflow-builder.js','text/javascript; charset=utf-8'],
   ['/client-portal.js','text/javascript; charset=utf-8'], ['/app-link.js','text/javascript; charset=utf-8'], ['/media.js','text/javascript; charset=utf-8'], ['/media.css','text/css; charset=utf-8'], ['/scheduling.js','text/javascript; charset=utf-8'], ['/meetings.js','text/javascript; charset=utf-8'], ['/seo.js','text/javascript; charset=utf-8'], ['/wallet.js','text/javascript; charset=utf-8'], ['/wallet.css','text/css; charset=utf-8'], ['/labs.js','text/javascript; charset=utf-8'], ['/conversation-ai.js','text/javascript; charset=utf-8'], ['/labs-data.js','text/javascript; charset=utf-8'], ['/labs.css','text/css; charset=utf-8'], ['/seo.css','text/css; charset=utf-8'], ['/scheduling.css','text/css; charset=utf-8'], ['/portal-page.js','text/javascript; charset=utf-8'], ['/portal-community.js','text/javascript; charset=utf-8'], ['/portal-community-feed.js','text/javascript; charset=utf-8'], ['/portal-community-forum.js','text/javascript; charset=utf-8'], ['/portal-community-personality.js','text/javascript; charset=utf-8'], ['/portal-profile.js','text/javascript; charset=utf-8'], ['/portal-wall.js','text/javascript; charset=utf-8'], ['/portal-community-academy.js','text/javascript; charset=utf-8'], ['/portal-community.css','text/css; charset=utf-8'], ['/portal-smooth-scroll.js','text/javascript; charset=utf-8'],['/portal-loyalty.js','text/javascript; charset=utf-8'], ['/portal-course-extra.js','text/javascript; charset=utf-8'], ['/phone-input.js','text/javascript; charset=utf-8'], ['/locales/es.js','text/javascript; charset=utf-8'], ['/client-portal.css','text/css; charset=utf-8'], ['/courses.js','text/javascript; charset=utf-8'], ['/courses.css','text/css; charset=utf-8'], ['/communities.js','text/javascript; charset=utf-8'], ['/community-events.js','text/javascript; charset=utf-8'], ['/community-data.js','text/javascript; charset=utf-8'], ['/community-admin.js','text/javascript; charset=utf-8'], ['/course-builder-extra.js','text/javascript; charset=utf-8'], ['/certificates.js','text/javascript; charset=utf-8'], ['/tickets.js','text/javascript; charset=utf-8'], ['/sequences.js','text/javascript; charset=utf-8'], ['/loyalty.js','text/javascript; charset=utf-8'], ['/preferences.js','text/javascript; charset=utf-8'], ['/contact-trash.js','text/javascript; charset=utf-8'], ['/ticket-data.js','text/javascript; charset=utf-8'], ['/agency-desktop.js','text/javascript; charset=utf-8'], ['/certificate-data.js','text/javascript; charset=utf-8'],['/offers.js','text/javascript; charset=utf-8'], ['/documents.js','text/javascript; charset=utf-8'], ['/document-render.js','text/javascript; charset=utf-8'], ['/document-sign.js','text/javascript; charset=utf-8'], ['/document-sign.css','text/css; charset=utf-8'], ['/estimate-render.js','text/javascript; charset=utf-8'], ['/estimate-view.js','text/javascript; charset=utf-8'], ['/estimates.js','text/javascript; charset=utf-8'], ['/estimates.css','text/css; charset=utf-8'], ['/invoices.js','text/javascript; charset=utf-8'], ['/invoices.css','text/css; charset=utf-8'], ['/invoice-data.js','text/javascript; charset=utf-8'], ['/fiscal.js','text/javascript; charset=utf-8'], ['/tax-id.js','text/javascript; charset=utf-8'], ['/ledger.js','text/javascript; charset=utf-8'], ['/invoice-render.js','text/javascript; charset=utf-8'], ['/invoice-view.js','text/javascript; charset=utf-8'], ['/payment-settings.js','text/javascript; charset=utf-8'], ['/email-services.js','text/javascript; charset=utf-8'], ['/call-report.js','text/javascript; charset=utf-8'], ['/mobile-shell.js','text/javascript; charset=utf-8'], ['/agency-mobile.js','text/javascript; charset=utf-8'], ['/connectors.js','text/javascript; charset=utf-8'], ['/connectors-data.js','text/javascript; charset=utf-8'], ['/email-blocks.js','text/javascript; charset=utf-8'], ['/email-marketing.js','text/javascript; charset=utf-8'], ['/countdown-data.js','text/javascript; charset=utf-8'], ['/countdowns.js','text/javascript; charset=utf-8'], ['/checkout-data.js','text/javascript; charset=utf-8'], ['/catalog.js','text/javascript; charset=utf-8'], ['/orders.js','text/javascript; charset=utf-8'], ['/line-items.js','text/javascript; charset=utf-8'], ['/document-data.js','text/javascript; charset=utf-8'], ['/documents.css','text/css; charset=utf-8'], ['/communities.css','text/css; charset=utf-8'],
-  ['/agents.js','text/javascript; charset=utf-8'], ['/agents-data.js','text/javascript; charset=utf-8'], ['/ai-data.js','text/javascript; charset=utf-8'], ['/content-ai.js','text/javascript; charset=utf-8'], ['/content-ai-data.js','text/javascript; charset=utf-8'], ['/content-ai.css','text/css; charset=utf-8'], ['/reputation.js','text/javascript; charset=utf-8'], ['/gbp-data.js','text/javascript; charset=utf-8'], ['/affiliates.js','text/javascript; charset=utf-8'], ['/ads.js','text/javascript; charset=utf-8'], ['/ads-data.js','text/javascript; charset=utf-8'], ['/ads.css','text/css; charset=utf-8'], ['/affiliates.css','text/css; charset=utf-8'], ['/brand-data.js','text/javascript; charset=utf-8'], ['/brand.js','text/javascript; charset=utf-8'], ['/brand.css','text/css; charset=utf-8'], ['/content-data.js','text/javascript; charset=utf-8'], ['/content-studio.js','text/javascript; charset=utf-8'], ['/content-studio.css','text/css; charset=utf-8'], ['/tracking.js','text/javascript; charset=utf-8'], ['/tracking.css','text/css; charset=utf-8'], ['/scoring-data.js','text/javascript; charset=utf-8'],['/destination-field.js','text/javascript; charset=utf-8'],['/reputation.css','text/css; charset=utf-8'], ['/production.js','text/javascript; charset=utf-8'], ['/production.css','text/css; charset=utf-8'], ['/production-data.js','text/javascript; charset=utf-8'], ['/state-diff.js','text/javascript; charset=utf-8'], ['/production-agency.js','text/javascript; charset=utf-8'], ['/agent-hub.js','text/javascript; charset=utf-8'], ['/agents.css','text/css; charset=utf-8'],
+  ['/agents.js','text/javascript; charset=utf-8'], ['/agents-data.js','text/javascript; charset=utf-8'], ['/ai-data.js','text/javascript; charset=utf-8'], ['/content-ai.js','text/javascript; charset=utf-8'], ['/content-ai-data.js','text/javascript; charset=utf-8'], ['/content-ai.css','text/css; charset=utf-8'], ['/reputation.js','text/javascript; charset=utf-8'], ['/gbp-data.js','text/javascript; charset=utf-8'], ['/affiliates.js','text/javascript; charset=utf-8'], ['/ads.js','text/javascript; charset=utf-8'], ['/ads-data.js','text/javascript; charset=utf-8'], ['/ads.css','text/css; charset=utf-8'], ['/affiliates.css','text/css; charset=utf-8'], ['/brand-data.js','text/javascript; charset=utf-8'], ['/brand.js','text/javascript; charset=utf-8'], ['/brand.css','text/css; charset=utf-8'], ['/content-data.js','text/javascript; charset=utf-8'], ['/content-brand.js','text/javascript; charset=utf-8'], ['/content-production.js','text/javascript; charset=utf-8'], ['/content-studio.css','text/css; charset=utf-8'], ['/tracking.js','text/javascript; charset=utf-8'], ['/tracking.css','text/css; charset=utf-8'], ['/scoring-data.js','text/javascript; charset=utf-8'],['/destination-field.js','text/javascript; charset=utf-8'],['/reputation.css','text/css; charset=utf-8'], ['/production.js','text/javascript; charset=utf-8'], ['/production.css','text/css; charset=utf-8'], ['/production-data.js','text/javascript; charset=utf-8'], ['/state-diff.js','text/javascript; charset=utf-8'], ['/production-agency.js','text/javascript; charset=utf-8'], ['/agent-hub.js','text/javascript; charset=utf-8'], ['/agents.css','text/css; charset=utf-8'],
   ['/agency.js','text/javascript; charset=utf-8'], ['/agency-data.js','text/javascript; charset=utf-8'], ['/platform.js','text/javascript; charset=utf-8'], ['/ghl-import-view.js','text/javascript; charset=utf-8'], ['/agency-charts.js','text/javascript; charset=utf-8'], ['/fluid-chart.js','text/javascript; charset=utf-8'], ['/platform-format.js','text/javascript; charset=utf-8'], ['/agency-plan.js','text/javascript; charset=utf-8'], ['/setup-art.js','text/javascript; charset=utf-8'], ['/agency.css','text/css; charset=utf-8'],
   ['/deck-model.js','text/javascript; charset=utf-8'], ['/deck-render.js','text/javascript; charset=utf-8'], ['/deck-editor.js','text/javascript; charset=utf-8'], ['/deck.css','text/css; charset=utf-8'],
   ['/presentations.js','text/javascript; charset=utf-8'], ['/presentation-data.js','text/javascript; charset=utf-8'], ['/presentations.css','text/css; charset=utf-8'],
@@ -1803,7 +1803,7 @@ export function makeServer({
         // Produção (spec 5.4): publicar fecha a demanda ligada; falhar marca postFailed. Na mesma mudança de estado.
         const marks = demandMarks(s);
         const outcome = settle(s, post.id, results, { uid, now: stamp });
-        reconcileDemands(s, marks, { now: stamp, uid, actor: 'Publicação', workspace });
+        reconcileDemands(s, marks, { now: stamp, uid, actor: 'Publicação', workspace, run: emitWorkflow });
         for (const [accountId, message] of Object.entries(broken)) { const a = s.socialAccounts.find(x => x.id === accountId); if (a) Object.assign(a, { status: 'expired', error: message }); }
         // "Post social publicado" workflows run here, outside a member's command.
         if (outcome && s.workflows?.some(w => w.active)) emitWorkflow(s, 'social_post_published', outcome);
@@ -2093,7 +2093,9 @@ export function makeServer({
   async function contentStep(workspace, item) {
     const fromRun = item.kind === 'ai', action = fromRun ? contentSteps[item.action] : item.action;
     const step = action === 'rewrite' ? 'write' : action;
-    const cardId = item.cardId || '';
+    const cardId = item.cardId || '', demandId = item.demandId || '';
+    // A configuração da ação (fluxo, etapas, fontes): no fluxo veio na inscrição; no pedido da tela ou do chat, nas opções.
+    const config = (fromRun ? item.config : item.options) || {};
     const meter = usageMeter();
     let vars = null, error = '', last = null, called = false;
     const apply = async data => { last = await change(workspace, { type: 'content-apply', data }); return last.id; };
@@ -2101,8 +2103,11 @@ export function makeServer({
       const state = await store.load(workspace);
       // Pedido da tela ou do chat: o que a IA recebe sai do estado de agora. Num fluxo, já veio montado na inscrição.
       const built = fromRun ? { request: item.request } : action === 'research' ? researchRequest(state, item.options) : action === 'write' ? writeRequest(state, item.options)
-        : action === 'rewrite' ? rewriteRequest(state, cardId, item.note) : action === 'art' ? artRequest(state, cardId) : { problem: 'etapa desconhecida' };
-      if (built.done) { await apply({ action: 'skip', step, message: `nada a escrever: ${built.done}` }); vars = { cards_escritos: '' }; }
+        : action === 'rewrite' ? rewriteRequest(state, demandId, item.note) : action === 'art' ? artRequest(state, demandId, item.options) : { problem: 'etapa desconhecida' };
+      if (built.done || built.skip) {
+        await apply({ action: 'skip', step, message: built.done ? `nada a escrever: ${built.done}` : built.skip });
+        vars = step === 'art' ? { arte_link: '', arte_id: '' } : { demandas_escritas: '', cards_escritos: '' };
+      }
       else {
         if (built.problem || !built.request) throw Object.assign(new Error(built.problem || 'pedido vazio'), { status: 409 });
         const connection = await contentConnection(workspace, state, item);
@@ -2112,20 +2117,20 @@ export function makeServer({
         const request = built.request;
         if (action === 'research') {
           const { radar } = await studioAI.research(metered, request);
-          const out = await apply({ action: 'research', radar, ideaHeat: item.ideaHeat ?? 70, maxIdeas: item.maxIdeas ?? 3, origin: fromRun ? 'automação' : 'pedido', scheduled: scheduledOf(state, item) });
-          vars = { pesquisa_pautas: String(out.topics), pesquisa_melhor: out.best, pesquisa_calor: String(out.heat), ideias_criadas: out.ideas.map(n => `#${n}`).join(', ') };
+          const out = await apply({ action: 'research', radar, ideaHeat: item.ideaHeat ?? config.ideaHeat ?? 70, maxIdeas: item.maxIdeas ?? config.maxIdeas ?? 3, config, origin: fromRun ? 'automação' : 'pedido', scheduled: scheduledOf(state, item) });
+          const made = out.demands.join(', ');
+          vars = { pesquisa_pautas: String(out.topics), pesquisa_melhor: out.best, pesquisa_calor: String(out.heat), demandas_criadas: made, ideias_criadas: made };
         } else if (action === 'write') {
           const { posts } = await studioAI.write(metered, request);
-          const out = await apply({ action: 'write', posts, auto: fromRun, scheduled: scheduledOf(state, item) });
-          if (!out.cards.length) throw new Error('a IA não devolveu post com texto');
-          vars = { cards_escritos: out.cards.map(n => `#${n}`).join(', ') };
+          const out = await apply({ action: 'write', posts, config, auto: fromRun, scheduled: scheduledOf(state, item) });
+          if (!out.demands.length) throw new Error(out.problem || 'a IA não devolveu post com texto');
+          vars = { demandas_escritas: out.demands.join(', '), cards_escritos: out.demands.join(', ') };
         } else if (action === 'rewrite') {
           const { post } = await studioAI.rewrite(metered, request);
-          await apply({ action: 'rewrite', cardId, post });
+          await apply({ action: 'rewrite', demandId, post });
         } else if (action === 'art') {
-          const target = fromRun ? item.cardId : cardId;
           // A capa com a foto real da pessoa não passa pela IA: a foto vai como está.
-          const wanted = slidesWithImages(request.card, request.images).filter(slide => !(request.personPhoto && slide === 0));
+          const wanted = slidesWithImages(request.post, request.images).filter(slide => !(request.personPhoto && slide === 0));
           const images = request.personPhoto ? [{ slide: 0, src: `/m/${workspace}/${request.personPhoto}` }] : [];
           if (wanted.length) {
             const { prompts } = await studioAI.artPlan(metered, { ...request, slides: wanted });
@@ -2135,13 +2140,13 @@ export function makeServer({
               images.push({ slide, src: `/m/${workspace}/${fileId}` });
             }
           }
-          const out = await apply({ action: 'art', cardId: target, images, blocked: request.blocked || '' });
+          const out = await apply({ action: 'art', demandId, images, config });
           vars = { arte_link: documentMail.linkOf({ path: `/app?workspace=${workspace}#prancheta/editor/${out.pranchetaId}` }), arte_id: out.pranchetaId };
         }
       }
     } catch (problem) {
       error = problem.status === 402 ? 'limite mensal de IA da subconta atingido' : String(problem.message || 'falha da IA').slice(0, 300);
-      await apply({ action: 'error', step, message: error, cardId: fromRun ? item.cardId || '' : cardId }).catch(() => {});
+      await apply({ action: 'error', step, message: error, cardId: fromRun ? item.cardId || '' : cardId, demandId }).catch(() => {});
     }
     if (called) await store.change(workspace, current => { meter.charge(current, 'content', '', error); });
     if (fromRun) last = await change(workspace, { type: 'workflow-ai-result', data: { results: [{ runId: item.runId, stepId: item.stepId, ...(error ? { error } : { vars: vars || {} }) }] } });

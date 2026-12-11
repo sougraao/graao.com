@@ -1,12 +1,16 @@
-// Conteúdo automático (Marketing → Conteúdo automático): o perfil de conteúdo, as pesquisas do dia e o quadro de
-// cards da subconta, com as regras do kit Posts Automáticos: nada é postado sozinho, aprovar é da pessoa, nada é
-// apagado (descartar vai para o arquivo) e toda correção pode virar lição. A IA nunca muda o estado direto: o
+// Conteúdo automático: o perfil de conteúdo (seção Conteúdo da marca padrão), as pesquisas do dia e o texto de cada
+// demanda de post da Produção, com as regras do kit Posts Automáticos: nada é postado sozinho, aprovar é da pessoa,
+// nada é apagado e toda correção pode virar lição. A IA nunca muda o estado direto: o
 // servidor chama content-studio-ai.mjs e grava o resultado pelo comando interno `content-apply`.
-import { brandVoicePrompt, defaultBoard } from './ui/brand-data.js';
+import { brandLimits, brandVoicePrompt, defaultBoard } from './ui/brand-data.js';
 import { artDocument, checkArt } from './content-art.mjs';
 import { pranchetaFileRecord } from './prancheta-model.mjs';
 import { mediaFile } from './media-model.mjs';
-import { artExtras, artImageModes, artQualities, cardText, interviewLeft, interviewQuestions, personModes, provenHooks, weeklyReview, columnName, contentColumns, contentFlows, reviewFlow, contentFormats, contentGoals, contentLimits as max, topicKey, voiceIssues } from './ui/content-data.js';
+import { CONTENT_ACTOR, CONTENT_MIGRATION, contentColumn, contentDemandOf, contentPlan, contentRows, defaultBrand, freshContent, openContentDemand, postView as demandView, writeContentText } from './content-demands.mjs';
+import { contentHasText, moveDemandTo, noteDemand, postOf } from './production-model.mjs';
+import { stepOf } from './ui/production-data.js';
+import { eachStep } from './ui/workflow-data.js';
+import { artExtras, artImageModes, artQualities, contentConfig, interviewLeft, interviewQuestions, personModes, provenHooks, weeklyReview, contentFlows, reviewFlow, flowDrafts, contentFormats, contentLimits as max, topicKey } from './ui/content-data.js';
 
 export const contentCollections = ['contentRadars', 'contentCards'];
 
@@ -63,7 +67,9 @@ export const studioDefaults = () => ({
   art: { images: 'none', quality: 'medium', paidAuto: false, style: '', cover: '', never: [], extras: [], person: 'no', photos: [], references: [], styleTest: { fileId: '', at: '', confirmed: '' } },
   // As revisões da semana que a pessoa gravou (as decisões), da mais antiga para a mais nova.
   reviews: [],
-  aiKey: null, seq: 0, runs: {}
+  aiKey: null, seq: 0, runs: {},
+  // Subconta nova não tem nada da aba antiga para levar à Produção (content-migrate.mjs).
+  migrated: CONTENT_MIGRATION
 });
 
 /** O estúdio da subconta, com os campos que faltarem (subconta antiga ou estado novo). */
@@ -87,7 +93,7 @@ export const contentDefaults = () => ({ contentStudio: studioDefaults(), content
 function cleanProfile(prior, d) {
   const p = { ...prior };
   const take = (key, size) => { if (d[key] !== undefined) p[key] = str(d[key], size); };
-  take('about', max.text); take('audience', 600); take('offer', 1000); take('cta', 300); take('vocative', 60); take('tone', 300);
+  take('offer', 1000); take('cta', 300); take('vocative', 60); take('tone', 300);
   take('forbidden', 600); take('hooks', 2000); take('notes', 2000); take('aim', 600); take('bestPost', max.answer);
   if (d.person !== undefined) p.person = ['eu', 'nos'].includes(d.person) ? d.person : '';
   if (d.admired !== undefined) p.admired = lines(d.admired, 10, 200);
@@ -97,18 +103,6 @@ function cleanProfile(prior, d) {
     p.interview = { skipped: list(raw.skipped, fields.size, 20).filter(field => fields.has(field)), done: raw.done === true };
   }
   if (d.handle !== undefined) p.handle = line(d.handle, 60);
-  if (d.use !== undefined) p.use = list(d.use, 30, 60);
-  if (d.avoid !== undefined) p.avoid = list(d.avoid, 30, 60);
-  if (d.postsPerDay !== undefined) {
-    const n = Math.round(Number(d.postsPerDay));
-    if (!Number.isFinite(n) || n < 1 || n > max.postsPerDay) fail(`Posts por dia: de 1 a ${max.postsPerDay}.`);
-    p.postsPerDay = n;
-  }
-  if (d.formats !== undefined) {
-    const formats = list(d.formats, 3, 20).filter(id => contentFormats.some(([key]) => key === id));
-    if (!formats.length) fail('Escolha pelo menos um formato.');
-    p.formats = formats;
-  }
   if (d.freebies !== undefined) {
     const seen = new Set();
     p.freebies = (Array.isArray(d.freebies) ? d.freebies : []).map(item => ({ word: line(item?.word, 30).toUpperCase(), material: line(item?.material, 200) }))
@@ -124,7 +118,6 @@ function cleanSources(prior, d) {
 }
 function cleanArt(prior, d) {
   const out = { ...prior, images: one(d.images ?? prior.images, artImageModes, 'none'), quality: one(d.quality ?? prior.quality, artQualities, 'medium') };
-  if (d.paidAuto !== undefined) out.paidAuto = d.paidAuto === true;
   if (d.style !== undefined) out.style = str(d.style, max.style);
   if (d.cover !== undefined) out.cover = str(d.cover, max.style);
   if (d.never !== undefined) out.never = lines(d.never, max.never, 200);
@@ -183,108 +176,41 @@ function styleTest(s, studio, { add, now, workspace }) {
   return file.id;
 }
 
+/**
+ * Quem é a marca, o público e as palavras que a marca usa e evita moram na voz da marca padrão (Marketing → Marca). A
+ * entrevista e o chat gravam lá; sem marca nenhuma, nasce a padrão com o nome da subconta.
+ */
+function writeVoice(s, d, ctx) {
+  if (!['about', 'audience', 'use', 'avoid'].some(key => d[key] !== undefined)) return;
+  const board = defaultBrand(s, ctx), { voice } = board;
+  if (d.about !== undefined) voice.summary = str(d.about, 600);
+  if (d.audience !== undefined) voice.audience = line(d.audience, 300);
+  if (d.use !== undefined) voice.use = list(d.use, brandLimits.words, brandLimits.word);
+  if (d.avoid !== undefined) voice.avoid = list(d.avoid, brandLimits.words, brandLimits.word);
+  board.updated = stamp(ctx.now);
+}
+
 /** O que falta para a IA escrever: sem quem é a marca e o público, ela inventaria. */
 export function profileProblem(s) {
-  const { profile } = studioOf(s);
-  const board = defaultBoard(s.brandBoards);
-  if (!(profile.about || board?.voice?.summary) || !(profile.audience || board?.voice?.audience)) {
-    return 'preencha o perfil de conteúdo (quem é a marca e o público) em Marketing → Conteúdo automático';
-  }
-  return '';
+  // Quem é a marca e o público moram na voz da marca padrão (Marketing → Marca), não no conteúdo.
+  const voice = defaultBoard(s.brandBoards)?.voice;
+  return voice?.summary && voice?.audience ? '' : 'preencha quem é a marca e o público em Marketing → Marca';
 }
 
-// ---- Cards --------------------------------------------------------------------------------------
+/** A demanda de conteúdo cujo post já saiu: o texto, o ajuste e a legenda não mudam mais. */
+const published = (s, demand) => contentColumn(s, demand) === 'posted' || postOf(s, demand)?.status === 'published';
 
-/** Um card pelo id ou pelo número (#12, "12" ou 12). */
-export function cardOf(s, ref) {
-  const cards = s.contentCards || [];
-  const number = typeof ref === 'number' ? ref : /^#?\d+$/.test(String(ref || '').trim()) ? Number(String(ref).replace('#', '')) : NaN;
-  return cards.find(card => card.id === ref) || (Number.isFinite(number) ? cards.find(card => card.number === number) : null) || fail('Card não encontrado.', 404);
-}
-const hasText = card => Boolean(card.caption || card.slides?.some(slide => slide.title || slide.text));
-const remember = (card, text, now) => {
-  (card.history ||= []).push({ at: stamp(now), text: line(text, 300) });
-  if (card.history.length > max.history) card.history.splice(0, card.history.length - max.history);
-  card.updated = stamp(now);
-};
+// ---- A arte e as fontes --------------------------------------------------------------------
+
 const sourceList = value => (Array.isArray(value) ? value : []).map(item => ({ title: line(item?.title, 200), url: httpUrl(item?.url), date: line(item?.date, 20) }))
   .filter(item => item.url).slice(0, 12);
-const slideList = value => (Array.isArray(value) ? value : []).map(item => ({ title: str(item?.title, max.slideTitle), text: str(item?.text, max.slideText), art: str(item?.art, max.art) }))
-  .filter(item => item.title || item.text).slice(0, max.slides);
-
-/** Os campos de texto de um post (da IA ou da pessoa), validados. `freebies` decide se a palavra do "Comenta" vale. */
-function postFields(d, studio, prior = {}) {
-  const out = {};
-  const take = (key, size) => { if (d[key] !== undefined) out[key] = str(d[key], size); };
-  take('title', max.title); take('hook', max.hook); take('thesis', max.thesis); take('caption', max.caption);
-  if (d.title !== undefined) out.title = line(d.title, max.title);
-  if (d.format !== undefined) out.format = one(d.format, contentFormats, prior.format || 'carrossel');
-  if (d.goal !== undefined) out.goal = one(d.goal, contentGoals, prior.goal || 'alcance');
-  if (d.hooks !== undefined) out.hooks = list(d.hooks, 3, max.hook);
-  if (d.slides !== undefined) out.slides = slideList(d.slides);
-  if (d.sources !== undefined) out.sources = sourceList(d.sources);
-  if (d.postAt !== undefined) out.postAt = /^\d{4}-\d{2}-\d{2}$/.test(String(d.postAt)) ? d.postAt : '';
-  if (d.word !== undefined) {
-    const word = line(d.word, 30).toUpperCase().replace(/^COMENTA\s+/, '');
-    const freebie = studio.profile.freebies.find(item => item.word === word);
-    out.word = freebie ? word : '';
-    out.material = freebie ? freebie.material : '';
-  }
-  return out;
-}
-const check = (card, studio) => { card.checks = voiceIssues(cardText(card), studio.profile.avoid); };
-
-function newCard(s, data, { now, uid }) {
-  const studio = studioOf(s);
-  if (s.contentCards.length >= max.cards) {
-    // O quadro guarda até 600 cards: sai o arquivado mais antigo; sem arquivado, recusa.
-    const oldest = s.contentCards.filter(card => card.column === 'archived').sort((a, b) => String(a.updated).localeCompare(String(b.updated)))[0];
-    if (!oldest) fail('O quadro chegou a 600 cards. Descarte os antigos para abrir espaço.', 409);
-    s.contentCards = s.contentCards.filter(card => card.id !== oldest.id);
-  }
-  studio.seq = Math.max(studio.seq, ...s.contentCards.map(card => card.number || 0)) + 1;
-  const card = {
-    id: uid(), number: studio.seq, column: 'ideas', title: '', format: studio.profile.formats[0] || 'carrossel', goal: 'alcance', heat: null,
-    word: '', material: '', priority: false, thesis: '', hook: '', hooks: [], slides: [], caption: '', sources: [], origin: 'ideia da equipe',
-    radarId: '', topic: '', adjustments: [], history: [], checks: [], pranchetaId: '', postAt: '', postedAt: '', link: '', writtenAt: '', late: '', artCheck: null,
-    personCover: null, results: null, movedAt: stamp(now),
-    created: stamp(now), updated: stamp(now), ...data
-  };
-  s.contentCards.push(card);
-  return card;
-}
-
-const moveRules = {
-  review: card => hasText(card) || fail('Este card ainda não tem texto. Peça para a IA escrever ou escreva o texto antes.', 409),
-  approved: card => hasText(card) || fail('Só dá para aprovar um card com texto.', 409),
-  posted: card => ['ready', 'approved', 'posted'].includes(card.column) || fail('Marque como postado um card aprovado ou pronto para postar.', 409),
-  // Como no kit: só vai para Pronto para postar a arte que passou na conferência, sem erro.
-  ready: (card, s) => {
-    const verdict = artVerdict(s, card);
-    if (verdict?.errors.length) fail(`A conferência da arte achou ${verdict.errors.length} erro(s). ${verdict.errors[0].text} Corrija na Prancheta e clique em "Conferir de novo".`, 409);
-  }
-};
-
-/** A conferência da arte do card, lendo o documento salvo na Prancheta (null sem arte). */
-export function artVerdict(s, card) {
+/** A conferência da arte de agora: `holder` é o conteúdo da demanda (ou um card antigo), com o `pranchetaId`. */
+export function artVerdict(s, holder) {
+  const card = holder || {};
   const file = card.pranchetaId ? (s.pranchetaFiles || []).find(row => row.id === card.pranchetaId) : null;
   return file?.document ? checkArt(file.document, { files: (s.files || []).map(row => row.id) }) : null;
 }
 const keepVerdict = (card, verdict, now) => { card.artCheck = { at: stamp(now), errors: verdict.errors, warnings: verdict.warnings }; };
-
-/** Move o card e avisa as automações ("Card de conteúdo mudou de coluna"). */
-function moveCard(s, card, to, { why = '', now, run }) {
-  if (!contentColumns.some(([id]) => id === to)) fail('Coluna desconhecida.');
-  const from = card.column;
-  if (from === to) return false;
-  moveRules[to]?.(card, s);
-  card.column = to;
-  card.movedAt = stamp(now);
-  if (to === 'archived') card.restoreTo = from;
-  remember(card, `${why || `movido para ${columnName(to)}`} (coluna ${columnName(to)})`, now);
-  run?.(s, 'content_card_moved', { contactId: '', cardId: card.id, number: String(card.number), title: card.title, format: card.format, from, to });
-  return true;
-}
 
 // ---- Comandos ----------------------------------------------------------------------------------
 
@@ -297,83 +223,86 @@ export function contentCommand(s, command, { add, now, uid, run, save, workspace
   const d = plain(command.data);
   const studio = studioOf(s);
   const actor = line(command.actor, 80);
-  const by = text => actor ? `${text} por ${actor}` : text;
+  // Quem age nas demandas: a pessoa da sessão (routes/action.mjs) ou, nos resultados do servidor, a automação.
+  const who = plain(command.person);
+  const person = type !== 'content-apply' && line(who.id, 80) ? { id: line(who.id, 80), name: line(who.name, 120), admin: who.admin === true } : CONTENT_ACTOR;
+  const ctx = { add, now, uid, run, workspace, person };
   // A chave de quem agiu (o servidor põe a da sessão): as rodadas pedidas e as automações usam a OpenAI dela.
   const key = d.aiKey && typeof d.aiKey === 'object' && typeof d.aiKey.session === 'string'
     ? { session: line(d.aiKey.session, 80), user: line(d.aiKey.user, 80), agency: line(d.aiKey.agency, 120) } : null;
 
   switch (type) {
     case 'content-settings': {
-      if (d.profile !== undefined) studio.profile = cleanProfile(studio.profile, plain(d.profile));
-      if (d.sources !== undefined) studio.sources = cleanSources(studio.sources, plain(d.sources));
-      if (d.art !== undefined) studio.art = cleanArt(studio.art, plain(d.art));
+      // Marca → Conteúdo. O que é de cada automação fica nela, em Automações (content-automation-options).
+      const profile = plain(d.profile), art = plain(d.art);
+      if (d.sources !== undefined) fail('As fontes da pesquisa ficam na automação "Conteúdo · Pesquisa do dia", em Automações.');
+      if (profile.postsPerDay !== undefined || profile.formats !== undefined) fail('Posts por dia e formatos ficam na automação "Conteúdo · Copy do dia", em Automações.');
+      if (art.paidAuto !== undefined) fail('A imagem paga fica na automação "Conteúdo · Arte", em Automações.');
+      if (d.profile !== undefined) {
+        studio.profile = cleanProfile(studio.profile, profile);
+        writeVoice(s, profile, ctx);
+      }
+      if (d.art !== undefined) studio.art = cleanArt(studio.art, art);
       if (key) studio.aiKey = key;
       return 'ok';
     }
     case 'content-idea': {
+      // Uma ideia da equipe vira demanda em Pauta, marcada para a IA escrever.
       const title = line(d.title, max.title) || fail('Escreva a ideia.');
-      const card = newCard(s, { title, hook: str(d.hook, max.hook), thesis: str(d.notes ?? d.thesis, max.thesis), priority: d.priority === true,
-        ...(d.format ? { format: one(d.format, contentFormats, 'carrossel') } : {}) }, { now, uid });
-      remember(card, by('ideia anotada'), now);
-      return card.id;
+      const content = { origin: 'equipe', ...(d.format ? { format: one(d.format, contentFormats, 'carrossel') } : {}), ...(d.hook ? { hook: str(d.hook, max.hook) } : {}) };
+      return openContentDemand(s, { title, briefing: str(d.notes ?? d.thesis, 5000), content, config: contentConfig(s, 'research') }, ctx).id;
     }
-    case 'content-card': {
-      const card = cardOf(s, id || d.id || d.number);
-      if (['posted', 'archived'].includes(card.column)) fail('Card postado ou arquivado não muda. Traga de volta antes de editar.', 409);
-      // O rascunho que a tela cria no Planejador social fica ligado ao card, para abrir de novo sem duplicar.
-      if (d.socialPostId !== undefined) {
-        card.socialPostId = (s.socialPosts || []).some(post => post.id === d.socialPostId) ? String(d.socialPostId) : '';
-        if (card.socialPostId) remember(card, by('rascunho criado no Planejador social'), now);
-      }
-      // A capa com a foto da pessoa, card a card (vazio = como no perfil de conteúdo).
-      if (d.personCover !== undefined) {
-        card.personCover = d.personCover === null || d.personCover === '' ? null : d.personCover === true;
-        remember(card, by(card.personCover === null ? 'capa como no perfil' : card.personCover ? 'capa com a foto da pessoa' : 'capa sem a foto da pessoa'), now);
-      }
-      const fields = postFields(d, studio, card);
-      if (!Object.keys(fields).length) return card.id;
-      Object.assign(card, fields);
-      check(card, studio);
-      remember(card, by('texto editado'), now);
-      return card.id;
+    case 'content-adopt': {
+      // "Virar demanda": uma pauta da pesquisa que não virou demanda sozinha.
+      const radar = s.contentRadars.find(row => row.id === d.radarId) || (d.radarId ? null : s.contentRadars.at(-1)) || fail('Pesquisa não encontrada.', 404);
+      const index = Math.round(Number(d.index));
+      const topic = radar.topics?.[index] || fail('Pauta não encontrada nesta pesquisa.', 404);
+      const twin = sameTopic(s, topic.title, Date.now());
+      if (twin) fail(`Esta pauta já virou demanda (${twin.code}).`, 409);
+      return topicDemand(s, studio, radar, topic, contentConfig(s, 'research'), ctx).id;
     }
-    case 'content-move': {
-      const card = cardOf(s, id || d.id || d.number);
-      let to = str(d.to, 20);
-      if (to === 'restore') to = card.column === 'archived' ? card.restoreTo || (hasText(card) ? 'review' : 'ideas') : fail('Só um card arquivado pode voltar do arquivo.', 409);
-      const note = str(d.note, max.note);
-      if (to === 'archived' && !note) fail('Diga o motivo do descarte.');
-      if (to === 'posted') {
-        card.postedAt = /^\d{4}-\d{2}-\d{2}/.test(String(d.postedAt || '')) ? String(d.postedAt).slice(0, 10) : today(zoneOf(s), Date.now()).day;
-        if (d.link !== undefined) card.link = httpUrl(d.link);
-      }
-      const verb = { approved: 'aprovado', posted: 'postado', archived: 'descartado', review: 'voltou para aprovação', ideas: 'voltou para ideias', ready: 'marcado como pronto' }[to];
-      const moved = moveCard(s, card, to, { why: `${by(verb || 'movido')}${note ? `: ${note}` : ''}`, now, run });
-      if (!moved && to === 'posted' && d.link !== undefined) remember(card, by('link do post atualizado'), now);
-      return card.id;
+    case 'content-ai': {
+      // "Escrever com IA" numa demanda de post: a copy do dia passa a escrevê-la quando estiver na etapa de entrada.
+      const demand = (s.demands || []).find(row => row.id === (id || d.id)) || fail('Demanda não encontrada.', 404);
+      if ((s.productionFlows || []).find(flow => flow.id === demand.flowId)?.kind !== 'post') fail('Só demandas de post podem ser escritas pela IA.', 409);
+      const ai = d.ai !== false;
+      demand.content = demand.content ? { ...demand.content, ai } : freshContent({ origin: 'equipe', ai });
+      // Com a IA, a etapa do texto fica guardada (sem texto não passa dela); sem a IA e sem texto da IA, a demanda anda livre.
+      if (ai && !demand.content.textStep) demand.content.textStep = contentPlan(s, { flowId: demand.flowId }).text?.id || '';
+      if (!ai && !demand.content.writtenAt) demand.content.textStep = '';
+      noteDemand(s, demand, ai ? 'marcada para a IA escrever' : 'a IA não escreve mais esta demanda', ctx);
+      return demand.id;
+    }
+    case 'content-post': {
+      // "Texto do post" editado pela pessoa: o texto na demanda, a legenda no post ligado. Post publicado não muda.
+      const demand = contentDemandOf(s, id || d.id || d.code);
+      if (published(s, demand)) fail('Este post já foi publicado: o texto não muda mais.', 409);
+      // A capa com a foto da pessoa, demanda a demanda (vazio = como em Marca → Conteúdo).
+      if (d.personCover !== undefined) demand.content.personCover = d.personCover === null || d.personCover === '' ? null : d.personCover === true;
+      const { captionSaved } = writeContentText(s, demand, d, ctx);
+      noteDemand(s, demand, d.caption !== undefined && !captionSaved && postOf(s, demand) ? 'texto do post editado; a legenda ficou como estava porque o post já está saindo' : 'texto do post editado', ctx);
+      return demand.id;
     }
     case 'content-adjust': {
-      const card = cardOf(s, id || d.id || d.number);
-      const note = str(d.note, max.note) || fail('Diga o que mudar no card.');
-      if (!hasText(card)) fail('Este card ainda não tem texto para ajustar.', 409);
-      if (['posted', 'archived'].includes(card.column)) fail('Card postado ou arquivado não recebe ajuste.', 409);
-      card.adjustments = [...(card.adjustments || []), { at: stamp(now), note, by: actor, done: false }].slice(-max.adjustments);
-      if (card.column !== 'review') moveCard(s, card, 'review', { why: `${by('pedido de ajuste')}: ${note}`, now, run });
-      else remember(card, `${by('pedido de ajuste')}: ${note}`, now);
-      if (d.rewrite !== false) queue(s, studio, { action: 'rewrite', cardId: card.id, note }, key, now);
-      return card.id;
-    }
-    case 'content-priority': {
-      const card = cardOf(s, id || d.id || d.number);
-      card.priority = d.priority !== false;
-      remember(card, by(card.priority ? 'priorizado' : 'prioridade tirada'), now);
-      return card.id;
+      // Pedido de ajuste: anota, traz a demanda de volta para a etapa do texto e (por padrão) pede a reescrita à IA.
+      const demand = contentDemandOf(s, id || d.id || d.code);
+      const note = str(d.note, max.note) || fail('Diga o que mudar no post.');
+      if (!contentHasText(s, demand)) fail('Esta demanda ainda não tem texto para ajustar.', 409);
+      if (demand.closedAt || published(s, demand)) fail('Post publicado não recebe ajuste.', 409);
+      demand.content.adjustments = [...(demand.content.adjustments || []), { at: stamp(now), note, by: person.name || actor, done: false }].slice(-max.adjustments);
+      const plan = contentPlan(s, { flowId: demand.flowId, textStep: demand.content.textStep });
+      const steps = plan.flow?.steps || [], at = stepId => steps.findIndex(step => step.id === stepId);
+      if (!plan.problem && at(demand.stepId) > at(plan.text.id)) moveDemandTo(s, demand, plan.text.id, `pedido de ajuste: ${note}`, ctx);
+      else noteDemand(s, demand, `pedido de ajuste: ${note}`, ctx);
+      if (d.rewrite !== false) queue(s, studio, { action: 'rewrite', demandId: demand.id, note }, key, now);
+      return demand.id;
     }
     case 'content-lesson': {
       const rule = line(d.rule, 300) || fail('Escreva a regra da lição.');
       // Só correção que vale para sempre vira lição (a tela e o chat perguntam antes: "só este post ou para sempre?").
-      const number = Number(String(d.card ?? '').replace('#', '')) || 0;
-      const lesson = { id: uid(), at: stamp(now), said: line(d.said, 300), rule, ...(number ? { card: number } : {}) };
+      // A demanda de onde a lição veio fica pelo código (D-0042), para a revisão mostrar.
+      const from = d.demand !== undefined && d.demand !== null && d.demand !== '' ? contentDemandOf(s, String(d.demand).replace('#', '')).code : '';
+      const lesson = { id: uid(), at: stamp(now), said: line(d.said, 300), rule, ...(from ? { demand: from } : {}) };
       studio.profile.lessons = [...studio.profile.lessons.filter(item => topicKey(item.rule) !== topicKey(rule)), lesson].slice(-max.lessons);
       return lesson.id;
     }
@@ -409,32 +338,32 @@ export function contentCommand(s, command, { add, now, uid, run, save, workspace
       return 'ok';
     }
     case 'content-check': {
-      // Conferir de novo depois de corrigir na Prancheta: sem erro, o card aprovado vai para Pronto para postar.
-      const card = cardOf(s, id || d.id || d.number);
-      const verdict = artVerdict(s, card) || fail('Este card ainda não tem arte na Prancheta.', 409);
-      keepVerdict(card, verdict, now);
-      remember(card, verdict.errors.length ? `conferência da arte: ${verdict.errors.length} erro(s)` : `conferência da arte sem erro${verdict.warnings.length ? `, ${verdict.warnings.length} aviso(s) para olhar` : ''}`, now);
-      if (!verdict.errors.length && card.column === 'approved') moveCard(s, card, 'ready', { why: 'arte conferida, sem erro', now, run });
-      return { errors: verdict.errors.length, warnings: verdict.warnings.length, column: card.column };
+      // Conferir de novo depois de corrigir na Prancheta: sem erro, a demanda na etapa da arte segue para a seguinte.
+      const demand = contentDemandOf(s, id || d.id || d.code);
+      const verdict = artVerdict(s, demand.content) || fail('Esta demanda ainda não tem arte na Prancheta.', 409);
+      keepVerdict(demand.content, verdict, now);
+      const note = verdict.errors.length ? `conferência da arte: ${verdict.errors.length} erro(s)` : `conferência da arte sem erro${verdict.warnings.length ? `, ${verdict.warnings.length} aviso(s) para olhar` : ''}`;
+      afterArt(s, demand, verdict, note, ctx);
+      return { errors: verdict.errors.length, warnings: verdict.warnings.length, step: stepOf((s.productionFlows || []).find(flow => flow.id === demand.flowId), demand.stepId)?.name || '' };
     }
     case 'content-results': {
       // Os números de um post publicado, anotados pela pessoa: curtidas e comentários (o engajamento do kit) e, se ela
       // tiver, salvamentos, compartilhamentos e visualizações.
-      const card = cardOf(s, id || d.id || d.number);
-      if (card.column !== 'posted') fail('Anote os números depois de marcar o card como postado.', 409);
+      const demand = contentDemandOf(s, id || d.id || d.code);
+      if (!published(s, demand)) fail('Anote os números depois que o post for publicado.', 409);
       const count = value => value === undefined || value === null || value === '' ? null : Math.max(0, Math.min(1e9, Math.round(Number(value)))) || 0;
       const results = { likes: count(d.likes), comments: count(d.comments), saves: count(d.saves), shares: count(d.shares), views: count(d.views), at: stamp(now) };
       if (results.likes === null && results.comments === null) fail('Anote pelo menos as curtidas ou os comentários.');
-      card.results = results;
-      remember(card, by(`números anotados: ${results.likes ?? 0} curtidas, ${results.comments ?? 0} comentários`), now);
-      return card.id;
+      demand.content.results = results;
+      noteDemand(s, demand, `números anotados: ${results.likes ?? 0} curtidas, ${results.comments ?? 0} comentários`, ctx);
+      return demand.id;
     }
     case 'content-review': {
       // A revisão da semana: as decisões que a pessoa tomou (até 3) e as notas, com o resumo dos números do dia.
       const decisions = lines(d.decisions, 3, 300);
       const notes = str(d.notes, 2000);
       if (!decisions.length && !notes) fail('Escreva pelo menos uma decisão para a semana que vem.');
-      const week = weeklyReview({ cards: s.contentCards, radars: s.contentRadars, lessons: studio.profile.lessons });
+      const week = weeklyReview({ cards: contentRows(s), radars: s.contentRadars, lessons: studio.profile.lessons });
       const summary = { posted: week.posted, average: week.average, reference: week.reference, best: week.best?.number ?? null, worst: week.worst?.number ?? null };
       const review = { id: uid(), at: stamp(now), decisions, notes, summary };
       studio.reviews = [...studio.reviews, review].slice(-max.reviews);
@@ -444,18 +373,27 @@ export function contentCommand(s, command, { add, now, uid, run, save, workspace
       const step = one(d.step, [['research'], ['write'], ['art']], '') || fail('Escolha a etapa: pesquisa, copy ou arte.');
       if (step !== 'art' && profileProblem(s)) fail(`Antes de rodar: ${profileProblem(s)}.`, 409);
       const item = { action: step };
-      if (step === 'research') item.options = { topics: Math.min(max.topics, Math.max(3, Number(d.topics) || 7)) };
-      if (step === 'write') item.options = { count: Math.min(max.postsPerDay, Math.max(0, Number(d.count) || 0)) };
+      if (step !== 'art') {
+        // As opções (fontes, quantas viram demanda, posts por dia, formatos) são as da automação, mesmo desligada.
+        const name = step === 'research' ? 'Conteúdo · Pesquisa do dia' : 'Conteúdo · Copy do dia';
+        if (!(s.workflows || []).some(row => row.contentFlow === step)) fail(`Crie a automação ${name} em Automações (Criar fluxo de trabalho → ${name}) antes de rodar.`, 409);
+        item.options = contentConfig(s, step);
+        if (step === 'research' && Number(d.topics) > 0) item.options.topics = Math.min(max.topics, Math.max(3, Number(d.topics)));
+        if (step === 'write' && Number(d.count) > 0) item.options.count = Math.min(max.postsPerDay, Number(d.count));
+      }
       if (step === 'art') {
-        const card = cardOf(s, id || d.cardId || d.number);
-        if (!['approved', 'ready'].includes(card.column)) fail('A arte é feita para cards aprovados. Aprove o card antes.', 409);
-        item.cardId = card.id;
-        remember(card, by('arte pedida'), now);
+        // "Montar arte agora" numa demanda com texto: as opções da automação de arte, com o que a pessoa escolheu por cima.
+        const demand = contentDemandOf(s, id || d.demandId || d.id || d.code);
+        if (!contentHasText(s, demand)) fail('Esta demanda ainda não tem texto para a arte.', 409);
+        item.demandId = demand.id;
+        item.options = { ...contentConfig(s, 'art'), ...(d.images ? { images: d.images } : {}), ...(d.quality ? { quality: d.quality } : {}) };
+        noteDemand(s, demand, 'arte pedida', ctx);
       }
       queue(s, studio, item, key, now);
       return 'queued';
     }
     case 'content-setup': return setupFlows(s, studio, d, { save, key });
+    case 'content-automation-options': return automationOptions(s, d);
     case 'content-art-file': {
       // Só do servidor: a imagem de um slide, pública para a Prancheta ler pelo endereço /m/<subconta>/<arquivo>.
       const file = add(s, 'files', { name: line(d.name, 120) || 'conteudo.webp', data: String(d.data || ''), folder: '', public: true, source: 'content' });
@@ -464,7 +402,7 @@ export function contentCommand(s, command, { add, now, uid, run, save, workspace
       if (drop.size) s.files = s.files.filter(row => !drop.has(row.id));
       return file.id;
     }
-    case 'content-apply': return applyContent(s, d, { add, now, uid, run });
+    case 'content-apply': return applyContent(s, d, ctx);
     default: return undefined;
   }
 }
@@ -487,139 +425,241 @@ function queue(s, studio, item, key, now) {
 // ---- As três automações -------------------------------------------------------------------------
 
 /** Os fluxos prontos de conteúdo, com a hora da pesquisa. Religar não duplica: cada um guarda `contentFlow`. */
-export function flowDrafts({ time = '07:00', weekdays = false, writeTime = '' } = {}) {
-  const frequency = weekdays ? 'weekdays' : 'daily';
-  return {
-    research: { triggers: [{ type: 'daily_schedule', config: { frequency, time } }],
-      steps: [{ type: 'content_research', config: { topics: 7, ideaHeat: 70, maxIdeas: 3, stopOnError: true } }] },
-    // A copy roda logo depois da pesquisa (padrão) ou num horário fixo, como no kit (pesquisa 9h, copy 9h30).
-    write: { triggers: [writeTime ? { type: 'daily_schedule', config: { frequency, time: writeTime } } : { type: 'content_radar_ready', config: {} }],
-      steps: [{ type: 'content_write', config: { count: 0, minHeat: 60, stopOnError: true } },
-        { type: 'internal_notification', config: { body: 'Posts do dia para aprovar: {{vars.cards_escritos}}. Abra Marketing → Conteúdo automático ou diga no chat "aprovo o card N".' } }] },
-    art: { triggers: [{ type: 'content_card_moved', config: { to: 'approved' } }],
-      steps: [{ type: 'content_art', config: { card: '{{trigger.cardId}}', stopOnError: true } },
-        { type: 'internal_notification', config: { body: 'Arte do card #{{trigger.number}} pronta na Prancheta: {{vars.arte_link}}. Confira e envie ao Planejador social.' } }] },
-    review: { triggers: [{ type: 'daily_schedule', config: { frequency: 'weekly', weekday: '0', time: '18:00' } }],
-      steps: [{ type: 'internal_notification', config: { body: 'Hora da revisão da semana do conteúdo: anote os números dos posts e grave as decisões em Marketing → Conteúdo automático → Revisão da semana, ou peça no chat "revisão da semana".' } }] }
-  };
+export { flowDrafts };
+
+const clock = value => /^([01]\d|2[0-3]):[0-5]\d$/.test(String(value || '')) ? String(value) : '';
+/** O horário da copy: vazio é "logo depois da pesquisa"; fixo, precisa ser depois dela. */
+function writeTimeOf(value, researchTime) {
+  if (!value) return '';
+  const time = clock(value) || fail('Horário da copy no formato HH:MM, como 09:30.');
+  if (minutesOf(time) <= minutesOf(researchTime)) fail(`A copy precisa rodar depois da pesquisa (${researchTime}).`);
+  return time;
 }
 
+/**
+ * As receitas do conteúdo que faltam, criadas de uma vez (pelo chat): só as que não existem (nenhum fluxo com aquele
+ * `contentFlow`); as que existem ficam como a pessoa deixou. O lembrete da revisão nasce desligado.
+ */
 function setupFlows(s, studio, d, { save, key }) {
   if (!save) fail('Não foi possível criar as automações agora.', 500);
-  const time = /^([01]\d|2[0-3]):[0-5]\d$/.test(String(d.time || '')) ? d.time : '07:00';
-  // Sem dizer o horário da copy, fica como está; vazio volta para "logo depois da pesquisa".
-  const priorWrite = s.workflows.find(row => row.contentFlow === 'write')?.triggers?.find(row => row.type === 'daily_schedule')?.config?.time || '';
-  const writeTime = d.writeTime === undefined ? priorWrite : /^([01]\d|2[0-3]):[0-5]\d$/.test(String(d.writeTime || '')) ? d.writeTime : d.writeTime ? fail('Horário da copy no formato HH:MM, como 09:30.') : '';
-  if (writeTime && minutesOf(writeTime) <= minutesOf(time)) fail(`A copy precisa rodar depois da pesquisa (${time}).`);
-  const drafts = flowDrafts({ time, weekdays: d.weekdays === true, writeTime });
-  const wanted = Array.isArray(d.flows) && d.flows.length ? contentFlows.filter(flow => d.flows.includes(flow.key)) : [...contentFlows];
-  // O lembrete da revisão é opcional: entra com `review: true`; com `review: false`, o que existir fica desligado.
-  const reviewRow = s.workflows.find(row => row.contentFlow === 'review');
-  if (d.review === true || reviewRow) wanted.push(reviewFlow);
+  const time = clock(d.time) || '07:00';
+  // O gatilho da arte escuta a etapa da arte do fluxo de post da subconta, não "Design" fixo.
+  const plan = contentPlan(s, {});
+  const artTrigger = plan.problem ? null : { flowId: plan.flow.id, to: plan.art.id };
+  const drafts = flowDrafts({ time, weekdays: d.weekdays === true, writeTime: writeTimeOf(d.writeTime, time), artTrigger });
   if (key) studio.aiKey = key;
   const ids = {};
-  for (const flow of wanted) {
-    const prior = s.workflows.find(row => row.contentFlow === flow.key);
-    const data = { ...(prior ? { id: prior.id, folderId: prior.folderId || '' } : {}), name: prior?.name || flow.name, active: flow.key !== 'review' ? d.active !== false
-        // Sem dizer nada do lembrete, ele fica como estava (ligado só se já estava e as automações seguem ligadas).
-        : d.review === undefined ? Boolean(prior?.active) && d.active !== false : d.review === true && d.active !== false,
-      ...drafts[flow.key], contentFlow: flow.key, ...(key ? { aiKey: key } : {}) };
-    ids[flow.key] = save('workflows', data, prior?.id);
+  for (const flow of [...contentFlows, reviewFlow]) {
+    const prior = (s.workflows || []).find(row => row.contentFlow === flow.key);
+    if (prior) { ids[flow.key] = prior.id; continue; }
+    const active = flow.key === 'review' ? d.review === true && d.active !== false : d.active !== false;
+    ids[flow.key] = save('workflows', { name: flow.name, active, ...structuredClone(drafts[flow.key]), contentFlow: flow.key, ...(key ? { aiKey: key } : {}) });
   }
   return ids;
+}
+
+/** O passo da automação do conteúdo, para mudar as opções dele (pelo chat). Sem a automação: 409. */
+function recipeStep(s, key, type) {
+  const name = [...contentFlows, reviewFlow].find(flow => flow.key === key).name;
+  const flow = (s.workflows || []).find(row => row.contentFlow === key);
+  let found = null;
+  if (flow) eachStep(flow.steps || [], step => { if (!found && step.type === type) found = step; });
+  if (!found) fail(`Crie a automação ${name} em Automações (Criar fluxo de trabalho → ${name}) antes de mudar as opções.`, 409);
+  found.config ||= {};
+  return { flow, step: found };
+}
+
+/** "Opções das automações" pelo chat: fontes da pesquisa, posts por dia e formatos da copy, imagens da arte, horário da copy. */
+function automationOptions(s, d) {
+  const changed = [];
+  if (d.sources !== undefined) {
+    const sources = plain(d.sources), { step } = recipeStep(s, 'research', 'content_research');
+    for (const field of ['terms', 'sites', 'youtube', 'reddit', 'instagram']) {
+      if (sources[field] !== undefined) step.config[field] = lines(sources[field], field === 'terms' ? 10 : max.list, 300).join('\n');
+    }
+    if (sources.avoid !== undefined) step.config.avoid = str(sources.avoid, 1500);
+    changed.push('research');
+  }
+  if (d.count !== undefined || d.formats !== undefined) {
+    const { step } = recipeStep(s, 'write', 'content_write');
+    if (d.count !== undefined) {
+      const count = Math.round(Number(d.count));
+      if (!(count >= 1 && count <= max.postsPerDay)) fail(`Posts por dia: entre 1 e ${max.postsPerDay}.`);
+      step.config.count = count;
+    }
+    if (d.formats !== undefined) {
+      const formats = String(d.formats || '').split(',').map(item => item.trim()).filter(Boolean);
+      if (formats.some(item => !contentFormats.some(([id]) => id === item))) fail('Formatos: carrossel, post-unico ou reels.');
+      step.config.formats = formats.join(',');
+    }
+    changed.push('write');
+  }
+  if (d.images !== undefined || d.quality !== undefined) {
+    const { step } = recipeStep(s, 'art', 'content_art');
+    if (d.images !== undefined) step.config.images = one(d.images, artImageModes, '') || fail('Imagens com IA: none, cover ou all.');
+    if (d.quality !== undefined) step.config.quality = one(d.quality, artQualities, '') || fail('Qualidade das imagens: low, medium ou high.');
+    changed.push('art');
+  }
+  if (d.writeTime !== undefined) {
+    const { flow } = recipeStep(s, 'write', 'content_write');
+    const research = (s.workflows || []).find(row => row.contentFlow === 'research')?.triggers?.find(row => row.type === 'daily_schedule')?.config || {};
+    const time = writeTimeOf(d.writeTime, research.time || '07:00');
+    const frequency = research.frequency === 'weekdays' ? 'weekdays' : 'daily';
+    flow.triggers = [time ? { id: flow.triggers?.[0]?.id || `t-${Date.now().toString(36)}`, type: 'daily_schedule', config: { frequency, time } }
+      : { id: flow.triggers?.[0]?.id || `t-${Date.now().toString(36)}`, type: 'content_radar_ready', config: {} }];
+    changed.push('write');
+  }
+  if (!changed.length) fail('Diga o que mudar: fontes, posts por dia, formatos, imagens, qualidade ou horário da copy.');
+  return [...new Set(changed)];
 }
 
 // ---- O que a IA recebe ---------------------------------------------------------------------------
 
 const profileFor = (s, studio) => {
   const { profile } = studio;
-  const board = defaultBoard(s.brandBoards);
+  const voice = defaultBoard(s.brandBoards)?.voice || {};
   return {
-    name: s.profile?.name || '', handle: profile.handle, about: profile.about || board?.voice?.summary || '', audience: profile.audience || board?.voice?.audience || '',
-    offer: profile.offer, cta: profile.cta, vocative: profile.vocative, tone: profile.tone, use: profile.use, avoid: [...profile.avoid, ...(board?.voice?.avoid || [])],
-    forbidden: profile.forbidden, hooks: profile.hooks, notes: profile.notes, freebies: profile.freebies, formats: profile.formats,
-    aim: profile.aim, person: profile.person, admired: profile.admired, bestPost: profile.bestPost, provenHooks: provenHooks(s.contentCards),
+    name: s.profile?.name || '', handle: profile.handle, about: voice.summary || '', audience: voice.audience || '',
+    offer: profile.offer, cta: profile.cta, vocative: profile.vocative, tone: profile.tone, use: voice.use || [], avoid: voice.avoid || [],
+    forbidden: profile.forbidden, hooks: profile.hooks, notes: profile.notes, freebies: profile.freebies, formats: formatsOf(contentConfig(s, 'write').formats),
+    aim: profile.aim, person: profile.person, admired: profile.admired, bestPost: profile.bestPost, provenHooks: provenHooks(contentRows(s)),
     lessons: profile.lessons.map(item => item.rule)
   };
 };
 const recentTitles = (rows, since) => rows.filter(row => Date.parse(row.created || 0) >= since).map(row => row.title).filter(Boolean).slice(-40);
 
-/** Pesquisa do dia: o perfil, as fontes, o que já saiu (3 dias de pesquisa, 14 de cards) e quantos assuntos. */
-export function researchRequest(s, options = {}, at = Date.now()) {
+/**
+ * Pesquisa do dia: o perfil, as fontes (da ação da automação), o que já saiu (3 dias de pesquisa, 14 de posts) e
+ * quantos assuntos. `config` é a configuração da ação `content_research`.
+ */
+export function researchRequest(s, config = {}, at = Date.now()) {
   const studio = studioOf(s);
   const problem = profileProblem(s);
   if (problem) return { problem };
   const { day, weekday } = today(zoneOf(s), at);
   return { request: {
-    today: day, weekday, zone: zoneOf(s), topics: Math.min(max.topics, Math.max(3, Number(options.topics) || 7)),
-    profile: profileFor(s, studio), sources: studio.sources, voice: brandVoicePrompt(defaultBoard(s.brandBoards)),
+    today: day, weekday, zone: zoneOf(s), topics: Math.min(max.topics, Math.max(3, Number(config.topics) || 7)),
+    profile: profileFor(s, studio), sources: cleanSources(studioDefaults().sources, plain(config)), voice: brandVoicePrompt(defaultBoard(s.brandBoards)),
     recentTopics: s.contentRadars.filter(row => Date.parse(row.created || 0) >= at - 3 * DAY).flatMap(row => row.topics.map(topic => topic.title)).slice(-40),
-    recentCards: recentTitles(s.contentCards, at - 14 * DAY)
+    recentCards: recentTitles(contentRows(s), at - 14 * DAY)
   } };
 }
 
+/** Os formatos da ação da copy ("carrossel,post-unico"); vazio, os três. */
+const formatsOf = value => {
+  const chosen = String(value || '').split(',').map(item => item.trim()).filter(item => contentFormats.some(([key]) => key === item));
+  return chosen.length ? chosen : contentFormats.map(([key]) => key);
+};
 // O dia em que o post foi escrito é contado no fuso da subconta, como o "hoje" da meta: das 21h à meia-noite de
 // Brasília, o dia em UTC já é o seguinte.
-const writtenOn = (s, day, zone) => s.contentCards.filter(card => card.writtenAt && Number.isFinite(Date.parse(card.writtenAt)) && today(zone, Date.parse(card.writtenAt)).day === day).length;
+const writtenOn = (s, day, zone) => (s.demands || []).filter(row => row.content?.writtenAt && Number.isFinite(Date.parse(row.content.writtenAt)) && today(zone, Date.parse(row.content.writtenAt)).day === day).length;
 
-/** Copy do dia: as pautas (pesquisa de hoje com calor bom e as ideias, as priorizadas primeiro) e quantos posts faltam. */
-export function writeRequest(s, options = {}, at = Date.now()) {
+/** O briefing da demanda que nasce de uma pauta: ângulo, gancho, cuidados, calor e as fontes com data. */
+export function topicBriefing(topic) {
+  const sources = (topic.sources || []).map(src => `- ${src.title || 'fonte'}${src.date ? ` (${src.date})` : ''}: ${src.url}`);
+  return [topic.angle && `Ângulo: ${topic.angle}`, topic.hook && `Gancho sugerido: ${topic.hook}`, topic.care && `Cuidados: ${topic.care}`,
+    Number.isFinite(topic.heat) && `Calor: ${topic.heat}`, sources.length && ['Fontes:', ...sources].join('\n')].filter(Boolean).join('\n');
+}
+
+/** A demanda de conteúdo (aberta, ou criada há até 14 dias) que já tem esta pauta. */
+function sameTopic(s, title, at) {
+  const wanted = topicKey(title);
+  return (s.demands || []).find(row => row.content && (!row.closedAt || Date.parse(row.created || 0) >= at - 14 * DAY)
+    && [row.content.topic, row.title].some(value => value && topicKey(value) === wanted));
+}
+const takenTopics = (s, at) => new Set([
+  ...(s.demands || []).filter(row => row.content && (!row.closedAt || Date.parse(row.created || 0) >= at - 14 * DAY)).flatMap(row => [row.content.topic, row.title]),
+  ...(s.contentCards || []).filter(card => !card.migratedTo && Date.parse(card.created || 0) >= at - 14 * DAY).flatMap(card => [card.topic, card.title])
+].filter(Boolean).map(topicKey));
+
+/** Uma pauta da pesquisa vira demanda na etapa de entrada (a palavra do "Comenta" só com material cadastrado). */
+function topicDemand(s, studio, radar, topic, config, ctx) {
+  const word = studio.profile.freebies.find(item => item.word === topic.word);
+  return openContentDemand(s, { title: topic.title, briefing: topicBriefing(topic), config, content: { origin: 'pesquisa', radarId: radar.id, topic: topic.title, heat: topic.heat,
+    angle: topic.angle, care: topic.care, hook: topic.hook, format: topic.format, sources: topic.sources, word: word ? word.word : '', material: word ? word.material : '' } }, ctx);
+}
+
+
+/**
+ * Copy do dia: primeiro as demandas da etapa de entrada marcadas para a IA (prazo mais perto, depois o calor), depois as
+ * pautas quentes da pesquisa de hoje que não viraram demanda; e quantos posts faltam para a meta da ação.
+ */
+export function writeRequest(s, config = {}, at = Date.now()) {
   const studio = studioOf(s);
   const problem = profileProblem(s);
   if (problem) return { problem };
-  const { day, weekday } = today(zoneOf(s), at);
-  const goal = Number(options.count) > 0 ? Math.min(max.postsPerDay, Number(options.count)) : studio.profile.postsPerDay;
-  const count = Math.max(0, goal - writtenOn(s, day, zoneOf(s)));
-  if (!count) return { done: `a meta de ${goal} post(s) de hoje já foi escrita` };
-  const minHeat = Number.isFinite(Number(options.minHeat)) ? Number(options.minHeat) : 60;
-  const used = new Set(s.contentCards.filter(card => card.column !== 'ideas').map(card => topicKey(card.topic || card.title)));
+  const plan = contentPlan(s, config);
+  if (plan.problem) return { problem: plan.problem };
+  const zone = zoneOf(s), { day, weekday } = today(zone, at);
+  const goal = Math.min(max.postsPerDay, Math.max(1, Math.round(Number(config.count)) || 2));
+  const count = goal - writtenOn(s, day, zone);
+  if (count <= 0) return { done: `a meta de ${goal} post(s) de hoje já foi escrita` };
+  const minHeat = config.minHeat !== undefined && config.minHeat !== '' && Number.isFinite(Number(config.minHeat)) ? Number(config.minHeat) : 60;
+  // Demanda que a pessoa já escreveu não vai para a IA: o texto dela não é trocado.
+  const waiting = (s.demands || []).filter(row => row.content?.ai && !row.closedAt && row.flowId === plan.flow.id && row.stepId === plan.entry.id && !contentHasText(s, row))
+    .sort((a, b) => String(a.due).localeCompare(String(b.due)) || (b.content.heat ?? 0) - (a.content.heat ?? 0))
+    .map(row => ({ id: `demand:${row.id}`, title: row.title, notes: row.briefing, hook: row.content.hook, angle: row.content.angle, care: row.content.care,
+      heat: row.content.heat ?? null, format: row.content.format, word: row.content.word, sources: row.content.sources }));
+  const taken = takenTopics(s, at);
   const radar = [...s.contentRadars].reverse().find(row => Date.parse(row.created || 0) >= at - 1.5 * DAY);
-  const candidates = [
-    ...s.contentCards.filter(card => card.column === 'ideas').sort((a, b) => Number(b.priority) - Number(a.priority) || (b.heat ?? 0) - (a.heat ?? 0))
-      .map(card => ({ id: `card:${card.id}`, title: card.title, hook: card.hook, notes: card.thesis, heat: card.heat, priority: card.priority, format: card.format, sources: card.sources })),
-    ...(radar?.topics || []).map((topic, index) => ({ topic, index })).filter(({ topic }) => topic.heat >= minHeat && !used.has(topicKey(topic.title)))
-      .filter(({ topic }) => !s.contentCards.some(card => card.column === 'ideas' && topicKey(card.topic) === topicKey(topic.title)))
-      .map(({ topic, index }) => ({ id: `radar:${radar.id}#${index}`, title: topic.title, what: topic.what, why: topic.why, angle: topic.angle, hook: topic.hook,
-        format: topic.format, word: topic.word, care: topic.care, heat: topic.heat, sources: topic.sources }))
-  ].slice(0, 12);
-  if (!candidates.length) return { problem: 'sem pautas: rode a pesquisa do dia ou anote ideias no quadro' };
+  const fresh = (radar?.topics || []).map((topic, index) => ({ topic, index })).filter(({ topic }) => topic.heat >= minHeat && !taken.has(topicKey(topic.title)))
+    .map(({ topic, index }) => ({ id: `radar:${radar.id}#${index}`, title: topic.title, what: topic.what, why: topic.why, angle: topic.angle, hook: topic.hook,
+      format: topic.format, word: topic.word, care: topic.care, heat: topic.heat, sources: topic.sources }));
+  const candidates = [...waiting, ...fresh].slice(0, 12);
+  if (!candidates.length) return { problem: 'sem pautas: rode a pesquisa do dia ou marque demandas em Pauta com "Escrever com IA"' };
   return { request: {
-    today: day, weekday, count: Math.min(count, candidates.length), candidates, profile: profileFor(s, studio), voice: brandVoicePrompt(defaultBoard(s.brandBoards)),
-    recent: s.contentCards.filter(card => card.column !== 'ideas').slice(-6).map(card => ({ title: card.title, word: card.word }))
+    today: day, weekday, count: Math.min(count, candidates.length), candidates, profile: { ...profileFor(s, studio), formats: formatsOf(config.formats) },
+    voice: brandVoicePrompt(defaultBoard(s.brandBoards)),
+    recent: contentRows(s).filter(row => row.column !== 'ideas').slice(-6).map(row => ({ title: row.title, word: row.word || '' }))
   } };
 }
 
-/** Ajuste: o card como está e o pedido da pessoa. */
-export function rewriteRequest(s, cardId, note) {
+/** Por que a copy não grava nesta demanda (vazio = grava). */
+function skipWrite(s, demand, plan, past) {
+  if (demand.closedAt || demand.flowId !== plan.flow.id || past || published(s, demand)) return 'a IA terminou depois que a demanda andou; o texto novo não foi aplicado';
+  if (demand.content.ai === false) return 'a IA não escreve mais esta demanda; o texto novo não foi aplicado';
+  if (contentHasText(s, demand)) return 'a IA terminou, mas a demanda já tinha texto; o texto novo não foi aplicado';
+  return '';
+}
+
+/** Ajuste: a demanda como a IA a vê (com a legenda do post e os ajustes abertos) e o pedido da pessoa. */
+export function rewriteRequest(s, demandId, note) {
   const studio = studioOf(s);
-  const card = (s.contentCards || []).find(row => row.id === cardId);
-  if (!card || !hasText(card)) return { problem: 'card não encontrado ou sem texto' };
-  return { request: { note: str(note, max.note), card: postView(card), profile: profileFor(s, studio), voice: brandVoicePrompt(defaultBoard(s.brandBoards)) } };
+  const demand = (s.demands || []).find(row => row.id === demandId && row.content);
+  if (!demand || !contentHasText(s, demand)) return { problem: 'demanda não encontrada ou sem texto' };
+  return { request: { note: str(note, max.note), post: demandView(demand, postOf(s, demand), s), profile: profileFor(s, studio), voice: brandVoicePrompt(defaultBoard(s.brandBoards)) } };
 }
 
 /**
- * Arte: o card aprovado, a marca (cores, fontes e logo), o estilo visual e quantas imagens gerar. `auto` é a automação:
- * sem a permissão de imagem paga do perfil, ela monta a arte sem imagem e avisa no card (`blocked`).
+ * Arte: a demanda com texto, a marca (cores, fontes e logo), o estilo visual e quantas imagens gerar. A imagem com IA
+ * é paga, então só sai quando a ação (ou a pessoa, no "Montar arte agora") pede: sem opção, nenhuma. Demanda sem
+ * "Texto do post" (uma demanda manual, por exemplo) passa sem arte: `skip`.
  */
-export function artRequest(s, cardId, options = {}) {
+export function artRequest(s, demandId, options = {}) {
   const studio = studioOf(s);
-  const card = (s.contentCards || []).find(row => row.id === cardId);
-  if (!card) return { problem: 'card não encontrado' };
-  if (!['approved', 'ready'].includes(card.column)) return { problem: `o card #${card.number} não está aprovado` };
-  if (!card.slides?.length && !card.caption) return { problem: `o card #${card.number} não tem texto` };
+  const demand = (s.demands || []).find(row => row.id === demandId);
+  if (!demand) return { problem: 'demanda não encontrada' };
+  if (!demand.content || !contentHasText(s, demand)) return { skip: 'demanda sem Texto do post' };
   const board = defaultBoard(s.brandBoards);
-  const wanted = one(options.images || studio.art.images, artImageModes, 'none');
-  // Capa com a foto real da pessoa (sem IA e sem custo): o card decide; sem escolha no card, vale o perfil.
+  // Capa com a foto real da pessoa (sem IA e sem custo): a demanda decide; sem escolha nela, vale Marca → Conteúdo.
   const photos = studio.art.photos.filter(photo => (s.files || []).some(row => row.id === photo));
-  const personCover = studio.art.person !== 'no' && photos.length > 0 && (card.personCover ?? studio.art.person === 'yes');
-  const personPhoto = personCover ? photos[(Math.max(1, card.number || 1) - 1) % photos.length] : '';
-  const blocked = options.auto && wanted !== 'none' && !studio.art.paidAuto ? wanted : '';
+  const personCover = studio.art.person !== 'no' && photos.length > 0 && (demand.content.personCover ?? studio.art.person === 'yes');
+  const number = Number(String(demand.code).replace(/\D/g, '')) || 1;
+  const personPhoto = personCover ? photos[(number - 1) % photos.length] : '';
+  const voice = profileFor(s, studio);
   return { request: {
-    card: postView(card), number: card.number, images: blocked ? 'none' : wanted, blocked, quality: one(options.quality || studio.art.quality, artQualities, 'medium'),
+    post: demandView(demand, postOf(s, demand), s), number: demand.code, images: one(options.images, artImageModes, 'none'), quality: one(options.quality || studio.art.quality, artQualities, 'medium'),
     visual: { style: studio.art.style, cover: studio.art.cover, never: studio.art.never }, personPhoto,
     brand: { name: board?.name || s.profile?.name || '', colors: (board?.colors || []).map(({ role, hex }) => ({ role, hex })), fonts: board?.fonts || { heading: 'Inter', body: 'Inter' } },
-    handle: studio.profile.handle || '', profile: { about: profileFor(s, studio).about, audience: profileFor(s, studio).audience }
+    handle: studio.profile.handle || '', profile: { about: voice.about, audience: voice.audience }
   } };
+}
+
+/** Arte sem erro na conferência e a demanda na etapa da arte: segue para a etapa depois da arte. Senão, só anota. */
+function afterArt(s, demand, verdict, note, ctx, config = {}) {
+  const plan = contentPlan(s, { ...contentConfig(s, 'art'), ...config, flowId: demand.flowId, textStep: demand.content.textStep || config.textStep || '', ...(demand.content.artStep ? { artStep: demand.content.artStep } : {}) });
+  if (!verdict.errors.length && !plan.problem && demand.stepId === plan.art.id) moveDemandTo(s, demand, plan.after.id, note, ctx);
+  else noteDemand(s, demand, note, ctx);
 }
 
 /** O card como a IA e o chat o veem. */
@@ -642,7 +682,8 @@ function cleanTopic(raw) {
 }
 
 /** Grava a pesquisa, o texto, o ajuste ou a arte que a IA devolveu (comando interno `content-apply`). */
-export function applyContent(s, d, { add, now, uid, run }) {
+export function applyContent(s, d, ctx) {
+  const { add, now, run } = ctx;
   const studio = studioOf(s);
   const done = (step, status, message = '') => { studio.runs[step] = { at: stamp(now), status, message: line(message, 300) }; };
   switch (d.action) {
@@ -659,86 +700,106 @@ export function applyContent(s, d, { add, now, uid, run }) {
         skipped: (Array.isArray(raw.skipped) ? raw.skipped : []).map(item => ({ title: line(item?.title, 200), reason: line(item?.reason, 300) })).filter(item => item.title).slice(0, 12),
         notes: str(raw.notes, 1200) });
       if (s.contentRadars.length > max.radars) s.contentRadars.splice(0, s.contentRadars.length - max.radars);
-      const ideaHeat = Number.isFinite(Number(d.ideaHeat)) ? Number(d.ideaHeat) : 70, maxIdeas = Math.min(5, Math.max(0, Number(d.maxIdeas ?? 3)));
-      const taken = new Set(s.contentCards.filter(card => card.column !== 'archived' || Date.parse(card.created) >= Date.now() - 14 * DAY).flatMap(card => [topicKey(card.title), topicKey(card.topic)]));
-      const ideas = [];
-      for (const [index, topic] of topics.entries()) {
-        if (ideas.length >= maxIdeas || topic.heat < ideaHeat || taken.has(topicKey(topic.title))) continue;
-        const word = studio.profile.freebies.find(item => item.word === topic.word);
-        const card = newCard(s, { title: topic.title, hook: topic.hook, thesis: topic.angle, heat: topic.heat, format: topic.format, sources: topic.sources,
-          word: word ? word.word : '', material: word ? word.material : '', origin: `pesquisa de ${day.split('-').reverse().join('/')} #${index + 1}`, radarId: radar.id, topic: topic.title }, { now, uid });
-        remember(card, 'ideia criada pela pesquisa do dia', now);
-        ideas.push(card.number);
+      // As mais quentes viram demandas na etapa de entrada: no máximo `maxIdeas`, com calor de pelo menos `ideaHeat`.
+      const ideaHeat = d.ideaHeat !== undefined && d.ideaHeat !== '' && Number.isFinite(Number(d.ideaHeat)) ? Number(d.ideaHeat) : 70;
+      const maxIdeas = Math.min(5, Math.max(0, Math.round(Number(d.maxIdeas ?? 3)) || 0));
+      const taken = takenTopics(s, Date.now()), made = [];
+      let blocked = '';
+      for (const topic of topics) {
+        if (made.length >= maxIdeas || topic.heat < ideaHeat || taken.has(topicKey(topic.title))) continue;
+        try { made.push(topicDemand(s, studio, radar, topic, plain(d.config), ctx).code); taken.add(topicKey(topic.title)); }
+        catch (error) { blocked = error.message; break; }
       }
       const warnings = [late ? `rodou atrasada, às ${late}` : '', failed.length ? `${failed.length} fonte(s) falharam` : ''].filter(Boolean).join(' · ');
-      done('research', 'ok', `${topics.length ? `${topics.length} pauta(s); a mais quente com calor ${topics[0].heat}` : 'nenhuma pauta com fonte'}${warnings ? ` · ${warnings}` : ''}`);
-      run?.(s, 'content_radar_ready', { contactId: '', radarId: radar.id, date: day, topics: String(topics.length), best: topics[0]?.title || '', heat: String(topics[0]?.heat ?? 0) });
-      return { radarId: radar.id, topics: topics.length, ideas, best: topics[0]?.title || '', heat: topics[0]?.heat ?? 0 };
+      done('research', blocked ? 'error' : 'ok', [topics.length ? `${topics.length} pauta(s); a mais quente com calor ${topics[0].heat}` : 'nenhuma pauta com fonte',
+        made.length ? `${made.length} demanda(s) em Pauta` : '', warnings, blocked].filter(Boolean).join('; '));
+      run?.(s, 'content_radar_ready', { contactId: '', radarId: radar.id, date: day, topics: String(topics.length), best: topics[0]?.title || '', heat: String(topics[0]?.heat ?? 0), demands: made.join(', ') });
+      return { radarId: radar.id, topics: topics.length, demands: made, best: topics[0]?.title || '', heat: topics[0]?.heat ?? 0 };
     }
     case 'write': {
-      const posts = (Array.isArray(d.posts) ? d.posts : []).slice(0, max.postsPerDay);
+      // Cada post escrito: o texto na demanda, a legenda no post, e a demanda vai para a etapa do texto (Redação).
+      const plan = contentPlan(s, plain(d.config));
+      if (plan.problem) { done('write', 'error', plan.problem); return { demands: [], problem: plan.problem }; }
+      const steps = plan.flow.steps, at = stepId => steps.findIndex(step => step.id === stepId);
       const made = [];
       // Escrito atrasado: a automação rodou mais de 3 h depois do horário dela, ou veio de uma pesquisa de hoje atrasada.
       const { day: writeDay } = today(zoneOf(s), Date.now());
       const lateRadar = d.auto && s.contentRadars.some(row => row.date === writeDay && row.late);
       const late = lateAt(zoneOf(s), d.scheduled, Date.now()) || (lateRadar ? clockAt(zoneOf(s), Date.now()) : '');
-      for (const raw of posts) {
-        const fields = postFields(plain(raw), studio);
-        if (!fields.title || !(fields.slides?.length || fields.caption)) continue;
+      const written = late ? `texto escrito pela copy do dia, atrasado, às ${late}` : 'texto escrito pela copy do dia';
+      for (const raw of (Array.isArray(d.posts) ? d.posts : []).slice(0, max.postsPerDay)) {
+        const fields = plain(raw);
+        const body = (Array.isArray(fields.slides) && fields.slides.some(slide => slide?.title || slide?.text)) || str(fields.caption, 10);
+        if (!line(fields.title, max.title) || !body) continue;
+        // Só pautas que a copy recebeu: post sem candidata conhecida é descartado (nada inventado).
         const candidate = String(raw?.candidate || '');
-        const idea = candidate.startsWith('card:') ? s.contentCards.find(card => card.id === candidate.slice(5) && card.column === 'ideas') : null;
-        const [radarId, index] = candidate.startsWith('radar:') ? candidate.slice(6).split('#') : [];
-        const topic = radarId ? s.contentRadars.find(row => row.id === radarId)?.topics?.[Number(index)] : null;
-        const card = idea || newCard(s, { heat: topic?.heat ?? null, origin: topic ? `pesquisa #${Number(index) + 1}` : 'copy do dia', radarId: radarId || '', topic: topic?.title || '' }, { now, uid });
-        Object.assign(card, fields, { writtenAt: stamp(now) });
-        if (!card.sources.length && topic) card.sources = topic.sources;
-        check(card, studio);
-        if (fields.word === '' && raw?.word) remember(card, `a palavra "${line(raw.word, 30)}" não tem material cadastrado: criar o material antes de postar`, now);
-        remember(card, late ? `texto escrito pela copy do dia, atrasado, às ${late}` : 'texto escrito pela copy do dia', now);
-        card.late = late;
-        moveCard(s, card, 'review', { why: 'texto pronto para aprovar', now, run });
-        made.push(card.number);
+        let demand = candidate.startsWith('demand:') ? s.demands.find(row => row.id === candidate.slice(7) && row.content) : null;
+        if (!demand && candidate.startsWith('radar:')) {
+          const [radarId, index] = candidate.slice(6).split('#');
+          const radar = s.contentRadars.find(row => row.id === radarId), topic = radar?.topics?.[Number(index)];
+          if (topic) demand = sameTopic(s, topic.title, Date.now()) || topicDemand(s, studio, radar, topic, plain(d.config), ctx);
+        }
+        if (!demand) continue;
+        // A IA só escreve a demanda que ainda espera texto: nunca a que andou, a que a pessoa já escreveu ou a que saiu da IA.
+        const skip = skipWrite(s, demand, plan, at(demand.stepId) > at(plan.text.id));
+        if (skip) { noteDemand(s, demand, skip, ctx); continue; }
+        writeContentText(s, demand, fields, ctx);
+        Object.assign(demand.content, { textStep: plan.text.id, writtenAt: stamp(now), late });
+        if (raw?.word && !demand.content.word) noteDemand(s, demand, `a palavra "${line(raw.word, 30)}" não tem material cadastrado: criar o material antes de postar`, ctx);
+        if (demand.flowId === plan.flow.id && at(demand.stepId) < at(plan.text.id)) moveDemandTo(s, demand, plan.text.id, written, ctx);
+        else noteDemand(s, demand, written, ctx);
+        made.push(demand.code);
       }
-      done('write', made.length ? 'ok' : 'error', made.length ? `${made.length} post(s) em Texto para aprovar` : 'a IA não devolveu post com texto');
-      return { cards: made };
+      done('write', made.length ? 'ok' : 'error', made.length ? `${made.length} post(s) em ${plan.text.name}` : 'a IA não devolveu post com texto');
+      return { demands: made };
     }
     case 'rewrite': {
-      const card = s.contentCards.find(row => row.id === d.cardId);
-      if (!card) return { cards: [] };
-      Object.assign(card, postFields(plain(d.post), studio, card));
-      check(card, studio);
-      for (const item of card.adjustments || []) item.done = true;
-      remember(card, 'texto reescrito com o pedido de ajuste', now);
-      done('write', 'ok', `card #${card.number} reescrito`);
-      return { cards: [card.number] };
+      const demand = (s.demands || []).find(row => row.id === d.demandId && row.content);
+      if (!demand) return { demands: [] };
+      // A reescrita que chega depois de a demanda passar da etapa do texto não troca o texto que a pessoa aprovou.
+      const plan = contentPlan(s, { flowId: demand.flowId, textStep: demand.content.textStep });
+      const at = stepId => (plan.flow?.steps || []).findIndex(step => step.id === stepId);
+      if (plan.problem || demand.closedAt || published(s, demand) || at(demand.stepId) < 0 || at(demand.stepId) > at(plan.text.id)) {
+        noteDemand(s, demand, 'a reescrita chegou depois que a demanda andou; o texto novo não foi aplicado (peça o ajuste de novo)', ctx);
+        done('write', 'error', `${demand.code}: a reescrita chegou depois que a demanda andou`);
+        return { demands: [] };
+      }
+      writeContentText(s, demand, plain(d.post), ctx);
+      for (const item of demand.content.adjustments || []) item.done = true;
+      noteDemand(s, demand, 'texto reescrito com o pedido de ajuste', ctx);
+      done('write', 'ok', `${demand.code} reescrita`);
+      return { demands: [demand.code] };
     }
     case 'art': {
-      const card = s.contentCards.find(row => row.id === d.cardId);
-      if (!card) return { pranchetaId: '' };
-      // O documento sai do card aprovado e da marca padrão de agora; as imagens já estão em Arquivos (públicas).
+      // A arte da demanda na Prancheta, ligada a ela; as imagens já estão em Arquivos (públicas).
+      const demand = (s.demands || []).find(row => row.id === d.demandId && row.content);
+      if (!demand) return { pranchetaId: '' };
+      const config = plain(d.config);
       const board = defaultBoard(s.brandBoards);
       const images = (Array.isArray(d.images) ? d.images : []).map(item => ({ slide: Math.round(Number(item?.slide)), src: String(item?.src || '') }))
         .filter(item => Number.isInteger(item.slide) && item.slide >= 0 && /^\/m\/[\w-]+\/[\w-]+$/.test(item.src)).slice(0, max.slides);
-      const art = artDocument(card, { board, handle: studio.profile.handle, images, logo: board?.logo || '', extras: studio.art.extras });
+      const c = demand.content;
+      const view = { code: demand.code, number: demand.code, title: c.title || demand.title, format: c.format, slides: c.slides, hook: c.hook, thesis: c.thesis, word: c.word };
+      const art = artDocument(view, { board, handle: studio.profile.handle, images, logo: board?.logo || '', extras: studio.art.extras });
       const record = pranchetaFileRecord(s, { name: art.document.name, format: art.format, width: art.width, height: art.height,
-        document: art.document, tags: ['Conteúdo automático', `#${card.number}`] });
-      const file = add(s, 'pranchetaFiles', { ...record, updated: stamp(now), source: 'content', contentCardId: card.id });
-      card.pranchetaId = file.id;
-      remember(card, `arte montada na Prancheta: ${art.slides} slide(s), ${images.length} imagem(ns) com IA`, now);
+        document: art.document, tags: ['Conteúdo automático', demand.code] });
+      const file = add(s, 'pranchetaFiles', { ...record, updated: stamp(now), source: 'content', contentDemandId: demand.id });
+      const plan = contentPlan(s, { ...contentConfig(s, 'art'), ...config, flowId: demand.flowId, textStep: c.textStep || '' });
+      Object.assign(c, { pranchetaId: file.id, artStep: plan.problem ? '' : plan.art.id });
       const verdict = checkArt(art.document, { files: (s.files || []).map(row => row.id) });
-      keepVerdict(card, verdict, now);
-      if (verdict.errors.length) remember(card, `conferência da arte: ${verdict.errors.length} erro(s); corrija na Prancheta e clique em "Conferir de novo"`, now);
-      if (d.blocked) remember(card, 'sem imagem com IA: as automações não têm permissão para gerar imagem paga (Marketing → Conteúdo automático → Arte). Peça "Montar arte agora" para gerar com a sua OpenAI', now);
-      if (card.column === 'approved' && !verdict.errors.length) moveCard(s, card, 'ready', { why: 'arte pronta na Prancheta e conferida', now, run });
-      done('art', 'ok', `card #${card.number}: arte na Prancheta`);
-      return { pranchetaId: file.id, number: card.number, slides: art.slides, images: images.length, errors: verdict.errors.length };
+      keepVerdict(c, verdict, now);
+      const said = [`arte pronta na Prancheta: ${art.slides} slide(s), ${images.length} imagem(ns) com IA`];
+      if (verdict.errors.length) said.push(`conferência da arte: ${verdict.errors.length} erro(s); corrija na Prancheta e clique em "Conferir de novo"`);
+      afterArt(s, demand, verdict, said.join('; '), ctx, config);
+      done('art', 'ok', `${demand.code}: arte na Prancheta`);
+      return { pranchetaId: file.id, code: demand.code, slides: art.slides, images: images.length, errors: verdict.errors.length };
     }
     case 'skip': { done(one(d.step, [['research'], ['write'], ['art']], 'write'), 'ok', d.message); return 'ok'; }
     case 'error': {
       const step = one(d.step, [['research'], ['write'], ['art']], 'write');
       done(step, 'error', d.message);
-      const card = d.cardId ? s.contentCards.find(row => row.id === d.cardId) : null;
-      if (card) remember(card, `${step === 'art' ? 'a arte' : 'a IA'} não concluiu: ${line(d.message, 200)}`, now);
+      const demand = d.demandId ? (s.demands || []).find(row => row.id === d.demandId && row.content) : null;
+      if (demand) noteDemand(s, demand, `${step === 'art' ? 'a arte' : 'a IA'} não concluiu: ${line(d.message, 200)}`, ctx);
       return 'ok';
     }
     default: fail('Resultado de conteúdo desconhecido.');
@@ -747,13 +808,20 @@ export function applyContent(s, d, { add, now, uid, run }) {
 
 // ---- Resumo para o chat da subconta -------------------------------------------------------------
 
-/** Quantos cards por coluna, o que espera a pessoa e se as automações estão ligadas. */
+/** O resumo do conteúdo para o chat: demandas por etapa, o que espera na etapa do texto, a última pesquisa e as receitas. */
 export function contentSummary(s) {
   const studio = studioOf(s);
-  const counts = Object.fromEntries(contentColumns.map(([id]) => [id, s.contentCards.filter(card => card.column === id).length]));
-  const flows = Object.fromEntries(contentFlows.map(flow => [flow.key, Boolean(s.workflows?.find(row => row.contentFlow === flow.key)?.active)]));
+  const plan = contentPlan(s, contentConfig(s, 'write'));
+  const open = (s.demands || []).filter(row => row.content && !row.closedAt && !plan.problem && row.flowId === plan.flow.id);
+  const steps = plan.problem ? [] : plan.flow.steps.filter(step => !step.marker || open.some(row => row.stepId === step.id))
+    .map(step => ({ name: step.name, count: open.filter(row => row.stepId === step.id).length }));
   const radar = s.contentRadars.at(-1);
-  return { counts, flows, lastResearch: radar ? { date: radar.date, topics: radar.topics.length, best: radar.topics[0]?.title || '', heat: radar.topics[0]?.heat ?? 0 } : null,
-    waiting: s.contentCards.filter(card => card.column === 'review').map(card => ({ number: card.number, title: card.title })).slice(0, 10), profileReady: !profileProblem(s), runs: studio.runs,
-    interviewLeft: interviewLeft(studio.profile).length };
+  const automations = Object.fromEntries(['research', 'write', 'art', 'review'].map(key => {
+    const flow = (s.workflows || []).find(row => row.contentFlow === key);
+    return [key, { exists: Boolean(flow), active: Boolean(flow?.active) }];
+  }));
+  return { flow: plan.problem ? '' : plan.flow.name, textStep: plan.problem ? '' : plan.text.name, steps, automations, problem: plan.problem || '',
+    lastResearch: radar ? { date: radar.date, topics: radar.topics.length, best: radar.topics[0]?.title || '', heat: radar.topics[0]?.heat ?? 0, late: radar.late || '', failed: radar.failed?.length || 0 } : null,
+    waiting: plan.problem ? [] : open.filter(row => row.stepId === plan.text.id).map(row => ({ code: row.code, title: row.title })).slice(0, 10),
+    profileReady: !profileProblem(s), runs: studio.runs, interviewLeft: interviewLeft(studio.profile, defaultBoard(s.brandBoards)?.voice).length };
 }

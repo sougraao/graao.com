@@ -1,20 +1,12 @@
-// Conteúdo automático (Marketing): o que o servidor e a tela compartilham. As colunas do quadro, os formatos,
-// os limites e o teste da voz que confere cada texto que a IA escreve.
-
-/** [id, nome] das colunas do quadro, na ordem. `archived` guarda o descartado e não aparece no quadro. */
-export const contentColumns = [
-  ['ideas', 'Ideias'], ['review', 'Texto para aprovar'], ['approved', 'Aprovado, fazer arte'],
-  ['ready', 'Pronto para postar'], ['posted', 'Postado'], ['archived', 'Arquivo']
-];
-export const boardColumns = contentColumns.filter(([id]) => id !== 'archived');
-export const columnName = id => contentColumns.find(([key]) => key === id)?.[1] || id;
+// Conteúdo automático: o que o servidor e a tela compartilham. Os formatos, os limites, as etapas da Produção que o
+// conteúdo usa e o teste da voz que confere cada texto que a IA escreve.
 
 export const contentFormats = [['carrossel', 'Carrossel'], ['post-unico', 'Post único'], ['reels', 'Roteiro de Reels']];
 export const formatName = id => contentFormats.find(([key]) => key === id)?.[1] || id;
 export const contentGoals = [['alcance', 'Alcance'], ['comentario', 'Comentário'], ['venda', 'Venda']];
 export const artImageModes = [['none', 'Nenhuma (fundo da marca)'], ['cover', 'Só a capa'], ['all', 'Uma por slide']];
 // A pessoa aparece nas capas? (o kit pergunta antes de montar a arte). Com "sim", a capa usa uma foto real dela.
-export const personModes = [['no', 'Não'], ['sometimes', 'Às vezes (eu escolho no card)'], ['yes', 'Sim, nas capas']];
+export const personModes = [['no', 'Não'], ['sometimes', 'Às vezes (eu escolho na demanda)'], ['yes', 'Sim, nas capas']];
 // Elementos de enfeite que a arte só põe quando a pessoa marca (o kit proíbe o que não está nas referências da marca).
 export const artExtras = [['bar', 'Barra de destaque acima do título da capa'], ['counter', 'Número do slide (01/08)'], ['swipe', '"deslize →" no rodapé'],
   ['pill', 'Botão "Comenta PALAVRA" no último slide']];
@@ -27,15 +19,62 @@ export const contentLimits = {
   postsPerDay: 5, contentFiles: 240
 };
 
-// As três automações que "Ligar automação" cria. `key` fica no fluxo (contentFlow) para religar sem duplicar.
+// As automações do conteúdo, receitas do "Criar fluxo de trabalho" em Automações. `key` fica no fluxo (contentFlow):
+// é por ele que o chat acha a automação certa e não cria outra igual.
 export const contentFlows = [
-  { key: 'research', name: 'Conteúdo · Pesquisa do dia', summary: 'Todo dia no horário marcado, pesquisa as pautas e grava a nota de calor.' },
-  { key: 'write', name: 'Conteúdo · Copy do dia', summary: 'Quando a pesquisa fica pronta, escreve os posts do dia e deixa em Texto para aprovar.' },
-  { key: 'art', name: 'Conteúdo · Arte', summary: 'Quando um card é aprovado, monta o carrossel na Prancheta e move para Pronto para postar.' }
+  { key: 'research', name: 'Conteúdo · Pesquisa do dia', summary: 'Todo dia no horário marcado, pesquisa as pautas, dá a nota de calor e abre as mais quentes como demandas em Pauta, em Produção → Post para redes.' },
+  { key: 'write', name: 'Conteúdo · Copy do dia', summary: 'Quando a pesquisa fica pronta, escreve os posts do dia e leva as demandas para Redação, para a equipe revisar.' },
+  { key: 'art', name: 'Conteúdo · Arte', summary: 'Quando uma demanda com texto entra em Design, monta a arte na Prancheta, confere e leva para Revisão.' }
 ];
 
 // O lembrete da revisão da semana (receita 10 do kit): opcional, domingo às 18h, só avisa a equipe no chat interno.
-export const reviewFlow = { key: 'review', name: 'Conteúdo · Revisão da semana', summary: 'Todo domingo às 18h, lembra a equipe de fazer a revisão da semana.' };
+export const reviewFlow = { key: 'review', name: 'Conteúdo · Lembrete da revisão', summary: 'Todo domingo às 18h, lembra a equipe de fazer a revisão da semana pelo chat da subconta.' };
+
+/**
+ * Os rascunhos das quatro automações do conteúdo. A copy roda logo depois da pesquisa (padrão) ou num horário fixo
+ * depois dela (`writeTime`), como no kit: pesquisa às 9h, copy às 9h30.
+ */
+export function flowDrafts({ time = '07:00', weekdays = false, writeTime = '', artTrigger = null } = {}) {
+  const frequency = weekdays ? 'weekdays' : 'daily';
+  return {
+    research: { triggers: [{ type: 'daily_schedule', config: { frequency, time } }],
+      steps: [{ type: 'content_research', config: { topics: 7, maxIdeas: 3, ideaHeat: 70, stopOnError: true } }] },
+    write: { triggers: [writeTime ? { type: 'daily_schedule', config: { frequency, time: writeTime } } : { type: 'content_radar_ready', config: {} }],
+      steps: [{ type: 'content_write', config: { count: 2, minHeat: 60, stopOnError: true } },
+        { type: 'internal_notification', config: { body: 'Posts para revisar em Produção → Post para redes: {{vars.demandas_escritas}}. Aprove arrastando para Design ou diga no chat "aprovo o texto da D-0042".' } }] },
+    art: { triggers: [{ type: 'demand_moved', config: artTrigger ? { ...artTrigger } : { to: 'post-design' } }],
+      steps: [{ type: 'content_art', config: { demand: '{{trigger.demandId}}', images: 'none', stopOnError: true } },
+        { type: 'internal_notification', config: { body: 'Arte da {{trigger.code}} pronta na Prancheta: {{vars.arte_link}}. Confira e use "Criar post" no editor: a imagem vai para o post da demanda.' } }] },
+    review: { triggers: [{ type: 'daily_schedule', config: { frequency: 'weekly', weekday: '0', time: '18:00' } }],
+      steps: [{ type: 'internal_notification', config: { body: 'Hora da revisão da semana do conteúdo: abra o chat da subconta e peça "revisão da semana".' } }] }
+  };
+}
+
+const recipeLook = {
+  research: ['conteudo_pesquisa', 'spark', ['Conteúdo', 'Gatilho: Horário']],
+  write: ['conteudo_copy', 'edit', ['Conteúdo', 'Gatilho: Pesquisa pronta']],
+  art: ['conteudo_arte', 'spark', ['Conteúdo', 'Gatilho: Demanda em Design']],
+  review: ['conteudo_revisao', 'clock', ['Conteúdo', 'Gatilho: Domingo 18h']]
+};
+/**
+ * A receita da arte escutando a etapa da arte do fluxo de post da subconta (o da pesquisa, senão o de fábrica), e não
+ * "Design" fixo: num fluxo sem essa etapa a automação nunca rodaria. As outras receitas voltam como vieram.
+ */
+export function fitContentRecipe(recipe, flows = [], config = {}) {
+  if (recipe?.contentFlow !== 'art') return recipe;
+  const steps = contentStepsOf(flows, { flowId: config.flowId || '' });
+  if (steps.problem) return recipe;
+  return { ...recipe, triggers: (recipe.triggers || []).map(trigger => trigger.type === 'demand_moved' ? { ...trigger, config: { flowId: steps.flowId, to: steps.art } } : trigger) };
+}
+
+/** As receitas do conteúdo no "Criar fluxo de trabalho" (ui/automation.js). */
+export const contentRecipes = () => {
+  const drafts = flowDrafts();
+  return [...contentFlows, reviewFlow].map(flow => {
+    const [id, glyph, tags] = recipeLook[flow.key];
+    return { id, title: flow.name, desc: flow.summary, glyph, tags, recipe: { name: flow.name, contentFlow: flow.key, ...structuredClone(drafts[flow.key]) } };
+  });
+};
 
 // Marcas de texto de IA (do kit "meu estilo"): proibidas para qualquer marca, além das palavras que a marca evita.
 export const aiMarks = ['no mundo de hoje', 'nos dias de hoje', 'você já parou para pensar', 'vamos falar sobre', 'desvende', 'revolucione', 'mergulhe',
@@ -72,11 +111,21 @@ export const interviewQuestions = [
   { field: 'forbidden', kind: 'text', question: 'Tem algum assunto que você não quer tocar de jeito nenhum?', example: 'Política, religião e falar mal de outra profissional.' }
 ];
 
-/** As perguntas da entrevista que ainda não têm resposta nem foram puladas. */
-export function interviewLeft(profile = {}) {
+// Quatro respostas da entrevista são da voz da marca padrão (Marketing → Marca): quem é a marca, o público e as
+// palavras que a marca usa e evita. O campo da entrevista → o campo da voz.
+export const voiceFields = { about: 'summary', audience: 'audience', use: 'use', avoid: 'avoid' };
+
+/** A resposta guardada de uma pergunta da entrevista: na voz da marca padrão ou no perfil de conteúdo. */
+export function interviewValue(profile = {}, voice = {}, field) {
+  if (field === 'person') return profile.person || profile.vocative;
+  return voiceFields[field] ? voice?.[voiceFields[field]] : profile[field];
+}
+
+/** As perguntas da entrevista que ainda não têm resposta nem foram puladas. `voice` é a voz da marca padrão. */
+export function interviewLeft(profile = {}, voice = {}) {
   const skipped = new Set(profile.interview?.skipped || []);
   const answered = field => {
-    const value = field === 'person' ? profile.person || profile.vocative : profile[field];
+    const value = interviewValue(profile, voice, field);
     return Array.isArray(value) ? value.length > 0 : Boolean(String(value ?? '').trim());
   };
   return interviewQuestions.filter(item => !answered(item.field) && !skipped.has(item.field));
@@ -144,3 +193,59 @@ export const cardText = card => [card.title, card.hook, card.thesis, ...(card.sl
 
 /** Para a busca por título: sem acento, sem pontuação, minúsculas. */
 export const topicKey = value => fold(value).replace(/[^a-z0-9]+/g, ' ').trim();
+
+// ---- Conteúdo dentro da Produção (spec 2026-12-08) ----------------------------------------------------
+
+const contentStepTypes = { research: 'content_research', write: 'content_write', art: 'content_art' };
+const firstStepOf = (steps, type) => {
+  for (const step of Array.isArray(steps) ? steps : []) {
+    if (step?.type === type) return step;
+    for (const value of Object.values(step || {})) if (Array.isArray(value)) { const hit = firstStepOf(value, type); if (hit) return hit; }
+  }
+  return null;
+};
+
+/** A configuração da ação do fluxo de conteúdo (`research`, `write` ou `art`), mesmo desligado. `{}` sem o fluxo. */
+export function contentConfig(s, key) {
+  const flow = (s?.workflows || []).find(row => row.contentFlow === key);
+  const step = flow && contentStepTypes[key] ? firstStepOf(flow.steps, contentStepTypes[key]) : null;
+  const config = step?.config && typeof step.config === 'object' ? { ...step.config } : {};
+  // A etapa que pede a arte é a do gatilho da automação da arte (spec 4.3).
+  const to = key === 'art' ? (flow?.triggers || []).find(trigger => trigger.type === 'demand_moved')?.config?.to : '';
+  if (to && !config.artStep) config.artStep = to;
+  return config;
+}
+
+const presetContentSteps = ['post-pauta', 'post-redacao', 'post-design', 'post-revisao'];
+const contentStepKeys = ['entryStep', 'textStep', 'artStep', 'afterStep'];
+const contentStepLabels = ['de entrada', 'do texto', 'da arte', 'depois da arte'];
+
+/**
+ * O fluxo de post e as quatro etapas que o conteúdo usa (entrada, texto, arte e depois da arte). Cada etapa: a da
+ * config, senão a de fábrica, senão a posição entre as etapas antes da primeira marca. As quatro vêm nessa ordem e antes
+ * da aprovação do cliente (spec 4.3). Fluxo escolhido arquivado, etapa escolhida que sumiu, etapa faltando ou fora de
+ * ordem: `problem`, para a rodada parar com erro claro em vez de mover a demanda para o lugar errado.
+ */
+export function contentStepsOf(flows = [], config = {}) {
+  const all = (flows || []).filter(flow => flow?.kind === 'post'), posts = all.filter(flow => !flow.archived);
+  if (config.flowId && !posts.some(row => row.id === config.flowId)) {
+    const gone = all.find(row => row.id === config.flowId);
+    return { problem: gone ? `o fluxo "${gone.name}" foi arquivado: escolha outro fluxo de post na automação` : 'o fluxo de post escolhido não existe mais: escolha outro na automação' };
+  }
+  const flow = posts.find(row => row.id === config.flowId) || posts.find(row => row.id === 'flow-post') || posts[0];
+  if (!flow) return { problem: 'nenhum fluxo de post na Produção desta subconta' };
+  const steps = flow.steps || [], index = id => (id ? steps.findIndex(step => step.id === id) : -1);
+  const firstMark = steps.findIndex(step => step.marker), limit = firstMark < 0 ? steps.length : firstMark, free = steps.slice(0, limit);
+  const ids = [];
+  for (const [i, key] of contentStepKeys.entries()) {
+    const chosen = config[key], at = index(chosen), preset = index(presetContentSteps[i]);
+    if (chosen && at < 0) return { problem: `o fluxo "${flow.name}" não tem mais a etapa ${contentStepLabels[i]} escolhida na automação` };
+    if (chosen && at >= limit) return { problem: `a etapa ${contentStepLabels[i]} ("${steps[at].name}") vem depois da aprovação do cliente no fluxo "${flow.name}": escolha uma etapa antes dela` };
+    ids.push(chosen || (preset >= 0 && preset < limit ? presetContentSteps[i] : free[i]?.id || ''));
+  }
+  const missing = ids.findIndex(id => !id);
+  if (missing >= 0) return { problem: `o fluxo "${flow.name}" não tem a etapa ${contentStepLabels[missing]}` };
+  if (ids.some((id, i) => i > 0 && index(id) <= index(ids[i - 1]))) return { problem: `no fluxo "${flow.name}", as etapas do conteúdo precisam vir nesta ordem: entrada, texto, arte e depois da arte` };
+  const [entry, text, art, after] = ids;
+  return { flowId: flow.id, entry, text, art, after };
+}

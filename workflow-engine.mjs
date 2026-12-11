@@ -165,7 +165,7 @@ const MAX_STEPS = 120, MAX_DEPTH = 4, CONDITIONS = ['tag', 'field', 'dnd', 'stag
 const AI_TIMEOUT = 10 * 60000, VIDEO_TIMEOUT = 40 * 60000;
 const scheduledTypes = allTriggers.filter(item => item.scheduled).map(item => item.type);
 // Conteúdo automático: as variáveis que cada etapa sempre devolve (não há nome a escolher).
-export const contentVars = { content_research: ['pesquisa_pautas', 'pesquisa_melhor', 'pesquisa_calor', 'ideias_criadas'], content_write: ['cards_escritos'], content_art: ['arte_link', 'arte_id'] };
+export const contentVars = { content_research: ['pesquisa_pautas', 'pesquisa_melhor', 'pesquisa_calor', 'demandas_criadas', 'ideias_criadas'], content_write: ['demandas_escritas', 'cards_escritos'], content_art: ['arte_link', 'arte_id'] };
 const contentFlowKeys = ['research', 'write', 'art', 'review'];
 
 /* ───────── Validação ───────── */
@@ -459,7 +459,7 @@ export function createEngine({ add, now, preferencePath = null, makeAffiliate = 
       case 'abandoned_checkout': return (!c.storeId || c.storeId === ctx.storeId) && (!c.status || c.status === ctx.status);
       case 'inbound_webhook': return ctx.triggerId === trigger.id;
       case 'content_radar_ready': return !(Number(c.minHeat) > 0) || Number(ctx.heat) >= Number(c.minHeat);
-      case 'content_card_moved': return (!c.to || c.to === ctx.to) && (!c.format || c.format === ctx.format);
+      case 'demand_moved': return (!c.flowId || c.flowId === ctx.flowId) && (!c.from || c.from === ctx.from) && (!c.to || c.to === ctx.to);
       case 'ai_usage_alert': return !c.level || c.level === ctx.level;
       case 'service_booked': return (!c.serviceId || c.serviceId === ctx.serviceId) && (!c.kind || c.kind === ctx.kind);
       case 'subscription_status': return !c.status || c.status === ctx.status;
@@ -1546,18 +1546,20 @@ export function createEngine({ add, now, preferencePath = null, makeAffiliate = 
       // Conteúdo automático: o pedido sai do estado de agora (perfil, fontes, pesquisas e quadro); a IA roda no servidor
       // (content-studio-ai.mjs) e o resultado volta ao estado pelo comando interno content-apply.
       case 'content_research': {
-        const built = researchRequest(s, { topics: c.topics });
-        return { names: contentVars[node.type], payload: { request: built.request, ideaHeat: Number(c.ideaHeat ?? 70), maxIdeas: Number(c.maxIdeas ?? 3) }, problem: built.problem || '' };
+        // A configuração inteira vai junto: as fontes para a pesquisa, o fluxo e a etapa de entrada para as demandas.
+        const built = researchRequest(s, c);
+        return { names: contentVars[node.type], payload: { request: built.request, ideaHeat: Number(c.ideaHeat ?? 70), maxIdeas: Number(c.maxIdeas ?? 3), config: { ...c } }, problem: built.problem || '' };
       }
       case 'content_write': {
-        const built = writeRequest(s, { count: c.count, minHeat: c.minHeat });
-        return { names: contentVars[node.type], payload: { request: built.request }, problem: built.problem || '', skip: built.done ? `nada a escrever: ${built.done}` : '' };
+        const built = writeRequest(s, c);
+        return { names: contentVars[node.type], payload: { request: built.request, config: { ...c } }, problem: built.problem || '', skip: built.done ? `nada a escrever: ${built.done}` : '' };
       }
       case 'content_art': {
-        const ref = text(c.card).trim().replace(/^#/, '');
-        const card = (s.contentCards || []).find(row => row.id === ref || String(row.number) === ref);
-        const built = card ? artRequest(s, card.id, { images: c.images, quality: c.quality, auto: true }) : { problem: 'card de conteúdo não encontrado' };
-        return { names: contentVars[node.type], payload: { cardId: card?.id || '', request: built.request }, problem: built.problem || '' };
+        // A demanda que entrou em Design (pelo id ou pelo código). Sem "Texto do post" ela passa sem arte (skip).
+        const ref = text(c.demand ?? '').trim().replace(/^#/, '');
+        const demand = ref ? (s.demands || []).find(row => row.id === ref || row.code === ref.toUpperCase()) : null;
+        const built = demand ? artRequest(s, demand.id, { images: c.images, quality: c.quality }) : { problem: 'demanda não encontrada' };
+        return { names: contentVars[node.type], payload: { demandId: demand?.id || '', request: built.request, config: { ...c } }, problem: built.problem || '', skip: built.skip || '' };
       }
       default: return { names: [], payload: {}, problem: 'ação de IA desconhecida' };
     }

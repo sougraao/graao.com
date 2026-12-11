@@ -53,3 +53,12 @@ test('clicar numa seta abre a outra etapa sem mudar o fluxo', () => {
   assert.equal(result.focus, '.wfb-modal-nav.prev');
   assert.equal(builderClick('node-go', { dataset: { wfId: 'sumiu', wfDir: 'next' } }, editor, { pick: () => {} }), null);
 });
+
+// Uma etapa com muitos campos (a pesquisa do dia) é mais alta que o construtor: a linha da grade do modal fica presa à
+// altura dele, a moldura centraliza e a configuração rola por dentro, em vez de a moldura descer para fora da tela.
+test('o modal da etapa fica dentro do construtor mesmo com muitos campos', async () => {
+  const { readFileSync } = await import('node:fs');
+  const css = readFileSync(new URL('../ui/automation.css', import.meta.url), 'utf8');
+  const rule = css.match(/\n\.wfb-modal\{([^}]*)\}/)?.[1] || '';
+  assert.match(rule, /grid-template:minmax\(0,1fr\)\/minmax\(0,1fr\)/);
+});

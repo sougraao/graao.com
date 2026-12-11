@@ -1,5 +1,6 @@
 import { icon } from './icons.js';
 import { fmt, h, pageShell, utabs } from './screens.js';
+import { contentConfig, contentRecipes, fitContentRecipe } from './content-data.js';
 import { isActive, isProblem, newestRuns, runsTotal, workflowSummary } from './workflow-runs-data.js';
 import { moreRuns, runsFeed, shownRun } from './workflow-runs-feed.js';
 import { asTree, blankWorkflow, builderCanvas, builderClick, builderInput, canMoveStep, moveStep, nodeExists, pickerHtml, testReport, workflowTriggerText } from './workflow-builder.js';
@@ -37,6 +38,8 @@ const workflowRecipes = [
     tags: ['Personalizado'],
     recipe: null
   },
+  // Conteúdo automático: pesquisa, copy, arte e o lembrete da revisão (Produção → Post para redes).
+  ...contentRecipes(),
   {
     id: '01_novo_lead',
     title: '01. Novo Lead - Follow Up de Não Agendamento',
@@ -305,6 +308,7 @@ function workflowList(c, tab, id) {
     const openGlyph = `<svg class="wf-external-icon" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h7v7M13 3L7 9"/></svg>`;
     return `<tr><td>${link('builder', `<strong>${h(row.name)}</strong>${openGlyph}`, row.id, 'wf-name')}
       <span class="wf-sub">${h(workflowTriggerText(row, s))}</span>
+      ${row.migrationNote && !row.active ? `<span class="wf-sub">${h(row.migrationNote)}</span>` : ''}
       <button type="button" class="wf-text bui-flow-toggle" data-bui-flow="${h(row.id)}" aria-expanded="false">Ver fluxo</button></td>
       <td>${statusToggle}</td>
       <td>${link('enrollments', summary?.total || '0', row.id, 'wf-count')}</td>
@@ -1013,7 +1017,7 @@ export function installAutomation({ c, mutate, render, flash, dialog, close }) {
           c.workflowDraft = {
             workspace: c.workspace,
             key: '',
-            row: asTree({ ...recipeItem.recipe, folderId, active: false, allowReentry: true }),
+            row: asTree({ ...fitContentRecipe(recipeItem.recipe, c.s.productionFlows || [], contentConfig(c.s, 'research')), folderId, active: false, allowReentry: true }),
             node: null,
             zoom: 1,
             panX: 0,

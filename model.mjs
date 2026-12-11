@@ -54,6 +54,7 @@ import { offerBeforeDelete, offerAccessCommand, offerCheckout, offerCollections,
 import { pipelineCommand, stageColors } from './pipeline-model.mjs';
 import { createEngine, workflowRecord } from './workflow-engine.mjs';
 import { contentCommand, contentDefaults } from './content-model.mjs';
+import { CONTENT_MIGRATION, migrateContent } from './content-migrate.mjs';
 import { pranchetaFileRecord, createCanonicalTemplates, checkPranchetaSave, applyPranchetaSave } from './prancheta-model.mjs';
 import { directories } from './ui/gbp-data.js';
 import { brandCollections, brandFields } from './brand-model.mjs';
@@ -430,6 +431,8 @@ export function metrics(s) {
 // Every command: contacts created by a referred visitor are attributed to the affiliate, then paid
 // invoices become commissions (see affiliate-model.mjs).
 export function execute(s, command, options = {}) {
+  // Conteúdo automático: a migração única da aba antiga para a Produção, num caminho de escrita, até terminar.
+  if (s.contentStudio?.migrated !== CONTENT_MIGRATION) migrateContent(s, { add, now, uid, workspace: options.workspace || 'demo' });
   const before = options.affiliate ? new Set(s.contacts.map(row => row.id)) : null;
   // Public commands carry the visitor's first and last touch (an empty object for a direct visit).
   const sources = options.attribution ? attributionSnapshot(s) : null;
@@ -653,11 +656,11 @@ function executeCommand(s, command, { workspace = 'demo', trackClick = true } = 
     // Produção (spec 5.4): o post mudou, a demanda ligada acompanha, na mesma mudança de estado.
     const marks = demandMarks(s);
     const out = socialCommand(s, { ...command, data:d }, { add, now });
-    reconcileDemands(s, marks, { now, uid, actor: command.actor, workspace });
+    reconcileDemands(s, marks, { now, uid, actor: command.actor, workspace, run });
     return out;
   }
   // Produção (production-model.mjs): demandas e equipe padrão. `command.person` vem do servidor (routes/action.mjs).
-  if (type.startsWith('demand-') || type === 'production-team-save') { const out = productionCommand(s, { ...command, data:d }, { add, now, uid, workspace }); if (out !== undefined) return out; }
+  if (type.startsWith('demand-') || type === 'production-team-save') { const out = productionCommand(s, { ...command, data:d }, { add, now, uid, workspace, run }); if (out !== undefined) return out; }
   // Conteúdo automático (content-model.mjs): perfil, quadro, rodadas pedidas e os três fluxos prontos. content-apply e
   // content-art-file são só do servidor (fora de authorization.mjs, então /api/action recusa).
   if (typeof type === 'string' && type.startsWith('content-')) {
@@ -778,6 +781,15 @@ function executeCommand(s, command, { workspace = 'demo', trackClick = true } = 
       size: Math.round(dataUri.length * 0.75),
       type: 'image/png'
     });
+    // Arte do conteúdo ligada a uma demanda com post ainda não publicado: a imagem vai para o post da demanda (a mesma
+    // imagem de novo, pelo nome, troca a anterior). Sem ligação, um rascunho novo como sempre.
+    const demand = existing?.contentDemandId ? (s.demands || []).find(row => row.id === existing.contentDemandId) : null;
+    const linked = demand?.postId ? (s.socialPosts || []).find(row => row.id === demand.postId && row.demandId === demand.id && !['published', 'publishing'].includes(row.status)) : null;
+    if (linked) {
+      linked.media = [...(linked.media || []).filter(item => item.name !== file.name), { fileId: file.id, name: file.name, type: 'image' }];
+      linked.updated = now();
+      return { fileId: file.id, postId: linked.id };
+    }
     // A draft in the Social Planner's own shape, ready to pick accounts and schedule.
     const post = add(s, 'socialPosts', {
       type: 'post', summary: str(d.body || existing?.name || 'Arte criada na Prancheta graao', 2000), overrides: {}, accountIds: [],

@@ -4,11 +4,23 @@ import { icon } from './icons.js';
 import { h, pageShell } from './screens.js';
 import { brandFonts, brandLimits, brandPresets, colorRoles, fontUrl, voiceTraits } from './brand-data.js';
 import { ask, askText } from './ask.js';
+import { contentBrandSection } from './content-brand.js';
 
 const drafts = new Map();
 const roleLabel = Object.fromEntries(colorRoles);
 const boardId = () => location.hash.split('/')[2] || '';
 const blank = () => ({ name: 'Minha marca', colors: [{ role: 'primary', hex: '#ff6b1a', name: 'Laranja Graao' }, { role: 'secondary', hex: '#c2410c', name: 'Brasa Graao' }, { role: 'accent', hex: '#1fe5f0', name: 'Neon Graao' }, { role: 'background', hex: '#ffffff', name: '' }, { role: 'text', hex: '#111827', name: '' }], fonts: { heading: 'Inter', body: 'Inter' }, voice: {} });
+
+/**
+ * A entrevista do conteúdo automático gravou na voz da marca padrão: o rascunho aberto no editor passa a mostrar quem é
+ * a empresa, o público e as palavras novas, sem perder o que mais estiver por salvar (cores, fontes, logo).
+ */
+export function syncBrandVoice(board) {
+  const d = board && drafts.get(board.id);
+  if (!d) return;
+  const { summary = '', audience = '', use = [], avoid = [] } = board.voice || {};
+  d.voice = { ...d.voice, summary, audience, use: [...use], avoid: [...avoid] };
+}
 
 function loadFonts(families) {
   const href = fontUrl(families);
@@ -78,6 +90,7 @@ function editor(c, id) {
     <div class="br-titlebar"><a class="secondary" href="#marketing/brand">${icon('left', 15)} Marcas</a><input class="br-name" data-br-field="name" maxlength="80" value="${h(d.name)}" aria-label="Nome da marca">
       <label class="rp-check"><input type="checkbox" data-br-field="isDefault" ${d.isDefault ? 'checked' : ''}> Marca padrão</label></div>
     <div class="br-editor">
+      <div class="br-main">
       <form class="br-form" data-br-form data-id="${h(id)}">
         <section class="surface padded"><h2>Logo</h2>
           <div class="br-logos">${['logo', 'logoDark'].map(key => `<div class="br-logo-field"><span class="br-logo-box ${key === 'logoDark' ? 'dark' : ''}">${d[key] ? `<img src="${h(d[key])}" alt="" referrerpolicy="no-referrer">` : '<span class="dim">sem logo</span>'}</span>
@@ -96,6 +109,8 @@ function editor(c, id) {
           <label>Exemplo de texto na voz da marca<textarea data-br-voice="example" rows="3" maxlength="1200">${h(d.voice.example || '')}</textarea></label></section>
         <div class="rp-save"><span class="form-status" role="status"></span><button class="primary">Salvar marca</button></div>
       </form>
+      ${contentBrandSection(c, board)}
+      </div>
       <aside class="br-side"><h2>Prévia</h2><div data-br-preview>${preview(d)}</div>${d.source ? `<p class="dim">Importada de ${h(d.source)}</p>` : ''}</aside>
     </div>`);
 }

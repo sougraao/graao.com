@@ -22,8 +22,9 @@ export function blankWorkflow(folderId = '') {
 // Old drafts (recipes, AI, saved legacy rows) open in the new shape.
 export const asTree = row => {
   const tree = upgradeWorkflow(structuredClone(row));
-  for (const trigger of tree.triggers) trigger.config ??= {};
-  eachStep(tree.steps, step => { step.config ??= {}; });
+  // Receitas e rascunhos vêm sem id: o construtor precisa de um em cada gatilho e passo.
+  for (const trigger of tree.triggers) { trigger.config ??= {}; trigger.id ??= stepId(); }
+  eachStep(tree.steps, step => { step.config ??= {}; step.id ??= stepId(); });
   return tree;
 };
 
