@@ -8,6 +8,7 @@ import {invoicePaymentState, invoiceStateLabels} from './invoice-data.js';
 import {fiscalForm, fiscalMissing} from './fiscal.js';
 import {conversationPage} from './conversations.js';
 import {inboxPage} from './inbox.js';
+import {runsTotal} from './workflow-runs-data.js';
 import {dashboard} from './dashboard.js';
 import {launchpad} from './launchpad.js';
 import {studio} from './studio.js';
@@ -340,7 +341,7 @@ function reporting(c){
     content: table(['Nome','Painel','Salvo em','Período',''],[...c.s.dashboardReports].reverse().map(report =>
       `<tr><td><b>${h(report.name)}</b></td><td>${h(tr(report.dashboard))}</td><td>${date(report.created,c,true)}</td><td>${h(report.start ? `${report.start} – ${report.end}` : 'Todo o período')}</td><td><button class="secondary" data-dashboard-report="${report.id}">Abrir relatório</button></td></tr>`),empty('Nenhum relatório do painel','Use “Enviar como relatório” em um painel para salvar uma cópia aqui.','chart'))
   });
-  const cols=['Módulo','Registros','Observações'], values=[['Contatos',c.m.contacts,'Todos os contatos salvos'],['Oportunidades',c.m.open,`Em aberto · ${mt(c.m.openValue,c)}`],['Negócios ganhos',c.m.won,`Ganhos · ${mt(c.m.wonValue,c)}`],['Agendamentos',c.m.appointments,'Não inclui agendamentos cancelados'],['Faturas',c.s.invoices.length,`${mt(c.m.invoicesPaid,c)} marcados como pagos`],['Envios de formulário',c.s.submissions.length,'Todos os envios recebidos'],['Fluxos',c.s.runs.length,'Execuções registradas']];
+  const cols=['Módulo','Registros','Observações'], values=[['Contatos',c.m.contacts,'Todos os contatos salvos'],['Oportunidades',c.m.open,`Em aberto · ${mt(c.m.openValue,c)}`],['Negócios ganhos',c.m.won,`Ganhos · ${mt(c.m.wonValue,c)}`],['Agendamentos',c.m.appointments,'Não inclui agendamentos cancelados'],['Faturas',c.s.invoices.length,`${mt(c.m.invoicesPaid,c)} marcados como pagos`],['Envios de formulário',c.s.submissions.length,'Todos os envios recebidos'],['Fluxos',runsTotal(c.s),'Execuções registradas']];
   return pageShell({
     title: 'Relatórios',
     desc: 'Resumo do workspace com base nos registros atuais.',

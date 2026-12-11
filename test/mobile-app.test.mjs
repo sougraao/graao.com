@@ -85,8 +85,11 @@ test('An app saved before themes, Início and cover keeps its color, order, hidd
   assert.deepEqual([config.primary, config.theme.tokens.primary, config.home, config.version], ['#ff6600', '#ff6600', true, 4]);
   assert.deepEqual([state.mobileApp.hidden, state.mobileApp.custom, state.mobileApp.loginTitle], [old.hidden, old.custom, 'Welcome back'], 'a published app keeps its own words');
   assert.deepEqual(config.modules.slice(0, 3).map(row => row.key ?? row.route), ['dashboard', 'contacts', 'conversations']);
-  const draft = mobileOf(hydrateAgency({ ...blankAgency(), mobileApp: { ...structuredClone(old), appName: 'My Agency', status: 'draft' } }));
+  const draft = mobileOf(hydrateAgency({ ...blankAgency(), mobileApp: { ...structuredClone(old), appName: 'My Agency', status: 'draft', version: 0 } }));
   assert.deepEqual([draft.appName, draft.loginTitle], ['Minha Agência', 'Bem-vindo de volta']);
+  // Um app que já foi ao ar e foi despublicado (tem versão) fica com as próprias palavras.
+  const off = mobileOf(hydrateAgency({ ...blankAgency(), mobileApp: { ...structuredClone(old), appName: 'My Agency', status: 'draft' } }));
+  assert.deepEqual([off.appName, off.loginTitle], ['My Agency', 'Welcome back']);
   assert.equal(mobileOf(hydrateAgency(blankAgency())).theme.preset, defaultTheme().preset, 'a new agency starts with the default theme');
 });
 
@@ -109,6 +112,12 @@ test('Server: the agency publishes the app; install page, manifest, worker and a
   assert.match((await agencyAct({ type: 'mobile-app-publish' })).body.error, /ícone/);
   assert.match((await agencyAct({ type: 'mobile-app-icon', data: { icon: 'data:text/html;base64,AAAA' } })).body.error, /PNG/);
   assert.equal((await agencyAct({ type: 'mobile-app-icon', data: { icon: PNG, icon192: PNG, icon512: PNG } })).status, 200);
+  assert.equal((await agencyAct({ type: 'mobile-app-publish' })).status, 200);
+  // Despublicar tira o app do ar (instalação e modo app); publicar de novo traz de volta com versão nova.
+  assert.equal((await agencyAct({ type: 'mobile-app-unpublish' })).status, 200);
+  assert.equal((await fetch(`${base}/mobile/agency/`)).status, 404, 'fora do ar');
+  assert.equal((await fetch(`${base}/mobile/agency/config.json`)).status, 404, 'o modo app também sai do ar');
+  assert.equal((await agencyAct({ type: 'mobile-app-unpublish' })).status, 409, 'já está fora do ar');
   assert.equal((await agencyAct({ type: 'mobile-app-publish' })).status, 200);
 
   const page = await fetch(`${base}/mobile/agency/`);

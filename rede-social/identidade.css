@@ -1,0 +1,57 @@
+@font-face {
+  font-family: "Varela Round";
+  src: url("/rede-social/media/fonts/varela-round.woff2") format("woff2");
+  font-display: swap;
+  font-weight: 400;
+}
+@font-face {
+  font-family: "PT Sans";
+  src: url("/rede-social/media/fonts/pt-sans-400.woff2") format("woff2");
+  font-display: swap;
+  font-weight: 400;
+}
+@font-face {
+  font-family: "PT Sans";
+  src: url("/rede-social/media/fonts/pt-sans-700.woff2") format("woff2");
+  font-display: swap;
+  font-weight: 700;
+}
+@font-face {
+  font-family: Arimo;
+  src: url("/rede-social/media/fonts/arimo.woff2") format("woff2");
+  font-display: swap;
+  font-weight: 400 700;
+}
+:root {
+  --graao-lavanda: #CBBEF0;
+  --graao-azul: #BFD8EE;
+  --graao-rosa: #F8D1E1;
+  --graao-creme: #FFF4E2;
+  --graao-ardosia: #7E8A97;
+  --graao-tinta: #252839;
+  --graao-link: #49396A;
+  --graao-fonte-marca: "Varela Round", Arial, sans-serif;
+  --graao-fonte-interface: "PT Sans", Arial, sans-serif;
+  --graao-fonte-texto: Arimo, Arial, sans-serif;
+}
+
+.cp-public.cp-social-brand {
+  --portal-color: var(--graao-link);
+  --portal-ink: var(--graao-tinta);
+  --portal-muted: #4E5868;
+  --portal-border: color-mix(in srgb, var(--graao-ardosia) 40%, var(--graao-creme));
+  font-family: var(--graao-fonte-texto);
+}
+.cp-public.cp-social-brand:not(.cp-cm-on) {
+  background: var(--graao-creme);
+}
+.cp-social-brand :is(h1, h2, h3, button, select, label, nav, .cp-public-primary, .cp-public-ghost, .cp-public-link, .cp-wall-meta) {
+  font-family: var(--graao-fonte-interface);
+}
+.cp-social-brand .cp-public-brand {
+  font-family: var(--graao-fonte-marca);
+  font-weight: 400;
+}
+.cp-social-brand :is(input, textarea, .cp-post-body, .cp-wall-body, .cp-profile-quote) {
+  font-family: var(--graao-fonte-texto);
+}

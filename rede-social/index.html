@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="pt-BR" data-type="software" data-radius="round" data-buttons="solid" data-motion="live">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="page-type" content="software">
+  <meta name="site-kind" content="software">
+  <meta name="description" content="Entre na rede social do graao para participar de comunidades, trocar recados e reencontrar amigos.">
+  <meta name="theme-color" content="#FFF4E2">
+  <meta property="og:title" content="graao · Entre na rede social">
+  <meta property="og:description" content="Comunidades, recados e boas conversas.">
+  <meta property="og:url" content="https://graao.com/">
+  <meta property="og:image" content="https://graao.com/rede-social/media/encontro.webp">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preload" href="/rede-social/media/fonts/varela-round.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/rede-social/media/fonts/pt-sans-700.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/rede-social/identidade.css">
+  <link rel="stylesheet" href="/rede-social/acesso.css">
+  <link rel="stylesheet" href="/rede-social/assets/motion/motion.css">
+  <script>document.documentElement.classList.add('m-enter');setTimeout(()=>document.documentElement.classList.add('m-enter-done'),700)</script>
+  <script type="module" src="/rede-social/assets/motion/motion.js"></script>
+  <script type="module" src="/rede-social/assets/moments/moments.js"></script>
+  <script src="/rede-social/acesso.js" defer></script>
+  <title>Entrar na rede social · graao</title>
+</head>
+<body>
+  <header class="nav top wrap">
+    <a class="skip" href="#acesso">Pular para o login</a>
+    <a class="wordmark" href="/rede-social" aria-label="graao, rede social">graao<span>.</span></a>
+    <a class="business-link" href="https://gestordenegocios.graao.com">Gestor de negócios</a>
+  </header>
+
+  <main>
+    <section class="hero" aria-labelledby="access-title" data-enter>
+      <div class="hero-wrap wrap">
+      <div class="auth-layout hero-text split" data-moment="cursor-spotlight" data-moment-opts='{"grid":false}'>
+      <div class="photo split__media">
+        <img src="/rede-social/media/encontro.webp" alt="Amigos conversam ao redor da mesa de um café" width="1350" height="900" fetchpriority="high">
+        <div class="photo-copy">
+          <strong class="photo-headline">Um lugar para reencontrar pessoas.</strong>
+          <p>Participe de comunidades, troque recados<br class="desktop-break"> e escreva depoimentos.</p>
+        </div>
+      </div>
+      <div class="access-panel split__body" id="acesso" tabindex="-1">
+        <div class="access-content">
+          <h1 id="access-title">Entre na rede social</h1>
+          <p id="access-description" class="access-description">Veja o que está acontecendo nas suas comunidades.</p>
+
+          <form id="access-form" class="access-form" action="/rede-social/auth/entrar" method="post">
+            <label id="name-field" class="field" hidden>Seu nome
+              <input name="nome" autocomplete="name" maxlength="80" disabled>
+            </label>
+            <label id="email-field" class="field">E-mail
+              <input name="email" type="email" autocomplete="email" placeholder="voce@exemplo.com" maxlength="254" required>
+            </label>
+            <div id="password-field" class="field">
+              <label for="password">Senha</label>
+              <div class="password-wrap">
+                <input id="password" name="senha" type="password" autocomplete="current-password" placeholder="Digite sua senha" maxlength="128" required>
+                <button class="visibility" type="button" id="password-toggle" aria-label="Mostrar senha" aria-pressed="false">
+                  <svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="2.4"/></svg>
+                </button>
+              </div>
+              <small id="password-hint" hidden>Use 8 caracteres ou mais.</small>
+            </div>
+            <a class="help-link" id="forgot-link" href="/rede-social/recuperar">Esqueceu a senha?</a>
+            <button class="action primary" id="submit-button" type="submit">Entrar</button>
+          </form>
+
+          <p id="form-status" class="form-status" role="status" aria-live="polite" hidden></p>
+          <div id="google-options">
+            <div class="divider"><span>ou</span></div>
+            <form action="/rede-social/auth/google" method="post" id="google-form">
+              <button class="action google" type="submit">
+                <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="#4285F4" d="M21.35 12.2c0-.71-.06-1.23-.2-1.77H12v3.35h5.37c-.11.83-.72 2.08-2.08 2.92l-.02.11 3.02 2.34.21.02c1.93-1.78 2.85-4.39 2.85-6.97Z"/><path fill="#34A853" d="M12 21.67c2.63 0 4.83-.87 6.44-2.36l-3.07-2.38c-.82.57-1.92.97-3.37.97a5.84 5.84 0 0 1-5.53-4.03l-.1.01-3.14 2.43-.03.1A9.73 9.73 0 0 0 12 21.67Z"/><path fill="#FBBC05" d="M6.47 13.87A5.9 5.9 0 0 1 6.16 12c0-.65.11-1.28.3-1.87v-.12L3.3 7.54l-.1-.05A9.69 9.69 0 0 0 2.33 12c0 1.6.39 3.11.87 4.41l3.27-2.54Z"/><path fill="#EA4335" d="M12 6.1c1.83 0 3.06.79 3.77 1.45l2.75-2.68C16.82 3.28 14.63 2.33 12 2.33A9.73 9.73 0 0 0 3.2 7.59l3.26 2.54A5.86 5.86 0 0 1 12 6.1Z"/></svg>
+                Continuar com Google
+              </button>
+            </form>
+          </div>
+
+          <p class="switch-mode"><span id="switch-prompt">Ainda não tem conta?</span> <a id="switch-link" href="/rede-social/cadastro">Criar conta</a></p>
+        </div>
+      </div>
+      </div>
+      <div class="foot">
+        <small>© 2026 graao</small>
+        <small>Foto de <a href="https://unsplash.com/photos/rioA77g2-XU" rel="noopener noreferrer">Vitaly Gariev</a></small>
+      </div>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

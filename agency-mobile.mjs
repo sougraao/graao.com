@@ -39,22 +39,23 @@ export { mobileIcons, mobileLabels, mobileRoutes };
 export const mobileDefaults = () => ({ appName: 'Minha Agência', primary: defaultTheme().tokens.primary, accent: '#12b76a', loginTitle: 'Bem-vindo de volta', hidden: [],
   order: ['conversations', 'contacts', 'calendars', 'opportunities', 'payments', 'reputation', 'dashboard'], custom: [], theme: defaultTheme(), home: true, cover: '' });
 
-export const mobileReleaseDefaults = () => ({ icon: '', icon192: '', icon512: '', status: 'draft', version: 0, publishedAt: '' });
+export const mobileReleaseDefaults = () => ({ icon: '', icon192: '', icon512: '', status: 'draft', version: 0, publishedAt: '', unpublishedAt: '' });
 
 /** Fills the fields older agencies do not have (they only had name, colors, login title and modules). */
 export function mobileOf(state) {
   // An app saved before the themes keeps its color: without a theme, one is derived from it (mobileTheme).
   state.mobileApp = { ...mobileDefaults(), ...(state.mobileApp ? { theme: null } : {}), ...mobileReleaseDefaults(), ...(state.mobileApp || {}) };
-  const app = state.mobileApp;
+  // Só o rascunho que nunca foi ao ar (sem versão) muda de padrão; o que já foi publicado e saiu do ar fica como estava.
+  const app = state.mobileApp, fresh = app.status !== 'published' && !app.version;
   // Os dados das lojas (Google Play e App Store) saíram: o app só se instala pelo navegador.
   delete app.store;
   // The old defaults were in English; a draft nobody renamed starts in Portuguese.
-  if (app.status !== 'published' && app.appName === 'My Agency') app.appName = 'Minha Agência';
-  if (app.status !== 'published' && app.loginTitle === 'Welcome back') app.loginTitle = 'Bem-vindo de volta';
+  if (fresh && app.appName === 'My Agency') app.appName = 'Minha Agência';
+  if (fresh && app.loginTitle === 'Welcome back') app.loginTitle = 'Bem-vindo de volta';
   // Um rascunho ainda no tema Padrão antigo (rosa #b71889) passa para o Padrão novo, laranja.
   // O mesmo vale para o Padrão laranja sobre creme (#faf7f3), que virou cinza neutro.
   const padraoAntigo = app.theme?.tokens?.primary === '#b71889' || app.theme?.tokens?.background === '#faf7f3';
-  if (app.status !== 'published' && app.theme?.preset === 'default' && padraoAntigo) {
+  if (fresh && app.theme?.preset === 'default' && padraoAntigo) {
     app.theme = defaultTheme(); app.primary = app.theme.tokens.primary;
   }
   return app;
@@ -94,7 +95,18 @@ export function saveMobileIcon(state, d) {
 export function publishMobile(state) {
   const app = mobileOf(state);
   if (!app.icon) fail('Envie o ícone do app (1024 × 1024) antes de publicar.');
-  Object.assign(app, { status: 'published', version: (app.version || 0) + 1, publishedAt: new Date().toISOString() });
+  Object.assign(app, { status: 'published', version: (app.version || 0) + 1, publishedAt: new Date().toISOString(), unpublishedAt: '' });
+  return app;
+}
+
+/**
+ * 'mobile-app-unpublish': tira o app do ar. O link de instalação e o modo app deixam de abrir; o que foi configurado
+ * fica, e a próxima publicação sobe a versão. Nunca é travado pelo plano (desligar sempre pode).
+ */
+export function unpublishMobile(state) {
+  const app = mobileOf(state);
+  if (app.status !== 'published') fail('O app de celular não está publicado.', 409);
+  Object.assign(app, { status: 'draft', unpublishedAt: new Date().toISOString() });
   return app;
 }
 

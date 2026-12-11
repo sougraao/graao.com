@@ -85,6 +85,19 @@ test('A copy escreve primeiro as demandas marcadas e leva para Redação', () =>
   assert.match(writeRequest(s, { count: 2 }).done, /meta de 2/);
 });
 
+test('A meta do dia conta os posts pelo dia no fuso da subconta, não pelo dia em UTC', () => {
+  const s = studio();
+  // 22h e 23h de 9/12 em São Paulo já são 10/12 em UTC. Data inválida não conta nem derruba a copy.
+  for (const [title, writtenAt] of [['Um', '2026-12-10T01:00:00.000Z'], ['Dois', '2026-12-10T02:00:00.000Z'], ['Três', 'sem data']]) {
+    const id = run(s, 'content-idea', { title });
+    s.demands.find(row => row.id === id).content.writtenAt = writtenAt;
+  }
+  assert.equal(writeRequest(s, {}, Date.parse('2026-12-10T02:30:00Z')).done, 'a meta de 2 post(s) de hoje já foi escrita', '23h30 de 9/12');
+  const next = writeRequest(s, {}, Date.parse('2026-12-10T12:00:00Z'));
+  assert.equal(next.done, undefined, '9h de 10/12: a meta do dia novo está aberta');
+  assert.equal(next.request.count, 2);
+});
+
 test('Virar demanda, ideia da equipe e rodadas pedidas', () => {
   const s = studio();
   research(s, [topic('Alfa', 90), topic('Beta', 85), topic('Gama', 80), topic('Delta', 75)], { maxIdeas: 1 });

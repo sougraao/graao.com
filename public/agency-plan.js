@@ -2,6 +2,7 @@
 // confirmação do AbacatePay, a página Plano e cobrança e as faixas do topo. Só monta HTML: quem chama faz as consultas.
 // `view` é a resposta de GET /api/billing/agency (publicBilling com fit, pending e payments).
 import { agencyPlans, planFeatureText, planLimits, planName } from './agency-data.js';
+import { icon } from './icons.js';
 
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const DAY = 86400000;
@@ -46,7 +47,11 @@ const joinAnd = list => list.length < 2 ? list.join('') : `${list.slice(0, -1).j
 /** Por que o plano não cabe, a partir do `fit` do servidor (['subaccounts:2', 'saas']). Vazio quando cabe. */
 export function fitText(fit = []) {
   const parts = fit.map(item => { const [key, count] = String(item).split(':'); return FIT[key]?.(Number(count) || 0) || ''; }).filter(Boolean);
-  return parts.length ? `Não cabe: a agência tem ${joinAnd(parts)}. Pause ou desligue antes de escolher este plano.` : '';
+  if (!parts.length) return '';
+  // Os apps saem do ar com Despublicar; o resto se pausa ou se desliga.
+  const apps = fit.filter(item => ['desktop', 'mobile'].includes(String(item))).length;
+  const todo = apps === fit.length ? `Despublique ${apps > 1 ? 'os apps' : 'o app'}` : apps ? 'Pause, desligue ou despublique' : 'Pause ou desligue';
+  return `Não cabe: a agência tem ${joinAnd(parts)}. ${todo} antes de escolher este plano.`;
 }
 
 /**
@@ -204,6 +209,17 @@ export function planBanner(billing, { link = '#agency/settings/billing' } = {}) 
     return `<div class="ag-banner warn" role="status"><b>${esc(when)}</b><span>${esc(text)}</span>${legacy ? go('Escolher plano') : ''}</div>`;
   }
   return '';
+}
+
+/** Contador do teste no topo do painel, durante todo o teste: os dias que faltam e o link para Plano e cobrança.
+ *  Nos 3 últimos dias fica em destaque (a faixa de aviso também aparece). '' fora do teste. */
+export function trialCounter(billing, { link = '#agency/settings/billing' } = {}) {
+  if (billing?.status !== 'Trial' || !Number.isInteger(billing.daysLeft)) return '';
+  const days = billing.daysLeft;
+  const text = days <= 0 ? 'Teste · acaba hoje' : `Teste · ${days} ${days === 1 ? 'dia' : 'dias'}`;
+  const until = dayMonth(billing.trialEndsAt);
+  const tip = until ? `Seu teste grátis vai até ${until}` : 'Plano e cobrança';
+  return `<a class="top-trial${days <= 3 ? ' is-ending' : ''}" href="${esc(link)}" data-tip="${esc(tip)}" data-tip-pos="bottom">${icon('clock', 15)}<span>${esc(text)}</span></a>`;
 }
 
 // ---- Selos nos recursos travados pelo plano ------------------------------------------------------

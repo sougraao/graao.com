@@ -550,6 +550,9 @@ const formatsOf = value => {
   const chosen = String(value || '').split(',').map(item => item.trim()).filter(item => contentFormats.some(([key]) => key === item));
   return chosen.length ? chosen : contentFormats.map(([key]) => key);
 };
+// O dia em que o post foi escrito é contado no fuso da subconta, como o "hoje" da meta: das 21h à meia-noite de
+// Brasília, o dia em UTC já é o seguinte.
+const writtenOn = (s, day, zone) => (s.demands || []).filter(row => row.content?.writtenAt && Number.isFinite(Date.parse(row.content.writtenAt)) && today(zone, Date.parse(row.content.writtenAt)).day === day).length;
 
 /** O briefing da demanda que nasce de uma pauta: ângulo, gancho, cuidados, calor e as fontes com data. */
 export function topicBriefing(topic) {
@@ -589,8 +592,7 @@ export function writeRequest(s, config = {}, at = Date.now()) {
   if (plan.problem) return { problem: plan.problem };
   const zone = zoneOf(s), { day, weekday } = today(zone, at);
   const goal = Math.min(max.postsPerDay, Math.max(1, Math.round(Number(config.count)) || 2));
-  const written = (s.demands || []).filter(row => row.content?.writtenAt && today(zone, Date.parse(row.content.writtenAt)).day === day).length;
-  const count = goal - written;
+  const count = goal - writtenOn(s, day, zone);
   if (count <= 0) return { done: `a meta de ${goal} post(s) de hoje já foi escrita` };
   const minHeat = config.minHeat !== undefined && config.minHeat !== '' && Number.isFinite(Number(config.minHeat)) ? Number(config.minHeat) : 60;
   // Demanda que a pessoa já escreveu não vai para a IA: o texto dela não é trocado.

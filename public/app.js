@@ -47,6 +47,7 @@ import { unmountDesignStage } from './design-workspace.js';
 import { installBuilder, startBuild } from './studio-builder.js';
 import { responseData } from './resposta-da-api.js';
 import { installAutomation } from './automation.js';
+import { installRunsFeed } from './workflow-runs-feed.js';
 import { installClientPortal } from './client-portal.js';
 import { installCourses } from './courses.js';
 import { installCommunities } from './communities.js';
@@ -1462,6 +1463,8 @@ if(viewPath){
   installAnalytics({ c, render });
   installBuilder({ c, api, url, flash, render });
   installAutomation({ c, mutate, render, flash, dialog, close });
+  // Histórico das automações e linha do tempo do contato: páginas de /api/workflows/runs.
+  installRunsFeed({ api, render, showing: () => c.mode !== 'agency' && !c.account && ((c.view === 'automation' && ['overview', 'logs', 'enrollments'].includes(c.tab)) || (c.view === 'conversations' && Boolean(G('.panel-list, .panel-empty')))) });
   mountClientPortal = installClientPortal({ c, api, flash, dialog, close });
   mountCourses = installCourses({ c, api, url, mutate, flash, dialog, close, render });
   mountCommunities = installCommunities({ c, api, mutate, flash, dialog, close, render });
