@@ -60,6 +60,7 @@ import { createWorkspaceRoutes } from './routes/workspace.mjs';
 import { createConnectorHookRoutes, createConnectorRoutes } from './routes/connectors.mjs';
 import { createPhoneRoutes } from './routes/phone.mjs';
 import { createAuthRoutes } from './routes/auth.mjs';
+import { createSocialAccessRoutes, isGraaoSocialPortal } from './routes/social-access.mjs';
 import { createPushRoutes } from './routes/push.mjs';
 import { createProductionRoutes } from './routes/production.mjs';
 import { createMentionRoutes } from './routes/mentions.mjs';
@@ -2812,7 +2813,11 @@ if (window.opener) { window.opener.postMessage(m, ${JSON.stringify(base)}); wind
   const storePageRoute = createStorePageRoutes({ store, ready, error, publicAccountPolicy, publicPreview, storePath, withPixels });
   const storeApiRoute = createStoreApiRoutes({ store, ready, error, abacate, allowSign, allowTracking, allowPurchase, allowQuote, change, flushLater, payload, publicAccountPolicy, publicBase, clientBase, storeApi });
   const pranchetaRoute = createPranchetaRoutes({ store, error, access, change, changeAgency, loadAgency, payload, requireActiveAccount, workspaceAccess });
-  const portalRoute = createPortalRoutes({ store, auth, ready, root, error, portalApi, portalPage, abacate, change, clientPortal, community, accounts, wall, flushLater, grantOffer, payload, publicAccountPolicy, publicBase, clientBase, redirectToR2, requireActiveAccount, workspaceAccess, allowVisit });
+  const portalRoute = createPortalRoutes({
+    store, auth, ready, root, error, portalApi, portalPage, abacate, change, clientPortal, community, accounts, wall,
+    flushLater, grantOffer, payload, publicAccountPolicy, publicBase, clientBase, redirectToR2, requireActiveAccount, workspaceAccess, allowVisit,
+    isSocialPortal: (workspace, url) => isGraaoSocialPortal(workspace, url, platformEnv),
+  });
   const documentRoute = createDocumentRoutes({ store, ready, root, error, workspaceSegment, abacate, allowSign, change, flushLater, payload, publicAccountPolicy, publicBase, clientBase });
   const affiliateRoute = createAffiliateRoutes({ store, ready, error, workspaceSegment, allowSign, change, flushLater, payload, publicAccountPolicy, publicBase, clientBase, referralsOf });
   const offerPageRoute = createOfferPageRoutes({ store, ready, error, workspaceSegment, clientPortal, publicAccountPolicy, withPixels });
@@ -2837,6 +2842,18 @@ if (window.opener) { window.opener.postMessage(m, ${JSON.stringify(base)}); wind
   const platformOrigin = String(process.env.PLATFORM_PUBLIC_ORIGIN || process.env.PORTAL_PUBLIC_ORIGIN || process.env.SOCIAL_PUBLIC_URL || '').replace(/\/+$/, '');
   // O repasse do login para os domínios das agências só liga com GO_AUTH_RELAY=1 e só para domínios que a hospedagem serve.
   const authRoute = createAuthRoutes({ auth, ready, error, payload, accessContext, store, platformOrigin, hosting, relay: platformEnv.GO_AUTH_RELAY === '1' });
+  const socialAccess = createSocialAccessRoutes({
+    env: platformEnv,
+    async openPortal({ workspace, community: communityId }, user, previous) {
+      await ready;
+      await publicAccountPolicy(workspace, true, 'memberships');
+      const state = await store.load(workspace);
+      const group = state.communities.find(row => row.id === communityId && row.active !== false);
+      if (!group || group.visibility !== 'public' || (group.access && group.access !== 'free')) return null;
+      return clientPortal.verifiedSocialSession(workspace, user, previous);
+    },
+    closePortal: clientPortal.signOut,
+  });
   const pushRoute = createPushRoutes({ error, spaceId, privateSpace, change, payload, pushEnv, access, loadAgency, workspaceAccess });
   const productionRoute = createProductionRoutes({ error, spaceId, privateSpace, access, payload, loadAgency, changeAgency, workspaceAccess, listWorkspaces, store, ensureFlows, productionFlush, recordAudit, inBackground, uid });
   const mentionRoute = createMentionRoutes({ error, spaceId, access, workspaceAccess, loadAgency, listWorkspaces, handlesReady, store });
@@ -2924,6 +2941,8 @@ if (window.opener) { window.opener.postMessage(m, ${JSON.stringify(base)}); wind
       if (!['GET','HEAD','POST'].includes(method) && !(ghlImportPublic && method === 'OPTIONS')) throw error('Method not allowed.',405);
       // Tracking events come from the business's own site, so they are the one cross-site POST accepted.
       if (method==='POST' && !trackingPath.test(p) && !ghlImportPublic && (req.headers['sec-fetch-site']==='cross-site' || (req.headers.origin && req.headers.origin!==url.origin))) throw error('This workspace only accepts local requests.',403);
+      const socialAccessHandled = await socialAccess({ req, res, p, method, url, send, json, goTo });
+      if (socialAccessHandled !== NEXT_ROUTE) return socialAccessHandled;
       // Versão para o rodapé das páginas (ui/rodape.js): pública, sem banco, guardada por alguns minutos.
       if (p === '/api/versao' && (method === 'GET' || method === 'HEAD')) {
         res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=300');

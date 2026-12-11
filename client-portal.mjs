@@ -603,5 +603,35 @@ export function makeClientPortal({
     return token;
   }
 
-  return { admin, visit, emailConfigured, exchange, signOut, content, progress, session, directory, enroll, memberOf, revokeCourses, updateMember, notePass, passLink };
+  // Supabase already verified the address before the social entry point calls this.
+  async function verifiedSocialSession(workspace, address, currentToken) {
+    const email = emailOf(address.email);
+    if (!email) fail('E-mail indisponível.', 400);
+    if (currentToken) {
+      const signed = await session(workspace, currentToken).catch(error => {
+        if ([401, 403, 404].includes(error.status)) return null;
+        throw error;
+      });
+      if (signed?.verified && !signed.staff && signed.member.email === email) return currentToken;
+      await signOut(workspace, currentToken);
+    }
+    const token = secret();
+    await change(workspace, doc => {
+      requireEnabled(doc);
+      const now = Date.now();
+      const identity = { email, name: text(address.name, 120), contactId: '' };
+      let member = person(doc, identity);
+      if (member?.revokedAt) fail('O acesso a esta comunidade foi revogado.', 403);
+      if (!member) {
+        if (doc.members.length >= 20000) fail('A comunidade chegou ao limite de membros.', 409);
+        member = { id: randomUUID(), ...identity, courseIds: [], created: new Date(now).toISOString(), source: 'community' };
+        doc.members.push(member);
+      }
+      doc.links = doc.links.filter(link => link.expires > now);
+      doc.links.push({ memberId: member.id, fingerprint: digest(token), expires: now + 120_000, verified: true });
+    });
+    return exchange(workspace, token);
+  }
+
+  return { admin, visit, emailConfigured, exchange, verifiedSocialSession, signOut, content, progress, session, directory, enroll, memberOf, revokeCourses, updateMember, notePass, passLink };
 }
