@@ -1,6 +1,6 @@
 -- Replace GO_STORAGE_KEY_SHA256 below with the hexadecimal SHA-256 of the
 -- server's random 32-byte GO_STORAGE_KEY as stored in .env.local.
--- Apply after the storage migrations (go_workspaces, go_tracking_events, go_workflow_runs, go_kb_chunks, go_agency_audit, go_production_index, go_member_profiles and go_member_communities). Reapply with a new hash to rotate the key.
+-- Apply after the storage migrations (go_workspaces, go_tracking_events, go_workflow_runs, go_kb_chunks, go_agency_audit, go_production_index, go_member_profiles and go_member_communities). Reapply with a new hash to rotate the key, together with provision-rede.sql.
 begin;
 
 grant select, insert, update, delete on table public.go_workspaces to anon;
