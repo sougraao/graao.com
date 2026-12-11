@@ -167,13 +167,15 @@ test('rede: função ausente vira rede_unavailable e P0001 vira o código da exc
   await assert.rejects(down.rpc('x', {}), { code: 'rede_unavailable', status: 503 });
 });
 
-test('rede: a chamada leva a chave do servidor, e função sem retorno devolve null', async () => {
+test('rede: a chamada leva a chave do servidor, e função sem retorno devolve null', async t => {
   const seen = [];
   const db = createRedeDb({ ...fixture, request: async (url, options) => { seen.push({ url: String(url), ...options }); return new Response(null, { status: 204 }); } });
   assert.equal(await db.rpc('go_rede_access_note', { p_ip: '203.0.113.7' }), null);
   assert.equal(seen[0].url, 'https://rede.supabase.co/rest/v1/rpc/go_rede_access_note');
   assert.equal(seen[0].headers['X-Go-Storage-Key'], 'b'.repeat(64));
   assert.equal(seen[0].body, '{"p_ip":"203.0.113.7"}');
-  assert.equal(redeDbFromEnv({}), null);
+  // Sem configuração a rede fica em manutenção, e o servidor não cai.
+  t.mock.method(console, 'error', () => {});
+  await assert.rejects(redeDbFromEnv({}).rpc('go_rede_code'), { code: 'rede_unavailable', status: 503 });
   assert.throws(() => createRedeDb({ ...fixture, projectUrl: 'http://rede.supabase.co' }));
 });

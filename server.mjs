@@ -61,6 +61,11 @@ import { createConnectorHookRoutes, createConnectorRoutes } from './routes/conne
 import { createPhoneRoutes } from './routes/phone.mjs';
 import { createAuthRoutes } from './routes/auth.mjs';
 import { createSocialAccessRoutes, isGraaoSocialPortal } from './routes/social-access.mjs';
+import { createRedeRoutes } from './routes/rede.mjs';
+import { createSocialSession } from './rede/session.mjs';
+import { redeDbFromEnv } from './rede/db.mjs';
+import { makePeople } from './rede/people.mjs';
+import { makeInvites } from './rede/invites.mjs';
 import { createPushRoutes } from './routes/push.mjs';
 import { createProductionRoutes } from './routes/production.mjs';
 import { createMentionRoutes } from './routes/mentions.mjs';
@@ -338,7 +343,7 @@ export function makeServer({
   phoneVerify={ number: process.env.GRAAO_VERIFY_WHATSAPP || '', instance: process.env.GRAAO_VERIFY_INSTANCE || '', secret: process.env.GRAAO_VERIFY_SECRET || '' },
   portalOptions={}, prospectAudit=collectProspectAudit, reportMail=reportMailer(), documentMail=documentMailer(), emailDomainApi=emailDomains(), campaignMail=campaignMailer(),
   signupOpen=undefined, allowLocalAccess=process.env.GO_DEV_NO_AUTH === '1', r2=r2FromEnv(), platformEnv=process.env, platformRequest=fetch, hosting=hostingDomains(),
-  build=undefined
+  redeDb=undefined, socialAuthRequest=undefined, build=undefined
 }={}) {
   const cronReads = scopedReads(store);
   store = cronReads.store;
@@ -2842,9 +2847,18 @@ if (window.opener) { window.opener.postMessage(m, ${JSON.stringify(base)}); wind
   const platformOrigin = String(process.env.PLATFORM_PUBLIC_ORIGIN || process.env.PORTAL_PUBLIC_ORIGIN || process.env.SOCIAL_PUBLIC_URL || '').replace(/\/+$/, '');
   // O repasse do login para os domínios das agências só liga com GO_AUTH_RELAY=1 e só para domínios que a hospedagem serve.
   const authRoute = createAuthRoutes({ auth, ready, error, payload, accessContext, store, platformOrigin, hosting, relay: platformEnv.GO_AUTH_RELAY === '1' });
+  // A rede social (GRAAO_REDE=1): cadastro, convites e perfil. As pessoas abrem convites com GRAAO_REDE_CONVITES=1.
+  const redeOn = platformEnv.GRAAO_REDE === '1', redeOpen = platformEnv.GRAAO_REDE_CONVITES === '1';
+  const redeData = redeOn ? redeDb || redeDbFromEnv(platformEnv) : null;
+  const socialSession = createSocialSession({ env: platformEnv, authFetch: socialAuthRequest });
+  const redeRoute = createRedeRoutes({ root, session: socialSession, enabled: redeOn, payload,
+    people: makePeople({ db: redeData, open: redeOpen }), invites: makeInvites({ db: redeData, open: redeOpen }) });
   const socialAccess = createSocialAccessRoutes({
     root,
     env: platformEnv,
+    authFetch: socialAuthRequest,
+    session: socialSession,
+    entry: redeOn ? 'app/entrar.html' : 'index.html',
     async openPortal({ workspace, community: communityId }, user, previous) {
       await ready;
       await publicAccountPolicy(workspace, true, 'memberships');
@@ -2942,6 +2956,8 @@ if (window.opener) { window.opener.postMessage(m, ${JSON.stringify(base)}); wind
       if (!['GET','HEAD','POST'].includes(method) && !(ghlImportPublic && method === 'OPTIONS')) throw error('Method not allowed.',405);
       // Tracking events come from the business's own site, so they are the one cross-site POST accepted.
       if (method==='POST' && !trackingPath.test(p) && !ghlImportPublic && (req.headers['sec-fetch-site']==='cross-site' || (req.headers.origin && req.headers.origin!==url.origin))) throw error('This workspace only accepts local requests.',403);
+      const redeRouteHandled = await redeRoute({ req, res, p, method, url, send, json, goTo });
+      if (redeRouteHandled !== NEXT_ROUTE) return redeRouteHandled;
       const socialAccessHandled = await socialAccess({ req, res, p, method, url, send, json, goTo });
       if (socialAccessHandled !== NEXT_ROUTE) return socialAccessHandled;
       // Versão para o rodapé das páginas (ui/rodape.js): pública, sem banco, guardada por alguns minutos.

@@ -1,0 +1,28 @@
+// A prévia local da rede social: pessoas fictícias, login de mentira e banco em memória. Usada por rede-social-demo.mjs.
+import { fakeSupabase } from '../test/helpers/fake-supabase.mjs';
+import { createTestRedeDb, founderCode } from '../test/helpers/rede-db.mjs';
+import { TERMS_VERSION } from '../rede/people.mjs';
+
+const people = [
+  { id: '11111111-1111-4111-8111-111111111111', email: 'rafa@exemplo.test', name: 'Rafa Nogueira', handle: 'rafa.nogueira' },
+  { id: '22222222-2222-4222-8222-222222222222', email: 'nina@exemplo.test', name: 'Nina Sampaio', handle: 'nina' },
+  { id: '33333333-3333-4333-8333-333333333333', email: 'laura@exemplo.test', name: 'Laura Mendes' },
+];
+
+export async function redePreview() {
+  const db = await createTestRedeDb(), supabase = fakeSupabase(people);
+  const join = (who, code) => db.rpc('go_rede_person_create', { p_auth: who.id, p_code: code, p_open: true,
+    p: { name: who.name, handle: who.handle, birth_date: '1990-05-20', terms_version: TERMS_VERSION } });
+  const codeOf = async person => (await db.rpc('go_rede_invites_of', { p_person: person.id })).find(invite => !invite.used_at).code;
+  const rafa = await join(people[0], await founderCode(db));
+  await join(people[1], await codeOf(rafa));
+  return {
+    env: { ...supabase.env, GRAAO_REDE: '1', GRAAO_REDE_CONVITES: '1' },
+    options: { redeDb: db, socialAuthRequest: supabase.request },
+    async start(base) {
+      console.log(`Entrada: ${base}/rede-social`);
+      console.log('Qualquer senha serve. rafa@exemplo.test e nina@exemplo.test já têm perfil; laura@exemplo.test ainda não se cadastrou.');
+      console.log(`Convite de Rafa: ${base}/convite/${await codeOf(rafa)}`);
+    },
+  };
+}

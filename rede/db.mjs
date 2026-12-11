@@ -36,7 +36,11 @@ export function createRedeDb({ projectUrl, publishableKey, storageKey, request =
   };
 }
 
+/** Sem as variáveis, ou com uma errada, a rede mostra manutenção e o resto do graao segue no ar. */
 export function redeDbFromEnv(env = process.env) {
-  if (!env.SUPABASE_URL) return null;
-  return createRedeDb({ projectUrl: env.SUPABASE_URL, publishableKey: env.SUPABASE_PUBLISHABLE_KEY, storageKey: env.GO_STORAGE_KEY });
+  try { return createRedeDb({ projectUrl: env.SUPABASE_URL, publishableKey: env.SUPABASE_PUBLISHABLE_KEY, storageKey: env.GO_STORAGE_KEY }); }
+  catch (problem) {
+    console.error(`Rede social: ${problem.message}`);
+    return { rpc: async () => { throw redeError(); } };
+  }
 }

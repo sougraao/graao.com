@@ -32,7 +32,7 @@ export function ageOn(birthDate, now) {
 
 function cleanName(value) {
   const name = text(value, 80);
-  if (!name) throw refusal('Escreva o seu nome.');
+  if (!name) throw refusal('Escreva o seu nome.', 400, 'name');
   return name;
 }
 
@@ -40,7 +40,7 @@ function cleanBirthDate(value, now) {
   const exists = typeof value === 'string' && /^\d{4}-\d\d-\d\d$/.test(value)
     && !Number.isNaN(Date.parse(value)) && new Date(value).toISOString().startsWith(value);
   const age = exists ? ageOn(value, now) : -1;
-  if (age < 0 || age > 120) throw refusal('Confira a data de nascimento.');
+  if (age < 0 || age > 120) throw refusal('Confira a data de nascimento.', 400, 'birth_date');
   if (age < MIN_AGE) throw refusal('A rede social do graao é para maiores de 18 anos.', 403, 'underage');
   return value;
 }
@@ -49,14 +49,14 @@ const isReserved = handle => reserved.has(handle.replace(/[._]/g, ''));
 
 export function cleanHandle(value) {
   const handle = typeof value === 'string' ? value.trim().toLowerCase() : '';
-  if (!HANDLE.test(handle)) throw refusal('Escolha um nome de usuário de 3 a 30 letras, números, ponto ou sublinhado, começando por letra.');
-  if (isReserved(handle)) throw refusal('Este nome de usuário não está disponível.');
+  if (!HANDLE.test(handle)) throw refusal('Escolha um nome de usuário de 3 a 30 letras, números, ponto ou sublinhado, começando por letra.', 400, 'handle');
+  if (isReserved(handle)) throw refusal('Este nome de usuário não está disponível.', 400, 'handle');
   return handle;
 }
 
 export function cleanRegistration(input, now) {
   const result = { name: cleanName(input?.name), handle: cleanHandle(input?.handle), birth_date: cleanBirthDate(input?.birthDate, now), terms_version: TERMS_VERSION };
-  if (input.acceptTerms !== true) throw refusal('Aceite os termos para continuar.');
+  if (input.acceptTerms !== true) throw refusal('Aceite os termos para continuar.', 400, 'terms');
   return result;
 }
 
@@ -106,7 +106,7 @@ export function makePeople({ db, open = false, now = () => new Date() }) {
       if (state === 'suspended') throw refusalOf('suspended');
       if (state === 'ready') return person;
       if (state === 'terms') {
-        if (input?.acceptTerms !== true) throw refusal('Aceite os termos para continuar.');
+        if (input?.acceptTerms !== true) throw refusal('Aceite os termos para continuar.', 400, 'terms');
         return update(person.id, { terms_version: TERMS_VERSION });
       }
       const p = cleanRegistration(input, now());
