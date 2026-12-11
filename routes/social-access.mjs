@@ -57,7 +57,7 @@ async function inputOf(req) {
 
 const accountPage = '<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Sua conta · graao</title><link rel="stylesheet" href="/rede-social/identidade.css"><link rel="stylesheet" href="/rede-social/acesso.css"><main class="wrap"><section class="access-panel"><div class="access-content"><a class="wordmark" href="/rede-social">graao<span>.</span></a><h1>Sua conta está pronta</h1><p class="access-description">A comunidade inicial ainda está sendo preparada.</p><form action="/rede-social/auth/sair" method="post"><button type="submit" class="action primary">Sair</button></form></div></section></main></html>';
 
-export function createSocialAccessRoutes({ root, env = process.env, openPortal, closePortal, authFetch, session = createSocialSession({ env, authFetch }), entry = 'index.html' }) {
+export function createSocialAccessRoutes({ root, env = process.env, openPortal, closePortal, authFetch, session = createSocialSession({ env, authFetch }), entry = 'index.html', signUpRefusal = async () => null }) {
   const directory = resolve(root, 'rede-social');
   const source = resolve(directory, entry);
 
@@ -176,6 +176,9 @@ export function createSocialAccessRoutes({ root, env = process.env, openPortal, 
       if (config.portal) portalCookie(req, res, config.workspace, '', !local);
       return finish({ url: base });
     }
+    // Com a rede ligada, criar conta exige um convite que ainda vale.
+    const refused = op === 'cadastro' && await signUpRefusal(req, res, url);
+    if (refused) return finish({ erro: refused.erro }, refused.status);
     const input = await inputOf(req);
     if (!input || typeof input !== 'object' || Array.isArray(input)) return finish({ erro: 'falha' }, 400);
     const email = typeof input.email === 'string' ? input.email.trim() : '';

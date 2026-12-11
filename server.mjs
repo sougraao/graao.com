@@ -2859,6 +2859,7 @@ if (window.opener) { window.opener.postMessage(m, ${JSON.stringify(base)}); wind
     authFetch: socialAuthRequest,
     session: socialSession,
     entry: redeOn ? 'app/entrar.html' : 'index.html',
+    ...(redeOn && { signUpRefusal: redeRoute.signUpRefusal }),
     async openPortal({ workspace, community: communityId }, user, previous) {
       await ready;
       await publicAccountPolicy(workspace, true, 'memberships');

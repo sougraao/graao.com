@@ -3,20 +3,24 @@ import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { serializeCookieHeader, parseCookieHeader } from '@supabase/ssr';
 import { clientIp, makeLimit } from '../rede/limit.mjs';
+import { readCode } from '../rede/invites.mjs';
+import { appPage, gatePage } from '../rede/page.mjs';
 import { refusal, refusalOf, suggestHandle } from '../rede/people.mjs';
 import { loopback, site } from '../rede/session.mjs';
 import { esc } from '../rede-social/app/base.js';
 import { renderWelcome } from '../rede-social/app/boas-vindas.js';
+import { renderAskCode, renderInvitation, renderInvites } from '../rede-social/app/convites.js';
 import { NEXT_ROUTE } from './next-route.mjs';
 
-const base = '/rede-social', welcome = base + '/boas-vindas', start = base + '/inicio';
+const base = '/rede-social', welcome = base + '/boas-vindas', start = base + '/inicio', signUp = base + '/cadastro';
 const html = 'text/html; charset=utf-8';
 const types = { css: 'text/css; charset=utf-8', js: 'text/javascript; charset=utf-8', svg: 'image/svg+xml', webmanifest: 'application/manifest+json; charset=utf-8' };
+const tooMany = () => refusal('Muitas tentativas a partir desta conexão. Aguarde um minuto.', 429);
 const underage = () => refusal('A rede social do graao é para maiores de 18 anos.', 403, 'underage');
 
 export function createRedeRoutes({ root, session, people, invites, payload, enabled = false }) {
   const screens = resolve(root, 'rede-social', 'app');
-  const registerLimit = makeLimit(10), handleLimit = makeLimit(60);
+  const registerLimit = makeLimit(10), handleLimit = makeLimit(60), codeLimit = makeLimit(20);
 
   const cookie = (req, res, url, name) => {
     const secure = url.protocol === 'https:', full = (secure ? '__Host-' : '') + name;
@@ -33,11 +37,21 @@ export function createRedeRoutes({ root, session, people, invites, payload, enab
     return user ? { user, ...await people.of(user.id) } : { user: null, person: null, state: 'out' };
   }
 
-  async function page(res, title, main, status = 200) {
-    const template = await readFile(resolve(screens, 'porta.html'), 'utf8');
-    res.writeHead(status, { 'Content-Type': html });
-    res.end(template.replace('{{title}}', () => esc(title)).replace('{{{main}}}', () => main));
+  // Quem convidou com este código, ou null. Só os códigos errados contam no limite de tentativas.
+  async function hostOf(req, code) {
+    if (!code) return null;
+    const ip = clientIp(req);
+    if (codeLimit.full(ip)) throw tooMany();
+    const host = await invites.view(code);
+    if (!host) codeLimit.hit(ip);
+    return host;
   }
+
+  function write(res, status, markup) {
+    res.writeHead(status, { 'Content-Type': html, 'X-Robots-Tag': 'noindex' });
+    res.end(markup);
+  }
+  const page = (res, title, main, status = 200) => write(res, status, gatePage({ title, main }));
   const notice = (res, title, message, status, more = '') => page(res, title, `<section class="box"><h1>${esc(title)}</h1><p>${esc(message)}</p>${more}</section>`, status);
 
   // Quem ainda não pode entrar vê a página certa. Devolve true quando já respondeu.
@@ -60,12 +74,12 @@ export function createRedeRoutes({ root, session, people, invites, payload, enab
     }
     const ip = clientIp(req);
     const limited = limit => {
-      if (limit.full(ip)) throw refusal('Muitas tentativas a partir desta conexão. Aguarde um minuto.', 429);
+      if (limit.full(ip)) throw tooMany();
       limit.hit(ip);
     };
     if (path === '/api/rede/cadastro' && method === 'POST') limited(registerLimit);
     if (path === '/api/rede/nome-livre') limited(handleLimit);
-    const { user, state } = await signedIn(req, res, url);
+    const { user, person, state } = await signedIn(req, res, url);
     if (!user) throw refusal('Entre para continuar.', 401);
 
     if (path === '/api/rede/cadastro' && method === 'POST') {
@@ -89,21 +103,50 @@ export function createRedeRoutes({ root, session, people, invites, payload, enab
         return json({ free: false, error: problem.message });
       }
     }
+    if (state === 'suspended') throw refusalOf('suspended');
+    if (state !== 'ready') throw refusal('Complete o seu cadastro para continuar.', 403);
+
+    if (path === '/api/rede/convites' && method === 'GET') return json(await invitesOf(person, url));
     throw refusal('Página não encontrada.', 404);
   }
 
+  // Os convites da pessoa com o link pronto. Antes da abertura, o código nem sai do servidor.
+  async function invitesOf(person, url) {
+    const { open, items } = await invites.of(person), origin = loopback(url) ? url.origin : site.origin;
+    return { open, items: items.map(({ code, usedAt, guest }) => ({ usedAt, guest, ...(open && !usedAt && { url: `${origin}/convite/${code}` }) })) };
+  }
+
+  // /convite: a pessoa digita o código. /convite/<código>: quem convidou, com o código guardado por 7 dias.
+  async function invitation({ req, res, path, url, goTo }) {
+    const typed = path === '/convite' ? url.searchParams.get('codigo') : path.slice('/convite/'.length);
+    if (typed === null) return page(res, 'Convite', renderAskCode());
+    const code = readCode(typed), host = await hostOf(req, code || 'x');
+    if (!host) throw refusalOf('invite_invalid');
+    if (path === '/convite') return goTo('/convite/' + code);
+    inviteCookie(req, res, url).write(code, 7 * 86400);
+    return page(res, 'Convite', renderInvitation({ host, next: await session.user(req, res, url) ? start : signUp }));
+  }
+
   async function screen({ req, res, path, url, goTo }) {
-    const { user, state } = await signedIn(req, res, url);
+    const { user, person, state } = await signedIn(req, res, url);
     if (path === welcome && ['new', 'terms'].includes(state)) {
-      const host = state === 'new' ? await invites.view(inviteCookie(req, res, url).read()) : null;
+      const host = state === 'new' ? await hostOf(req, inviteCookie(req, res, url).read()) : null;
       const handle = state === 'new' ? await handleFor(user.name) : '';
       return page(res, 'Boas-vindas', renderWelcome({ state, name: user.name, handle, host }));
     }
     if (await stopped(res, state, goTo)) return;
-    return path === welcome ? goTo(start) : NEXT_ROUTE;
+    if (path === welcome) return goTo(start);
+    if (path === '/convites') return write(res, 200, appPage({ title: 'Convites', person, current: 'convites', main: renderInvites(await invitesOf(person, url)) }));
+    return NEXT_ROUTE;
   }
 
-  return async function redeRoute({ req, res, p, method, url, send, json, goTo }) {
+  /** Por que a conta não pode ser criada agora: sem um convite que vale, ninguém cria login pela rede. */
+  async function signUpRefusal(req, res, url) {
+    try { return await hostOf(req, inviteCookie(req, res, url).read()) ? null : { erro: 'convite', status: 403 }; }
+    catch (problem) { return problem.status === 429 ? { erro: 'limite', status: 429 } : { erro: 'falha', status: 503 }; }
+  }
+
+  async function redeRoute({ req, res, p, method, url, send, json, goTo }) {
     if (!loopback(url) && url.origin !== site.origin && url.origin !== 'https://www.graao.com') return NEXT_ROUTE;
     const path = p.replace(/\/$/, '') || '/', reading = method === 'GET' || method === 'HEAD';
     const file = path.match(/^\/rede-social\/app\/([a-z-]+)\.(css|js|svg|webmanifest)$/);
@@ -117,19 +160,26 @@ export function createRedeRoutes({ root, session, people, invites, payload, enab
 
     const asApi = path.startsWith('/api/rede/');
     const { portal, workspace } = session.config();
-    const guarded = path === welcome || path === start || portal && path === `/api/client-portal/${workspace}/entrada-social`;
+    const invite = path === '/convite' || path.startsWith('/convite/'), inside = path === '/convites';
+    const guarded = invite || inside || path === welcome || path === signUp || path === start || portal && path === `/api/client-portal/${workspace}/entrada-social`;
     if (!asApi && !(reading && guarded)) return NEXT_ROUTE;
+    // Os cookies valem só para graao.com: o link com www recomeça lá.
+    if (!asApi && url.origin === 'https://www.graao.com') return goTo(site.origin + p + (invite ? url.search : ''));
     try {
       if (asApi) return await api({ req, res, path, method, url, json });
       // Sem login, a entrada atual decide para onde levar (inclusive quem está trocando a senha).
-      if (path !== welcome && !await session.user(req, res, url)) return NEXT_ROUTE;
+      if (invite) return await invitation({ req, res, path, url, goTo });
+      if (path === signUp) return await hostOf(req, inviteCookie(req, res, url).read()) ? NEXT_ROUTE : goTo('/convite');
+      if (path !== welcome && !inside && !await session.user(req, res, url)) return NEXT_ROUTE;
       return await screen({ req, res, path, url, goTo });
     } catch (problem) {
       const down = problem.code === 'rede_unavailable';
       if (!down && !problem.rede) throw problem;
       if (down) console.error(`Rede social: ${problem.message}`);
       const message = down ? 'A rede social está em manutenção.' : problem.message;
-      return asApi ? json({ error: message, ...(problem.code && { code: problem.code }) }, problem.status) : notice(res, 'graao', message, problem.status);
+      return asApi ? json({ error: message, ...(problem.code && { code: problem.code }) }, problem.status)
+        : notice(res, invite ? 'Convite' : 'graao', message, problem.status, invite && !down ? '<p class="buttons"><a class="button" href="/convite">Digitar outro código</a></p>' : '');
     }
-  };
+  }
+  return Object.assign(redeRoute, { signUpRefusal });
 }
