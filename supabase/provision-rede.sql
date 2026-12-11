@@ -25,7 +25,7 @@ grant execute on function
   public.go_rede_code(), public.go_rede_person_by_auth(uuid), public.go_rede_person_create(uuid, jsonb, text, boolean),
   public.go_rede_person_update(uuid, jsonb), public.go_rede_person_view(uuid, text), public.go_rede_person_delete(uuid),
   public.go_rede_invite_view(text, boolean), public.go_rede_invites_of(uuid),
-  public.go_rede_access_note(uuid, inet), public.go_rede_access_purge()
+  public.go_rede_handle_taken(text), public.go_rede_access_note(uuid, inet), public.go_rede_access_of(uuid), public.go_rede_access_purge()
 to anon;
 
 commit;

@@ -106,6 +106,12 @@ begin
 end;
 $$;
 
+-- Para o aviso de "disponível" no cadastro. Nomes de contas suspensas contam como ocupados.
+create function public.go_rede_handle_taken(p_handle text) returns boolean
+language sql stable security invoker set search_path = '' as $$
+  select exists (select 1 from public.go_rede_people where handle = p_handle);
+$$;
+
 -- Só as chaves presentes em p mudam. terms_version novo renova a data do aceite.
 create function public.go_rede_person_update(p_id uuid, p jsonb) returns jsonb
 language plpgsql volatile security invoker set search_path = '' as $$
@@ -209,6 +215,12 @@ language sql volatile security invoker set search_path = '' as $$
   on conflict (person_id, ip, slot) do update set last_at = now();
 $$;
 
+create function public.go_rede_access_of(p_person uuid) returns jsonb
+language sql stable security invoker set search_path = '' as $$
+  select coalesce(jsonb_agg(jsonb_build_object('ip', host(ip), 'de', first_at, 'ate', last_at) order by first_at), '[]'::jsonb)
+  from public.go_rede_access_log where person_id = p_person;
+$$;
+
 create function public.go_rede_access_purge() returns integer
 language plpgsql volatile security invoker set search_path = '' as $$
 declare
@@ -224,11 +236,11 @@ revoke all on function
   public.go_rede_code(), public.go_rede_person_by_auth(uuid), public.go_rede_person_create(uuid, jsonb, text, boolean),
   public.go_rede_person_update(uuid, jsonb), public.go_rede_person_view(uuid, text), public.go_rede_person_delete(uuid),
   public.go_rede_invite_view(text, boolean), public.go_rede_invites_of(uuid),
-  public.go_rede_access_note(uuid, inet), public.go_rede_access_purge()
+  public.go_rede_handle_taken(text), public.go_rede_access_note(uuid, inet), public.go_rede_access_of(uuid), public.go_rede_access_purge()
 from public, anon, authenticated;
 grant execute on function
   public.go_rede_code(), public.go_rede_person_by_auth(uuid), public.go_rede_person_create(uuid, jsonb, text, boolean),
   public.go_rede_person_update(uuid, jsonb), public.go_rede_person_view(uuid, text), public.go_rede_person_delete(uuid),
   public.go_rede_invite_view(text, boolean), public.go_rede_invites_of(uuid),
-  public.go_rede_access_note(uuid, inet), public.go_rede_access_purge()
+  public.go_rede_handle_taken(text), public.go_rede_access_note(uuid, inet), public.go_rede_access_of(uuid), public.go_rede_access_purge()
 to service_role;
