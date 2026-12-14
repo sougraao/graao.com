@@ -513,17 +513,26 @@ export const INDUSTRY_PROFILES: IndustryProfile[] = [
 ];
 
 /**
- * Planos da agência. Os valores e os limites são os mesmos de `agencyPlans` e da tabela de limites
- * do app (`ui/agency-data.js`, desenho de 30/11/2026): mudou lá, muda aqui.
+ * Planos da agência pela tabela de limites de 09/12/2026: nada é ilimitado. Preços, limites e recursos são os de
+ * `agencyPlans`, `planLimits`, `overagePrices` e `trialQuotaShare` em `ui/agency-data.js`: mudou lá, muda aqui
+ * (test/landing.test.mjs confere). O `id` é o slug que o login entende em `/login?plano=<id>`.
  */
+export type AgencyPlanId = 'starter' | 'growth' | 'agency-pro';
+
 export interface AgencyPlan {
-  id: 'starter' | 'unlimited' | 'agency-pro';
+  id: AgencyPlanId;
   name: string;
   price: number;
   kicker: string;
   tagline: string;
-  subaccounts: string;
-  highlights: string[];
+  /** Subcontas ativas, usuários com login, contatos somando as subcontas e chamadas de API e MCP por minuto. */
+  limits: { subaccounts: number; users: number; contacts: number; apiPerMinute: number };
+  /** Cota do mês somando as subcontas; o que passar sai da carteira da agência. */
+  monthly: { emails: number; whatsapp: number; actions: number; searches: number; storageGb: number };
+  /** `apps`: app desktop e app de celular com a marca da agência, um degrau só. */
+  features: { apps: boolean; rebilling: boolean; saas: boolean; apiCreate: boolean };
+  lines: string[];
+  featured: boolean;
 }
 
 export const AGENCY_PLANS: AgencyPlan[] = [
@@ -533,28 +542,32 @@ export const AGENCY_PLANS: AgencyPlan[] = [
     price: 97,
     kicker: 'Para começar',
     tagline: 'Para colocar os primeiros clientes dentro da sua plataforma.',
-    subaccounts: 'Até 3 subcontas de clientes',
-    highlights: [
+    limits: { subaccounts: 3, users: 10, contacts: 7500, apiPerMinute: 60 },
+    monthly: { emails: 5000, whatsapp: 10000, actions: 20000, searches: 50, storageGb: 10 },
+    features: { apps: false, rebilling: false, saas: false, apiCreate: false },
+    lines: [
       'Todas as ferramentas em cada subconta',
       'Sua marca, seu logotipo e o seu domínio',
-      'Contatos e usuários sem limite de plano',
-      'WhatsApp por QR Code, sem taxa por mensagem',
+      'WhatsApp por QR Code em cada subconta',
       'API e servidor MCP para Claude e ChatGPT',
     ],
+    featured: false,
   },
   {
-    id: 'unlimited',
-    name: 'Unlimited',
+    id: 'growth',
+    name: 'Growth',
     price: 297,
-    kicker: 'Recomendado para agências em crescimento',
+    kicker: 'Recomendado',
     tagline: 'Para a agência que está crescendo a carteira todo mês.',
-    subaccounts: 'Subcontas ilimitadas',
-    highlights: [
-      'Tudo do Starter, sem limite de clientes',
-      'App desktop com a marca da agência',
+    limits: { subaccounts: 15, users: 50, contacts: 75000, apiPerMinute: 120 },
+    monthly: { emails: 15000, whatsapp: 50000, actions: 100000, searches: 200, storageGb: 50 },
+    features: { apps: true, rebilling: true, saas: false, apiCreate: false },
+    lines: [
+      'Tudo do Starter',
+      'Apps desktop e celular com a sua marca',
       'Repasse de IA e e-mail aos clientes com a sua margem',
-      'Setups de conta para abrir cada cliente novo pronto',
     ],
+    featured: true,
   },
   {
     id: 'agency-pro',
@@ -562,14 +575,54 @@ export const AGENCY_PLANS: AgencyPlan[] = [
     price: 497,
     kicker: 'Para revender como software',
     tagline: 'Para vender o graao como o software da sua agência.',
-    subaccounts: 'Subcontas ilimitadas',
-    highlights: [
-      'Tudo do Unlimited',
+    limits: { subaccounts: 50, users: 200, contacts: 500000, apiPerMinute: 300 },
+    monthly: { emails: 25000, whatsapp: 150000, actions: 300000, searches: 300, storageGb: 200 },
+    features: { apps: true, rebilling: true, saas: true, apiCreate: true },
+    lines: [
+      'Tudo do Growth',
       'Modo SaaS: seus planos, assinatura e cobrança automática dos clientes',
       'Suspensão e reativação automáticas de quem não paga',
       'Criação de subcontas pela API e pelo MCP',
     ],
+    featured: false,
   },
+];
+
+/** Acima dos três planos, sem limites de tabela: combinado com o time pelo modal de contato. */
+export const ENTERPRISE_PLAN = {
+  id: 'enterprise',
+  name: 'Enterprise',
+  kicker: 'Para operações grandes',
+  price: 'Sob medida',
+  priceNote: 'a partir de R$ 1.497/mês',
+  tagline: 'Para redes, franquias e operações com mais de 50 clientes.',
+  lines: [
+    'Tudo do Agency Pro',
+    'Subcontas, usuários e contatos combinados em contrato',
+    'Implantação e treinamento feitos pelo time do graao',
+  ],
+  cta: 'Fale com a gente',
+  contactNote: 'Plano Enterprise: rede, franquia ou mais de 50 clientes',
+};
+
+/** Preço do que passar da cota do mês, na carteira da agência: R$ por mil (e-mails, mensagens, ações, contatos), por busca e por GB. */
+export const OVERAGE_PRICES = { emails: 6, whatsapp: 10, actions: 2, contacts: 15, searches: 0.4, storageGb: 0.5 };
+/** No teste de 15 dias vale a estrutura do plano e esta fração de cada cota do mês, sem excedente. */
+export const TRIAL_QUOTA_SHARE = 0.2;
+
+/** Botão "Começar 15 dias grátis": o login guarda o plano até a tela de plano, depois do Google e do celular. */
+export const signupHref = (id: AgencyPlanId) => `/login?plano=${id}`;
+
+/** 10 → "10"; 7500 → "7,5 mil"; 75000 → "75 mil". */
+export const formatCount = (value: number) => (value >= 1000 ? `${String(value / 1000).replace('.', ',')} mil` : String(value));
+
+const brl = (value: number) => `R$ ${Number.isInteger(value) ? value : value.toFixed(2).replace('.', ',')}`;
+
+/** O tamanho da operação que cada cartão mostra: subcontas, usuários e contatos. */
+export const planStats = (plan: AgencyPlan) => [
+  { value: formatCount(plan.limits.subaccounts), label: 'subcontas' },
+  { value: formatCount(plan.limits.users), label: 'usuários' },
+  { value: formatCount(plan.limits.contacts), label: 'contatos' },
 ];
 
 /** O que vem em todos os planos e nenhuma das ferramentas comparadas oferece em português. */
@@ -596,26 +649,51 @@ export const COMMUNITY_PERKS = [
   },
 ];
 
-/** Linhas da tabela "o que muda de um plano para o outro". */
-export const PLAN_MATRIX: { label: string; values: [string, string, string] }[] = [
-  { label: 'Subcontas de clientes', values: ['Até 3', 'Ilimitadas', 'Ilimitadas'] },
-  { label: 'CRM, WhatsApp, agenda, sites, automações, IA e cobrança', values: ['sim', 'sim', 'sim'] },
-  { label: 'Sua marca e o seu domínio', values: ['sim', 'sim', 'sim'] },
-  { label: 'Contatos e usuários', values: ['Sem limite', 'Sem limite', 'Sem limite'] },
-  { label: 'API e servidor MCP', values: ['sim', 'sim', 'sim'] },
-  { label: 'Comunidade, call diária e Academy', values: ['sim', 'sim', 'sim'] },
-  { label: 'App desktop com a marca da agência', values: ['não', 'sim', 'sim'] },
-  { label: 'Repasse de consumo com margem', values: ['não', 'sim', 'sim'] },
-  { label: 'Modo SaaS: planos e cobrança dos clientes', values: ['não', 'não', 'sim'] },
-  { label: 'Criar subcontas pela API e pelo MCP', values: ['não', 'não', 'sim'] },
+type PlanValues = [string, string, string];
+const byPlan = (value: (plan: AgencyPlan) => string) => AGENCY_PLANS.map(value) as PlanValues;
+const includedIn = (has: (plan: AgencyPlan) => boolean) => byPlan((plan) => (has(plan) ? 'sim' : 'não'));
+
+/** Tabela "o que muda de um plano para o outro": uma linha por limite e por recurso. */
+export const PLAN_MATRIX: { title: string; rows: { label: string; values: PlanValues }[] }[] = [
+  {
+    title: 'Tamanho da operação',
+    rows: [
+      { label: 'Subcontas ativas', values: byPlan((plan) => formatCount(plan.limits.subaccounts)) },
+      { label: 'Usuários com login', values: byPlan((plan) => formatCount(plan.limits.users)) },
+      { label: 'Contatos, somando as subcontas', values: byPlan((plan) => formatCount(plan.limits.contacts)) },
+      { label: 'Chamadas de API e MCP', values: byPlan((plan) => `${plan.limits.apiPerMinute} por minuto`) },
+    ],
+  },
+  {
+    title: 'Por mês, somando as subcontas',
+    rows: [
+      { label: 'E-mails enviados', values: byPlan((plan) => formatCount(plan.monthly.emails)) },
+      { label: 'Mensagens enviadas pelo WhatsApp', values: byPlan((plan) => formatCount(plan.monthly.whatsapp)) },
+      { label: 'Ações automáticas: passos de automação e respostas da IA', values: byPlan((plan) => formatCount(plan.monthly.actions)) },
+      { label: 'Buscas de prospecção', values: byPlan((plan) => formatCount(plan.monthly.searches)) },
+      { label: 'Armazenamento', values: byPlan((plan) => `${plan.monthly.storageGb} GB`) },
+    ],
+  },
+  {
+    title: 'Recursos',
+    rows: [
+      { label: 'CRM, WhatsApp, agenda, sites, automações, IA e cobrança', values: includedIn(() => true) },
+      { label: 'Sua marca e o seu domínio', values: includedIn(() => true) },
+      { label: 'Comunidade, call diária e Academy', values: includedIn(() => true) },
+      { label: 'Apps desktop e celular com a sua marca', values: includedIn((plan) => plan.features.apps) },
+      { label: 'Repasse de consumo com margem', values: includedIn((plan) => plan.features.rebilling) },
+      { label: 'Modo SaaS: planos e cobrança dos clientes', values: includedIn((plan) => plan.features.saas) },
+      { label: 'Criar subcontas pela API e pelo MCP', values: includedIn((plan) => plan.features.apiCreate) },
+    ],
+  },
 ];
 
 /**
- * Comparativo com as ferramentas que as agências costumam juntar. Preços públicos consultados em
- * 01/12/2026 nos sites oficiais, no plano mensal. Conversão: US$ 1 = R$ 5,30 e € 1 = R$ 6,15, mais
+ * Comparativo com as ferramentas que as agências costumam juntar. Preços públicos conferidos de novo em
+ * 09/12/2026 nos sites oficiais, no plano mensal. Conversão: US$ 1 = R$ 5,30 e € 1 = R$ 6,15, mais
  * IOF de 3,5% da compra internacional no cartão. Revisar a cada trimestre (COMPARISON_DATE).
  */
-export const COMPARISON_DATE = '01/12/2026';
+export const COMPARISON_DATE = '09/12/2026';
 
 export type Support = 'sim' | 'parcial' | 'não';
 
@@ -648,7 +726,7 @@ export const COMPARED_TOOLS: ComparedTool[] = [
     name: 'GHL',
     what: 'CRM e marketing white label para agências',
     entryPrice: '≈ R$ 532',
-    entryNote: 'US$ 97, ou US$ 297 para subcontas ilimitadas (≈ R$ 1.629)',
+    entryNote: 'US$ 97 com 3 subcontas, ou US$ 297 no plano Unlimited (≈ R$ 1.629)',
     billedBy: 'Por agência, em dólar, mais adicionais por subconta',
     curve: 'Alta',
     curveNote: 'Muito completo, com material e suporte em inglês',
@@ -708,7 +786,7 @@ export const CAPABILITY_ROWS: { label: string; values: Support[]; note?: string 
   {
     label: 'Agentes de IA com base de conhecimento',
     values: ['sim', 'sim', 'parcial', 'sim', 'sim', 'não'],
-    note: 'No GHL, o AI Employee ilimitado custa US$ 97 por subconta. No graao, a IA usa a chave da OpenAI da agência, sem taxa nossa.',
+    note: 'No GHL, o AI Employee custa de US$ 50 a US$ 97 por subconta. No graao, a IA usa a chave da OpenAI da agência, sem taxa nossa.',
   },
   { label: 'Sites, funis e formulários', values: ['sim', 'sim', 'parcial', 'não', 'não', 'não'] },
   { label: 'Agenda e página de agendamento', values: ['sim', 'sim', 'não', 'não', 'não', 'não'] },
@@ -734,7 +812,7 @@ export const COST_SCENARIO = {
       value: 2178,
     },
     {
-      label: 'graao Unlimited',
+      label: 'graao Growth',
       detail: 'Tudo isso e mais sites, cobrança e cursos, com a sua marca',
       value: 297,
       isGraao: true,
@@ -747,6 +825,13 @@ export interface FAQItem {
   question: string;
   answer: string;
 }
+
+/** "3, 15 ou 50": o mesmo número nos três planos, para as respostas do FAQ. */
+const acrossPlans = (value: (plan: AgencyPlan) => string) => {
+  const values = AGENCY_PLANS.map(value);
+  return `${values.slice(0, -1).join(', ')} ou ${values[values.length - 1]}`;
+};
+const largestPlan = AGENCY_PLANS[AGENCY_PLANS.length - 1];
 
 export const FAQ_ITEMS: FAQItem[] = [
   {
@@ -799,9 +884,15 @@ export const FAQ_ITEMS: FAQItem[] = [
   },
   {
     id: 'custos-adicionais',
-    question: 'Existem custos adicionais?',
+    question: 'Tem custo além da mensalidade?',
     answer:
-      'A mensalidade cobre a plataforma inteira. A IA usa a chave da OpenAI da própria agência, então você paga o consumo direto à OpenAI, sem taxa do graao. WhatsApp por QR Code não tem custo por mensagem. Envios de e-mail em volume são cobrados pelo uso, e nos planos Unlimited e Agency Pro você repassa esses custos aos clientes com a sua margem.',
+      `Só o que passar da cota do mês. Cada plano inclui, somando as subcontas, uma cota de e-mails, mensagens de WhatsApp, ações automáticas, buscas de prospecção e armazenamento, que está na tabela dos planos. O que passar sai da carteira da agência: ${brl(OVERAGE_PRICES.emails)} por mil e-mails, ${brl(OVERAGE_PRICES.whatsapp)} por mil mensagens, ${brl(OVERAGE_PRICES.actions)} por mil ações automáticas, ${brl(OVERAGE_PRICES.searches)} por busca, ${brl(OVERAGE_PRICES.storageGb)} por GB guardado e ${brl(OVERAGE_PRICES.contacts)} por mil contatos acima do limite, por mês. A IA usa a chave da OpenAI da própria agência, então você paga o consumo direto à OpenAI, sem taxa do graao. A partir do Growth, você repassa esses custos aos clientes com a sua margem.`,
+  },
+  {
+    id: 'limite',
+    question: 'O que acontece quando chego no limite?',
+    answer:
+      'Nada é desligado nem apagado. Quando a agência chega no limite de subcontas, usuários ou contatos do plano, o graao não deixa criar, convidar ou importar além dele e mostra o botão para mudar de plano. Tudo o que já existe continua funcionando: os sites, formulários, conversas e automações dos seus clientes seguem normalmente, e o contato que chega sozinho, por formulário, WhatsApp ou chat, sempre entra.',
   },
   {
     id: 'como-funciona-ia',
@@ -813,7 +904,7 @@ export const FAQ_ITEMS: FAQItem[] = [
     id: 'whatsapp',
     question: 'Como funciona a integração com WhatsApp?',
     answer:
-      'Cada subconta conecta o próprio número lendo um QR Code, sem aprovação da Meta e sem taxa por mensagem cobrada pelo graao. As conversas do WhatsApp caem na caixa unificada junto com Instagram, Facebook, e-mail e chat do site, e os agentes de IA podem responder sozinhos.',
+      'Cada subconta conecta o próprio número lendo um QR Code, sem aprovação da Meta e sem a tarifa por conversa da API oficial. As conversas do WhatsApp caem na caixa unificada junto com Instagram, Facebook, e-mail e chat do site, e os agentes de IA podem responder sozinhos. As mensagens enviadas entram na cota do mês do seu plano.',
   },
   {
     id: 'migrar',
@@ -831,7 +922,7 @@ export const FAQ_ITEMS: FAQItem[] = [
     id: 'teste',
     question: 'Como funciona o teste grátis?',
     answer:
-      'São 15 dias com o plano que você escolher, com todas as ferramentas dele liberadas. Você entra com a conta Google, confirma o celular pelo WhatsApp e já cria as primeiras subcontas. Cancele antes do 15º dia e não paga nada.',
+      `São 15 dias com o plano que você escolher, com todas as ferramentas dele liberadas. Você entra com a conta Google, confirma o celular pelo WhatsApp e cadastra o cartão: a primeira cobrança só sai no 15º dia. No teste valem os limites do plano e ${Math.round(TRIAL_QUOTA_SHARE * 100)}% da cota do mês, sem excedente. Cancele antes do 15º dia e não paga nada.`,
   },
   {
     id: 'comunidade',
@@ -855,6 +946,6 @@ export const FAQ_ITEMS: FAQItem[] = [
     id: 'recursos-por-plano',
     question: 'Quais recursos estão disponíveis em cada plano?',
     answer:
-      'Todas as ferramentas da subconta estão em todos os planos: CRM, caixa unificada, agenda, sites e funis, automações, agentes de IA, cobrança, cursos e Produção. O que muda é o número de subcontas (até 3 no Starter, ilimitadas no Unlimited e no Agency Pro), o app desktop com a sua marca e o repasse com margem (a partir do Unlimited) e o modo SaaS para vender planos aos clientes (Agency Pro).',
+      `Todas as ferramentas da subconta estão em todos os planos: CRM, caixa unificada, agenda, sites e funis, automações, agentes de IA, cobrança, cursos e Produção. O que muda é o tamanho da operação (${acrossPlans((plan) => formatCount(plan.limits.subaccounts))} subcontas; ${acrossPlans((plan) => formatCount(plan.limits.users))} usuários; ${acrossPlans((plan) => formatCount(plan.limits.contacts))} contatos), os apps desktop e de celular com a sua marca e o repasse com margem (a partir do Growth) e o modo SaaS para vender planos aos clientes (Agency Pro). Com mais de ${largestPlan.limits.subaccounts} clientes, o Enterprise é sob medida.`,
   },
 ];

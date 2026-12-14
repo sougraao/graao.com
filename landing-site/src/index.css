@@ -179,10 +179,21 @@
 }
 
 /* Specular Pricing Cards (inspired by c3-card treatment, tuned to graao tokens) */
+/* Três planos e o Enterprise: 2 por linha no notebook, os 4 lado a lado a partir de 1280px. */
 .graao-pricing-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 24px;
+}
+
+@media (min-width: 1280px) {
+  .graao-pricing-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 20px;
+  }
+  .graao-pricing-card {
+    padding: 32px 24px;
+  }
 }
 
 .graao-pricing-card {
