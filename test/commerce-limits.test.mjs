@@ -1,5 +1,5 @@
 // Segurança (auditoria P1, 27/11/2026): o checkout da loja, o link de pagamento e o cálculo do carrinho (/quote) não
-// tinham limite. Um script prendia o estoque, gastava os usos de um cupom, enchia o CRM, criava cobranças na AbacatePay
+// tinham limite. Um script prendia o estoque, gastava os usos de um cupom, enchia o CRM, criava cobranças no Asaas
 // e testava códigos de cupom em massa. E cancelar um pedido devolvia o estoque, mas não o uso do cupom.
 import test from 'node:test';
 import assert from 'node:assert/strict';

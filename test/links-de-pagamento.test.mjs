@@ -1,4 +1,4 @@
-// Links de pagamento: página pública, compra que abre a fatura e cobrança pela AbacatePay, transação com
+// Links de pagamento: página pública, compra que abre a fatura e cobrança pelo Asaas, transação com
 // origem "Link de pagamento" quando a fatura é paga. Antes o link era só um registro, sem página nem checkout.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -60,14 +60,14 @@ test('The page shows the product, the price and posts to the link API', () => {
   assert.match(html, /noindex/);
 });
 
-test('The API opens the invoice and answers with the AbacatePay charge; without the gateway it says so', async () => {
+test('The API opens the invoice and answers with the Asaas charge; without the gateway it says so', async () => {
   const { s, link } = shop();
   const charged = [];
   const deps = connected => ({
     workspaceSegment, ready: Promise.resolve(), error, store: { load: async () => s }, publicAccountPolicy: async () => true,
     payload: async () => ({ name: 'Caio', email: 'caio@exemplo.com' }), publicBase: () => 'https://app.exemplo.com',
     change: async (workspace, command) => ({ id: execute(s, command) }),
-    abacate: { connected: async () => connected, chargeInvoice: async (agency, workspace, invoiceId, origin, urls) => { charged.push({ invoiceId, urls }); return { url: 'https://pay.exemplo/abc' }; } }
+    asaas: { connected: async () => connected, chargeInvoice: async (agency, workspace, invoiceId, origin, urls) => { charged.push({ invoiceId, urls }); return { url: 'https://pay.exemplo/abc' }; } }
   });
   const call = (route, method = 'POST') => route({ req: {}, res: {}, p: `/api/pagar/demo/${link}`, method, url: new URL(`http://x/api/pagar/demo/${link}`), json: body => body });
   assert.deepEqual(await call(createPaymentLinkRoutes(deps(true))), { payUrl: 'https://pay.exemplo/abc' });

@@ -535,9 +535,10 @@ const brandMarks = {
     highlight: '#10a37f',
     body: `<path fill="currentColor" d="M20.23 9.88a4.96 4.96 0 0 0-.43-4.08 5.02 5.02 0 0 0-5.4-2.4A5.02 5.02 0 0 0 5.83 5.2a4.96 4.96 0 0 0-3.32 2.41 5.02 5.02 0 0 0 .62 5.89 4.96 4.96 0 0 0 .43 4.08 5.02 5.02 0 0 0 5.4 2.4 4.96 4.96 0 0 0 3.74 1.66 5.02 5.02 0 0 0 4.8-3.48 4.96 4.96 0 0 0 3.33-2.41 5.02 5.02 0 0 0-.6-5.87Zm-7.53 10.45a3.73 3.73 0 0 1-2.4-.87l.12-.07 3.98-2.3a.65.65 0 0 0 .33-.56v-5.62l1.68.97a.06.06 0 0 1 .03.05v4.65a3.74 3.74 0 0 1-3.74 3.75Zm-8.04-3.43a3.72 3.72 0 0 1-.45-2.51l.12.07 3.98 2.3a.65.65 0 0 0 .65 0l4.86-2.81v1.94a.06.06 0 0 1-.02.05l-4.03 2.33a3.74 3.74 0 0 1-5.11-1.37Zm-1.05-8.68a3.73 3.73 0 0 1 1.95-1.64v4.73a.65.65 0 0 0 .32.56l4.86 2.81-1.68.97a.06.06 0 0 1-.06 0L4.98 13.3a3.74 3.74 0 0 1-1.37-5.08Zm13.84 3.22-4.86-2.81 1.68-.97a.06.06 0 0 1 .06 0l4.02 2.32a3.74 3.74 0 0 1-.58 6.75v-4.73a.65.65 0 0 0-.32-.56Zm1.67-2.52-.12-.07-3.98-2.3a.65.65 0 0 0-.65 0L9.51 9.36V7.42a.06.06 0 0 1 .03-.05l4.02-2.32a3.74 3.74 0 0 1 5.56 3.87Zm-10.52 3.46-1.68-.97a.06.06 0 0 1-.03-.05V6.71a3.74 3.74 0 0 1 6.13-2.88l-.12.07-3.98 2.3a.65.65 0 0 0-.32.56v5.62Zm.91-1.97 2.16-1.25 2.17 1.25v2.5l-2.17 1.25-2.16-1.25v-2.5Z"/>`
   },
-  abacatepay: {
-    highlight: '#7cb342',
-    body: `<path fill="currentColor" opacity=".55" d="M12 2.4c-2.5 0-4.1 2.4-4.7 5.2-.3 1.4-1.2 2.5-2 3.8A7.3 7.3 0 0 0 12 21.6a7.3 7.3 0 0 0 6.7-10.2c-.8-1.3-1.7-2.4-2-3.8-.6-2.8-2.2-5.2-4.7-5.2Z"/><circle cx="12" cy="14.7" r="3.3" fill="currentColor"/>`
+  asaas: {
+    highlight: '#2f5bff',
+    // Marca simples (um "a" num círculo), sem copiar o logotipo do Asaas.
+    body: `<circle cx="12" cy="12" r="10" fill="currentColor" opacity=".22"/><circle cx="11.3" cy="12.6" r="3.6" fill="none" stroke="currentColor" stroke-width="2.3"/><path d="M15.2 8.6v7.9" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"/>`
   },
   meta: {
     highlight: '#0081fb',
@@ -566,7 +567,7 @@ const brandAliases = {
   'Google Agenda': 'google-calendar',
   'Entrega de e-mail': 'email',
   'Provedor de e-mail': 'email',
-  'AbacatePay': 'abacatepay',
+  'Asaas': 'asaas',
   'WhatsApp': 'whatsapp',
   'OpenAI': 'openai'
 };

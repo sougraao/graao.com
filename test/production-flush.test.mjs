@@ -6,7 +6,7 @@ import { createSqliteStore } from '../storage.mjs';
 import { presetFlows, stepDeadlines } from '../ui/production-data.js';
 import { enqueueDemand } from '../production-model.mjs';
 import { createProductionFlush, indexRow, watchProduction } from '../production-flush.mjs';
-import { startBilling } from './helpers/abacate.mjs';
+import { startBilling } from './helpers/asaas.mjs';
 
 // Spec 7.2: a fila productionOutbox vai para a tabela go_production_index, lendo a demanda como está na hora do envio.
 const due = '2027-12-15T13:00:00.000Z';

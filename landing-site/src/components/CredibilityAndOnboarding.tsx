@@ -34,7 +34,7 @@ const TRANSPARENCY_PILLARS = [
     label: 'Documentação e APIs',
     title: 'Central de ajuda pública em doc.graao.com',
     summary:
-      'Guias objetivos em português para configurar white label, criar subcontas, conectar WhatsApp, AbacatePay e integrar Claude ou ChatGPT via Servidor MCP.',
+      'Guias objetivos em português para configurar white label, criar subcontas, conectar WhatsApp, Asaas e integrar Claude ou ChatGPT via Servidor MCP.',
     points: [
       'Documentação pública em português',
       'Servidor MCP para conectar IAs ao graao',
@@ -235,7 +235,7 @@ export function CredibilityAndOnboarding() {
                   )}
                   {activeStepIdx === 2 && (
                     <div className="p-4 rounded-2xl bg-white border border-[#171717]/10 text-xs text-[#5C5C5C]">
-                      Abertura da subconta do cliente → Conexão de WhatsApp e AbacatePay → Entrega com a marca da sua agência.
+                      Abertura da subconta do cliente → Conexão de WhatsApp e Asaas → Entrega com a marca da sua agência.
                     </div>
                   )}
                 </div>

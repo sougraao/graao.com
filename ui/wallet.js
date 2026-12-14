@@ -2,7 +2,7 @@
 // the prices it pays, a recharge by Pix or card paid to the agency, and the statement.
 import { icon } from './icons.js';
 import { h, pageShell } from './screens.js';
-import { walletProducts } from './agency-data.js';
+import { linkAlive, walletProducts } from './agency-data.js';
 import { localDay } from './invoice-data.js';
 
 const brl = n => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(n || 0);
@@ -29,12 +29,12 @@ export function walletScreen(c, tabs) {
   const month = localDay(Date.now(), c.s.profile?.timezone).slice(0, 7); // o calendário do `day` de cada linha de consumo
   const spent = (w.entries || []).filter(e => e.kind === 'usage' && e.day?.startsWith(month)).reduce((t, e) => t + e.amount, 0);
   const low = w.balance < (w.lowAt ?? 20);
-  const pending = (w.topups || []).filter(t => t.status === 'PENDING').slice(0, 3);
+  const pending = (w.topups || []).filter(t => t.status === 'PENDING' && linkAlive(t)).slice(0, 3);
   return shell(`
     ${w.balance <= 0 && products.includes('ai') ? `<p class="surface padded wl-alert" role="alert">${icon('alert', 16)} Os créditos acabaram: os recursos de IA estão pausados até a recarga. E-mails e WhatsApp continuam e o saldo fica negativo.</p>` : ''}
     <div class="metrics">${metric('Saldo', `<span class="${w.balance < 0 ? 'wl-out' : ''}">${brl(w.balance)}</span>`, low ? 'Saldo baixo' : 'Disponível')}${metric('Gasto neste mês', brl(spent))}${metric('Produtos na carteira', products.length, products.map(label).map(x => x.split(' (')[0]).join(', '))}</div>
     <div class="stack">
-      <form class="surface settings-form set-form" data-wl-form="topup"><section class="set-section"><header class="set-head"><h2>Recarregar</h2><p class="dim">Pague por Pix ou cartão. O crédito entra assim que o pagamento é confirmado.</p></header><div class="set-body">
+      <form class="surface settings-form set-form" data-wl-form="topup"><section class="set-section"><header class="set-head"><h2>Recarregar</h2><p class="dim">Pague por Pix ou cartão. O link vale 24 horas e o crédito entra assim que o pagamento é confirmado.</p></header><div class="set-body">
         <div class="wl-amounts" role="group" aria-label="Valores sugeridos">${[50, 100, 200, 500].map(v => `<button type="button" class="secondary" data-wl="amount" data-value="${v}">${brl(v)}</button>`).join('')}</div>
         <label>Valor (R$)<input name="amount" type="number" min="10" max="5000" step="1" required value="100"></label>
         ${pending.length ? `<p class="dim">Pagamentos em aberto: ${pending.map(t => `<a href="${h(t.url)}" target="_blank" rel="noopener">${brl(t.amount)} · ${h(when(t.createdAt))}</a>`).join(' · ')}</p>` : ''}</div></section><footer class="set-foot"><p class="form-status" role="alert"></p><button class="primary"${busy.topup ? ' disabled' : ''}>${icon('pay', 15)} ${busy.topup ? 'Gerando pagamento…' : 'Pagar com Pix ou cartão'}</button></footer></form>
@@ -61,7 +61,7 @@ export function installWallet({ c, api, url, flash, render }) {
       const result = await api(url('/api/wallet/topup'), { amount: Number(new FormData(form).get('amount')) });
       const fresh = await api(url('/api/state')); c.s = fresh.state;
       if (tab) tab.location.href = result.url; else location.href = result.url;
-      flash('Pagamento gerado. Conclua no AbacatePay; o crédito entra quando for confirmado.');
+      flash('Pagamento gerado. Conclua no Asaas; o crédito entra quando for confirmado.');
     } catch (error) {
       tab?.close();
       flash(error.message, true);

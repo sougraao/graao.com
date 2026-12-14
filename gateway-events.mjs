@@ -1,14 +1,14 @@
 // What the payment gateway's events change in a sub-account: the settlement, refund and dispute of a charge, with the
-// ledger fact in the same write. Pure functions over the workspace state; abacatepay.mjs verifies and routes the events.
+// ledger fact in the same write. Pure functions over the workspace state; asaas.mjs verifies and routes the events.
 import { execute } from './model.mjs';
 import { cents, gatewayOf, postFact, refundKey, transactionFact } from './ledger-model.mjs';
 
 const stamp = () => new Date().toISOString();
-const provider = 'abacatepay';
+const provider = 'asaas';
 
 /** The sub-account's invoice behind a charge. The metadata is only trusted when it names this very sub-account. */
 export function chargedInvoice(state, { checkoutId, metadata }, workspace) {
-  const byCharge = checkoutId && state.invoices.find(item => item.payment?.checkoutId === checkoutId);
+  const byCharge = checkoutId && (state.invoices.find(item => item.payment?.checkoutId === checkoutId) || state.invoices.find(item => item.payment?.replaced?.includes(checkoutId)));
   if (byCharge) return byCharge;
   return metadata?.workspace === workspace && metadata.invoiceId ? state.invoices.find(item => item.id === metadata.invoiceId) || null : null;
 }
@@ -16,13 +16,6 @@ const orphanSource = metadata => metadata?.invoiceId ? { type: 'invoice', id: St
 // Money with no record behind it only counts when it is a charge of this sub-account's: an agency that uses the same
 // gateway account for its plans and recharges also names the sub-account in the metadata.
 const ours = (charge, workspace) => charge.metadata?.workspace === workspace && Boolean(charge.metadata.invoiceId || charge.metadata.documentId);
-
-/** Which of a subscription's payments (oldest first) an event speaks of: the latest one when it happened. Without the moment, the last one, unless an earlier one was already returned and it could be that event again. */
-export function paymentOf(list, moment, { at, returned }) {
-  const time = Date.parse(moment || '');
-  if (Number.isNaN(time)) return list.some(returned) && !returned(list.at(-1)) ? null : list.at(-1) || null;
-  return list.findLast(item => Date.parse(at(item)) <= time) || list[0] || null;
-}
 
 // The invoice of a deleted contact, still in the trash: paid there, it comes back paid when the contact is restored.
 const trashedInvoice = (state, { checkoutId, metadata }) => (state.contactTrash || []).flatMap(entry => entry.related?.invoices || [])
@@ -49,7 +42,9 @@ export function settleCharge(state, charge, workspace) {
   if (['REFUNDED', 'DISPUTED'].includes(invoice.payment?.status) && invoice.payment.checkoutId === checkoutId) return null;
   // A re-delivery that does not say the amount: what was already received stands.
   if (paidCents === null && invoice.payment?.checkoutId === checkoutId && invoice.payment.receivedCents > 0) return invoice.status === 'Paid' ? invoice : null;
-  invoice.payment = { ...(invoice.payment || {}), provider, checkoutId: checkoutId || invoice.payment?.checkoutId || '', status: enough ? 'PAID' : 'MISMATCH', paidAt: invoice.payment?.paidAt || at, method,
+  // Paid in a link that had been replaced: the other one stays known, for the money that may still come by it.
+  const links = [...(invoice.payment?.replaced || []), invoice.payment?.checkoutId].filter(id => id && id !== checkoutId);
+  invoice.payment = { ...(invoice.payment || {}), ...(links.length && { replaced: links }), provider, checkoutId: checkoutId || invoice.payment?.checkoutId || '', status: enough ? 'PAID' : 'MISMATCH', paidAt: invoice.payment?.paidAt || at, method,
     receiptUrl: receiptUrl || '', receivedCents: paidCents ?? 0, received: (paidCents ?? 0) / 100, feeCents: feeCents ?? null, devMode: Boolean(devMode || invoice.payment?.devMode) };
   if (!enough) {
     if (invoice.status === 'Paid') invoice.payment.status = 'PAID';
@@ -82,13 +77,11 @@ export function settleOrphanInstalment(state, { metadata, paymentId, paidCents, 
 }
 
 // The transactions a charge settled: those of its invoice, even a deleted one, or the payment of that subscription.
-function chargedTransactions(state, invoice, { checkoutId, metadata, updatedAt }, workspace) {
+function chargedTransactions(state, invoice, { checkoutId, paymentId }) {
   const all = state.transactions || [];
   if (invoice) return all.filter(row => row.invoiceId === invoice.id);
-  const list = all.filter(row => checkoutId && row.gateway?.checkoutId === checkoutId).sort((a, b) => Date.parse(a.created) - Date.parse(b.created));
-  if (list.length) return [paymentOf(list, updatedAt, { at: row => row.created, returned: row => row.status === 'Refunded' })].filter(Boolean);
-  // Paid before the ledger, when the transaction did not keep its charge.
-  return metadata?.workspace === workspace && metadata.invoiceId ? all.filter(row => row.invoiceId === metadata.invoiceId && !row.gateway && row.method !== 'Manual') : [];
+  // A transaction without its payment is the one of a deleted invoice: there, the checkout says which.
+  return all.filter(row => row.gateway && (row.gateway.paymentId ? row.gateway.paymentId === paymentId : Boolean(checkoutId) && row.gateway.checkoutId === checkoutId));
 }
 // Was money booked without a transaction? A paid invoice or instalment always has one, unless it was deleted (and left the ledger with it).
 const bookedAlone = (state, invoice, metadata) => invoice
@@ -101,8 +94,10 @@ function moveTransaction(state, tx, status, options) {
   transactionFact(state, prior, tx, options);
 }
 
-function reversed(state, charge, workspace, kind) {
-  const invoice = chargedInvoice(state, charge, workspace), txs = chargedTransactions(state, invoice, charge, workspace), at = stamp(), alone = !txs.length && bookedAlone(state, invoice, charge.metadata);
+/** The money went back. Asaas says the same when a dispute is lost: what was being disputed was lost in it. */
+export function refundCharge(state, charge, workspace) {
+  const invoice = chargedInvoice(state, charge, workspace), txs = chargedTransactions(state, invoice, charge), at = stamp();
+  const kind = invoice?.payment?.status === 'DISPUTED' || txs.some(row => row.status === 'Disputed') ? 'dispute_lost' : 'refund', alone = !txs.length && bookedAlone(state, invoice, charge.metadata);
   if (invoice) invoice.payment = { ...invoice.payment, status: 'REFUNDED', refundedAt: invoice.payment?.refundedAt || at };
   for (const tx of txs) moveTransaction(state, tx, 'Refunded', { refundKind: kind });
   if (invoice && alone && invoice.payment.receivedCents > 0 && !invoice.payment.devMode) {
@@ -110,18 +105,16 @@ function reversed(state, charge, workspace, kind) {
       source: { type: 'invoice', id: invoice.id }, contactId: invoice.contactId, at });
   }
   if (!invoice && alone && ours(charge, workspace) && charge.checkoutId && charge.paidCents > 0 && !charge.devMode) {
-    // A subscription has many payments in one checkout: the moment tells its refunds apart.
-    postFact(state, { layer: 'account', kind, key: `refund:${provider}:${charge.checkoutId}${charge.metadata.documentId && charge.updatedAt ? `:${charge.updatedAt}` : ''}`, amountCents: -charge.paidCents, method: charge.method, provider, ref: charge.checkoutId, source: orphanSource(charge.metadata), at });
+    // A subscription has many payments in one checkout: each one was booked by its own id (settleOrphanInstalment).
+    const ref = charge.metadata.documentId ? charge.paymentId : charge.checkoutId;
+    postFact(state, { layer: 'account', kind, key: `refund:${provider}:${ref}`, amountCents: -charge.paidCents, method: charge.method, provider, ref, source: orphanSource(charge.metadata), at });
   }
   return Boolean(invoice || txs.length);
 }
 
-export const refundCharge = (state, charge, workspace) => reversed(state, charge, workspace, 'refund');
-
-/** checkout.disputed carries the outcome in the charge's status: UNDER_DISPUTE (opened), PAID (won) or REFUNDED (lost). */
+/** checkout.disputed carries the outcome in the charge's status: UNDER_DISPUTE (opened) or PAID (won). Lost is a refund. */
 export function disputeCharge(state, charge, workspace) {
-  if (charge.status === 'REFUNDED' || charge.lost) return reversed(state, charge, workspace, 'dispute_lost');
-  const invoice = chargedInvoice(state, charge, workspace), txs = chargedTransactions(state, invoice, charge, workspace), opened = charge.status === 'UNDER_DISPUTE';
+  const invoice = chargedInvoice(state, charge, workspace), txs = chargedTransactions(state, invoice, charge), opened = charge.status === 'UNDER_DISPUTE';
   if ((!invoice && !txs.length) || (!opened && charge.status !== 'PAID')) return false;
   const payment = invoice?.payment || gatewayOf(state, txs[0] || {}), at = stamp();
   if (payment?.status === 'REFUNDED') return true;

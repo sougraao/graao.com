@@ -2,13 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { blank, execute } from '../model.mjs';
 import { makeServer } from '../server.mjs';
-import { signBody } from '../abacatepay.mjs';
+import { deliverTo, fakeAsaas, KEY_SHOP } from './helpers/asaas.mjs';
 import { tokenHash } from '../document-model.mjs';
 import { paymentParts, validPayment } from '../ui/document-data.js';
 import { saveFiscal } from './helpers/fiscal.mjs';
 
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
-const KEY = 'abc_dev_shopkey_0000bbbb';
 const save = (s, key, data, id) => execute(s, { type: 'save', key, id, data });
 const act = (s, type, id, data = {}) => execute(s, { type, id, data }, { workspace: 'demo' });
 
@@ -69,7 +68,7 @@ test('Installments: one invoice per part with its due date; the document is paid
   assert.ok(s.contacts[0].tags.includes('cliente-pagou'));
 });
 
-test('Monthly subscription: pending until AbacatePay confirms, then active with one transaction per month', () => {
+test('Monthly subscription: pending until Asaas confirms, then active with one transaction per month', () => {
   const { s, doc, token, invoices } = signedDocument({ mode: 'recurring', timing: 'on_sign' });
   assert.equal(invoices().length, 0);
   assert.deepEqual(doc().payment.subscription.status, 'pending');
@@ -88,26 +87,10 @@ test('Monthly subscription: pending until AbacatePay confirms, then active with 
   assert.equal(act(s, 'document-subscription', '', { event: 'subscription.completed', checkoutId: 'outro' }), false, 'events of other subscriptions are ignored');
 });
 
-function fakeAbacate() {
-  const calls = [];
-  let seq = 0;
-  const ok = data => Response.json({ data, error: null, success: true });
-  return { calls, async request(url, init = {}) {
-    const u = new URL(url), body = init.body ? JSON.parse(init.body) : null;
-    calls.push({ path: u.pathname, body });
-    if (init.headers?.Authorization !== `Bearer ${KEY}`) return Response.json({ data: null, error: 'Invalid key', success: false }, { status: 401 });
-    if (u.pathname === '/v2/stores/get') return ok({ id: 'store_1', name: 'Loja', balance: 0 });
-    if (u.pathname === '/v2/products/create') return ok({ id: `prod_${++seq}`, ...body });
-    if (u.pathname === '/v2/checkouts/create') { const id = `bill_${++seq}`; return ok({ id, url: `https://app.abacatepay.com/pay/${id}`, status: 'PENDING', devMode: true }); }
-    if (u.pathname === '/v2/subscriptions/create') { const id = `subs_${++seq}`; return ok({ id, url: `https://app.abacatepay.com/pay/${id}`, status: 'PENDING', devMode: true }); }
-    return Response.json({ data: null, error: 'Not found', success: false }, { status: 404 });
-  } };
-}
-
-test('Public page pays through AbacatePay and the webhook settles the document', async t => {
-  const gateway = fakeAbacate();
+test('Public page pays through Asaas and the webhook settles the document', async t => {
+  const gateway = fakeAsaas();
   const { server, host } = makeServer({ allowLocalAccess: true, auth: null, dbPath: ':memory:', port: 0, socialScheduler: false,
-    openAISecret: 'abacate-test-seal-secret-32-chars!!', abacatePayRequest: gateway.request });
+    openAISecret: 'asaas-test-seal-secret-32-chars!!', asaasRequest: gateway.request });
   await new Promise(resolve => server.listen(0, host, resolve));
   t.after(() => new Promise(resolve => server.close(resolve)));
   const base = `http://${host}:${server.address().port}`;
@@ -127,17 +110,17 @@ test('Public page pays through AbacatePay and the webhook settles the document',
   assert.equal((await send('/api/assinar/demo', { action: 'pay', token })).status, 409, 'no gateway connected yet');
 
   await send('/api/action?workspace=demo', saveFiscal);
-  const connected = (await send('/api/abacatepay/workspace/connect?workspace=demo', { apiKey: KEY })).body;
+  const connected = (await send('/api/asaas/workspace/connect?workspace=demo', { apiKey: KEY_SHOP })).body;
   const paying = await send('/api/assinar/demo', { action: 'pay', token });
   assert.equal(paying.status, 200);
-  assert.match(paying.body.url, /^https:\/\/app\.abacatepay\.com\/pay\/bill_/);
-  const checkout = gateway.calls.find(call => call.path === '/v2/checkouts/create').body;
-  assert.match(checkout.completionUrl, /\/assinar\/demo\?pagamento=ok$/);
+  assert.match(paying.body.url, /^https:\/\/asaas\.com\/checkoutSession\//);
+  const checkout = gateway.calls.find(call => call.path === '/checkouts').body;
+  assert.match(checkout.callback.successUrl, /\/assinar\/demo\?pagamento=ok$/);
   assert.doesNotMatch(JSON.stringify(checkout), new RegExp(token), 'the personal token never goes to the gateway');
 
   const invoice = (await send('/api/state?workspace=demo')).body.state.invoices.find(row => row.documentId === id);
-  const raw = JSON.stringify({ id: 'log_doc_1', event: 'checkout.completed', data: { checkout: { id: invoice.payment.checkoutId, frequency: 'ONE_TIME', status: 'PAID', paidAmount: Math.round(invoice.value * 100) }, payerInformation: { method: 'PIX' } } });
-  const hook = await fetch(`${connected.webhookUrl}?webhookSecret=${connected.webhookSecret}`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Webhook-Signature': signBody(raw) }, body: raw });
+  const paidNow = { id: 'log_doc_1', event: 'checkout.completed', data: { checkout: { id: invoice.payment.checkoutId, frequency: 'ONE_TIME', status: 'PAID', paidAmount: Math.round(invoice.value * 100) }, payerInformation: { method: 'PIX' } } };
+  const hook = await deliverTo(gateway, connected, paidNow);
   assert.equal(hook.status, 200);
   const doc = (await send('/api/state?workspace=demo')).body.state.documents.find(row => row.id === id);
   assert.equal(doc.payment.status, 'paid');

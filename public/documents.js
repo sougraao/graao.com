@@ -332,8 +332,8 @@ function paymentProps(c, d) {
     + schedule
     + `<h3 class="dc-subhead">Resumo</h3><ul class="dc-pay-summary">${parts.length ? parts.map(part => `<li><span>${part.recurring ? 'Todo mês' : part.of > 1 ? `Parcela ${part.index}` : 'Pagamento'}${part.dueDays ? ` · em ${part.dueDays} dias` : ' · ao assinar'}</span><b>${money(part.value)}</b></li>`).join('')
       : '<li>Inclua uma lista de produtos com valor.</li>'}</ul>`
-    + (pay.mode === 'recurring' ? '<p class="dim dc-note">A cobrança recorrente é mensal, pelo AbacatePay. Cancelar a assinatura não altera o documento.</p>' : '')
-    + (connected === false ? '<p class="dc-warn">Conecte o AbacatePay em Configurações → AbacatePay para receber online. Sem isso, as faturas ficam em Pagamentos para baixa manual.</p>' : '');
+    + (pay.mode === 'recurring' ? '<p class="dim dc-note">A cobrança recorrente é mensal, pelo Asaas. Cancelar a assinatura não altera o documento.</p>' : '')
+    + (connected === false ? '<p class="dc-warn">Conecte o Asaas em Configurações → Asaas para receber online. Sem isso, as faturas ficam em Pagamentos para baixa manual.</p>' : '');
 }
 
 function propsHtml(c) {

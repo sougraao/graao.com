@@ -12,7 +12,7 @@ import Requisitos from '../../../components/Requisitos.astro';
 
 O livro registra cada pagamento, devolução e contestação uma única vez. Nenhum lançamento é editado ou apagado: uma correção aparece como outro lançamento. O cadastro fiscal diz quem vende e aparece nas faturas.
 
-<Requisitos permissao="Pagamentos na subconta; Configurações na agência" integracoes={['AbacatePay, para os pagamentos online entrarem sozinhos']} />
+<Requisitos permissao="Pagamentos na subconta; Configurações na agência" integracoes={['Asaas, para os pagamentos online entrarem sozinhos']} />
 
 ## Preencher o cadastro fiscal
 
@@ -28,7 +28,7 @@ O livro registra cada pagamento, devolução e contestação uma única vez. Nen
 
 </Steps>
 
-O cadastro é obrigatório para conectar o AbacatePay pela primeira vez. Quem já estava conectado continua cobrando e vê um aviso para completar. A fatura mostra **Vendido por** com o nome e o documento da subconta.
+O cadastro é obrigatório para conectar o Asaas pela primeira vez. Quem já estava conectado continua cobrando e vê um aviso para completar. A fatura mostra **Vendido por** com o nome e o documento da subconta.
 
 ## Ver e exportar o livro
 

@@ -194,7 +194,7 @@ export function ProblemAndShift() {
                           },
                           {
                             layer: 'Automações, Pix & MCP',
-                            detail: 'AbacatePay · fluxos contínuos · Servidor MCP para IAs',
+                            detail: 'Asaas · fluxos contínuos · Servidor MCP para IAs',
                             accent: '#A6A6A6',
                             count: 'Núcleo',
                           },
@@ -323,7 +323,7 @@ export function ProblemAndShift() {
             <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-6 text-center items-center">
               {[
                 'WhatsApp Oficial',
-                'AbacatePay Pix',
+                'Asaas Pix',
                 'Google Calendar',
                 'Servidor MCP',
                 'Claude & ChatGPT',

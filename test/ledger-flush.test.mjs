@@ -8,7 +8,7 @@ import { postFact } from '../ledger-model.mjs';
 import { makeServer } from '../server.mjs';
 
 const fiscal = { person: 'pj', name: 'Loja Ltda', taxId: '11222333000181' };
-const fact = (key, extra = {}) => ({ key, layer: 'account', kind: 'sale', amountCents: 15000, feeCents: 80, method: 'Pix', provider: 'abacatepay', ref: 'bill_1', source: { type: 'invoice', id: 'i1' }, at: '2026-05-01T10:00:00.000Z', ...extra });
+const fact = (key, extra = {}) => ({ key, layer: 'account', kind: 'sale', amountCents: 15000, feeCents: 80, method: 'Pix', provider: 'asaas', ref: 'bill_1', source: { type: 'invoice', id: 'i1' }, at: '2026-05-01T10:00:00.000Z', ...extra });
 const year = { from: '2026-01-01T00:00:00.000Z', to: '2027-01-01T00:00:00.000Z' };
 
 function base(t) {

@@ -167,7 +167,7 @@ export function lookPanel(c, draft) {
 export function checkoutPanel(c, draft, courseId) {
   const offer = draft.offerId && c.s.offers.find(row => row.id === draft.offerId);
   const link = offer ? `${clientOrigin(c)}/oferta/${c.workspace}/${offer.id}` : '';
-  return `<h2>Checkout</h2><p class="co-hint">Uma página de venda do curso com pagamento por Pix ou cartão (AbacatePay). Quem paga recebe acesso ao curso no portal automaticamente.</p>
+  return `<h2>Checkout</h2><p class="co-hint">Uma página de venda do curso com pagamento por Pix ou cartão (Asaas). Quem paga recebe acesso ao curso no portal automaticamente.</p>
     ${offer ? `<section class="cx-block"><h3>${h(offer.title)}</h3><p>${offer.type === 'free' ? 'Gratuito' : money(offer.price)} · ${offer.status === 'published' ? '<span class="badge green">Publicada</span>' : '<span class="badge">Rascunho</span>'}</p>
         <label>Link do checkout<input readonly value="${h(link)}"></label>
         <div class="co-panel-actions"><button type="button" class="secondary" data-co="checkout-copy" data-value="${h(link)}">${icon('copy', 15)} Copiar link</button>
@@ -178,7 +178,7 @@ export function checkoutPanel(c, draft, courseId) {
         <div class="co-kinds"><label><input type="radio" name="cx-price" value="one_time" checked><span>${icon('pay', 15)} Pagamento único</span></label><label><input type="radio" name="cx-price" value="free"><span>Gratuito</span></label></div>
         <label>Preço (R$)<input type="number" min="1" step="0.01" data-cx-price placeholder="Ex.: 197"></label>
         <button type="button" class="primary" data-co="checkout-create">${icon('plus', 15)} Criar página de checkout</button>
-        <p class="co-hint">Cria uma oferta publicada com este curso. Gratuito libera o acesso na hora; pago libera quando a AbacatePay confirma.</p></section>`}`;
+        <p class="co-hint">Cria uma oferta publicada com este curso. Gratuito libera o acesso na hora; pago libera quando o Asaas confirma.</p></section>`}`;
 }
 
 export function credentialsPanel(c, draft, courseId) {

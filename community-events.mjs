@@ -1,4 +1,4 @@
-// Community events: dates inside a community, free or with a paid ticket (an invoice charged by AbacatePay,
+// Community events: dates inside a community, free or with a paid ticket (an invoice charged by Asaas,
 // like the offers). The place, the live stream and the recordings are shown only to who is attending.
 // The event itself lives in the workspace (`communityEvents`); who is attending lives in the community document.
 import { videoEmbed } from './course-model.mjs';

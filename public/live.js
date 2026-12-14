@@ -46,7 +46,7 @@ const superchatTone = {
   skipped: ['Oculto', '']
 };
 
-// Marcas (YouTube, AbacatePay) com a cor delas, no lugar do ícone genérico.
+// Marcas (YouTube, Asaas) com a cor delas, no lugar do ícone genérico.
 const mark = (id, size = 16) => `<span class="lv-mark" style="--lv-mark:${brandHighlight(id)}">${brandIcon(id, size)}</span>`;
 const sourceLabel = { pix: 'PIX', manual: 'Manual', youtube: 'YouTube', workflow: 'Automação' };
 const publicUrl = (c, live) => `${clientOrigin(c)}/ao-vivo/${c.workspace}/${live.id}`;
@@ -173,8 +173,8 @@ function youtubeSectionHtml(c, live) {
     : `<div class="lv-yt-frame lv-yt-empty">${mark('youtube', 32)}<strong>Cole o link da live no YouTube</strong><p>Funciona com links <code>youtube.com/watch?v=...</code>, <code>youtube.com/live/...</code> ou <code>youtu.be/...</code>.</p></div>`;
 
   const gatewayNotice = payConnected
-    ? `<div class="lv-banner ok">${mark('abacatepay', 18)}<div><b>PIX via AbacatePay ativo</b><p>SuperChats pagos na página pública entram como alertas no OBS e criam/marcam contatos no CRM automaticamente.</p></div></div>`
-    : `<div class="lv-banner">${icon('pay', 18)}<div><b>AbacatePay não conectado nesta subconta</b><p>Visitantes só conseguem pagar SuperChat por PIX depois de conectar sua chave AbacatePay em <a class="text-link" href="#settings/abacatepay">Configurações → AbacatePay</a>. Você ainda pode testar tudo na aba SuperChats.</p></div></div>`;
+    ? `<div class="lv-banner ok">${mark('asaas', 18)}<div><b>PIX via Asaas ativo</b><p>SuperChats pagos na página pública entram como alertas no OBS e criam/marcam contatos no CRM automaticamente.</p></div></div>`
+    : `<div class="lv-banner">${icon('pay', 18)}<div><b>Asaas não conectado nesta subconta</b><p>Visitantes só conseguem pagar SuperChat por PIX depois de conectar sua chave Asaas em <a class="text-link" href="#settings/asaas">Configurações → Asaas</a>. Você ainda pode testar tudo na aba SuperChats.</p></div></div>`;
 
   return `<div class="lv-grid-2">
     <section class="surface padded lv-card">
@@ -508,7 +508,7 @@ function interactionsSectionHtml(c, live) {
             </select>
           </label>`}
         </div>
-        ${d.showcase.kind === 'product' && d.showcase.targetId ? `<div class="inline-gap"><button type="button" class="secondary" data-lv-showcase-link="${h(d.showcase.targetId)}">${icon('pay', 14)} Gerar e vincular Link de Pagamento AbacatePay para este produto</button></div>` : ''}
+        ${d.showcase.kind === 'product' && d.showcase.targetId ? `<div class="inline-gap"><button type="button" class="secondary" data-lv-showcase-link="${h(d.showcase.targetId)}">${icon('pay', 14)} Gerar e vincular Link de Pagamento Asaas para este produto</button></div>` : ''}
         <div class="lv-row-2">
           <label>Título exibido (opcional se puxar do cadastro)<input maxlength="100" data-lv-set="showcase.title" value="${h(d.showcase.title || '')}"></label>
           <label>Preço exibido (opcional)<input maxlength="40" data-lv-set="showcase.priceText" placeholder="Ex. 12x de R$ 97 ou R$ 997" value="${h(d.showcase.priceText || '')}"></label>
@@ -941,7 +941,7 @@ export function installLive(environment) {
           lv.id = '';
           location.hash = liveStudioHash(id);
           flash('Estúdio de live criado!');
-          if (!c.pay) api(url('/api/abacatepay/workspace/status')).then(res => { c.pay = res; render(); }).catch(() => {});
+          if (!c.pay) api(url('/api/asaas/workspace/status')).then(res => { c.pay = res; render(); }).catch(() => {});
         });
         return;
       }
@@ -956,7 +956,7 @@ export function installLive(environment) {
         pendingRender = false;
         render();
         if (lv.section === 'youtube' && !c.pay) {
-          api(url('/api/abacatepay/workspace/status')).then(res => { c.pay = res; if (inLive()) render(); }).catch(() => {});
+          api(url('/api/asaas/workspace/status')).then(res => { c.pay = res; if (inLive()) render(); }).catch(() => {});
         }
         return;
       }

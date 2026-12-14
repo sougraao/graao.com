@@ -1,6 +1,6 @@
 ---
 title: Suspender a subconta quando o plano não é pago
-description: Configure as tentativas de cobrança, suspenda quem não paga e deixe o cliente reativar sozinho.
+description: Defina quantos dias a subconta tem para pagar, cancele a assinatura de quem não paga e deixe o cliente reativar sozinho.
 modulo: agencia
 sidebar:
   badge: { text: Novo, variant: tip }
@@ -10,9 +10,9 @@ import { Steps, Aside, CardGrid, LinkCard } from '@astrojs/starlight/components'
 import Print from '../../../components/Print.astro';
 import Requisitos from '../../../components/Requisitos.astro';
 
-Quando o cartão de uma subconta é recusado, o AbacatePay tenta de novo. Se todas as tentativas falharem, o graao pode suspender a subconta.
+Quando o cartão de uma subconta é recusado, a mensalidade fica em aberto no Asaas e o cliente recebe a fatura para pagar com outro cartão ou por Pix. O Asaas não cancela a assinatura sozinho: passado o prazo que você define, o graao cancela a assinatura e suspende a subconta.
 
-<Requisitos plano="Agency Pro (o modo SaaS)" permissao="Acesso a Configurações na agência" integracoes={['AbacatePay conectado na agência']} />
+<Requisitos plano="Agency Pro (o modo SaaS)" permissao="Acesso a Configurações na agência" integracoes={['Asaas conectado na agência']} />
 
 ## Ligar a suspensão
 
@@ -20,26 +20,26 @@ Quando o cartão de uma subconta é recusado, o AbacatePay tenta de novo. Se tod
 
 1. Abra **Configurador SaaS → Visão geral** e vá até **Plano não pago**. Se o modo SaaS ainda não estiver ligado, clique antes em **Ativar o modo SaaS**.
 
-   <Print src="docs/agencia/plano-nao-pago/01-plano-nao-pago.3e0319f7.webp" alt="Visão geral do Configurador SaaS com o quadro Plano não pago em destaque." />
+   <Print src="docs/agencia/plano-nao-pago/01-plano-nao-pago.d9b953e0.webp" alt="Visão geral do Configurador SaaS com o quadro Plano não pago em destaque." />
 
-2. Marque **Suspender a subconta quando a assinatura falhar**. Defina o número de tentativas (1 a 10) e os dias entre elas (1 a 30). Clique em **Salvar**.
+2. Marque **Cancelar a assinatura e suspender a subconta quando a mensalidade não for paga**. Em **Dias para pagar**, defina o prazo, de 1 a 90 dias (o padrão é 3). Clique em **Salvar**.
 
-   <Print src="docs/agencia/plano-nao-pago/02-ligar-e-salvar.1cd00639.webp" alt="Quadro Plano não pago com a suspensão marcada, quatro tentativas a cada dois dias e o botão Salvar em destaque." />
+   <Print src="docs/agencia/plano-nao-pago/02-ligar-e-salvar.b9ab0922.webp" alt="Quadro Plano não pago com a opção marcada, cinco dias para pagar e o botão Salvar em destaque." />
 
 </Steps>
 
-Agências criadas antes desta opção começam com ela desligada. As tentativas valem para as assinaturas geradas depois de salvar.
+Agências criadas antes desta opção começam com ela desligada. Se você já tinha definido tentativas, o prazo novo é o número de tentativas vezes os dias entre elas, até 90 dias. O prazo vale para todas as assinaturas, inclusive as que já existem.
 
-## Atualizar os avisos do AbacatePay
+## Atualizar os avisos do Asaas
 
-Se você já tinha conectado o AbacatePay, abra **Configurações → AbacatePay** e clique em **Atualizar avisos**. Cada subconta já conectada faz o mesmo em **Configurações → AbacatePay**. Sem isso, recusas e contestações não chegam ao graao.
+Se você já tinha conectado o Asaas, abra **Configurações → Asaas** e clique em **Atualizar avisos**. Cada subconta já conectada faz o mesmo em **Configurações → Asaas**. Sem isso, recusas e contestações não chegam ao graao.
 
 ## O que acontece em cada etapa
 
 | Etapa | Agência | Subconta |
 | --- | --- | --- |
-| Cartão recusado | Assinatura **Em atraso** e e-mail aos administradores, um por tentativa | Aviso no topo da tela |
-| Tentativas esgotadas | Subconta suspensa, se a opção estiver ligada | Tela **Subconta pausada** com **Pagar e reativar** |
+| Mensalidade não paga | Assinatura **Em atraso**, link **Fatura em aberto** em **Subcontas SaaS** e e-mail aos administradores com a fatura | Aviso no topo da tela |
+| Prazo esgotado | Assinatura cancelada no Asaas e subconta suspensa, se a opção estiver ligada | Tela **Subconta pausada** com **Pagar e reativar** |
 | Pagamento confirmado | Subconta ativa de novo | Acesso liberado |
 
 <Aside type="note">
@@ -49,7 +49,13 @@ Só o administrador da subconta vê **Pagar e reativar**, e só quando a pausa v
 ## Perguntas frequentes
 
 **Gerei um segundo link e o cliente pagou o primeiro. E agora?**
-A subconta volta a funcionar e a assinatura paga vira a atual. Se as duas forem pagas, você recebe um e-mail para cancelar uma delas no painel do AbacatePay.
+A subconta volta a funcionar e a assinatura paga vira a atual. Se as duas forem pagas, você recebe um e-mail para cancelar uma delas no painel do Asaas.
+
+**O link da assinatura venceu. E agora?**
+O link que o cliente usa para cadastrar o cartão vale 24 horas. Em **Configurador SaaS → Subcontas SaaS**, clique em **Gerar outro link** e envie de novo.
+
+**O cliente pode pagar a mensalidade por Pix?**
+A assinatura é sempre no cartão. Quando uma mensalidade fica em aberto, a fatura do Asaas aceita outro cartão ou Pix.
 
 **O reembolso de um plano suspende a subconta?**
 Não. Ele só entra no livro da cobrança.

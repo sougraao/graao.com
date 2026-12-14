@@ -22,7 +22,7 @@ const received = payment => Boolean(payment) && ['PAID', 'MISMATCH', 'REFUNDED',
 const gatewayRef = payment => received(payment) ? String(payment.paymentId || payment.checkoutId || '') : '';
 // Test money is what the gateway received in test mode; a test link nobody paid says nothing about a manual receipt.
 export const testMoney = payment => received(payment) && Boolean(payment.devMode);
-const keyOf = (kind, payment, txId) => { const ref = gatewayRef(payment); return ref ? `${kind}:${payment.provider || 'abacatepay'}:${ref}` : `${kind}:tx:${txId}`; };
+const keyOf = (kind, payment, txId) => { const ref = gatewayRef(payment); return ref ? `${kind}:${payment.provider || 'asaas'}:${ref}` : `${kind}:tx:${txId}`; };
 export const saleKey = (payment, txId) => keyOf('sale', payment, txId);
 export const refundKey = (payment, txId) => keyOf('refund', payment, txId);
 
@@ -33,7 +33,7 @@ const momentOf = (row, now) => /^(19|20|21)\d{2}-\d{2}-\d{2}$/.test(row.date || 
 
 function base(state, row, at) {
   const payment = gatewayOf(state, row), ref = gatewayRef(payment);
-  return { layer: 'account', method: row.method || '', provider: ref ? payment.provider || 'abacatepay' : 'manual', ref, source: sourceOf(row), contactId: row.contactId || '', at };
+  return { layer: 'account', method: row.method || '', provider: ref ? payment.provider || 'asaas' : 'manual', ref, source: sourceOf(row), contactId: row.contactId || '', at };
 }
 
 function postSale(state, row, { amount = row.amount, imported = false, now = new Date().toISOString() } = {}) {
@@ -41,7 +41,7 @@ function postSale(state, row, { amount = row.amount, imported = false, now = new
   row.booked = amountCents;
   row.bookedFor = cents(amount);
   // The invoice may be deleted later (with its contact): the transaction keeps which charge paid it.
-  if (ref && !row.gateway) row.gateway = { provider: payment.provider || 'abacatepay', status: 'PAID', paymentId: payment.paymentId || '', checkoutId: payment.checkoutId || '' };
+  if (ref && !row.gateway) row.gateway = { provider: payment.provider || 'asaas', status: 'PAID', paymentId: payment.paymentId || '', checkoutId: payment.checkoutId || '' };
   postFact(state, { ...base(state, row, imported ? momentOf(row, row.created || now) : momentOf(row, now)), key: saleKey(payment, row.id), kind: ref ? 'sale' : 'manual_sale', amountCents,
     feeCents: ref ? payment.feeCents ?? null : null, detail: { ...(row.note ? { note: row.note } : {}), ...(imported ? { imported: true } : {}) } });
 }

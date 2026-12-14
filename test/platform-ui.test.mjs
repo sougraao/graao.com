@@ -10,7 +10,7 @@ const view = (services, extra = {}) => ({
   checkedAt: Date.UTC(2026, 10, 25, 17, 2), services,
   settings: { alertEmail: 'dono@example.test', plans: {}, pushDevices: 0 },
   channels: { email: true, push: false },
-  unmonitored: [{ name: 'AbacatePay', url: 'https://www.abacatepay.com/app' }],
+  unmonitored: [{ name: 'Asaas', url: 'https://www.asaas.com/app' }],
   ...extra
 });
 const supabase = metrics => ({ service: 'supabase', name: 'Supabase', status: 'ok', plan: 'free', link: 'https://supabase.com/dashboard', metrics });

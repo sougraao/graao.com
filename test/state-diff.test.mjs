@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { hashText, markOf, mergeState, readMarks, stateChanges, stateMarks } from '../ui/state-diff.js';
-import { startBilling } from './helpers/abacate.mjs';
+import { startBilling } from './helpers/asaas.mjs';
 
 test('A impressão é a mesma para o mesmo JSON e muda com qualquer diferença', () => {
   assert.equal(hashText('abc'), hashText('abc'));

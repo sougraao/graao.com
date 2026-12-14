@@ -4,7 +4,7 @@
 const esc = value => String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
 const hex = value => /^#[0-9a-f]{6}$/i.test(value || '') ? value : '#155eef';
 export const brl = value => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(Number(value) || 0);
-export const methodLabel = { AbacatePay: 'Pix ou cartão online', Pix: 'Pix', 'Bank transfer': 'Transferência bancária', Cash: 'Dinheiro na retirada', Manual: 'Combinar com a loja' };
+export const methodLabel = { Asaas: 'Pix ou cartão online', Pix: 'Pix', 'Bank transfer': 'Transferência bancária', Cash: 'Dinheiro na retirada', Manual: 'Combinar com a loja' };
 export const statusLabel = { Pending: 'Aguardando pagamento', Paid: 'Pago', Fulfilled: 'Enviado / entregue', Cancelled: 'Cancelado' };
 
 // What the storefront may show: visible items with an active one-time product.
@@ -138,7 +138,7 @@ export function storeCart(state, store, { base, workspace }) {
       ${pickup && ship.pickupNote ? `<p data-st-pickup style="margin:0;color:#475467;font-size:14px"${shipping ? ' hidden' : ''}>${esc(ship.pickupNote)}</p>` : ''}
       <label>Observações<textarea name="note" rows="2" maxlength="500"></textarea></label>
       <p class="st-error" data-st-error role="alert" hidden></p><button class="st-add" type="submit" data-st-submit>Finalizar pedido</button>
-      <p style="margin:0;color:#667085;font-size:13px">Pagamento: ${esc(methodLabel[store.payment.method] || store.payment.method)}. ${store.payment.method === 'AbacatePay' ? 'Ao finalizar, você vai para a página segura de pagamento.' : 'As instruções aparecem ao finalizar.'}</p></form>
+      <p style="margin:0;color:#667085;font-size:13px">Pagamento: ${esc(methodLabel[store.payment.method] || store.payment.method)}. ${store.payment.method === 'Asaas' ? 'Ao finalizar, você vai para a página segura de pagamento.' : 'As instruções aparecem ao finalizar.'}</p></form>
     <aside class="st-box" aria-label="Resumo do pedido"><h2>Resumo</h2><div data-st-lines></div>
       <div class="st-coupon"><label style="flex:1" class="sr-label"><span style="position:absolute;left:-9999px">Cupom</span><input name="coupon" form="st-none" placeholder="Cupom de desconto" data-st-coupon maxlength="30"></label><button type="button" data-st-apply>Aplicar</button></div>
       <div class="st-coupon"><label style="flex:1" class="sr-label"><span style="position:absolute;left:-9999px">Cartão-presente</span><input name="giftcard" form="st-none" placeholder="Cartão-presente (código)" data-st-gift maxlength="20"></label><button type="button" data-st-gift-apply>Usar</button></div>

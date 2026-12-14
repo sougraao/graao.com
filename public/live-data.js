@@ -181,7 +181,7 @@ export function renderPublicFragments(view, accentColor) {
   return { goal: goalHtml, showcase: showcaseHtml, poll: pollHtml, ranking: rankingHtml, feed: feedHtml };
 }
 
-export function renderPublicLivePage(live, superchats, { workspace, abacateReady = false, status = '', snapshot = null, view = null, brand = null }) {
+export function renderPublicLivePage(live, superchats, { workspace, asaasReady = false, status = '', snapshot = null, view = null, brand = null }) {
   // Whose live this is: the subaccount's logo (Marca or profile) and name above the title.
   const brandHtml = brand?.name || brand?.logo
     ? `<div class="lv-brand">${brand.logo ? `<img src="${esc(brand.logo)}" alt="">` : ''}${brand.name ? `<span>${esc(brand.name)}</span>` : ''}</div>`
@@ -207,7 +207,7 @@ export function renderPublicLivePage(live, superchats, { workspace, abacateReady
     ? `<div class="lv-player"><iframe src="https://www.youtube-nocookie.com/embed/${esc(videoId)}?rel=0" title="${esc(live.title)}" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe></div>`
     : `<div class="lv-player lv-player-empty"><div><span class="lv-pill">${live.status === 'live' ? 'Ao vivo' : 'Transmissão YouTube'}</span><h2>${esc(live.title)}</h2><p>${live.host ? `Com ${esc(live.host)}` : 'Envie seu SuperChat via PIX para aparecer na tela da live.'}</p></div></div>`;
 
-  const formHtml = abacateReady
+  const formHtml = asaasReady
     ? `<form class="lv-form" id="sc-form" novalidate>
         <div class="lv-presets" role="group" aria-label="Valores rápidos">
           ${presets.slice(0, 5).map((val, idx) => `<button type="button" class="lv-preset${idx === 0 ? ' is-on' : ''}" data-preset="${val}">${esc(brl(val))}</button>`).join('')}
@@ -220,7 +220,7 @@ export function renderPublicLivePage(live, superchats, { workspace, abacateReady
         <label>Mensagem na tela *<textarea name="message" required rows="3" maxlength="300" placeholder="Escreva sua pergunta ou mensagem para aparecer na live..."></textarea></label>
         <p class="lv-error" id="sc-error" role="alert" hidden></p>
         <button class="lv-btn" type="submit">Enviar SuperChat via PIX</button>
-        <p class="lv-fine">Pagamento processado com segurança via PIX/AbacatePay.</p>
+        <p class="lv-fine">Pagamento processado com segurança via PIX/Asaas.</p>
       </form>`
     : '<div class="lv-notice">Os SuperChats por PIX ainda não estão abertos nesta live. Volte em instantes.</div>';
 

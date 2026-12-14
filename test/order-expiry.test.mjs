@@ -1,6 +1,6 @@
 // Segurança (auditoria P1, 27/11/2026): um pedido não pago prendia estoque, cupom e cartão-presente para sempre. Agora
-// o pedido pago online (AbacatePay) que passa de 60 minutos sem pagamento é cancelado pelo cron. Como a cobrança da
-// AbacatePay continua aberta, um pagamento que chega depois marca o pedido e dispara "Pedido pago depois de expirar".
+// o pedido pago online (Asaas) que passa de 60 minutos sem pagamento é cancelado pelo cron. Como a cobrança da
+// Asaas continua aberta, um pagamento que chega depois marca o pedido e dispara "Pedido pago depois de expirar".
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { blank, execute } from '../model.mjs';
@@ -11,7 +11,7 @@ import { allTriggers } from '../ui/workflow-data.js';
 const save = (s, key, data, id) => execute(s, { type: 'save', key, id, data });
 const runsOf = (s, id) => s.runs.filter(row => row.workflowId === id);
 
-function shop(method = 'AbacatePay') {
+function shop(method = 'Asaas') {
   const s = blank('Loja');
   const productId = save(s, 'products', { name: 'Caneca', price: 50, kind: 'One time', active: true });
   const storeId = save(s, 'stores', { name: 'Loja', active: true, items: [{ productId, stock: 3 }], shipping: { mode: 'none', pickup: true }, taxPercent: 0, payment: { method } });

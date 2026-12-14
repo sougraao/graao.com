@@ -1,5 +1,5 @@
 // Orçamentos (Pagamentos): numbered quotes with a price list, sent to the client by a personal link, accepted
-// (choosing optional items) or declined online or by hand, and turned into an invoice that AbacatePay charges.
+// (choosing optional items) or declined online or by hand, and turned into an invoice that Asaas charges.
 // Statuses follow GoHighLevel's estimates: draft, sent, accepted, declined, invoiced (plus expired).
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { itemsSummary, validItem } from './ui/document-data.js';

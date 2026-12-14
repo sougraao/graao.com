@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import { staticFiles } from '../server.mjs';
 import { ledgerCsv, ledgerTotals } from '../ledger-report.mjs';
 import { ledgerView } from '../ui/ledger.js';
-import { startBilling } from './helpers/abacate.mjs';
+import { startBilling } from './helpers/asaas.mjs';
 
 let seq = 0;
-const row = (extra = {}) => ({ key: `k${++seq}`, layer: 'account', agency_id: 'agency', workspace_id: 'demo', kind: 'sale', amount_cents: 15000, fee_cents: 80, usage_micros: null, method: 'Pix', provider: 'abacatepay', provider_ref: 'bill_1',
+const row = (extra = {}) => ({ key: `k${++seq}`, layer: 'account', agency_id: 'agency', workspace_id: 'demo', kind: 'sale', amount_cents: 15000, fee_cents: 80, usage_micros: null, method: 'Pix', provider: 'asaas', provider_ref: 'bill_1',
   source: { type: 'invoice', id: 'i1' }, seller: { name: 'Loja', taxId: '11222333000181' }, payer: { name: 'Ana', taxId: '52998224725' }, detail: {}, occurred_at: '2026-11-15T12:00:00.000Z', ...extra });
 const november = 'from=2026-11-01&to=2026-11-30';
 
@@ -59,7 +59,7 @@ test('CSV para o contador', () => {
   const [head, first, second, third] = csv.replace(/^﻿/, '').trim().split('\r\n');
   assert.equal(csv[0], '﻿');
   assert.equal(head, 'Data;Tipo;Subconta;Bruto;Taxa do gateway;Líquido estimado;Movimento de saldo;Vendedor;CPF/CNPJ do vendedor;Comprador;CPF/CNPJ do comprador;Método;Gateway;Cobrança;Origem;Importado');
-  assert.equal(first, `15/11/2026 09:00;Venda;Loja da Ana;150,00;0,80;149,20;;Loja;11.222.333/0001-81;"'=HYPERLINK(""x"")";529.982.247-25;Pix;abacatepay;bill_1;invoice i1;Não`);
+  assert.equal(first, `15/11/2026 09:00;Venda;Loja da Ana;150,00;0,80;149,20;;Loja;11.222.333/0001-81;"'=HYPERLINK(""x"")";529.982.247-25;Pix;asaas;bill_1;invoice i1;Não`);
   assert.match(second, /^15\/11\/2026 09:00;Reembolso;Loja da Ana;-20,00;;-20,00;;/, 'taxa desconhecida fica vazia; número negativo não ganha apóstrofo');
   assert.match(second, /;Sim$/);
   assert.match(third, /;Consumo da carteira;Loja da Ana;;;;-0,009000;/);

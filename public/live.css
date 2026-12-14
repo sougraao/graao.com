@@ -144,6 +144,6 @@
 .lv-field-text { display: grid; gap: 6px; font-size: 13px; font-weight: 500; }
 .lv-field-text small { font-weight: 400; }
 
-/* Marca da plataforma (YouTube, AbacatePay) na cor dela, alinhada ao texto. */
+/* Marca da plataforma (YouTube, Asaas) na cor dela, alinhada ao texto. */
 .lv-mark { display: inline-flex; flex: none; align-items: center; color: var(--lv-mark); }
 .lv-mark svg, .site-name .lv-mark svg { display: block; color: inherit; }

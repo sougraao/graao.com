@@ -33,7 +33,7 @@ export const storeFields = {
       return { productId: product.id, slug, imageUrl: image, stock, category: str(raw.category, 40), hidden: Boolean(raw.hidden) };
     });
     const mode = ['none', 'flat', 'free-over'].includes(d.shipping?.mode) ? d.shipping.mode : 'none';
-    const method = ['AbacatePay', 'Pix', 'Bank transfer', 'Cash', 'Manual'].includes(d.payment?.method) ? d.payment.method : 'Pix';
+    const method = ['Asaas', 'Pix', 'Bank transfer', 'Cash', 'Manual'].includes(d.payment?.method) ? d.payment.method : 'Pix';
     const tax = Number(d.taxPercent || 0);
     if (!Number.isFinite(tax) || tax < 0 || tax > 50) fail('O imposto precisa ficar entre 0% e 50%.');
     return { name: str(d.name, 80) || fail('Dê um nome à loja.'), description: str(d.description, 400), active: Boolean(d.active),
@@ -65,7 +65,7 @@ export function storeAfterSave(s, key, prior, row, add) {
   const store = s.stores.find(item => item.id === row.storeId);
   if (row.status === 'Paid' || (row.status === 'Fulfilled' && prior.status === 'Pending')) {
     if (invoice && invoice.status !== 'Paid') invoice.status = 'Paid';
-    if (!s.transactions.some(item => item.invoiceId === row.invoiceId && row.invoiceId)) add(s, 'transactions', { contactId: row.contactId, amount: row.total, date: today(), method: row.paidMethod || (store?.payment?.method === 'AbacatePay' ? 'Pix' : store?.payment?.method) || 'Manual', source: 'Invoice', status: 'Succeeded', note: `Pedido #${row.number}`, invoiceId: row.invoiceId || '' });
+    if (!s.transactions.some(item => item.invoiceId === row.invoiceId && row.invoiceId)) add(s, 'transactions', { contactId: row.contactId, amount: row.total, date: today(), method: row.paidMethod || (store?.payment?.method === 'Asaas' ? 'Pix' : store?.payment?.method) || 'Manual', source: 'Invoice', status: 'Succeeded', note: `Pedido #${row.number}`, invoiceId: row.invoiceId || '' });
     row.paidAt ||= new Date().toISOString();
   }
   if (row.status === 'Fulfilled') row.fulfilledAt ||= new Date().toISOString();
@@ -90,7 +90,7 @@ export function expiredOrders(s, at = Date.now()) {
 }
 
 /**
- * O pagamento de um pedido que já expirou chegou (a cobrança da AbacatePay continua aberta depois da expiração): o pedido
+ * O pagamento de um pedido que já expirou chegou (a cobrança do Asaas continua aberta depois da expiração): o pedido
  * fica cancelado, com o aviso na observação e o gatilho "Pedido pago depois de expirar", para a equipe enviar ou estornar.
  */
 export function orderPaidLate(s, id, run) {
@@ -173,10 +173,10 @@ export function storeCheckout(s, command, { add, run }) {
   const number = s.orders.reduce((max, order) => Math.max(max, order.number || 0), 1000) + 1;
   const invoice = add(s, 'invoices', { title: `Pedido #${number} · ${store.name}`, contactId: contact.id, value: quote.total, due: today(), status: 'Open' });
   const { coupon_, giftCard_, ...totals } = quote;
-  // online: pago pela AbacatePay. Só esses expiram sem pagamento (expiredOrders); Pix manual, transferência e dinheiro
+  // online: pago pelo Asaas. Só esses expiram sem pagamento (expiredOrders); Pix manual, transferência e dinheiro
   // esperam a baixa da equipe.
   const order = add(s, 'orders', { storeId: store.id, number, contactId: contact.id, name, email, phone, ...totals, items: quote.lines, address, note: str(d.note, 500), status: 'Pending', invoiceId: invoice.id, tracking: '',
-    online: store.payment.method === 'AbacatePay' });
+    online: store.payment.method === 'Asaas' });
   if (s.orders.length > 20000) s.orders.splice(0, s.orders.length - 20000);
   moveInventory(s, quote.lines, -1, `Pedido #${number}`);
   redeemGiftCard(s, giftCard_, quote.giftCardAmount, order);

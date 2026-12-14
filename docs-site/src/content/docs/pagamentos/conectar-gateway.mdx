@@ -1,6 +1,6 @@
 ---
-title: Conectar a AbacatePay para receber por Pix e cartão
-description: Ligue a conta AbacatePay da subconta para gerar links de pagamento nas faturas e dar baixa automática quando o cliente paga.
+title: Conectar o Asaas para receber por Pix e cartão
+description: Ligue a conta Asaas da subconta para gerar links de pagamento nas faturas e dar baixa automática quando o cliente paga.
 modulo: pagamentos
 sidebar:
   order: 1
@@ -11,23 +11,23 @@ import { Steps, Aside, CardGrid, LinkCard } from '@astrojs/starlight/components'
 import Print from '../../../components/Print.astro';
 import Requisitos from '../../../components/Requisitos.astro';
 
-Cada subconta recebe na própria conta da AbacatePay: o dinheiro das faturas e da loja vai direto para o cliente da agência, por Pix ou cartão. Depois de conectar, as faturas ganham link de pagamento e a baixa acontece sozinha quando o pagamento cai.
+Cada subconta recebe na própria conta do Asaas: o dinheiro das faturas e da loja vai direto para o cliente da agência, por Pix ou cartão. Depois de conectar, as faturas ganham link de pagamento e a baixa acontece sozinha quando o pagamento cai.
 
-<Requisitos permissao="Acesso às Configurações da subconta" integracoes={['Conta na AbacatePay do cliente']} />
+<Requisitos permissao="Acesso às Configurações da subconta" integracoes={['Conta no Asaas do cliente']} />
 
 ## Passo a passo
 
 <Steps>
 
-1. Na conta AbacatePay do cliente, em app.abacatepay.com, crie uma **chave de API v2** com permissão de leitura e escrita. Para testar sem dinheiro de verdade, crie a chave do **modo teste**.
+1. Na conta Asaas do cliente, abra **Integrações → Chaves de API** e gere uma chave. Ela começa com `$aact_prod_`. Para testar sem dinheiro de verdade, gere a chave numa conta do Sandbox (sandbox.asaas.com): ela começa com `$aact_hmlg_`.
 
-2. Na subconta, abra **Pagamentos**. Enquanto a AbacatePay não está conectada, a tela mostra o aviso **Receba as faturas por Pix ou cartão**. Clique em **Conectar AbacatePay**.
+2. Na subconta, abra **Pagamentos**. Enquanto o Asaas não está conectado, a tela mostra o aviso **Receba as faturas por Pix ou cartão**. Clique em **Conectar Asaas**.
 
-   <Print src="docs/pagamentos/conectar-gateway/01-aviso-nos-pagamentos.80eaf210.webp" alt="Tela Pagamentos com o aviso para conectar a AbacatePay e o botão Conectar AbacatePay em destaque." />
+   <Print src="docs/pagamentos/conectar-gateway/01-aviso-nos-pagamentos.daa97935.webp" alt="Tela Pagamentos com o aviso para conectar o Asaas e o botão Conectar Asaas em destaque." />
 
-3. Na aba **AbacatePay** das configurações, cole a chave em **Chave de API v2** e clique em **Conectar**.
+3. Na aba **Asaas** das configurações, cole a chave em **Chave de API do Asaas** e clique em **Conectar**. O graao cadastra sozinho o webhook que avisa cada pagamento.
 
-   <Print src="docs/pagamentos/conectar-gateway/02-chave-de-api.66a642c3.webp" alt="Aba AbacatePay das configurações da subconta com o campo Chave de API v2 e o botão Conectar em destaque." />
+   <Print src="docs/pagamentos/conectar-gateway/02-chave-de-api.bc2d1786.webp" alt="Aba Asaas das configurações da subconta com o campo Chave de API do Asaas e o botão Conectar em destaque." />
 
 </Steps>
 
@@ -38,16 +38,19 @@ A chave dá acesso à conta de pagamentos do cliente. Peça para o próprio clie
 ## Perguntas frequentes
 
 **O dinheiro passa pela agência ou pelo graao?**
-Não. Cada subconta recebe na conta AbacatePay que ela mesma conectou.
+Não. Cada subconta recebe na conta Asaas que ela mesma conectou.
 
 **Dá para testar antes de cobrar de verdade?**
-Sim. Conecte com a chave do modo teste da AbacatePay; depois troque pela chave de produção.
+Sim. Conecte com uma chave do Sandbox do Asaas (começa com `$aact_hmlg_`); depois desconecte e conecte a chave de produção.
+
+**Por quanto tempo vale o link de pagamento de uma fatura?**
+24 horas. Depois disso, clique de novo em **Cobrar** na fatura: o graao gera outro link. Se o cliente pagar por Pix no link antigo, a fatura também fica paga.
 
 **O que acontece com um pedido da loja que ninguém pagou?**
-Na loja com pagamento pela AbacatePay, o pedido que passa 60 minutos sem pagamento é cancelado sozinho. O estoque, o uso do cupom e o saldo do cartão-presente voltam. Pedidos com Pix manual, transferência, dinheiro ou pagamento manual não expiram: eles esperam a sua baixa.
+Na loja com pagamento pelo Asaas, o pedido que passa 60 minutos sem pagamento é cancelado sozinho. O estoque, o uso do cupom e o saldo do cartão-presente voltam. Pedidos com Pix manual, transferência, dinheiro ou pagamento manual não expiram: eles esperam a sua baixa.
 
 **E se o cliente pagar depois que o pedido expirou?**
-A fatura fica paga e o pedido continua cancelado, com o aviso "Pago depois de expirar" na observação. Para ser avisado na hora, crie um fluxo com o gatilho **Pedido pago depois de expirar**, por exemplo para mandar uma mensagem à equipe. Confira o estoque e envie o pedido ou estorne o pagamento na AbacatePay.
+A fatura fica paga e o pedido continua cancelado, com o aviso "Pago depois de expirar" na observação. Para ser avisado na hora, crie um fluxo com o gatilho **Pedido pago depois de expirar**, por exemplo para mandar uma mensagem à equipe. Confira o estoque e envie o pedido ou estorne o pagamento no Asaas.
 
 **Por que um cliente viu "Muitas tentativas a partir desta conexão"?**
 Para barrar robôs, a loja e o link de pagamento aceitam até 20 compras por conexão a cada 10 minutos, e o carrinho calcula até 30 vezes no mesmo intervalo. Quem passar disso espera alguns minutos e tenta de novo.

@@ -99,7 +99,7 @@ const WORKSPACE_THREADS: WorkspaceThread[] = [
     time: '08:52',
     unread: true,
     aiSummary:
-      'Proposta visualizada no Portal do Cliente. Cliente solicitou criação da subconta dedicada com 3 atendentes no WhatsApp e cobrança recorrente via AbacatePay.',
+      'Proposta visualizada no Portal do Cliente. Cliente solicitou criação da subconta dedicada com 3 atendentes no WhatsApp e cobrança recorrente via Asaas.',
     body: [
       'Rafael acessou a proposta interativa pelo domínio personalizado da sua agência e sinalizou aprovação.',
       'Workflow automático preparou a subconta Habitat Sul com pipeline de atendimento, formulário de captação e lembretes de visita.',
@@ -124,7 +124,7 @@ const WORKSPACE_THREADS: WorkspaceThread[] = [
     body: [
       'Base de conhecimento consultada: Catálogo de Cursos 2026 + Tabela de Horários.',
       'Servidor MCP sincronizou novos contatos diretamente no funil de matrículas e registrou as conversas na linha do tempo de cada aluno.',
-      'Follow-up automático agendado em 24h para leads que abriram o link do AbacatePay e ainda não concluíram.',
+      'Follow-up automático agendado em 24h para leads que abriram o link do Asaas e ainda não concluíram.',
     ],
     attachment: 'relatorio-triagem-ia.json',
     crmValue: '14 leads ativos',
@@ -134,16 +134,16 @@ const WORKSPACE_THREADS: WorkspaceThread[] = [
     id: 'th-4',
     section: 'workflows',
     subaccount: 'Loja Brisa',
-    contact: 'AbacatePay · Cobrança',
+    contact: 'Asaas · Cobrança',
     channel: 'Pagamentos & Fluxos',
-    subject: 'Assinatura mensal compensada via Pix',
+    subject: 'Assinatura mensal paga no cartão',
     preview: 'Pagamento confirmado automaticamente · Acesso da subconta renovado sem ação manual...',
     time: 'Ontem',
     unread: false,
     aiSummary:
-      'Cobrança recorrente via Pix compensada em segundos. Workflow disparou confirmação no WhatsApp do cliente e atualizou a situação financeira da subconta.',
+      'Cobrança recorrente no cartão confirmada na hora. Workflow disparou confirmação no WhatsApp do cliente e atualizou a situação financeira da subconta.',
     body: [
-      'Evento recebido: billing.paid (AbacatePay Pix).',
+      'Evento recebido: billing.paid (Asaas Pix).',
       'Subconta Loja Brisa mantida ativa automaticamente e comprovante registrado no Portal do Cliente.',
       'Resumo financeiro atualizado no painel administrativo da agência.',
     ],
