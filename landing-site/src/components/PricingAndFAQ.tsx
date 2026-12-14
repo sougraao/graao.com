@@ -87,7 +87,7 @@ export function PricingAndFAQ() {
                       <span className="text-sm text-[#A6A6A6]">/mês</span>
                     </p>
                   </div>
-                  <p className="text-sm text-[#A6A6A6] leading-relaxed mb-5">{plan.tagline}</p>
+                  <p className="text-sm text-[#A6A6A6] leading-relaxed mb-5 xl:min-h-[4.3rem]">{plan.tagline}</p>
 
                   <ul
                     aria-label={`Tamanho da operação no ${plan.name}`}
@@ -106,7 +106,7 @@ export function PricingAndFAQ() {
                 <a
                   href={signupHref(plan.id)}
                   onClick={() => trackEvent('plan_selected', { tier: plan.id, price: plan.price })}
-                  className={`w-full inline-flex items-center justify-center gap-2 py-3.5 px-6 rounded-full text-xs sm:text-sm font-bold transition-all ${
+                  className={`w-full inline-flex items-center justify-center gap-2 py-3.5 px-4 rounded-full text-xs sm:text-sm font-bold transition-all ${
                     plan.featured
                       ? 'bg-[#FF6B1A] text-[#1A1410] hover:bg-[#FF7F38] shadow-[0_8px_24px_-8px_rgba(255,107,26,0.65)]'
                       : 'bg-white text-[#111111] hover:bg-[#FF6B1A] hover:text-[#1A1410]'
@@ -130,7 +130,7 @@ export function PricingAndFAQ() {
                   </p>
                   <p className="text-sm text-[#A6A6A6] mt-1.5">{ENTERPRISE_PLAN.priceNote}</p>
                 </div>
-                <p className="text-sm text-[#A6A6A6] leading-relaxed mb-5">{ENTERPRISE_PLAN.tagline}</p>
+                <p className="text-sm text-[#A6A6A6] leading-relaxed mb-5 xl:min-h-[4.3rem]">{ENTERPRISE_PLAN.tagline}</p>
                 <div className="pt-5 border-t border-white/10">
                   <PlanLines lines={ENTERPRISE_PLAN.lines} />
                 </div>
@@ -142,7 +142,7 @@ export function PricingAndFAQ() {
                   trackEvent('plan_selected', { tier: ENTERPRISE_PLAN.id });
                   openModal('contact', ENTERPRISE_PLAN.contactNote);
                 }}
-                className="w-full inline-flex items-center justify-center gap-2 py-3.5 px-6 rounded-full text-xs sm:text-sm font-bold transition-all bg-white text-[#111111] hover:bg-[#FF6B1A] hover:text-[#1A1410] cursor-pointer"
+                className="w-full inline-flex items-center justify-center gap-2 py-3.5 px-4 rounded-full text-xs sm:text-sm font-bold transition-all bg-white text-[#111111] hover:bg-[#FF6B1A] hover:text-[#1A1410] cursor-pointer"
               >
                 <span>{ENTERPRISE_PLAN.cta}</span>
                 <ArrowRight className="w-4 h-4" />
