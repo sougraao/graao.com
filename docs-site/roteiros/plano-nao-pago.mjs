@@ -14,8 +14,7 @@ export default {
     }, destacar: form },
     { nome: 'ligar-e-salvar', acao: async page => {
       await page.locator(`${form} input[name="enabled"]`).check();
-      await page.locator(`${form} input[name="maxRetry"]`).fill('4');
-      await page.locator(`${form} input[name="retryEvery"]`).fill('2');
+      await page.locator(`${form} input[name="days"]`).fill('5');
       await page.locator(`${form} button.primary`).scrollIntoViewIfNeeded();
     }, destacar: `${form} button.primary` },
   ],

@@ -31,7 +31,7 @@ test('Bloqueada: título, motivo e "Pagar R$ 297 agora", sem teste', () => {
   assert.match(html, /O teste grátis acabou\./);
   assert.match(html, /Pagar R\$ 297 agora/);
   assert.doesNotMatch(html, /Cadastrar cartão|15 dias grátis/);
-  assert.match(html, /por cartão ou Pix/);
+  assert.match(html, /O pagamento é feito no cartão, pelo Asaas/);
 });
 
 test('Plano que não cabe fica desabilitado, com a frase; a escolha cai no próximo que cabe', () => {
@@ -58,23 +58,24 @@ test('Espera: confirmando e, depois de 2 min, a frase do desenho com o Cadastrar
   assert.match(planWaitView(view()), /Confirmando seu cartão…/);
   assert.doesNotMatch(planWaitView(view()), /Cadastrar de novo/);
   const late = planWaitView(view(), { late: true });
-  assert.match(late, /Ainda não recebemos a confirmação do AbacatePay\. Se você cadastrou o cartão, ela chega em alguns minutos e esta tela abre sozinha\./);
+  assert.match(late, /Ainda não recebemos a confirmação do Asaas\. Se você cadastrou o cartão, ela chega em alguns minutos e esta tela abre sozinha\./);
   assert.match(late, /data-vf-plan-again[^>]*>Cadastrar de novo/);
   assert.match(planWaitView(view({ status: 'Blocked' })), /Confirmando seu pagamento…/);
 });
 
 test('Plano e cobrança: teste com cartão, atraso, cancelamento agendado e cortesia', () => {
   const trial = billingPage(view({ status: 'Trial', plan: 'Growth', effectivePlan: 'Growth', trialEndsAt: '2026-12-16T15:00:00Z', daysLeft: 15,
-    subscription: { status: 'Trial' }, payments: [{ at: '2026-11-02T15:00:00Z', amount: 297, refunded: false, receiptUrl: 'https://abacatepay.test/r/1' }] }));
+    subscription: { status: 'Trial' }, payments: [{ at: '2026-11-02T15:00:00Z', amount: 297, refunded: false, receiptUrl: 'https://asaas.test/r/1' }] }));
   assert.match(trial, /Em teste/);
   assert.match(trial, /No dia <b>16\/12<\/b> cobramos R\$ 297 no cartão/);
   assert.match(trial, /data-ag="plan-choose"/);
   assert.match(trial, /data-ag="plan-cancel"/);
-  assert.match(trial, /href="https:\/\/abacatepay\.test\/r\/1"[^>]*>Ver recibo/);
+  assert.match(trial, /href="https:\/\/asaas\.test\/r\/1"[^>]*>Ver recibo/);
 
-  const late = billingPage(view({ status: 'PastDue', plan: 'Starter', subscription: { status: 'Active' }, nextChargeAt: '2026-12-05T15:00:00Z' }));
+  const late = billingPage(view({ status: 'PastDue', plan: 'Starter', subscription: { status: 'Active' }, nextChargeAt: '2026-12-05T15:00:00Z', payUrl: 'https://www.asaas.com/i/pay_2', blockAt: '2026-12-29T15:00:00Z' }));
   assert.match(late, /Pagamento atrasado/);
-  assert.match(late, /O último pagamento foi recusado/);
+  assert.match(late, /O último pagamento não entrou\. <a href="https:\/\/www\.asaas\.com\/i\/pay_2"[^>]*>Pague a fatura com outro cartão ou por Pix<\/a> até <b>29\/12<\/b>/);
+  assert.match(billingPage(view({ status: 'PastDue', plan: 'Starter', subscription: { status: 'Active' } })), /Pague a fatura que o Asaas mandou por e-mail; depois disso/);
 
   const ending = billingPage(view({ status: 'Active', plan: 'Agency Pro', subscription: { status: 'Active' }, cancelAt: '2026-12-20T13:00:00Z' }));
   assert.match(ending, /A assinatura termina em <b>20\/12<\/b>/);
@@ -95,17 +96,18 @@ test('Plano e cobrança: Mudar de plano marca o atual e desabilita o que não ca
   assert.match(html, /value="Starter"\s+disabled[\s\S]*2 subcontas ativas a mais/);
 
   const legacy = billingPage(view({ status: 'Trial', plan: 'Starter', effectivePlan: 'Agency Pro', trialEndsAt: '2026-12-08T15:00:00Z', daysLeft: 7,
-    pending: { plan: 'Growth', url: 'https://abacatepay.test/pay/1', trial: true }, subscription: { status: 'Pending' } }));
+    pending: { plan: 'Growth', url: 'https://asaas.test/pay/1', trial: true }, subscription: { status: 'Pending' } }));
   assert.match(legacy, /data-ag-form="plan-subscribe"/);
   assert.match(legacy, /recursos do Agency Pro/);
-  assert.match(legacy, /href="https:\/\/abacatepay\.test\/pay\/1">Continuar o cadastro/);
+  assert.match(legacy, /href="https:\/\/asaas\.test\/pay\/1">Continuar o cadastro/);
   assert.match(legacy, /value="Growth" checked/);
 });
 
 test('Faixas: teste com 3 dias ou menos, atraso em vermelho, cancelamento agendado; nada fora disso', () => {
   assert.match(planBanner({ status: 'Trial', daysLeft: 3, plan: 'Growth', trialEndsAt: '2026-12-04T15:00:00Z', subscription: { status: 'Trial' } }), /Seu teste acaba em 3 dias[\s\S]*No dia 04\/12 cobramos R\$ 297 no cartão/);
   assert.match(planBanner({ status: 'Trial', daysLeft: 1, plan: 'Starter', trialEndsAt: '2026-12-02T15:00:00Z', subscription: null }), /Seu teste acaba amanhã[\s\S]*Escolha o plano[\s\S]*Escolher plano/);
-  assert.match(planBanner({ status: 'PastDue', plan: 'Growth' }), /ag-banner is-late[\s\S]*Pagamento do plano recusado/);
+  assert.match(planBanner({ status: 'PastDue', plan: 'Growth' }), /ag-banner is-late[\s\S]*Pagamento do plano em aberto/);
+  assert.match(planBanner({ status: 'PastDue', plan: 'Growth', payUrl: 'https://www.asaas.com/i/x' }), /href="https:\/\/www\.asaas\.com\/i\/x"[^>]*>Pagar agora/);
   assert.match(planBanner({ status: 'Active', cancelAt: '2026-12-20T13:00:00Z' }), /O graao funciona até 20\/12/);
   assert.equal(planBanner({ status: 'Trial', daysLeft: 9, plan: 'Growth', subscription: { status: 'Trial' } }), '');
   assert.equal(planBanner({ status: 'Active' }), '');

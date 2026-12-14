@@ -15,7 +15,7 @@ import { NEXT_ROUTE } from './next-route.mjs';
 const ACCOUNT_CONVERSATIONS = 100;
 
 export function createAskRoutes(deps) {
-  const { accessContext, verifiedUser, handleAsk, listWorkspaces, ensureAccounts, agencyWorkspaceViews, publicAgency, abacate,
+  const { accessContext, verifiedUser, handleAsk, listWorkspaces, ensureAccounts, agencyWorkspaceViews, publicAgency, asaas,
     handlesReady, requireWorkspaceAccess, ensureFlows, runCommand, store, error, spaceId, privateSpace, ownerKeySession } = deps;
   return async function askRoutes({ req, res, p, method, url, id, json }) {
     if (p.startsWith('/api/ask/')) {
@@ -37,7 +37,7 @@ export function createAskRoutes(deps) {
             runCommand: ({ who: actor, id, command }) => runCommand({ req, res, who: actor, id, command })
           } : null;
           return {
-            agency: { ...publicAgency(agency, who), abacatepay: { connected: await abacate.connected(who.agencyId, abacate.AGENCY_SCOPE) } },
+            agency: { ...publicAgency(agency, who), asaas: { connected: await asaas.connected(who.agencyId, asaas.AGENCY_SCOPE) } },
             overview: agencyOverview(agency, states),
             directory: mentionDirectory({ agency, who, workspaces, scope: 'agency' }),
             // Lido na hora, sem cache: a resposta cita a demanda que a ferramenta acabou de criar.

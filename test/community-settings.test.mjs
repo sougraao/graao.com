@@ -6,10 +6,9 @@ import { makeCommunity } from '../community.mjs';
 import { badgesOf, communityAnalytics, extendAccess, hasAccess, heldReason, newsletterDue } from '../community-config.mjs';
 import { createSqliteStore } from '../storage.mjs';
 import { withAcademyTab } from '../ui/community-data.js';
-import { signBody } from '../abacatepay.mjs';
+import { deliverTo, fakeAsaas, KEY_SHOP } from './helpers/asaas.mjs';
 import { saveFiscal } from './helpers/fiscal.mjs';
 
-const KEY = 'abc_dev_shopkey_0000dddd';
 const DAY = 86400000;
 const save = (s, data, id) => execute(s, { type: 'save', key: 'communities', id, data });
 
@@ -130,23 +129,10 @@ test('Moderation holds flagged posts, members report, the team approves or rejec
   assert.equal((await community.read('w', s, portal, bia, id, {})).posts.length, 2, 'approved posts reach everyone');
 });
 
-function fakeAbacate() {
-  let seq = 0;
-  const ok = data => Response.json({ data, error: null, success: true });
-  return { async request(url, init = {}) {
-    const u = new URL(url), body = init.body ? JSON.parse(init.body) : null;
-    if (init.headers?.Authorization !== `Bearer ${KEY}`) return Response.json({ data: null, error: 'Invalid key', success: false }, { status: 401 });
-    if (u.pathname === '/v2/stores/get') return ok({ id: 'store_1', name: 'Loja', balance: 0 });
-    if (u.pathname === '/v2/products/create') return ok({ id: `prod_${++seq}`, ...body });
-    if (u.pathname === '/v2/checkouts/create') { const id = `bill_${++seq}`; return ok({ id, url: `https://app.abacatepay.com/pay/${id}`, status: 'PENDING', devMode: true }); }
-    return Response.json({ data: null, error: 'Not found', success: false }, { status: 404 });
-  } };
-}
-
-test('Paid community: trial, plan purchase through AbacatePay, welcome e-mail and the joined trigger', async t => {
-  const gateway = fakeAbacate();
+test('Paid community: trial, plan purchase through Asaas, welcome e-mail and the joined trigger', async t => {
+  const gateway = fakeAsaas();
   const { server, host } = makeServer({ allowLocalAccess: true, auth: null, dbPath: ':memory:', port: 0, socialScheduler: false,
-    openAISecret: 'abacate-test-seal-secret-32-chars!!', abacatePayRequest: gateway.request });
+    openAISecret: 'asaas-test-seal-secret-32-chars!!', asaasRequest: gateway.request });
   await new Promise(resolve => server.listen(0, host, resolve));
   t.after(() => new Promise(resolve => server.close(resolve)));
   const base = `http://${host}:${server.address().port}`;
@@ -170,17 +156,17 @@ test('Paid community: trial, plan purchase through AbacatePay, welcome e-mail an
   const locked = (await call(`${portal}/community/${group}`, undefined, { Cookie: ana })).body.community;
   assert.equal(locked.posts, undefined);
   assert.deepEqual(locked.group.plans.map(row => row.name), ['Mensal']);
-  assert.equal((await act({ action: 'subscribe', planId: plan })).status, 409, 'AbacatePay not connected');
+  assert.equal((await act({ action: 'subscribe', planId: plan })).status, 409, 'Asaas not connected');
   await call('/api/action?workspace=demo', saveFiscal);
-  const connected = (await call('/api/abacatepay/workspace/connect?workspace=demo', { apiKey: KEY })).body;
+  const connected = (await call('/api/asaas/workspace/connect?workspace=demo', { apiKey: KEY_SHOP })).body;
   const bought = await act({ action: 'subscribe', planId: plan });
   assert.equal(bought.status, 200, JSON.stringify(bought.body));
-  assert.match(bought.body.payUrl, /^https:\/\/app\.abacatepay\.com\/pay\//);
+  assert.match(bought.body.payUrl, /^https:\/\/asaas\.com\/checkoutSession\//);
   assert.equal(bought.body.community.membership.status, 'pending');
   const invoice = (await state()).invoices.find(row => row.communityPlan?.communityId === group);
   assert.deepEqual([invoice.title, invoice.value], ['Clube VIP: Mensal', 39]);
-  const raw = JSON.stringify({ id: 'log_plan_1', event: 'checkout.completed', data: { checkout: { id: invoice.payment.checkoutId, frequency: 'ONE_TIME', status: 'PAID', paidAmount: Math.round(invoice.value * 100) }, payerInformation: { method: 'PIX' } } });
-  assert.equal((await fetch(`${connected.webhookUrl}?webhookSecret=${connected.webhookSecret}`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Webhook-Signature': signBody(raw) }, body: raw })).status, 200);
+  const paidNow = { id: 'log_plan_1', event: 'checkout.completed', data: { checkout: { id: invoice.payment.checkoutId, frequency: 'ONE_TIME', status: 'PAID', paidAmount: Math.round(invoice.value * 100) }, payerInformation: { method: 'PIX' } } };
+  assert.equal((await deliverTo(gateway, connected, paidNow)).status, 200);
   const open = (await call(`${portal}/community/${group}`, undefined, { Cookie: ana })).body.community;
   assert.equal(open.membership.status, 'active');
   assert.ok(Date.parse(open.membership.paidUntil) > Date.now() + 27 * DAY);

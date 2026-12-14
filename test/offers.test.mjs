@@ -2,10 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { blank, execute } from '../model.mjs';
 import { makeServer } from '../server.mjs';
-import { signBody } from '../abacatepay.mjs';
+import { deliverTo, fakeAsaas, KEY_SHOP } from './helpers/asaas.mjs';
 import { saveFiscal } from './helpers/fiscal.mjs';
 
-const KEY = 'abc_dev_shopkey_0000bbbb';
 const save = (s, key, data, id) => execute(s, { type: 'save', key, id, data });
 
 test('Offers bundle existing courses and communities, and paid ones need a price of at least R$ 1', () => {
@@ -24,25 +23,10 @@ test('Offers bundle existing courses and communities, and paid ones need a price
   assert.deepEqual(s.offers.find(row => row.id === id).courseIds, []);
 });
 
-function fakeAbacate() {
-  const products = new Map(), calls = [];
-  let seq = 0;
-  const ok = data => Response.json({ data, error: null, success: true });
-  return { calls, async request(url, init = {}) {
-    const u = new URL(url), body = init.body ? JSON.parse(init.body) : null;
-    calls.push({ path: u.pathname, body });
-    if (init.headers?.Authorization !== `Bearer ${KEY}`) return Response.json({ data: null, error: 'Invalid key', success: false }, { status: 401 });
-    if (u.pathname === '/v2/stores/get') return ok({ id: 'store_1', name: 'Loja', balance: 0 });
-    if (u.pathname === '/v2/products/create') { products.set(body.externalId, body); return ok({ id: `prod_${++seq}`, ...body }); }
-    if (u.pathname === '/v2/checkouts/create') { const id = `bill_${++seq}`; return ok({ id, url: `https://app.abacatepay.com/pay/${id}`, status: 'PENDING', devMode: true }); }
-    return Response.json({ data: null, error: 'Not found', success: false }, { status: 404 });
-  } };
-}
-
-test('Free offers enroll at once; paid offers enroll after AbacatePay confirms the payment', async t => {
-  const gateway = fakeAbacate();
+test('Free offers enroll at once; paid offers enroll after Asaas confirms the payment', async t => {
+  const gateway = fakeAsaas();
   const { server, host } = makeServer({ allowLocalAccess: true, auth: null, dbPath: ':memory:', port: 0, socialScheduler: false,
-    openAISecret: 'abacate-test-seal-secret-32-chars!!', abacatePayRequest: gateway.request });
+    openAISecret: 'asaas-test-seal-secret-32-chars!!', asaasRequest: gateway.request });
   await new Promise(resolve => server.listen(0, host, resolve));
   t.after(() => new Promise(resolve => server.close(resolve)));
   const base = `http://${host}:${server.address().port}`;
@@ -75,17 +59,16 @@ test('Free offers enroll at once; paid offers enroll after AbacatePay confirms t
   const paid = await saveRemote('offers', { title: 'Pacote', courseIds: [course], type: 'one_time', price: 97, status: 'published' });
   assert.equal((await send(`/api/offer/demo/${paid}`, { name: 'Dani', email: 'dani@example.test' })).status, 409);
   await send('/api/action?workspace=demo', saveFiscal);
-  const connected = (await send('/api/abacatepay/workspace/connect?workspace=demo', { apiKey: KEY })).body;
+  const connected = (await send('/api/asaas/workspace/connect?workspace=demo', { apiKey: KEY_SHOP })).body;
   const bought = await send(`/api/offer/demo/${paid}`, { name: 'Dani', email: 'dani@example.test' });
-  assert.match(bought.body.payUrl, /^https:\/\/app\.abacatepay\.com\/pay\/bill_/);
+  assert.match(bought.body.payUrl, /^https:\/\/asaas\.com\/checkoutSession\//);
   let s = await state();
   const invoice = s.invoices.find(row => row.offerId === paid);
   assert.deepEqual([invoice.status, invoice.value], ['Open', 97]);
   assert.equal((await send('/api/client-portal/demo/admin')).body.members.some(row => row.email === 'dani@example.test'), false);
 
-  const event = { id: 'log_offer_1', event: 'checkout.completed', data: { checkout: { id: invoice.payment.checkoutId, frequency: 'ONE_TIME', status: 'PAID', paidAmount: Math.round(invoice.value * 100) }, payerInformation: { method: 'PIX' } } };
-  const raw = JSON.stringify(event);
-  const hook = await fetch(`${connected.webhookUrl}?webhookSecret=${connected.webhookSecret}`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Webhook-Signature': signBody(raw) }, body: raw });
+  const paidNow = { id: 'log_offer_1', event: 'checkout.completed', data: { checkout: { id: invoice.payment.checkoutId, frequency: 'ONE_TIME', status: 'PAID', paidAmount: Math.round(invoice.value * 100) }, payerInformation: { method: 'PIX' } } };
+  const hook = await deliverTo(gateway, connected, paidNow);
   assert.equal(hook.status, 200);
   s = await state();
   const settled = s.invoices.find(row => row.id === invoice.id);

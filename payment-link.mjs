@@ -1,5 +1,5 @@
 // Links de pagamento: cada link ativo tem uma página pública (/pagar/<subconta>/<link>) com o produto, o preço
-// e nome + e-mail. A compra cria (ou acha) o contato e uma fatura em aberto que a AbacatePay cobra por Pix ou
+// e nome + e-mail. A compra cria (ou acha) o contato e uma fatura em aberto que o Asaas cobra por Pix ou
 // cartão, como a oferta; paga, a fatura vira transação com origem "Link de pagamento".
 import { checkoutCss, offerPageCsp } from './offer-page.mjs';
 
@@ -52,7 +52,7 @@ export function renderPaymentLinkPage(state, { link, product }, { workspace, sta
 <label>E-mail<input name="email" type="email" required maxlength="254" autocomplete="email"></label>
 <p class="note error" id="error" role="alert" hidden></p>
 <button type="submit">Pagar agora</button>
-<p class="fine">Você conclui o pagamento na página segura da AbacatePay.</p></form></aside>
+<p class="fine">Você conclui o pagamento na página segura do Asaas.</p></form></aside>
 </main><script>
 const form=document.getElementById('pay'),error=document.getElementById('error');
 form.addEventListener('submit',async event=>{event.preventDefault();error.hidden=true;

@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { presetFlows } from '../ui/production-data.js';
 import { mentionToken } from '../ui/mention-format.js';
-import { startBilling } from './helpers/abacate.mjs';
+import { startBilling } from './helpers/asaas.mjs';
 
 const due = '2027-12-15T13:00:00.000Z';
 

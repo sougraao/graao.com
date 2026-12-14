@@ -27,8 +27,8 @@ export function importAgency(agency) {
       for (const payment of billing.payments || []) {
         if (payment.test || payment.booked || !(payment.amount > 0)) continue;
         payment.booked = true;
-        postFact(agency, { layer: 'agency', kind: 'plan_payment', key: `plan:abacatepay:${payment.id || `${billing.checkoutId}:${payment.at}`}`, workspaceId, amountCents: cents(payment.amount), method: billing.method || '',
-          provider: 'abacatepay', ref: payment.id || billing.checkoutId, source: { type: 'plan', id: billing.planId || '' }, at: payment.at, detail: { plan: billing.planName || '', imported: true } });
+        postFact(agency, { layer: 'agency', kind: 'plan_payment', key: `plan:asaas:${payment.id || `${billing.checkoutId}:${payment.at}`}`, workspaceId, amountCents: cents(payment.amount), method: billing.method || '',
+          provider: 'asaas', ref: payment.id || billing.checkoutId, source: { type: 'plan', id: billing.planId || '' }, at: payment.at, detail: { plan: billing.planName || '', imported: true } });
       }
     }
   }

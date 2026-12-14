@@ -19,7 +19,7 @@ export function offersScreen(c) {
   const contact = id => c.s.contacts.find(row => row.id === id);
   return pageShell({ title: 'Assinaturas', desc: 'Gerencie o portal do cliente, permissões de acesso, cursos e comunidades deste workspace.', className: 'cp-admin',
     tabs: { key: 'memberships', items: portalTabs(), current: 'offers', label: 'Seções de assinaturas' },
-    content: `<div class="cp-section-title"><div><h2>Ofertas</h2><p>Crie um preço para um curso ou junte cursos e comunidades em um pacote. Ofertas pagas usam o AbacatePay conectado em Pagamentos.</p></div>
+    content: `<div class="cp-section-title"><div><h2>Ofertas</h2><p>Crie um preço para um curso ou junte cursos e comunidades em um pacote. Ofertas pagas usam o Asaas conectado em Pagamentos.</p></div>
       <button type="button" class="primary" data-of="edit">${icon('plus',16)} Criar oferta</button></div>
     <div class="co-toolbar">${search(c.query,'Buscar ofertas')}
       <div class="of-segment" role="group" aria-label="Situação">${[['published','Publicadas'],['draft','Rascunhos'],['all','Todas']].map(([value, label]) =>

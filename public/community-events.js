@@ -46,7 +46,7 @@ export function eventForm(c, group, event = null) {
         <label><input type="radio" name="access" value="paid"${e.access === 'paid' ? ' checked' : ''}><span>${icon('pay', 15)} Ingresso pago</span></label></div>
       <div class="cm-row"><label>Preço do ingresso (R$)<input name="price" type="number" min="1" step="0.01" value="${h(e.access === 'paid' ? e.price : '')}" placeholder="Ex.: 97"></label>
         <label>Limite de participantes (0 = sem limite)<input name="capacity" type="number" min="0" max="100000" value="${h(e.capacity || 0)}"></label></div>
-      <p class="co-hint">O ingresso vira uma fatura cobrada pela AbacatePay (Pix ou cartão). A vaga é confirmada quando o pagamento entra.</p>
+      <p class="co-hint">O ingresso vira uma fatura cobrada pelo Asaas (Pix ou cartão). A vaga é confirmada quando o pagamento entra.</p>
     </fieldset>
     <fieldset id="ce-recordings"><legend>Gravações</legend>
       <ul class="ce-recordings" data-ce-recordings>${(e.recordings || []).map(recordingRow).join('')}</ul>

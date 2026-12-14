@@ -3,12 +3,13 @@
 // Recebe do servidor o que vive no fechamento de makeServer (deps) e, a cada requisição, o contexto da rota (ctx).
 import { accountLifecycle, canReactivate, replaceBilling } from '../agency-model.mjs';
 import { ledgerCsv, ledgerPeriod, ledgerRow, ledgerTotals } from '../ledger-report.mjs';
+import { linkAlive } from '../ui/agency-data.js';
 import { NEXT_ROUTE } from './next-route.mjs';
 
 const PAGE = 100, MAX_ROWS = 20_000;
 
 export function createBillingRoutes(deps) {
-  const { abacate, accessContext, verifiedUser, canOpen, changeAgency, recordAudit, error, pausedError, publicBase, retryPolicyOf, spaceId,
+  const { asaas, accessContext, verifiedUser, canOpen, changeAgency, recordAudit, error, pausedError, publicBase, spaceId,
     store, access, requireCapability, workspaceAccess, listWorkspaces } = deps;
 
   async function reactivate({ req, res, method, id, json }) {
@@ -19,10 +20,10 @@ export function createBillingRoutes(deps) {
     if (lifecycle.status === 'Active') throw error('Esta subconta já está ativa.', 409);
     if (!canReactivate(agency, id, who)) throw pausedError(lifecycle);
     const plan = agency.plans.find(row => row.id === meta.plan);
-    if (!plan || !await abacate.connected(who.agencyId, abacate.AGENCY_SCOPE)) throw error('Não foi possível gerar o pagamento. Fale com a sua agência.', 409);
-    const pendingOf = state => { const b = state.accounts[id]?.billing; return b?.status === 'Pending' && b.reactivation && b.url && b.planId === plan.id && b.amount === plan.price ? b : null; };
+    if (!plan || !await asaas.connected(who.agencyId, asaas.AGENCY_SCOPE)) throw error('Não foi possível gerar o pagamento. Fale com a sua agência.', 409);
+    const pendingOf = state => { const b = state.accounts[id]?.billing; return b?.status === 'Pending' && b.reactivation && linkAlive(b) && b.planId === plan.id && b.amount === plan.price ? b : null; };
     if (pendingOf(agency)) return json({ url: pendingOf(agency).url });
-    const billing = await abacate.subscribe(who.agencyId, id, plan, publicBase(req), { trial: false, retryPolicy: retryPolicyOf(agency) });
+    const billing = await asaas.subscribe(who.agencyId, id, plan, publicBase(req), { trial: false });
     // Two clicks at once: only the first link is kept and shown, so nobody pays twice.
     // Paid meanwhile, by a link the agency had sent: the sub-account is already active.
     const kept = await changeAgency(who.agencyId, current => {

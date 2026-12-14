@@ -5,8 +5,8 @@ export default {
   subconta: 'Clínica Sorriso Leve',
   rota: '#payments',
   passos: [
-    { nome: 'aviso-nos-pagamentos', destacar: 'main >> text=Conectar AbacatePay' },
-    { nome: 'chave-de-api', acao: page => page.locator('main').getByText('Conectar AbacatePay').first().click(),
-      destacar: 'main form:has(input[type="password"]), main form:has-text("Chave de API v2")' },
+    { nome: 'aviso-nos-pagamentos', destacar: 'main >> text=Conectar Asaas' },
+    { nome: 'chave-de-api', acao: page => page.locator('main').getByText('Conectar Asaas').first().click(),
+      destacar: 'main form:has(input[type="password"]), main form:has-text("Chave de API do Asaas")' },
   ],
 };

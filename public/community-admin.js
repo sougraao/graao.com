@@ -70,7 +70,7 @@ export function settingsSections(group, { courses = [], offers = [], communities
       <fieldset class="co-kinds"><legend>Acesso</legend>
         <label><input type="radio" name="access" value="free"${group.access !== 'paid' ? ' checked' : ''}><span>${icon('users', 15)} Gratuita</span></label>
         <label><input type="radio" name="access" value="paid"${group.access === 'paid' ? ' checked' : ''}><span>${icon('pay', 15)} Paga</span></label></fieldset>
-      <p class="co-hint">Paga: o cliente escolhe um plano no portal e paga pela AbacatePay. O acesso abre quando o pagamento entra e vence no fim do período (planos vitalícios não vencem). Quem você adiciona em Membros entra sem pagar.</p>
+      <p class="co-hint">Paga: o cliente escolhe um plano no portal e paga pelo Asaas. O acesso abre quando o pagamento entra e vence no fim do período (planos vitalícios não vencem). Quem você adiciona em Membros entra sem pagar.</p>
       <ul class="ca-rows" data-ca-list="plans">${(group.plans || []).map(rowTemplates.plans).join('')}</ul>
       <button type="button" class="secondary" data-cm="row-add" data-list="plans">${icon('plus', 15)} Adicionar plano</button>
       <label class="ca-narrow">Teste grátis (dias, 0 = sem teste)<input name="trialDays" type="number" min="0" max="30" value="${h(group.trialDays || 0)}"></label></section>

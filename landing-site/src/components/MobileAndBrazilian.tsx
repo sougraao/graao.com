@@ -23,7 +23,7 @@ const BRAZIL_PILLARS = [
   },
   {
     title: 'Pagamentos por Pix e cartão',
-    desc: 'Cobrança em cadeia com suporte à AbacatePay para receber por Pix e cartão direto na conta da agência e do cliente.',
+    desc: 'Cobrança em cadeia com suporte ao Asaas para receber por Pix e cartão direto na conta da agência e do cliente.',
     icon: CreditCard,
   },
   {

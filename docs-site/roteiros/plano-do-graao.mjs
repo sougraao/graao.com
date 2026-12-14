@@ -1,6 +1,6 @@
 // Roteiro de prints do artigo agencia/plano-do-graao. A Agência Demo é a agência do graao (não paga plano), então
 // as telas de plano aparecem com respostas simuladas: o portão é montado com o código de ui/verify.js e uma API de
-// mentira, e Plano e cobrança lê uma cobrança de exemplo pelo page.route. Nada vai ao AbacatePay.
+// mentira, e Plano e cobrança lê uma cobrança de exemplo pelo page.route. Nada vai ao Asaas.
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 

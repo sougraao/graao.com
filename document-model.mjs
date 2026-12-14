@@ -264,7 +264,9 @@ export function documentCommand(s, command, { workspace = 'demo', run }) {
 
   if (type === 'document-subscription-checkout') {
     const doc = s.documents.find(row => row.id === d.docId);
-    if (doc?.payment?.subscription) doc.payment.subscription.checkout = d.checkout;
+    const sub = doc?.payment?.subscription;
+    if (sub?.checkout) sub.replaced = [...(sub.replaced || []), sub.checkout.checkoutId].slice(-20);
+    if (sub) sub.checkout = d.checkout;
     return Boolean(doc);
   }
   if (type === 'document-subscription') return subscriptionEvent(s, d, run);
@@ -427,12 +429,12 @@ export function documentAfterSave(s, key, prior, row, run) {
   else doc.payment.status = paid.length ? 'partial' : 'pending';
 }
 
-// AbacatePay subscription events for a document's monthly charge (webhook of the sub-account).
+// Asaas subscription events for a document's monthly charge (webhook of the sub-account).
 function subscriptionEvent(s, d, run) {
   const checkoutId = str(d.checkoutId, 80), subscriptionId = str(d.subscriptionId, 80);
   const doc = (s.documents || []).find(row => {
     const sub = row.payment?.subscription;
-    return sub && ((checkoutId && sub.checkout?.checkoutId === checkoutId) || (subscriptionId && sub.subscriptionId === subscriptionId));
+    return sub && ((checkoutId && (sub.checkout?.checkoutId === checkoutId || sub.replaced?.includes(checkoutId))) || (subscriptionId && sub.subscriptionId === subscriptionId) || (d.documentId && row.id === d.documentId));
   });
   if (!doc) return false;
   const sub = doc.payment.subscription, at = new Date().toISOString();
@@ -450,7 +452,7 @@ function subscriptionEvent(s, d, run) {
     sub.payments = [...(sub.payments || []), { id: paymentId, at, amount, receiptUrl: str(d.receiptUrl, 500) }].slice(-36);
     bookTransaction(s, { created: at, contactId: sub.contactId || doc.contactId || '', amount, date: at.slice(0, 10), method: str(d.method, 20) || 'Card',
       source: 'Subscription', status: 'Succeeded', note: doc.title, invoiceId: '',
-      gateway: { provider: 'abacatepay', status: 'PAID', paymentId, checkoutId: paymentId ? checkoutId : '', subscriptionId, feeCents: Number.isInteger(d.feeCents) ? d.feeCents : null, devMode: Boolean(d.devMode) } });
+      gateway: { provider: 'asaas', status: 'PAID', paymentId, checkoutId: paymentId ? checkoutId : '', subscriptionId, feeCents: Number.isInteger(d.feeCents) ? d.feeCents : null, devMode: Boolean(d.devMode) } });
     if (sub.status !== 'active') { sub.status = 'active'; sub.startedAt = at; markPaid(s, doc, run, `Assinatura mensal ativa · ${brl(amount)}`); }
     else audit(doc, 'payment', { detail: `Mensalidade · ${brl(amount)}` });
     return true;

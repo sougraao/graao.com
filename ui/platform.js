@@ -101,7 +101,7 @@ export function platformAgencies(list, { h, tr = x => x, error = '', query = '',
     const text = [row.name, row.owner, row.email, row.id].join(' ').toLowerCase();
     const actions = [
       row.status === 'Courtesy' ? button('pf-end-courtesy', 'Encerrar cortesia', row) : button('pf-courtesy', 'Liberar sem cobrança', row),
-      row.hasSubscription ? button('pf-resync', 'Reler do AbacatePay', row) : '',
+      row.hasSubscription ? button('pf-resync', 'Reler do Asaas', row) : '',
       row.phone ? button('pf-release-phone', 'Liberar o celular', row) : ''
     ].join('');
     const show = agencyMatches(text, row.status, query, status);
