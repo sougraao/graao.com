@@ -6,6 +6,7 @@ import { blank } from '../model.mjs';
 import { makeServer } from '../server.mjs';
 import { createSqliteStore } from '../storage.mjs';
 import { verifiedAgencies } from './helpers/verified-agencies.mjs';
+import { agencyPlans, overagePrices, planLimits, planName, planSlugs, trialQuotaShare } from '../ui/agency-data.js';
 
 // Estes testes tratam de permissões: o membro cadastrado já aceitou o convite (o aceite está em test/convite-aceite.test.mjs).
 const acceptInvite = async (store, email) => {
@@ -341,4 +342,70 @@ test('A política de privacidade é pública em /privacidade, sem sessão', asyn
   const art = await fetch(server.base + '/graao-gato.svg');
   assert.equal(art.status, 200);
   assert.equal(art.headers.get('content-type'), 'image/svg+xml');
+});
+
+// A seção de planos do graao.com segue a tabela de limites de 09/12/2026: os números saem de `planLimits`
+// (ui/agency-data.js), nada é ilimitado e o Enterprise é sob medida, pelo modal de contato.
+test('A seção de planos do site tem os preços e os limites do app, o Enterprise e nada ilimitado', async t => {
+  const site = await import('../landing-site/src/data/graaoContent.ts');
+
+  assert.deepEqual(site.AGENCY_PLANS.map(plan => [plan.name, plan.price]), agencyPlans);
+  assert.deepEqual(site.AGENCY_PLANS.map(plan => `R$ ${plan.price}`), ['R$ 97', 'R$ 297', 'R$ 497']);
+  assert.deepEqual(site.AGENCY_PLANS.filter(plan => plan.featured).map(plan => plan.id), ['growth']);
+  for (const plan of site.AGENCY_PLANS) {
+    const limit = planLimits[plan.name];
+    assert.equal(plan.id, planSlugs[plan.name]);
+    assert.equal(planName(plan.id), plan.name, 'o login entende o plano do botão');
+    assert.equal(site.signupHref(plan.id), `/login?plano=${plan.id}`);
+    assert.deepEqual(plan.limits, { subaccounts: limit.subaccounts, users: limit.users, contacts: limit.contacts, apiPerMinute: limit.apiPerMinute });
+    assert.deepEqual(plan.monthly, limit.monthly);
+    assert.equal(limit.desktop, limit.mobile, 'os apps com a marca são um degrau só');
+    assert.deepEqual(plan.features, { apps: limit.desktop, rebilling: limit.rebilling, saas: limit.saas, apiCreate: limit.apiCreate });
+  }
+  assert.equal(site.signupHref('growth'), '/login?plano=growth');
+  assert.deepEqual(site.OVERAGE_PRICES, overagePrices);
+  assert.equal(site.TRIAL_QUOTA_SHARE, trialQuotaShare);
+
+  // Cada cartão diz subcontas, usuários e contatos. O Growth diz os apps com a marca e não fala de setups, que estão em todos.
+  assert.deepEqual(site.AGENCY_PLANS.map(plan => site.planStats(plan).map(stat => stat.value)),
+    [['3', '10', '7,5 mil'], ['15', '50', '75 mil'], ['50', '200', '500 mil']]);
+  const growth = site.AGENCY_PLANS.find(plan => plan.id === 'growth');
+  assert.ok(growth.lines.includes('Apps desktop e celular com a sua marca'));
+  assert.ok(!growth.lines.some(line => /setup/i.test(line)));
+
+  assert.equal(site.ENTERPRISE_PLAN.name, 'Enterprise');
+  assert.equal(`${site.ENTERPRISE_PLAN.price}, ${site.ENTERPRISE_PLAN.priceNote}`, 'Sob medida, a partir de R$ 1.497/mês');
+  assert.equal(site.ENTERPRISE_PLAN.tagline, 'Para redes, franquias e operações com mais de 50 clientes.');
+  assert.equal(site.ENTERPRISE_PLAN.cta, 'Fale com a gente');
+
+  // Uma linha por limite na tabela "O que muda de um plano para o outro".
+  const rows = Object.fromEntries(site.PLAN_MATRIX.flatMap(group => group.rows).map(row => [row.label, row.values]));
+  assert.deepEqual(rows['Subcontas ativas'], ['3', '15', '50']);
+  assert.deepEqual(rows['Usuários com login'], ['10', '50', '200']);
+  assert.deepEqual(rows['Contatos, somando as subcontas'], ['7,5 mil', '75 mil', '500 mil']);
+  assert.deepEqual(rows['Chamadas de API e MCP'], ['60 por minuto', '120 por minuto', '300 por minuto']);
+  assert.deepEqual(rows['Apps desktop e celular com a sua marca'], ['não', 'sim', 'sim']);
+  assert.deepEqual(rows['Repasse de consumo com margem'], ['não', 'sim', 'sim']);
+  assert.deepEqual(rows['Modo SaaS: planos e cobrança dos clientes'], ['não', 'não', 'sim']);
+
+  const faq = Object.fromEntries(site.FAQ_ITEMS.map(item => [item.question, item.answer]));
+  assert.match(faq['Tem custo além da mensalidade?'], /carteira da agência/);
+  assert.match(faq['Tem custo além da mensalidade?'], /R\$ 6 por mil e-mails/);
+  assert.match(faq['O que acontece quando chego no limite?'], /Nada é desligado nem apagado/);
+
+  // A página publicada: JSON-LD com os três preços e o pacote do site com os textos novos, sem "ilimitado".
+  const local = await start();
+  t.after(local.close);
+  const html = await fetch(local.base + '/').then(res => res.text());
+  const graph = JSON.parse(html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1])['@graph'];
+  const offers = graph.find(node => node['@type'] === 'SoftwareApplication').offers;
+  assert.deepEqual(offers.map(offer => [offer.name, offer.price]), [['Starter', '97.00'], ['Growth', '297.00'], ['Agency Pro', '497.00']]);
+  const bundle = await fetch(local.base + '/home.js').then(res => res.text());
+  for (const text of ['Começar 15 dias grátis', '/login?plano=', 'a partir de R$ 1.497/mês', 'Para redes, franquias e operações com mais de 50 clientes', 'Fale com a gente', 'O que acontece quando chego no limite?']) {
+    assert.ok(bundle.includes(text), `o site mostra "${text}"`);
+  }
+  for (const page of [html, bundle]) {
+    assert.doesNotMatch(page, /ilimitad|sem limite/i);
+    assert.doesNotMatch(page, /Consultar condições iniciais|Operação customizada/);
+  }
 });
