@@ -10,11 +10,11 @@ export const ana = { id: '5c34d555-7b3b-4d8c-8fe5-04875179bd90', email: 'ana@exa
 export const bia = { id: '0d9d8c5e-2f0a-4a53-9f57-3f8f0f5b9a11', email: 'bia@example.test', name: 'Bia Reis' };
 const registration = { name: 'Ana Souza', handle: 'ana.souza', birthDate: '1990-05-20', acceptTerms: true };
 
-export async function redeApp(t, { rede = '1', convites = '1', people = [ana, bia], dbFactory, ...options } = {}) {
+export async function redeApp(t, { rede = '1', convites = '1', people = [ana, bia], env = {}, dbFactory, ...options } = {}) {
   const db = dbFactory ? dbFactory() : await createTestRedeDb();
   const store = createSqliteStore(':memory:'), supabase = fakeSupabase([...people]), { calls } = supabase;
   const platformEnv = {
-    ...supabase.env, GRAAO_REDE: rede, GRAAO_REDE_CONVITES: convites,
+    ...supabase.env, GRAAO_REDE: rede, GRAAO_REDE_CONVITES: convites, ...env,
   };
   const { server } = makeServer({
     store, port: 0, auth: null, allowLocalAccess: true, socialScheduler: false, pushEnv: {}, platformEnv, r2: null, redeDb: db,

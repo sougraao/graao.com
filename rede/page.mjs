@@ -27,16 +27,17 @@ ${foot}</body></html>`;
 
 const icon = path => `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>`;
 // Os destinos da rede. As próximas fases acrescentam aqui.
-const destinations = person => [
+const destinations = (person, game) => [
   ['perfil', '/perfil/' + person.handle, 'Perfil', '<circle cx="12" cy="8" r="4"/><path d="M4 21c1-5 4-7 8-7s7 2 8 7"/>'],
   ['comunidade', '/rede-social/inicio', 'Comunidade', '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-4 3-6 6.500-6s5.900 2 6.500 6M16 5a3.500 3.500 0 0 1 0 6.500M18 14.500c2 .8 3.200 2.600 3.500 5.500"/>'],
+  ...(game ? [['agencia', '/agencia', 'A agência', '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 12h18M12 11v3"/>']] : []),
   ['convites', '/convites', 'Convites', '<rect x="3" y="5.500" width="18" height="13" rx="2"/><path d="m4 7.500 8 6 8-6"/>'],
   ['configuracoes', '/configuracoes', 'Conta', '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>'],
 ];
 
-/** @param {{ title: string, person: { name: string, handle: string, photo: string }, current: string, main: string, side?: string }} view `side`: a coluna da esquerda quando a página é de outra pessoa */
-export function appPage({ title, person, current, main, side }) {
-  const links = destinations(person);
+/** @param {{ title: string, person: { name: string, handle: string, photo: string }, current: string, main: string, side?: string, game?: boolean }} view `side`: a coluna da esquerda quando a página é de outra pessoa; `game`: o jogo está ligado */
+export function appPage({ title, person, current, main, side, game = false }) {
+  const links = destinations(person, game);
   const at = id => id === current ? ' aria-current="page"' : '';
   return `${head(title)}
 <body class="in">${skip}

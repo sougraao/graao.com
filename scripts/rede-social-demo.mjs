@@ -1,5 +1,5 @@
 // Demonstração local do portal do graao. Execute com node scripts/rede-social-demo.mjs.
-// Com --rede, a rede social inteira (login de mentira que aceita qualquer senha, banco em memória) na porta 4179.
+// Com --rede, a rede social inteira (login de mentira que aceita qualquer senha, banco em memória) na porta 4179 (ou na de PORT).
 import { once } from 'node:events';
 import { makeServer } from '../server.mjs';
 import { createSqliteStore } from '../storage.mjs';
@@ -8,7 +8,7 @@ import { themePresets } from '../ui/community-data.js';
 const workspace = 'demo';
 const portal = '/api/client-portal/' + workspace;
 const loginPreview = process.argv.includes('--login'), redePreview = process.argv.includes('--rede');
-const port = redePreview ? 4179 : loginPreview ? 4178 : 0;
+const port = redePreview ? Number(process.env.PORT || 4179) : loginPreview ? 4178 : 0;
 const rede = redePreview ? await (await import('./rede-previa.mjs')).redePreview() : null;
 const platformEnv = rede ? rede.env : loginPreview ? {
   GRAAO_SOCIAL_SUPABASE_URL: process.env.GRAAO_SOCIAL_SUPABASE_URL,

@@ -38,7 +38,8 @@ export async function redePreview() {
   const rafa = await join(people[0], await founderCode(db));
   await join(people[1], await codeOf(rafa));
   return {
-    env: { ...supabase.env, GRAAO_REDE: '1', GRAAO_REDE_CONVITES: '1' },
+    // O jogo roda à parte, na pasta dele: npm start em a-agencia.
+    env: { ...supabase.env, GRAAO_REDE: '1', GRAAO_REDE_CONVITES: '1', GRAAO_REDE_JOGO: process.env.GRAAO_REDE_JOGO ?? 'http://localhost:4180' },
     options: { redeDb: db, socialAuthRequest: supabase.request, r2 },
     async start(base, server) {
       r2.serveFrom(server);

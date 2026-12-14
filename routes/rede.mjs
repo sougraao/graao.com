@@ -9,6 +9,7 @@ import { appPage, gatePage } from '../rede/page.mjs';
 import { refusal, refusalOf, suggestHandle } from '../rede/people.mjs';
 import { loopback, site } from '../rede/session.mjs';
 import { readPhoto } from '../rede/photo.mjs';
+import { renderGame } from '../rede-social/app/agencia.js';
 import { esc, photoUrl } from '../rede-social/app/base.js';
 import { renderWelcome } from '../rede-social/app/boas-vindas.js';
 import { renderAskCode, renderInvitation, renderInvites } from '../rede-social/app/convites.js';
@@ -22,7 +23,7 @@ const onSite = url => loopback(url) || url.origin === site.origin || url.origin 
 const tooMany = () => refusal('Muitas tentativas a partir desta conexão. Aguarde um minuto.', 429);
 const underage = () => refusal('A rede social do graao é para maiores de 18 anos.', 403, 'underage');
 
-export function createRedeRoutes({ root, session, people, invites, accessLog, payload, r2 = null, redirectToR2, enabled = false }) {
+export function createRedeRoutes({ root, session, people, invites, accessLog, payload, r2 = null, redirectToR2, enabled = false, game = null }) {
   const screens = resolve(root, 'rede-social', 'app');
   const registerLimit = makeLimit(10), handleLimit = makeLimit(60), codeLimit = makeLimit(20);
 
@@ -58,6 +59,7 @@ export function createRedeRoutes({ root, session, people, invites, accessLog, pa
     res.writeHead(status, { 'Content-Type': html, 'X-Robots-Tag': 'noindex' });
     res.end(markup);
   }
+  const inside = (res, view, status = 200) => write(res, status, appPage({ ...view, game: Boolean(game) }));
   const page = (res, title, main, status = 200) => write(res, status, gatePage({ title, main }));
   const notice = (res, title, message, status, more = '') => page(res, title, `<section class="box"><h1>${esc(title)}</h1><p>${esc(message)}</p>${more}</section>`, status);
 
@@ -142,10 +144,16 @@ export function createRedeRoutes({ root, session, people, invites, accessLog, pa
 
   async function profile(res, person, path, url) {
     const handle = path.slice('/perfil/'.length), seen = /^[\w.]{3,30}$/.test(handle) ? await people.view(person.id, handle) : null;
-    if (!seen) return write(res, 404, appPage({ title: 'Perfil', person, current: '', main: '<section class="box"><h1>Perfil não encontrado.</h1><p>Confira o endereço ou peça o link de novo.</p></section>' }));
+    if (!seen) return inside(res, { title: 'Perfil', person, current: '', main: '<section class="box"><h1>Perfil não encontrado.</h1><p>Confira o endereço ou peça o link de novo.</p></section>' }, 404);
     const editing = seen.mine && url.searchParams.get('editar') === '1';
-    return write(res, 200, appPage({ title: editing ? 'Editar perfil' : seen.name, person, current: seen.mine ? 'perfil' : '', side: renderCard(seen),
-      main: editing ? renderProfileForm(seen, { photoUpload: Boolean(r2) }) : renderProfile(seen) }));
+    return inside(res, { title: editing ? 'Editar perfil' : seen.name, person, current: seen.mine ? 'perfil' : '', side: renderCard(seen),
+      main: editing ? renderProfileForm(seen, { photoUpload: Boolean(r2) }) : renderProfile(seen) });
+  }
+
+  // A política da página libera um iframe só: o do jogo.
+  function playGame(res, person) {
+    res.setHeader('Content-Security-Policy', String(res.getHeader('Content-Security-Policy')).replace(/frame-src [^;]+/, 'frame-src ' + game.origin));
+    return inside(res, { title: 'A agência', person, current: 'agencia', main: renderGame(game.href) });
   }
 
   // Os convites da pessoa com o link pronto. Antes da abertura, o código nem sai do servidor.
@@ -175,7 +183,8 @@ export function createRedeRoutes({ root, session, people, invites, accessLog, pa
     if (await stopped(res, state, goTo)) return;
     if (path === welcome) return goTo(start);
     if (path.startsWith('/perfil/')) return profile(res, person, path, url);
-    if (path === '/convites') return write(res, 200, appPage({ title: 'Convites', person, current: 'convites', main: renderInvites(await invitesOf(person, url)) }));
+    if (path === '/convites') return inside(res, { title: 'Convites', person, current: 'convites', main: renderInvites(await invitesOf(person, url)) });
+    if (path === '/agencia') return playGame(res, person);
     return NEXT_ROUTE;
   }
 
@@ -202,8 +211,8 @@ export function createRedeRoutes({ root, session, people, invites, accessLog, pa
 
     const asApi = path.startsWith('/api/rede/');
     const { portal, workspace } = session.config();
-    const invite = path === '/convite' || path.startsWith('/convite/'), inside = path === '/convites' || path.startsWith('/perfil/');
-    const guarded = invite || inside || path === welcome || path === signUp || path === start || portal && path === `/api/client-portal/${workspace}/entrada-social`;
+    const invite = path === '/convite' || path.startsWith('/convite/'), member = path === '/convites' || path.startsWith('/perfil/') || Boolean(game) && path === '/agencia';
+    const guarded = invite || member || path === welcome || path === signUp || path === start || portal && path === `/api/client-portal/${workspace}/entrada-social`;
     if (!asApi && !(reading && guarded)) return NEXT_ROUTE;
     // Os cookies valem só para graao.com: o link com www recomeça lá.
     if (!asApi && url.origin === 'https://www.graao.com') return goTo(site.origin + p + (invite ? url.search : ''));
@@ -212,7 +221,7 @@ export function createRedeRoutes({ root, session, people, invites, accessLog, pa
       // Sem login, a entrada atual decide para onde levar (inclusive quem está trocando a senha).
       if (invite) return await invitation({ req, res, path, url, goTo });
       if (path === signUp) return await hostOf(req, inviteCookie(req, res, url).read()) ? NEXT_ROUTE : goTo('/convite');
-      if (path !== welcome && !inside && !await session.user(req, res, url)) return NEXT_ROUTE;
+      if (path !== welcome && !member && !await session.user(req, res, url)) return NEXT_ROUTE;
       return await screen({ req, res, path, url, goTo });
     } catch (problem) {
       const down = problem.code === 'rede_unavailable';

@@ -67,6 +67,7 @@ import { redeDbFromEnv } from './rede/db.mjs';
 import { makePeople } from './rede/people.mjs';
 import { makeInvites } from './rede/invites.mjs';
 import { makeAccessLog } from './rede/access-log.mjs';
+import { gameAddress } from './rede/game.mjs';
 import { createPushRoutes } from './routes/push.mjs';
 import { createProductionRoutes } from './routes/production.mjs';
 import { createMentionRoutes } from './routes/mentions.mjs';
@@ -2803,12 +2804,12 @@ if (window.opener) { window.opener.postMessage(m, ${JSON.stringify(base)}); wind
   const agencyPlan = createAgencyPlanRoutes({ AGENCY_ID, abacate, accessContext, verifiedUser, changeAgency, loadFresh, payload, publicBase, documentMail, mailSent, recordAudit, error, store,
     platformOwner: platformOwner({ verifiedUser, agencyOwnerId, auth, localAccess, error }) });
   const platformRoute = createPlatformRoutes({ monitor: platformMonitor, verifiedUser, agencyOwnerId, auth, localAccess, error, payload });
-  // A rede social (GRAAO_REDE=1): cadastro, convites e perfil. As pessoas abrem convites com GRAAO_REDE_CONVITES=1.
+  // A rede social (GRAAO_REDE=1): cadastro, convites, perfil e o jogo (GRAAO_REDE_JOGO). As pessoas abrem convites com GRAAO_REDE_CONVITES=1.
   const redeOn = platformEnv.GRAAO_REDE === '1', redeOpen = platformEnv.GRAAO_REDE_CONVITES === '1';
   const redeData = redeOn ? redeDb || redeDbFromEnv(platformEnv) : null;
   const socialSession = createSocialSession({ env: platformEnv, authFetch: socialAuthRequest });
   const redeAccess = redeOn ? makeAccessLog({ db: redeData }) : null;
-  const redeRoute = createRedeRoutes({ root, session: socialSession, enabled: redeOn, payload, accessLog: redeAccess, r2, redirectToR2,
+  const redeRoute = createRedeRoutes({ root, session: socialSession, enabled: redeOn, payload, accessLog: redeAccess, r2, redirectToR2, game: gameAddress(platformEnv.GRAAO_REDE_JOGO),
     people: makePeople({ db: redeData, open: redeOpen }), invites: makeInvites({ db: redeData, open: redeOpen }) });
   const socialRoute = createSocialRoutes({ redeAccess, platformMonitor, agencyBillingSweep: agencyPlan.sweep, store, auth, localAccess, redirectToR2, ready, root, error, spaceId, privateSpace, stamp, socialFilePath, socialInvitePath, socialApprovePath, accountIsActive, approvalView, brandVoiceOf, callbackPath, change, content, fileBytes, inviteAttach, meteredAI, openAI, payload, publicAccountPolicy, publicBase, clientBase, routeMetaAccounts, runAllSocial, runSocial, socialActor, socialPopup, socialRow, socialSecrets, startSocialOAuth, validateApproval, validateInvite, whatsapp, workspaceAccess });
   const adsRoute = createAdsRoutes({ store, localAccess, error, spaceId, privateSpace, stamp, adsAccess, adsCallbackPath, adsPopup, adsView, payload, publicBase, recordAudit, runAds, socialActor, socialPopupOrigin, socialRow, workspaceAccess });
