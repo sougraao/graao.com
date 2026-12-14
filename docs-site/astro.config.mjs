@@ -33,6 +33,7 @@ export default defineConfig({
         { label: 'Reputação', items: [{ autogenerate: { directory: 'reputacao' } }] },
         { label: 'Pagamentos e documentos', items: [{ autogenerate: { directory: 'pagamentos' } }] },
         { label: 'Cursos e comunidades', items: [{ autogenerate: { directory: 'cursos' } }] },
+        { label: 'Rede social', items: [{ autogenerate: { directory: 'rede-social' } }] },
         { label: 'Inteligência artificial', items: [{ autogenerate: { directory: 'ia' } }] },
         { label: 'Relatórios', items: [{ autogenerate: { directory: 'relatorios' } }] },
         { label: 'Apps e integrações', items: [{ autogenerate: { directory: 'apps' } }] },

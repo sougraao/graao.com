@@ -22,7 +22,7 @@ test('todo estático que o app serve também está em public/', () => {
 
 test('a Vercel inclui os arquivos da interface, da extensão e da rede social nas funções', async () => {
   const { default: config } = await import('../vercel.json', { with: { type: 'json' } });
-  const required = ['ui/**', 'extensions/**', 'rede-social/index.html', 'rede-social/*.css',
+  const required = ['ui/**', 'extensions/**', 'rede-social/*.html', 'rede-social/*.css',
     'rede-social/acesso.js', 'rede-social/app/**', 'rede-social/media/**', 'rede-social/assets/**'];
   for (const handler of ['server.mjs', 'api/index.mjs']) {
     const paths = config.functions?.[handler]?.includeFiles?.slice(1, -1).split(',') ?? [];

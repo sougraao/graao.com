@@ -411,5 +411,26 @@
     "titulo": "Escolher e pagar o plano do graao",
     "fase": "extra",
     "status": "escrito"
+  },
+  {
+    "grupo": "rede-social",
+    "artigo": "criar-conta",
+    "titulo": "Entrar na rede social com um convite",
+    "fase": "extra",
+    "status": "escrito"
+  },
+  {
+    "grupo": "rede-social",
+    "artigo": "convites",
+    "titulo": "Convidar pessoas para a rede social",
+    "fase": "extra",
+    "status": "escrito"
+  },
+  {
+    "grupo": "rede-social",
+    "artigo": "privacidade-e-conta",
+    "titulo": "Quem vê o seu perfil, baixar os dados e apagar a conta",
+    "fase": "extra",
+    "status": "escrito"
   }
 ]

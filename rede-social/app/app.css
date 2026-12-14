@@ -117,3 +117,6 @@ textarea{min-height:88px;resize:vertical;field-sizing:content}
 fieldset{display:grid;gap:14px;border-top:1px solid var(--line);padding-top:8px}legend{font-size:17px;padding:0 8px 0 0}
 [data-photo] .face{width:72px;font-size:26px}[data-photo][aria-busy]{opacity:.6}
 @media(max-width:700px){.sheet div{grid-template-columns:104px minmax(0,1fr)}.guides button{min-height:44px}}
+
+/* Termos */
+.legal h2{margin:22px 0 6px;font-size:18px}.legal ul{padding-left:22px;display:grid;gap:4px;list-style:disc}.legal p+p{margin-top:8px}

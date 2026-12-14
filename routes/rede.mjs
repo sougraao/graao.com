@@ -3,6 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { serializeCookieHeader, parseCookieHeader } from '@supabase/ssr';
+import { portalCookie } from '../client-portal.mjs';
 import { clientIp, makeLimit } from '../rede/limit.mjs';
 import { readCode } from '../rede/invites.mjs';
 import { appPage, gatePage } from '../rede/page.mjs';
@@ -12,6 +13,7 @@ import { readPhoto } from '../rede/photo.mjs';
 import { renderGame } from '../rede-social/app/agencia.js';
 import { esc, photoUrl } from '../rede-social/app/base.js';
 import { renderWelcome } from '../rede-social/app/boas-vindas.js';
+import { renderAccount } from '../rede-social/app/conta.js';
 import { renderAskCode, renderInvitation, renderInvites } from '../rede-social/app/convites.js';
 import { renderCard, renderProfile, renderProfileForm } from '../rede-social/app/perfil.js';
 import { NEXT_ROUTE } from './next-route.mjs';
@@ -23,7 +25,7 @@ const onSite = url => loopback(url) || url.origin === site.origin || url.origin 
 const tooMany = () => refusal('Muitas tentativas a partir desta conexão. Aguarde um minuto.', 429);
 const underage = () => refusal('A rede social do graao é para maiores de 18 anos.', 403, 'underage');
 
-export function createRedeRoutes({ root, session, people, invites, accessLog, payload, r2 = null, redirectToR2, enabled = false, game = null }) {
+export function createRedeRoutes({ root, session, people, invites, accessLog, payload, r2 = null, redirectToR2, enabled = false, game = null, portal = null }) {
   const screens = resolve(root, 'rede-social', 'app');
   const registerLimit = makeLimit(10), handleLimit = makeLimit(60), codeLimit = makeLimit(20);
 
@@ -112,6 +114,9 @@ export function createRedeRoutes({ root, session, people, invites, accessLog, pa
         return json({ free: false, error: problem.message });
       }
     }
+    // Baixar e apagar valem também para quem está suspenso ou ainda não aceitou os termos novos.
+    if (person && path === '/api/rede/meus-dados' && method === 'GET') return download(res, await people.exportOf(person, user.email));
+    if (person && path === '/api/rede/apagar' && method === 'POST') return json(await removeAccount(req, res, url, user, person, await payload(req)));
     if (state === 'suspended') throw refusalOf('suspended');
     if (state !== 'ready') throw refusal('Complete o seu cadastro para continuar.', 403);
 
@@ -122,6 +127,31 @@ export function createRedeRoutes({ root, session, people, invites, accessLog, pa
     }
     if (path === '/api/rede/foto' && method === 'POST') return json({ photo: photoUrl(await changePhoto(person, (await payload(req)).data)) });
     throw refusal('Página não encontrada.', 404);
+  }
+
+  function download(res, data) {
+    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Content-Disposition': 'attachment; filename="graao-meus-dados.json"', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' });
+    res.end(JSON.stringify(data, null, 2));
+  }
+
+  // Apaga o perfil e a foto, fecha as sessões da rede e do portal e tira o nome da pessoa do que ela escreveu.
+  // O login do Supabase continua: ele também serve ao Gestor de negócios.
+  async function removeAccount(req, res, url, user, person, input) {
+    if (String(input?.handle ?? '').trim().toLowerCase() !== person.handle) throw refusal('Digite o seu nome de usuário para confirmar.', 400, 'handle');
+    const { photo } = await people.remove(person);
+    await dropPhoto(photo);
+    const { portal: community, workspace } = session.config(), secure = !loopback(url);
+    if (community && portal) {
+      const token = portalCookie(req, res, workspace, undefined, secure);
+      if (token) await portal.signOut(workspace, token).catch(problem => console.error(`Rede social (portal): ${problem.message}`));
+      portalCookie(req, res, workspace, '', secure);
+      const memberId = await portal.memberOf(workspace, { email: user.email });
+      if (memberId) await portal.updateMember(workspace, memberId, { display: { name: 'Conta apagada', photo: '' } });
+    }
+    const client = session.client(req, res, url);
+    await client.auth.signOut({ scope: 'local' });
+    client.clearRecovery();
+    return { url: base };
   }
 
   // Grava a foto nova (ou nenhuma, para tirar) e apaga a anterior.
@@ -185,6 +215,7 @@ export function createRedeRoutes({ root, session, people, invites, accessLog, pa
     if (path.startsWith('/perfil/')) return profile(res, person, path, url);
     if (path === '/convites') return inside(res, { title: 'Convites', person, current: 'convites', main: renderInvites(await invitesOf(person, url)) });
     if (path === '/agencia') return playGame(res, person);
+    if (path === '/configuracoes') return inside(res, { title: 'Conta', person, current: 'configuracoes', main: renderAccount(person) });
     return NEXT_ROUTE;
   }
 
@@ -204,6 +235,8 @@ export function createRedeRoutes({ root, session, people, invites, accessLog, pa
       res.setHeader('Cache-Control', 'public, max-age=300');
       return send(200, types[file[2]], method === 'HEAD' ? '' : bytes);
     }
+    // Os termos valem com a rede ligada ou não: a entrada atual também leva até eles.
+    if (path === base + '/termos' && reading) return send(200, html, method === 'HEAD' ? '' : await readFile(resolve(root, 'rede-social', 'termos.html')));
     if (!enabled) return NEXT_ROUTE;
 
     const photo = path.match(/^\/rede-social\/foto\/([\w-]{22}\.jpg)$/);
@@ -211,7 +244,7 @@ export function createRedeRoutes({ root, session, people, invites, accessLog, pa
 
     const asApi = path.startsWith('/api/rede/');
     const { portal, workspace } = session.config();
-    const invite = path === '/convite' || path.startsWith('/convite/'), member = path === '/convites' || path.startsWith('/perfil/') || Boolean(game) && path === '/agencia';
+    const invite = path === '/convite' || path.startsWith('/convite/'), member = path === '/convites' || path === '/configuracoes' || path.startsWith('/perfil/') || Boolean(game) && path === '/agencia';
     const guarded = invite || member || path === welcome || path === signUp || path === start || portal && path === `/api/client-portal/${workspace}/entrada-social`;
     if (!asApi && !(reading && guarded)) return NEXT_ROUTE;
     // Os cookies valem só para graao.com: o link com www recomeça lá.

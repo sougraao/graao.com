@@ -4,7 +4,7 @@ import { NEXT_ROUTE } from '../routes/next-route.mjs';
 import { createPortalRoutes } from '../routes/portal.mjs';
 import { createRedeRoutes } from '../routes/rede.mjs';
 import { redeError } from '../rede/db.mjs';
-import { ana, redeApp } from './helpers/rede-app.mjs';
+import { ana, bia, redeApp } from './helpers/rede-app.mjs';
 
 const start = '/rede-social/inicio', welcome = '/rede-social/boas-vindas', direct = '/api/client-portal/demo/entrada-social';
 const count = async db => (await db.sql('select 1 from public.go_rede_people')).length;
@@ -224,4 +224,76 @@ test('rede: a equipe da subconta entra no portal sem cadastro na rede, e quem n�
   };
   assert.equal(await visit(async () => ({})), 200);
   assert.deepEqual(await visit(async () => { throw new Error('sem acesso'); }), [303, 'https://graao.com/rede-social/inicio']);
+});
+
+const bucket = () => {
+  const removed = [];
+  return { removed, put: async () => {}, remove: async key => { removed.push(key); }, downloadUrl: key => 'https://arquivos.example/' + key };
+};
+const jpeg = `data:image/jpeg;base64,${Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(64)]).toString('base64')}`;
+
+test('os termos abrem sem login', async t => {
+  for (const rede of ['1', '0']) {
+    const { get } = await redeApp(t, { rede }), page = await get('/rede-social/termos');
+    assert.equal(page.status, 200, rede);
+    assert.match(await page.text(), /<h1>Termos de uso da rede social do graao<\/h1>/);
+  }
+  const { readFile } = await import('node:fs/promises');
+  for (const file of ['rede-social/index.html', 'rede-social/app/entrar.html']) {
+    const entry = await readFile(new URL('../' + file, import.meta.url), 'utf8');
+    assert.match(entry, /href="\/rede-social\/termos"/, file);
+    assert.match(entry, /href="\/privacidade"/, file);
+  }
+});
+
+test('a conta mostra o que dá para fazer com os dados', async t => {
+  const { get, join } = await redeApp(t), { cookie } = await join(ana, 'ana.souza');
+  const page = await get('/configuracoes', cookie), text = await page.text();
+  assert.equal(page.status, 200);
+  assert.match(text, /href="\/api\/rede\/meus-dados"/);
+  assert.match(text, /Seu perfil e sua foto são apagados agora e não voltam\. O que você escreveu na comunidade continua lá, sem esta conta\. O seu login do graao continua valendo, porque também serve ao Gestor de negócios\./);
+  assert.match(text, /data-delete/);
+  assert.equal((await get('/configuracoes')).headers.get('location'), '/rede-social');
+});
+
+test('baixar meus dados só entrega os dados de quem pediu', async t => {
+  const { get, post, join } = await redeApp(t), mine = await join(ana, 'ana.souza'), hers = await join(bia, 'bia.reis');
+  await post('/api/rede/perfil', { name: 'Bia Reis', headline: 'Frase da Bia', city: 'Natal', about: {}, privacy: {} }, hers.cookie);
+  const file = await get('/api/rede/meus-dados', mine.cookie);
+  assert.equal(file.status, 200);
+  assert.match(file.headers.get('content-disposition'), /^attachment; filename="graao-meus-dados\.json"$/);
+  assert.equal(file.headers.get('cache-control'), 'no-store');
+  const text = await file.text(), data = JSON.parse(text);
+  assert.equal(data.conta.email, ana.email);
+  assert.equal(data.conta.nomeDeUsuario, 'ana.souza');
+  for (const other of [bia.email, 'bia.reis', 'Frase da Bia', 'Natal', hers.person.id]) assert.ok(!text.includes(other), other);
+  assert.equal((await get('/api/rede/meus-dados')).status, 401);
+});
+
+test('apagar pede o próprio nome de usuário', async t => {
+  const { db, post, join } = await redeApp(t), mine = await join(ana, 'ana.souza');
+  await join(bia, 'bia.reis');
+  for (const handle of ['bia.reis', '', undefined]) {
+    const refused = await post('/api/rede/apagar', { handle }, mine.cookie);
+    assert.deepEqual([refused.status, (await refused.json()).error], [400, 'Digite o seu nome de usuário para confirmar.']);
+  }
+  assert.equal((await db.rpc('go_rede_person_by_auth', { p_auth: ana.id })).status, 'active');
+});
+
+test('apagar limpa o perfil, a foto e as sessões, e preserva o login', async t => {
+  const r2 = bucket(), app = await redeApp(t, { r2 }), { calls, get, post, join, members } = app;
+  const mine = await join(ana, 'ana.souza'), hers = await join(bia, 'bia.reis');
+  const { photo } = await (await post('/api/rede/foto', { data: jpeg }, mine.cookie)).json();
+  const entry = await get(direct, mine.cookie), portal = entry.headers.getSetCookie().find(line => line.startsWith('graao_portal=')).split(';')[0];
+  const done = await post('/api/rede/apagar', { handle: ' Ana.Souza ' }, `${mine.cookie}; ${portal}`);
+  assert.deepEqual([done.status, await done.json()], [200, { url: '/rede-social' }]);
+  assert.deepEqual(r2.removed, ['rede/fotos/' + photo.split('/').pop()]);
+  const expired = done.headers.getSetCookie();
+  assert.ok(expired.some(line => line.startsWith('graao_portal=;') && /Max-Age=0/.test(line)), 'cookie do portal expirado');
+  assert.ok(expired.some(line => line.startsWith('graao_social_auth=;') && /Max-Age=0/.test(line)), 'cookie da rede expirado');
+  assert.equal((await get('/perfil/ana.souza', hers.cookie)).status, 404);
+  assert.equal((await members()).find(member => member.email === ana.email)?.display?.name, 'Conta apagada');
+  assert.notEqual((await get('/api/client-portal/demo/my-communities', `${hers.cookie}; ${portal}`)).status, 200, 'a sessão do portal de quem apagou acabou');
+  assert.ok(!calls.some(call => call.path.includes('/auth/v1/admin')));
+  assert.equal((await post('/rede-social/auth/entrar', { email: ana.email, senha: 'x' })).status, 200, 'o login continua');
 });

@@ -1,0 +1,76 @@
+---
+title: Quem vê o seu perfil, baixar os dados e apagar a conta
+description: Escolha quem vê cada aba do perfil e o seu aniversário, baixe um arquivo com os seus dados e apague a conta da rede quando quiser.
+sidebar:
+  order: 3
+  badge: { text: Novo, variant: tip }
+---
+
+import { Steps, Aside, CardGrid, LinkCard } from '@astrojs/starlight/components';
+import Print from '../../../components/Print.astro';
+import Requisitos from '../../../components/Requisitos.astro';
+
+O perfil tem três abas: Social, Profissional e Pessoal. Você decide quem vê as duas últimas e o dia do seu aniversário. Na página **Conta**, você baixa tudo o que a rede guarda sobre você e apaga a conta, sem precisar pedir a ninguém.
+
+<Requisitos permissao="Conta na rede social do graao" />
+
+## Escolher quem vê
+
+<Steps>
+
+1. Abra **Perfil** e clique em **Editar perfil**.
+
+2. Em **Quem vê esta aba**, nas partes Profissional e Pessoal, escolha entre **Toda a rede** e **Só eu**. A aba Social é vista por toda a rede. Em **Quem vê o dia do seu aniversário**, faça a mesma escolha. Clique em **Salvar perfil**.
+
+   <Print src="docs/rede-social/privacidade-e-conta/01-quem-ve.e1ba75a7.webp" alt="Formulário Editar perfil com Quem vê o dia do seu aniversário em Só eu, a parte Profissional com Quem vê esta aba em Toda a rede e a parte Pessoal com Só eu." />
+
+</Steps>
+
+Sem mexer em nada, a aba Profissional fica aberta para a rede, e a Pessoal e o aniversário ficam só para você. Uma aba sem nada preenchido não aparece para ninguém.
+
+## Baixar os seus dados
+
+<Steps>
+
+1. Clique em **Conta** no topo (no celular, na barra de baixo).
+
+2. Clique em **Baixar meus dados**. Chega um arquivo `graao-meus-dados.json` com a conta, o perfil, os convites e os acessos dos últimos 6 meses.
+
+   <Print src="docs/rede-social/privacidade-e-conta/02-conta.88f367f6.webp" alt="Página Conta com Seus dados e o botão Baixar meus dados, os links dos termos e da política de privacidade e a parte Apagar a conta." />
+
+</Steps>
+
+## Apagar a conta
+
+<Steps>
+
+1. Em **Conta**, leia o aviso de **Apagar a conta**, digite o seu nome de usuário no campo e clique em **Apagar minha conta**.
+
+   <Print src="docs/rede-social/privacidade-e-conta/03-apagar.ca2f565d.webp" alt="Parte Apagar a conta com o aviso do que acontece, o nome de usuário laura.mendes digitado e o botão vermelho Apagar minha conta." />
+
+2. Você sai da rede na hora e volta para a página de entrada.
+
+</Steps>
+
+<Aside type="caution">Apagar não tem volta. O perfil e a foto somem na hora. O que você escreveu nas comunidades continua lá, com o nome "Conta apagada". Baixe os seus dados antes, se quiser guardá-los.</Aside>
+
+## Perguntas frequentes
+
+**Apagar a conta da rede apaga o meu login do graao?**
+Não. O login continua valendo, porque também serve ao Gestor de negócios.
+
+**Depois de apagar, posso voltar?**
+Só com um convite novo, e o perfil começa do zero.
+
+**O que a rede guarda depois que eu apago?**
+Os registros de acesso (endereço IP, data e hora) ficam até completar 6 meses, como pede o Marco Civil da Internet. Depois são apagados.
+
+**Quem eu convidei sai da rede?**
+Não. Quem entrou com o seu convite continua na rede. No perfil dessa pessoa, aparece que ela entrou a convite de uma conta apagada.
+
+## Veja também
+
+<CardGrid>
+  <LinkCard title="Entrar na rede social com um convite" href="/rede-social/criar-conta/" />
+  <LinkCard title="Convidar pessoas para a rede social" href="/rede-social/convites/" />
+</CardGrid>
