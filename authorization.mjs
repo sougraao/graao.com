@@ -9,7 +9,7 @@ const readModules = {
   messages: 'conversations', manualActions: 'conversations', threads: 'conversations',
   teamMessages: 'team-chat', inboxViews: 'conversations', conversationSla: 'conversations',
   linkTickets: 'conversations', linkClicks: 'conversations',
-  runs: 'automation', deletedWorkflows: 'automation', submissions: 'sites',
+  runs: 'automation', workflowStats: 'automation', deletedWorkflows: 'automation', submissions: 'sites',
   eventSendSettings: 'marketing', socialAccounts: 'marketing', socialPosts: 'marketing', socialImports: 'marketing',
   dashboards: 'dashboard', defaultDashboard: 'dashboard', onboarding: 'dashboard',
   dashboardReports: 'reporting', customReports: 'reporting', integrations: 'settings',
@@ -78,7 +78,7 @@ const agencySettingsCommands = new Set([
   'sub-feature', 'email-domain', 'email-domain-status', 'email-domain-accounts', 'email-domain-remove', 'affiliate-pixel', 'profile',
   'company', 'fiscal', 'wallet', 'auto-recharge', 'system-email', 'labs', 'ai-defaults', 'compliance',
   'api-key', 'api-key-delete', 'private-integration', 'private-integration-delete', 'resell',
-  'addon-request', 'addon-cancel', 'affiliate-pay', 'mobile-app', 'mobile-app-icon', 'mobile-app-publish', 'desktop-app', 'desktop-app-publish', 'integration',
+  'addon-request', 'addon-cancel', 'affiliate-pay', 'mobile-app', 'mobile-app-icon', 'mobile-app-publish', 'mobile-app-unpublish', 'desktop-app', 'desktop-app-publish', 'desktop-app-unpublish', 'integration',
   'app-install', 'app-uninstall', 'app-resell', 'production-flow-save', 'production-flow-duplicate', 'production-flow-archive', 'production-flow-delete'
 ]);
 const agencySettingsRecords = new Set(['users', 'plans', 'menuLinks', 'announcements']);
@@ -221,14 +221,14 @@ const knowledgeView = bases => (bases || []).map(({ indexKey: _key, ...base }) =
 export function workspaceView(access, state) {
   // A fila de envios tem nome e telefone: só a parte que a tela usa, e só para quem planeja e conversa.
   const eventSends = hasModule(access, 'marketing') && hasModule(access, 'conversations') ? eventSendsView(state.eventSends) : [];
-  // The ledger and production outboxes are plumbing between the state and their tables; browsers never get them.
+  // The ledger, production and runs outboxes (and the no-reentry lists) are plumbing between the state and their tables; browsers never get them.
   if (access.modules === null) {
-    const { ledgerOutbox: _outbox, productionOutbox: _queue, menuOrders: _menuOrders, ...visible } = state;
+    const { ledgerOutbox: _outbox, productionOutbox: _queue, runsOutbox: _runsQueue, workflowEntered: _entered, menuOrders: _menuOrders, ...visible } = state;
     if (!hasModule(access, 'production')) for (const key of productionRecords) delete visible[key];
     if (visible.knowledgeBases) visible.knowledgeBases = knowledgeView(visible.knowledgeBases);
     return { state: state.eventSends?.length ? { ...visible, eventSends } : visible, metrics: metrics(state) };
   }
-  const { ledgerOutbox: _empty, productionOutbox: _none, ...view } = blank();
+  const { ledgerOutbox: _empty, productionOutbox: _none, runsOutbox: _noRuns, workflowEntered: _noEntered, ...view } = blank();
   view.eventSends = eventSends;
   const { name, timezone, currency } = state.profile;
   view.profile = hasModule(access, 'settings') ? state.profile : { name, timezone, currency };

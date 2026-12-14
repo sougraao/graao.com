@@ -558,7 +558,9 @@ export function researchRequest(s, options = {}, at = Date.now()) {
   } };
 }
 
-const writtenOn = (s, day) => s.contentCards.filter(card => card.writtenAt && card.writtenAt.slice(0, 10) === day && card.column !== 'archived' || card.writtenAt?.slice(0, 10) === day).length;
+// O dia em que o post foi escrito é contado no fuso da subconta, como o "hoje" da meta: das 21h à meia-noite de
+// Brasília, o dia em UTC já é o seguinte.
+const writtenOn = (s, day, zone) => s.contentCards.filter(card => card.writtenAt && Number.isFinite(Date.parse(card.writtenAt)) && today(zone, Date.parse(card.writtenAt)).day === day).length;
 
 /** Copy do dia: as pautas (pesquisa de hoje com calor bom e as ideias, as priorizadas primeiro) e quantos posts faltam. */
 export function writeRequest(s, options = {}, at = Date.now()) {
@@ -567,7 +569,7 @@ export function writeRequest(s, options = {}, at = Date.now()) {
   if (problem) return { problem };
   const { day, weekday } = today(zoneOf(s), at);
   const goal = Number(options.count) > 0 ? Math.min(max.postsPerDay, Number(options.count)) : studio.profile.postsPerDay;
-  const count = Math.max(0, goal - writtenOn(s, day));
+  const count = Math.max(0, goal - writtenOn(s, day, zoneOf(s)));
   if (!count) return { done: `a meta de ${goal} post(s) de hoje já foi escrita` };
   const minHeat = Number.isFinite(Number(options.minHeat)) ? Number(options.minHeat) : 60;
   const used = new Set(s.contentCards.filter(card => card.column !== 'ideas').map(card => topicKey(card.topic || card.title)));

@@ -4,8 +4,12 @@ import { fileURLToPath } from 'node:url';
 const ICONE = fileURLToPath(new URL('./arquivos/logo-agencia-demo.png', import.meta.url));
 const secao = (page, chave) => page.locator(`[data-mc="section"][data-key="${chave}"]`).click();
 
+// Endereço do criador, guardado antes das fotos no celular, para o último passo voltar a ele.
+let criador = '';
+
 // O app no tamanho de um celular: cada tela vira uma foto e as fotos ficam lado a lado na página do print.
 async function celulares(page, telas) {
+  criador = page.url();
   const origem = new URL(page.url()).origin, fotos = [];
   await page.setViewportSize({ width: 390, height: 800 });
   for (const tela of telas) {
@@ -62,5 +66,12 @@ export default {
       const inicio = app('#home');
       await celulares(page, [{ url: '/mobile/agency/' }, { url: inicio }, { url: inicio, acao: tela => tela.locator('[data-ma-more]').click() }]);
     } },
+    // Por último, porque despublicar tira do ar as telas do passo anterior: só a pergunta, sem confirmar.
+    { nome: 'despublicar', acao: async page => {
+      await page.goto(criador, { waitUntil: 'networkidle' });
+      await secao(page, 'publish');
+      await page.locator('[data-mc="unpublish"]').click();
+      await page.locator('dialog[open]').waitFor();
+    }, destacar: 'dialog[open]' },
   ],
 };

@@ -12,7 +12,7 @@ import Requisitos from '../../../components/Requisitos.astro';
 
 Quando o cartão de uma subconta é recusado, o AbacatePay tenta de novo. Se todas as tentativas falharem, o graao pode suspender a subconta.
 
-<Requisitos permissao="Acesso a Configurações na agência" integracoes={['AbacatePay conectado na agência']} />
+<Requisitos plano="Agency Pro (o modo SaaS)" permissao="Acesso a Configurações na agência" integracoes={['AbacatePay conectado na agência']} />
 
 ## Ligar a suspensão
 

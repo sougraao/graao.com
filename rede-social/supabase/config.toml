@@ -1,0 +1,13 @@
+project_id = "graao-rede-social"
+
+[auth]
+additional_redirect_urls = [
+  "https://www.graao.com/api/auth/callback/google",
+  "https://gestordenegocios.graao.com/api/auth/callback/google",
+  "https://graao.com/rede-social/retorno",
+  "https://graao.com/rede-social/retorno/senha",
+  "https://www.graao.com/rede-social/retorno",
+  "https://www.graao.com/rede-social/retorno/senha",
+  "http://127.0.0.1:4178/rede-social/retorno",
+  "http://127.0.0.1:4178/rede-social/retorno/senha"
+]

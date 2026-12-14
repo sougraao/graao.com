@@ -104,6 +104,17 @@ test('Research result: radar sorted by heat, hot topics become ideas once, and t
   assert.deepEqual(second.ideas, []);
 });
 
+test('A meta do dia conta os posts pelo dia no fuso da subconta, não pelo dia em UTC', () => {
+  const s = blank('Agência');
+  run(s, 'content-settings', { profile });
+  run(s, 'content-setup', { aiKey: key });
+  // 22h e 23h de 9/12 em São Paulo já são 10/12 em UTC.
+  s.contentCards.push({ id: 'c1', number: 1, title: 'Um', column: 'review', writtenAt: '2026-12-10T01:00:00.000Z' },
+    { id: 'c2', number: 2, title: 'Dois', column: 'review', writtenAt: '2026-12-10T02:00:00.000Z' });
+  assert.equal(writeRequest(s, {}, Date.parse('2026-12-10T02:30:00Z')).done, 'a meta de 2 post(s) de hoje já foi escrita', '23h30 de 9/12');
+  assert.equal(writeRequest(s, {}, Date.parse('2026-12-10T12:00:00Z')).done, undefined, '9h de 10/12: a meta do dia novo está aberta');
+});
+
 test('Write and art results: cards wait for approval, approving starts the art flow, the art is an editable carousel', () => {
   const s = blank('Agência');
   s.brandBoards = [{ id: 'b1', name: 'Marca', isDefault: true, colors: [{ role: 'background', hex: '#0B0B0F' }, { role: 'accent', hex: '#FF6B1A' }], fonts: { heading: 'Poppins', body: 'Inter' }, voice: {} }];

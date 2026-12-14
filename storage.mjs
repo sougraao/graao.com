@@ -6,6 +6,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { hydrateWorkspace, uid } from './model.mjs';
 import { auditOptions, auditPage, storedEntry } from './agency-audit.mjs';
 import { listedEvent, pageOf, pageOptions, storedEvent } from './tracking-events.mjs';
+import { isProblem, runPageOf, runPageOptions, storedRun } from './ui/workflow-runs-data.js';
 import { sqliteProfiles, supabaseProfiles } from './member-profiles-store.mjs';
 
 export function workspaceMissing() {
@@ -91,6 +92,39 @@ function sqliteKnowledge(db) {
         return { id: row.id, baseId: row.base_id, hash: row.hash, similarity: vector.reduce((sum, n, i) => sum + n * (query[i] ?? 0), 0) };
       }).sort((a, b) => b.similarity - a.similarity).slice(0, limit);
     },
+    async removeWorkspace(workspace) { dropWorkspace.run(workspace); }
+  };
+}
+
+/** The finished workflow runs of the local database: same answers as go_workflow_runs. `problem` is computed in JS (isProblem) before writing, in both banks. */
+function sqliteRuns(db) {
+  db.exec(`CREATE TABLE IF NOT EXISTS workflow_runs (workspace TEXT NOT NULL, id TEXT NOT NULL, workflow_id TEXT NOT NULL DEFAULT '', contact_id TEXT NOT NULL DEFAULT '', status TEXT NOT NULL,
+      created_at TEXT NOT NULL, finished_at TEXT, problem INTEGER NOT NULL DEFAULT 0, data TEXT NOT NULL, PRIMARY KEY (workspace, id)) STRICT;
+    CREATE INDEX IF NOT EXISTS workflow_runs_recent ON workflow_runs (workspace, created_at DESC, id DESC);
+    CREATE INDEX IF NOT EXISTS workflow_runs_flow ON workflow_runs (workspace, workflow_id, created_at DESC, id DESC);
+    CREATE INDEX IF NOT EXISTS workflow_runs_contact ON workflow_runs (workspace, contact_id) WHERE contact_id <> '';
+    CREATE INDEX IF NOT EXISTS workflow_runs_age ON workflow_runs (created_at);`);
+  const insert = db.prepare('INSERT INTO workflow_runs (workspace, id, workflow_id, contact_id, status, created_at, finished_at, problem, data) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING');
+  const page = db.prepare(`SELECT data FROM workflow_runs WHERE workspace = ?1 AND (?2 = '' OR workflow_id = ?2) AND (?3 = '' OR contact_id = ?3)
+    AND (?4 = '' OR (?4 = 'active' AND status IN ('Running', 'Waiting')) OR (?4 = 'problem' AND problem = 1) OR (?4 NOT IN ('active', 'problem') AND status = ?4))
+    AND (?5 = '' OR created_at < ?5 OR (created_at = ?5 AND id < ?6)) ORDER BY created_at DESC, id DESC LIMIT ?7`);
+  const contact = db.prepare("UPDATE workflow_runs SET contact_id = ?3, data = json_set(data, '$.contactId', ?3) WHERE workspace = ?1 AND contact_id = ?2");
+  const prune = db.prepare('DELETE FROM workflow_runs WHERE created_at < ?');
+  const dropWorkspace = db.prepare('DELETE FROM workflow_runs WHERE workspace = ?');
+  return {
+    async append(workspace, rows) {
+      for (const row of rows.map(storedRun)) {
+        const finished = Date.parse(row.finished);
+        insert.run(workspace, row.id, row.workflowId || '', row.contactId || '', row.status, row.created, Number.isFinite(finished) ? new Date(finished).toISOString() : null, isProblem(row) ? 1 : 0, JSON.stringify(row));
+      }
+    },
+    async page(workspace, query) {
+      const { workflowId, contactId, status, cursor, limit } = runPageOptions(query);
+      return runPageOf(page.all(workspace, workflowId, contactId, status, cursor?.created || '', cursor?.id || '', limit + 1).map(row => JSON.parse(String(row.data))), limit);
+    },
+    // An empty `from` would stamp every contactless run; `from === to` changes nothing.
+    async contact(workspace, from, to) { if (from && from !== to) contact.run(workspace, from, to); },
+    async prune(before) { prune.run(before); },
     async removeWorkspace(workspace) { dropWorkspace.run(workspace); }
   };
 }
@@ -189,6 +223,7 @@ export function createSqliteStore(path) {
   return {
     kind: 'SQLite',
     tracking: sqliteTracking(db),
+    runs: sqliteRuns(db),
     knowledge: sqliteKnowledge(db),
     audit: sqliteAudit(db),
     profiles: sqliteProfiles(db),
@@ -382,6 +417,37 @@ export function createSupabaseStore({ projectUrl, publishableKey, storageKey, re
     }
   };
 
+  const finishedRuns = optionalTable('workflow runs', 'runs_unavailable');
+  const runs = {
+    async append(workspace, rows) {
+      const body = rows.map(storedRun).map(row => {
+        const finished = Date.parse(row.finished);
+        return { workspace, id: row.id, workflow_id: row.workflowId || '', contact_id: row.contactId || '', status: row.status, created_at: row.created,
+          finished_at: Number.isFinite(finished) ? new Date(finished).toISOString() : null, problem: isProblem(row), data: row };
+      });
+      for (let start = 0; start < body.length; start += 500) {
+        await finishedRuns('go_workflow_runs', { on_conflict: 'workspace,id' }, { method: 'POST', headers: { Prefer: 'resolution=ignore-duplicates,return=minimal' }, body: body.slice(start, start + 500) });
+      }
+    },
+    async page(workspace, query) {
+      const { workflowId, contactId, status, cursor, limit } = runPageOptions(query);
+      const response = await finishedRuns('go_workflow_runs', { select: 'data', workspace: `eq.${workspace}`, ...(workflowId && { workflow_id: `eq.${workflowId}` }), ...(contactId && { contact_id: `eq.${contactId}` }),
+        ...(status === 'active' ? { status: 'in.(Running,Waiting)' } : status === 'problem' ? { problem: 'eq.true' } : status && { status: `eq.${status}` }),
+        order: 'created_at.desc,id.desc', limit: String(limit + 1),
+        ...(cursor && { or: `(created_at.lt."${cursor.created}",and(created_at.eq."${cursor.created}",id.lt."${cursor.id}"))` }) });
+      return runPageOf((await response.json()).map(row => row.data), limit);
+    },
+    async contact(workspace, from, to) {
+      if (!from || from === to) return;
+      await finishedRuns('rpc/go_workflow_runs_contact', {}, { method: 'POST', body: { p_workspace: workspace, p_from: from, p_to: to } });
+    },
+    async prune(before) {
+      await finishedRuns('go_workflow_runs', { created_at: `lt.${before}` }, { method: 'DELETE', headers: { Prefer: 'return=minimal' } });
+    },
+    async removeWorkspace(workspace) {
+      await finishedRuns('go_workflow_runs', { workspace: `eq.${workspace}` }, { method: 'DELETE', headers: { Prefer: 'return=minimal' } });
+    }
+  };
   const vectors = optionalTable('knowledge vectors', 'knowledge_unavailable');
   const vectorText = embedding => `[${embedding.join(',')}]`;
   const knowledge = {
@@ -507,6 +573,7 @@ export function createSupabaseStore({ projectUrl, publishableKey, storageKey, re
   return {
     kind: 'Supabase',
     tracking,
+    runs,
     knowledge,
     audit,
     profiles: supabaseProfiles(optionalTable('member profiles', 'profiles_unavailable')),
@@ -652,6 +719,18 @@ export async function copyTrackingEvents(db, target) {
   for (const { workspace } of db.prepare('SELECT DISTINCT workspace FROM tracking_events').all()) {
     const rows = db.prepare('SELECT data FROM tracking_events WHERE workspace = ? ORDER BY created').all(workspace).map(row => JSON.parse(String(row.data)));
     await target.tracking.append(workspace, rows);
+    total += rows.length;
+  }
+  return total;
+}
+
+/** The finished workflow runs of a local database, sent to another store (npm run migrate:sqlite). Says how many. */
+export async function copyWorkflowRuns(db, target) {
+  if (!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'workflow_runs'").get()) return 0;
+  let total = 0;
+  for (const { workspace } of db.prepare('SELECT DISTINCT workspace FROM workflow_runs').all()) {
+    const rows = db.prepare('SELECT data FROM workflow_runs WHERE workspace = ? ORDER BY created_at').all(workspace).map(row => JSON.parse(String(row.data)));
+    await target.runs.append(workspace, rows);
     total += rows.length;
   }
   return total;

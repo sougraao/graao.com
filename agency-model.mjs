@@ -1,8 +1,8 @@
 import { AUDIT_IN_DOCUMENT } from './agency-audit.mjs';
 import { usageSummary } from './ui/ai-data.js';
 import { sanitizeFiscal } from './tax-id.mjs';
-import { desktopDefaults, desktopOf, publishDesktop, saveDesktop } from './agency-desktop.mjs';
-import { mobileDefaults, mobileOf, publishMobile, saveMobileIcon, saveMobileLook } from './agency-mobile.mjs';
+import { desktopDefaults, desktopOf, publishDesktop, saveDesktop, unpublishDesktop } from './agency-desktop.mjs';
+import { mobileDefaults, mobileOf, publishMobile, saveMobileIcon, saveMobileLook, unpublishMobile } from './agency-mobile.mjs';
 import { createHash, randomBytes } from 'node:crypto';
 import { isAssetUrl } from './asset-store.mjs';
 import { defaults, metrics, uid, now } from './model.mjs';
@@ -15,6 +15,7 @@ import { pranchetaFileRecord, createCanonicalTemplates, checkPranchetaSave, appl
 import { walletKeys, walletProducts, walletSummary } from './wallet-model.mjs';
 import { labCatalog, labModes } from './ui/labs-data.js';
 import { presetFlows, productionLimits } from './ui/production-data.js';
+import { runsTotal } from './ui/workflow-runs-data.js';
 import { productionFlowCommand } from './production-flows.mjs';
 import { whiteLabelHost } from './white-label.mjs';
 import { handleProblem, normalizeHandle, suggestHandle } from './ui/mention-format.js';
@@ -707,6 +708,16 @@ export function executeAgency(state, command, { accountIds = [], actor, sharedSn
       log('Desktop app published', `${app.appName} v${app.version}`);
       return 'desktop';
     }
+    case 'mobile-app-unpublish': {
+      const app = unpublishMobile(state);
+      log('Mobile app unpublished', `${app.appName} v${app.version}`);
+      return 'mobile';
+    }
+    case 'desktop-app-unpublish': {
+      const app = unpublishDesktop(state);
+      log('Desktop app unpublished', `${app.appName} v${app.version}`);
+      return 'desktop';
+    }
     case 'integration': {
       const item = integrationCatalog.find(entry => entry[0] === id) || fail('Integration not found.', 404);
       const accounts = Array.isArray(d.accounts) ? d.accounts.filter(v => accountIds.includes(v)) : [];
@@ -1135,7 +1146,7 @@ export function agencyOverview(agency, workspaces) {
       id, name, logo: logoVersion(state), status: meta.status || 'Active', created: meta.created || '', lastLogin: meta.lastLogin || '', plan: plan?.name || '', planPrice: plan?.price || 0,
       address: meta.address || '', phone: meta.phone || state.profile.phone || '', website: meta.website || '', email: state.profile.email,
       currency: state.profile.currency, contacts: m.contacts, open: m.open, openValue: m.openValue, won: m.won, wonValue: m.wonValue,
-      invoicesPaid: m.invoicesPaid, appointments: m.appointments, workflows: state.workflows.length, runs: state.runs.length, files: state.files.length, storage,
+      invoicesPaid: m.invoicesPaid, appointments: m.appointments, workflows: state.workflows.length, runs: runsTotal(state), files: state.files.length, storage,
       aiCost: usageSummary(state.ai).cost, aiLimit: Number(state.ai?.limit) || 0, aiAlertAt: Number(state.ai?.alertAt) || 0.8,
       aiEnabled: !state.ai?.disabled, aiResold: Boolean(state.wallet?.pricing?.ai), agents: (state.agents || []).length, wallet: walletSummary(state),
       labsOn: Object.keys(state.labs?.on || {}),

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { makeServer } from '../server.mjs';
 import { createSqliteStore } from '../storage.mjs';
-import { desktopManifest, desktopOf, publishDesktop, saveDesktop } from '../agency-desktop.mjs';
+import { desktopManifest, desktopOf, publishDesktop, saveDesktop, unpublishDesktop } from '../agency-desktop.mjs';
 
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
 
@@ -52,4 +52,36 @@ test('Desktop app over HTTP: hidden until published, then the sign-in screen, ma
   const worker = await fetch(`${base}/desktop/agency/sw.js`);
   assert.match(worker.headers.get('content-type'), /javascript/);
   assert.equal((await fetch(`${base}/desktop/outra/`)).status, 404);
+});
+
+test('Desktop app: despublicar tira do ar, guarda a versão e a próxima publicação sobe a versão', () => {
+  const state = { desktopApp: {} };
+  assert.throws(() => unpublishDesktop(state), error => error.status === 409 && /não está publicado/.test(error.message));
+  saveDesktop(state, { icon: PNG });
+  publishDesktop(state); publishDesktop(state);
+  const published = state.desktopApp.publishedAt;
+  unpublishDesktop(state);
+  assert.deepEqual([state.desktopApp.status, state.desktopApp.version, state.desktopApp.publishedAt], ['draft', 2, published]);
+  assert.ok(state.desktopApp.unpublishedAt, 'guarda quando saiu do ar');
+  // Um app que já foi publicado não volta aos padrões antigos de rascunho ao sair do ar.
+  Object.assign(state.desktopApp, { appName: 'My Agency' });
+  assert.equal(desktopOf(state).appName, 'My Agency');
+  publishDesktop(state);
+  assert.deepEqual([state.desktopApp.status, state.desktopApp.version, state.desktopApp.unpublishedAt], ['published', 3, '']);
+});
+
+test('Desktop app over HTTP: despublicar fecha o link de instalação e fica na auditoria', async t => {
+  const { server, host } = makeServer({ allowLocalAccess: true, auth: null, store: createSqliteStore(':memory:'), port: 0, socialScheduler: false });
+  await new Promise(resolve => server.listen(0, host, resolve));
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const base = `http://${host}:${server.address().port}`;
+  const action = body => fetch(`${base}/api/agency/action`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(async r => ({ status: r.status, body: await r.json() }));
+  assert.equal((await action({ type: 'desktop-app-unpublish' })).status, 409, 'nada publicado ainda');
+  assert.equal((await action({ type: 'desktop-app', data: { icon: PNG } })).status, 200);
+  assert.equal((await action({ type: 'desktop-app-publish' })).status, 200);
+  assert.equal((await fetch(`${base}/desktop/agency/`)).status, 200);
+  const off = await action({ type: 'desktop-app-unpublish' });
+  assert.equal(off.status, 200, JSON.stringify(off.body));
+  assert.equal((await fetch(`${base}/desktop/agency/`)).status, 404);
+  assert.equal((await fetch(`${base}/desktop/agency/manifest.webmanifest`)).status, 404);
 });

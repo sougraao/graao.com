@@ -73,6 +73,8 @@ export const defaults = {
   pipelines:[{ id:salesPipeline, name:'Sales Pipeline' }],
   stages: [{ id: 'new', name: 'New Lead' }, { id: 'qualified', name: 'Qualified' }, { id: 'proposal', name: 'Proposal' }, { id: 'won', name: 'Won', visible:false }].map(stage => ({ ...stage, pipelineId:salesPipeline })),
   contacts: [], tasks: [], opportunities: [], messages: [], appointments: [], workflows: [], runs: [], invoices: [],
+  // Execuções terminadas ficam na tabela (workflow-runs.mjs); o documento guarda os contadores, quem já entrou e a fila de contatos.
+  workflowStats: {}, workflowEntered: {}, runsOutbox: [],
   workflowFolders: [], workflowLists: [], deletedWorkflows: [], contactTrash: [],
   campaigns: [], pages: [], forms: [], submissions: [], courses: [], files: [], reviews: [], agents: [], agentRuns: [], knowledgeBases: [], agentTemplatesCustom: [], integrations: [],
   manualActions: [], snippetFolders: [], snippets: [], triggerLinks: [], linkTickets: [], linkClicks: [],
@@ -101,6 +103,7 @@ export function hydrateWorkspace(state) {
   state.ai.ledger ??= [];
   state.fiscal ??= null;
   state.ledgerOutbox ??= [];
+  state.workflowStats ??= {}; state.workflowEntered ??= {}; state.runsOutbox ??= [];
   reputationOf(state);
   state.listings ??= {};
   state.wallet ??= walletDefaults(); state.labs ??= labsDefaults(); state.seo ??= seoDefaults(); state.seoAudits ??= []; state.visibility ??= visibilityDefaults(); state.visibilityRuns ??= [];
@@ -958,9 +961,13 @@ function remove(s, key, id) {
         execution.contactId = '';
         if (execution.status === 'Waiting') {
           execution.status = 'Canceled';
+          execution.finished = now();
           execution.results.push('Contact deleted.');
         }
       }
+      // The runs already in the table lose the contact on the next drain (LGPD); the no-reentry lists forget it now.
+      s.runsOutbox = [...(s.runsOutbox || []), { id: uid(), from: id, to: '' }];
+      for (const [flow, entered] of Object.entries(s.workflowEntered || {})) s.workflowEntered[flow] = entered.filter(contact => contact !== id);
       s.linkTickets = s.linkTickets.filter(ticket => ticket.contactId !== id);
       for (const click of s.linkClicks.filter(click => click.contactId === id)) click.contactId = '';
     }

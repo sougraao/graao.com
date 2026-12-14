@@ -18,7 +18,7 @@ const USE_WRITE = 10 * 60000;
 export function createMcpRoutes(deps) {
   const {
     store, ready, root, auth, localAccess, error, spaceId, privateSpace, payload, runCommand, publicBase, stamp, recordAudit, listWorkspaces,
-    access, apiCredential, changeAgency, loadAgency, requireWorkspaceAccess, workspaceAccess, agencyGate
+    access, apiCredential, changeAgency, loadAgency, requireWorkspaceAccess, workspaceAccess, agencyGate, limitApi = () => {}
   } = deps;
   const handle = createMcpHandler({ store, run: runCommand });
 
@@ -53,6 +53,7 @@ export function createMcpRoutes(deps) {
     // Agência bloqueada ou sem plano perde o MCP, como perde o painel.
     const closed = agencyGate(agency, false);
     if (closed) throw Object.assign(error(closed.error, 402), { code: closed.code });
+    limitApi(match.id, agency);
     if (asked && asked !== grant.workspace) throw error('Esta conexão é de outra subconta.', 403);
     const actor = { ...person, agencyId: match.id, userId: grant.userId, name: `${person.name} (${grant.client})`, scopes: grant.access === 'write' ? null : readScopes };
     const who = await requireWorkspaceAccess(agency, actor, grant.workspace, { hide: true, reason: false });

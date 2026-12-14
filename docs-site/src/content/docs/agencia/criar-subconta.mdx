@@ -14,7 +14,7 @@ import Automacao from '../../../components/Automacao.astro';
 
 Cada cliente da agência ganha uma subconta: um espaço próprio com CRM, conversas, agenda, sites, cobranças e automações. Os dados de uma subconta não aparecem nas outras.
 
-<Requisitos permissao="Dono ou admin da agência" />
+<Requisitos plano="Starter: até 3 subcontas ativas · Growth: até 15 · Agency Pro: até 50" permissao="Dono ou admin da agência" />
 
 ## Passo a passo
 
@@ -59,6 +59,9 @@ Sim. Em **Subcontas**, clique em **Editar** no cliente para mudar o status. O fi
 
 **Posso trocar o identificador de uma subconta?**
 Pode. Em **Subcontas**, clique em **Editar** no cliente e mude o **Identificador**. Ele usa letras minúsculas sem acento, números e hífen e não pode repetir o de outro cliente nem o de uma pessoa da equipe. As menções antigas continuam apontando para o mesmo cliente. Uma subconta encerrada ou na lixeira mantém o identificador até ser apagada de vez.
+
+**Cheguei no limite de subcontas do plano. E agora?**
+No lugar de **Criar subconta** aparece o selo do plano que comporta mais e o botão **Mudar de plano**. As subcontas pausadas não contam: pausar uma libera a vaga. Veja [os limites de cada plano](/agencia/plano-do-graao/#quando-a-agência-chega-no-limite).
 
 **E para apagar uma subconta?**
 Clique em **Excluir** no cartão dela. A subconta fica 30 dias na lixeira antes de ser apagada. Veja [como excluir uma subconta](/agencia/excluir-subconta/).

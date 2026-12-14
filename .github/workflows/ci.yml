@@ -22,6 +22,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 26
+      - run: npm ci
       - run: npm test
 
   # Modo aviso: mostra os números e as anotações, nunca reprova o PR. Meta: zerar e então tornar obrigatório.
