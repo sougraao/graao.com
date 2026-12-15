@@ -111,7 +111,7 @@ test('preferências: só as chaves conhecidas e com valor válido', async t => {
 test('perfil: resumo segue a aba profissional e a escolha do dono', async t => {
   const { db, a, b, link } = await setup(t);
   await link(a, phoneA);
-  await db.sql("update public.go_sotaque_learners set level = '{\"cefr\":\"B1\",\"confidence\":0.7}', streak = 4, spoken_seconds = 5400 where person_id = $1", [a.id]);
+  await db.sql("update public.go_sotaque_learners set level = '{\"cefr\":\"B1\",\"confidence\":0.7}', streak = 4, last_practice_day = public.go_sotaque_today(), spoken_seconds = 5400 where person_id = $1", [a.id]);
   const summary = viewer => db.rpc('go_sotaque_profile', { p_viewer: viewer, p_handle: 'ana.souza' });
   const show = async (privacy, on) => {
     await db.rpc('go_rede_person_update', { p_id: a.id, p: { privacy } });
