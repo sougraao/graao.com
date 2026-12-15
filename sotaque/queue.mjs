@@ -19,6 +19,7 @@ export function makeQueue({ db, worker }) {
     fail: (jobId, error, retrySeconds = 30) =>
       db.rpc('go_sotaque_job_fail', { p_job: jobId, p_worker: worker, p_error: String(error).slice(0, 200), p_retry_seconds: retrySeconds }),
     takeOutbox: (limit = 10) => list('go_sotaque_outbox_take', { p_worker: worker, p_limit: limit }),
+    /** status: sent, uncertain (nunca repete), failed, ou retry (recusa certa: volta para a fila em 30 s). */
     markOutbox: (id, status, waId = null) => db.rpc('go_sotaque_outbox_mark', { p_id: id, p_status: status, p_wa_id: waId }),
     unknownNotice: phoneHash => db.rpc('go_sotaque_unknown_notice', { p_phone_hash: phoneHash }),
     /** Marca e enfileira os lembretes vencidos. Sem `now`, vale o relógio do banco. */

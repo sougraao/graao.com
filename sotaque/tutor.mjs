@@ -31,7 +31,14 @@ const CONFIDENCE_FLOOR = 0.5;
 
 /** Todos os textos do bot, em português, num lugar só. O nível é sempre "estimado". */
 export const SAY = {
-  welcome: name => `Oi, ${name}! Seu WhatsApp está ligado ao Sotaque. Eu sou um tutor de inglês feito com IA. `
+  // Para quem ainda não está ligado: o worker manda direto, sem caixa de saída.
+  unknown: 'O Sotaque é para quem está na rede do graao. Se você já está, ligue seu WhatsApp em graao.com/sotaque.',
+  codeInvalid: 'Esse código não vale mais: ele dura 15 minutos e só pode ser usado uma vez. Gere outro em graao.com/sotaque.',
+  phoneTaken: 'Este WhatsApp já está ligado a outro perfil do graao. Para trocar, desligue o número no outro perfil em graao.com/sotaque.',
+  tooMany: 'Foram muitas tentativas com código errado hoje. Tente de novo amanhã, com um código novo de graao.com/sotaque.',
+  notMember: 'O Sotaque é para quem está ativo na rede do graao. Confira sua conta em graao.com/sotaque.',
+  failed: 'Tive um problema para responder agora. Pode mandar de novo daqui a pouco?',
+  welcome: name =>`Oi, ${name}! Seu WhatsApp está ligado ao Sotaque. Eu sou um tutor de inglês feito com IA. `
     + 'Vamos começar com um nivelamento rápido, de uns 5 minutos. Se quiser parar no meio, mande "menu".',
   repeat: 'Não consegui entender bem esse áudio. Pode mandar de novo, falando um pouco mais perto do celular?',
   resend: 'Esse áudio chegou vazio ou com defeito. Pode gravar e mandar de novo?',

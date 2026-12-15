@@ -584,7 +584,8 @@ $$;
 
 -- ---------------------------------------------------------------- caixa de saída
 -- Marca "enviando" antes de mandar, com posse de 60 s. Posse vencida vira "incerta" e nunca volta para "pendente":
--- melhor perder uma resposta do que mandar duas. Conta suspensa ou apagada não recebe nada.
+-- melhor perder uma resposta do que mandar duas. Conta suspensa ou apagada não recebe nada. Um pendente com
+-- lease_until no futuro está esperando a vez de tentar de novo (retry).
 create function public.go_sotaque_outbox_take(p_worker text, p_limit integer) returns jsonb
 language plpgsql volatile security invoker set search_path = '' as $$
 declare
@@ -598,7 +599,8 @@ begin
     join public.go_rede_people person on person.id = learner.person_id and person.status = 'active'
     where learner.id = item.learner_id));
   with ready as (
-    select item.id from public.go_sotaque_outbox item where item.status = 'pending'
+    select item.id from public.go_sotaque_outbox item
+    where item.status = 'pending' and (item.lease_until is null or item.lease_until < v_at)
     order by item.seq limit greatest(least(coalesce(p_limit, 10), 50), 0)
     for update skip locked
   ), taken as (
@@ -614,10 +616,17 @@ begin
 end;
 $$;
 
+-- retry: o WhatsApp recusou com certeza (nada saiu). Volta para "pendente" daqui a 30 s, até a 8ª tentativa.
 create function public.go_sotaque_outbox_mark(p_id uuid, p_status text, p_wa_id text) returns void
 language plpgsql volatile security invoker set search_path = '' as $$
 begin
-  if p_status is null or p_status not in ('sent', 'uncertain', 'failed') then raise exception 'invalid_status'; end if;
+  if p_status is null or p_status not in ('sent', 'uncertain', 'failed', 'retry') then raise exception 'invalid_status'; end if;
+  if p_status = 'retry' then
+    update public.go_sotaque_outbox set lease_until = public.go_sotaque_now() + interval '30 seconds', leased_by = null,
+      status = case when attempts >= 8 then 'failed' else 'pending' end
+    where id = p_id and status = 'sending';
+    return;
+  end if;
   update public.go_sotaque_outbox set status = p_status, wa_id = coalesce(p_wa_id, wa_id), lease_until = null,
     sent_at = case when p_status = 'sent' then public.go_sotaque_now() end
   where id = p_id and status in ('sending', 'uncertain');

@@ -1,4 +1,8 @@
 import test from 'node:test';
+
+// Alguns testes trocam o FormData global; o original volta depois de cada um, porque a suíte roda num processo só.
+const nativeFormData = globalThis.FormData;
+test.afterEach(() => { globalThis.FormData = nativeFormData; });
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { blank, execute } from '../model.mjs';
