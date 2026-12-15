@@ -48,7 +48,7 @@ export function createSotaqueAI({ apiKey, request = fetch, models = modelsFromEn
     if (response.status === 429) throw fail('A OpenAI limitou o uso agora.', 429);
     if (!response.ok) {
       const data = await response.json().catch(() => null);
-      throw fail(String(data?.error?.message || 'A OpenAI não respondeu.').slice(0, 200));
+      throw fail(String(data?.error?.message || 'A OpenAI não respondeu.').slice(0, 200), response.status === 400 ? 422 : 502);
     }
     return raw ? Buffer.from(await response.arrayBuffer()) : response.json();
   }

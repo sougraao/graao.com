@@ -177,4 +177,7 @@ test('erros da OpenAI viram status', async () => {
   const fake = fakeOpenAI({ '/v1/responses': new Error('network') });
   await assert.rejects(createSotaqueAI({ apiKey: 'sk-test', request: fake.request, models }).translate({ text: 'hi' }), { status: 502 });
   assert.throws(() => createSotaqueAI({ apiKey: '', request: fake.request, models }), /OPENAI_API_KEY/);
+  // Arquivo recusado (áudio corrompido) é 422: o tutor pede para mandar de novo, em vez de repetir o job.
+  const refused = fakeOpenAI({ '/v1/audio/transcriptions': { error: { message: 'Invalid file format.' } } });
+  await assert.rejects(createSotaqueAI({ apiKey: 'sk-test', request: refused.request, models }).transcribe({ bytes: ogg, mime: 'audio/ogg' }), { status: 422 });
 });
