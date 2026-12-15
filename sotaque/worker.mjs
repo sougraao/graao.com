@@ -3,7 +3,7 @@
 // - webhook: responde 200 só depois que a mensagem e o job foram gravados juntos (go_sotaque_receive). Banco fora: 503.
 // - work: pega até 5 jobs (um por aluno), roda o turno do tutor, grava os áudios no R2 e o resultado no banco.
 // - deliver: envia a caixa de saída. Envio incerto nunca se repete; recusa certa volta para a fila daqui a 30 s.
-// - housekeeping: batimento, lembretes do dia e limpeza dos prazos às 03h de São Paulo.
+// - housekeeping: batimento, lembretes do dia, memórias das conversas paradas há 30 min e limpeza às 03h de São Paulo.
 //
 // Os logs são JSON com job, etapa, ms e custo: nunca o texto da mensagem nem o telefone.
 import { createHash, timingSafeEqual } from 'node:crypto';
@@ -118,14 +118,18 @@ export function createWorker({ queue, learners, ai, wa, r2, secret, limits = {},
         note('apagar_arquivos', { job: job.id, ms: Date.now() - started });
         return;
       }
-      if (job.kind === 'memory') { // as memórias entram na próxima etapa
-        await queue.finish(job.id, {});
-        return;
-      }
       const context = await queue.context(job.learner_id);
       if (!context?.person_active) {
         await queue.finish(job.id, {});
         note('sem_conta', { job: job.id, ms: Date.now() - started });
+        return;
+      }
+      if (job.kind === 'memory') {
+        const history = await queue.conversation(job.payload?.conversation_id);
+        const { items, costMicros } = history.some(item => item.role === 'learner')
+          ? await ai.extractMemories({ history }) : { items: [], costMicros: 0 };
+        await queue.finish(job.id, { memories: items.slice(0, 5), usage: { cost_micros: costMicros || 0 } });
+        note('memorias', { job: job.id, quantas: Math.min(items.length, 5), ms: Date.now() - started, custo: costMicros || 0 });
         return;
       }
       const input = await inputOf(job);
@@ -212,6 +216,8 @@ export function createWorker({ queue, learners, ai, wa, r2, secret, limits = {},
     await queue.beat({ whatsapp });
     const due = await queue.dueReminders();
     if (due.length) note('lembretes', { quantos: due.length });
+    const memories = await queue.memoryDue();
+    if (memories.length) note('memorias_na_fila', { quantas: memories.length });
     const { day, hour } = saoPaulo(now());
     if (hour === 3 && lastPurgeDay !== day) {
       lastPurgeDay = day;

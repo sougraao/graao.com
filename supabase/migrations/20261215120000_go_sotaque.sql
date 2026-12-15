@@ -467,6 +467,8 @@ language sql stable security invoker set search_path = '' as $$
     'usage_today', jsonb_build_object('audios', coalesce(usage.audios, 0), 'seconds', coalesce(usage.seconds, 0),
       'texts', coalesce(usage.texts, 0), 'practice', coalesce(usage.practice, 0), 'cost_micros', coalesce(usage.cost_micros, 0),
       'limit_noticed', usage.limit_noticed_at is not null),
+    'week_seconds', (select coalesce(sum(week.seconds), 0) from public.go_sotaque_usage week
+      where week.learner_id = learner.id and week.day > public.go_sotaque_today() - 7),
     'month_cost_micros', public.go_sotaque_month_cost())
   from public.go_sotaque_learners learner
   join public.go_rede_people person on person.id = learner.person_id
@@ -519,6 +521,17 @@ begin
       insert into public.go_sotaque_assessments (learner_id, answers, pillars, cefr, confidence, rubric_version, created_at)
       values (v_learner.id, coalesce(v_item -> 'answers', '{}'::jsonb), coalesce(v_item -> 'pillars', '{}'::jsonb), v_item ->> 'cefr',
         (v_item ->> 'confidence')::real, coalesce(v_item ->> 'rubric_version', ''), v_at);
+    end if;
+
+    -- Memórias de uma conversa (job memory): até 5 por vez e no máximo 30 por aluno; as mais antigas saem.
+    if jsonb_typeof(v_result -> 'memories') = 'array' then
+      insert into public.go_sotaque_memories (learner_id, kind, text, source, created_at)
+      select v_learner.id, left(item ->> 'kind', 40), left(item ->> 'text', 300), (v_job.payload ->> 'conversation_id')::uuid, v_at
+      from (select value as item from jsonb_array_elements(v_result -> 'memories') limit 5) items
+      where coalesce(item ->> 'kind', '') <> '' and coalesce(btrim(item ->> 'text'), '') <> '';
+      delete from public.go_sotaque_memories where id in (
+        select memory.id from public.go_sotaque_memories memory where memory.learner_id = v_learner.id
+        order by memory.created_at desc, memory.id desc offset 30);
     end if;
 
     -- Caixa de saída antes do learner_patch: o telefone é o de agora, mesmo que o turno desfaça a ligação.
@@ -684,6 +697,44 @@ begin
 end;
 $$;
 
+-- Conversas paradas há 30 minutos, de aluno ligado e ativo, que ainda não deram memórias: marca e enfileira o job
+-- memory na mesma transação, então cada conversa gera um job só.
+create function public.go_sotaque_memory_due(p_now timestamptz) returns jsonb
+language plpgsql volatile security invoker set search_path = '' as $$
+declare
+  v_at timestamptz := coalesce(p_now, public.go_sotaque_now());
+  v_due jsonb;
+begin
+  with due as (
+    select conversation.id, conversation.learner_id from public.go_sotaque_conversations conversation
+    join public.go_sotaque_learners learner on learner.id = conversation.learner_id and learner.status = 'linked'
+    join public.go_rede_people person on person.id = learner.person_id and person.status = 'active'
+    where conversation.memory_at is null and conversation.last_at < v_at - interval '30 minutes'
+      and exists (select 1 from public.go_sotaque_messages message where message.conversation_id = conversation.id
+        and message.role = 'learner' and coalesce(nullif(message.transcript, ''), message.text) <> '')
+    for update of conversation skip locked
+  ), marked as (
+    update public.go_sotaque_conversations conversation set memory_at = v_at, ended_at = coalesce(conversation.ended_at, conversation.last_at)
+    from due where conversation.id = due.id
+    returning conversation.id, conversation.learner_id
+  ), queued as (
+    insert into public.go_sotaque_jobs (kind, learner_id, payload, run_after, created_at)
+    select 'memory', marked.learner_id, jsonb_build_object('conversation_id', marked.id), v_at, v_at from marked
+    returning id, learner_id
+  )
+  select coalesce(jsonb_agg(jsonb_build_object('learner_id', queued.learner_id, 'job_id', queued.id)), '[]'::jsonb) into v_due from queued;
+  return v_due;
+end;
+$$;
+
+-- As últimas 40 falas de uma conversa, para extrair as memórias. Sem telefone.
+create function public.go_sotaque_conversation(p_conversation uuid) returns jsonb
+language sql stable security invoker set search_path = '' as $$
+  select coalesce(jsonb_agg(jsonb_build_object('role', recent.role, 'text', recent.text, 'transcript', recent.transcript) order by recent.created_at), '[]'::jsonb)
+  from (select message.role, message.text, message.transcript, message.created_at from public.go_sotaque_messages message
+    where message.conversation_id = p_conversation order by message.created_at desc limit 40) recent;
+$$;
+
 -- ---------------------------------------------------------------- saúde e limpeza
 create function public.go_sotaque_health_beat(p jsonb) returns void
 language sql volatile security invoker set search_path = '' as $$
@@ -746,7 +797,8 @@ revoke all on function
   public.go_sotaque_claim(text, integer, integer), public.go_sotaque_context(uuid), public.go_sotaque_job_finish(uuid, text, jsonb),
   public.go_sotaque_job_fail(uuid, text, text, integer), public.go_sotaque_outbox_take(text, integer),
   public.go_sotaque_outbox_mark(uuid, text, text), public.go_sotaque_unknown_notice(text), public.go_sotaque_due_reminders(timestamptz),
-  public.go_sotaque_health_beat(jsonb), public.go_sotaque_health(), public.go_sotaque_purge(), public.go_sotaque_month_cost()
+  public.go_sotaque_health_beat(jsonb), public.go_sotaque_health(), public.go_sotaque_purge(), public.go_sotaque_month_cost(),
+  public.go_sotaque_memory_due(timestamptz), public.go_sotaque_conversation(uuid)
 from public, anon, authenticated;
 grant execute on function
   public.go_sotaque_link_start(uuid, text, text), public.go_sotaque_link_claim(text, text),
@@ -756,5 +808,6 @@ grant execute on function
   public.go_sotaque_claim(text, integer, integer), public.go_sotaque_context(uuid), public.go_sotaque_job_finish(uuid, text, jsonb),
   public.go_sotaque_job_fail(uuid, text, text, integer), public.go_sotaque_outbox_take(text, integer),
   public.go_sotaque_outbox_mark(uuid, text, text), public.go_sotaque_unknown_notice(text), public.go_sotaque_due_reminders(timestamptz),
-  public.go_sotaque_health_beat(jsonb), public.go_sotaque_health(), public.go_sotaque_purge(), public.go_sotaque_month_cost()
+  public.go_sotaque_health_beat(jsonb), public.go_sotaque_health(), public.go_sotaque_purge(), public.go_sotaque_month_cost(),
+  public.go_sotaque_memory_due(timestamptz), public.go_sotaque_conversation(uuid)
 to service_role;

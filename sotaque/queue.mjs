@@ -24,6 +24,9 @@ export function makeQueue({ db, worker }) {
     unknownNotice: phoneHash => db.rpc('go_sotaque_unknown_notice', { p_phone_hash: phoneHash }),
     /** Marca e enfileira os lembretes vencidos. Sem `now`, vale o relógio do banco. */
     dueReminders: (now = null) => list('go_sotaque_due_reminders', { p_now: now }),
+    /** Marca e enfileira os jobs memory das conversas paradas há 30 minutos. */
+    memoryDue: (now = null) => list('go_sotaque_memory_due', { p_now: now }),
+    conversation: conversationId => list('go_sotaque_conversation', { p_conversation: conversationId }),
     beat: data => db.rpc('go_sotaque_health_beat', { p: { ...data, worker } }),
     health: () => db.rpc('go_sotaque_health'),
     purge: () => db.rpc('go_sotaque_purge'),

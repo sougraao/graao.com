@@ -67,9 +67,10 @@ export const SAY = {
   preferences: settings => `Suas preferências: respostas por ${settings.format === 'text' ? 'texto' : 'áudio'}, `
     + `modo fluência ${settings.fluency ? 'ligado' : 'desligado'}, lembrete ${settings.reminder_at ? `às ${settings.reminder_at}` : 'desligado'}.\n`
     + `Para mudar, mande "texto", "áudio", "tema <assunto>" ou abra ${LINK}.`,
-  progress: ({ cefr, streak, minutes }) => `Sua evolução no Sotaque:\n`
+  progress: ({ cefr, streak, minutes, week }) => `Sua evolução no Sotaque:\n`
     + `${cefr ? `Nível ${cefr} (estimado)` : 'Nível: ainda aprendendo seu nível'}\n`
-    + `${streak} ${streak === 1 ? 'dia seguido' : 'dias seguidos'} · ${minutes} min de conversa\nDetalhes em ${LINK}`,
+    + `${streak} ${streak === 1 ? 'dia seguido' : 'dias seguidos'} · ${week} min nesta semana · ${minutes} min de conversa no total\n`
+    + `Detalhes em ${LINK}`,
   result: result => (result.cefr
     ? `Pronto! Seu nível estimado de inglês é ${result.cefr} (estimado). Ele vai se ajustando conforme você pratica.`
     : 'Pronto! Por enquanto sigo ainda aprendendo seu nível: preciso ouvir um pouco mais de você. Ele aparece depois de algumas conversas.')
@@ -298,7 +299,8 @@ export async function handleTurn({ context, input, ai, limits = {}, now = new Da
         set({ topic: arg });
         return say(SAY.topic(arg));
       case 'evolucao':
-        return say(SAY.progress({ cefr: learner.level?.cefr || null, streak: Number(learner.streak) || 0, minutes: Math.round((Number(learner.spoken_seconds) || 0) / 60) }));
+        return say(SAY.progress({ cefr: learner.level?.cefr || null, streak: Number(learner.streak) || 0,
+          minutes: Math.round((Number(learner.spoken_seconds) || 0) / 60), week: Math.round((Number(context.week_seconds) || 0) / 60) }));
       case 'pausar':
         set({ paused: true });
         return say(SAY.paused);
