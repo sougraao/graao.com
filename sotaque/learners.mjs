@@ -15,9 +15,9 @@ export function readLinkCode(text) {
   return found ? 'SOTAQUE-' + found[1].toUpperCase() : null;
 }
 
-export function makeLearners({ db }) {
+export function makeLearners({ db, now = () => new Date() }) { // now: reservado para as próximas tarefas
   return {
-    readCode: readLinkCode,
+    readLinkCode,
     /** O código aparece só aqui, uma vez: o banco recebe o hash. */
     async startLink(personId) {
       const code = 'SOTAQUE-' + Array.from({ length: 6 }, () => SIGNS[randomInt(SIGNS.length)]).join('');

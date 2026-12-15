@@ -8,7 +8,7 @@ const authA = '5c34d555-7b3b-4d8c-8fe5-04875179bd90', authB = '0d9d8c5e-2f0a-4a5
 const ana = { handle: 'ana.souza', name: 'Ana Souza', birth_date: '1990-05-20', terms_version: '2026-12' };
 const bia = { ...ana, handle: 'bia', name: 'Bia Reis' };
 const hash = code => createHash('sha256').update(code).digest('hex');
-const phoneA = '5581988887777', phoneB = '5511977776666';
+const phoneA = '5599900000001', phoneB = '5599900000002';
 
 async function setup(t) {
   const db = await createTestRedeDb();
@@ -69,9 +69,9 @@ test('ligação: 5 erros no dia bloqueiam o número', async t => {
 
 test('ligação: número sem o nono dígito é reconhecido', async t => {
   const { db, a, link } = await setup(t);
-  await link(a, '558188887777');
-  assert.equal((await db.rpc('go_sotaque_learner_by_phone', { p_phone: '558188887777' })).person_id, a.id);
-  assert.equal(await db.rpc('go_sotaque_learner_by_phone', { p_phone: '5581988887777' }), null);
+  await link(a, '559900000001');
+  assert.equal((await db.rpc('go_sotaque_learner_by_phone', { p_phone: '559900000001' })).person_id, a.id);
+  assert.equal(await db.rpc('go_sotaque_learner_by_phone', { p_phone: '5599900000001' }), null);
 });
 
 test('ligação: pessoa suspensa não liga nem é reconhecida', async t => {
@@ -100,7 +100,8 @@ test('preferências: só as chaves conhecidas e com valor válido', async t => {
   const saved = await db.rpc('go_sotaque_settings', { p_person: a.id, p: { format: 'text', reminder_at: '07:30', fluency: true, evil: 'x', topic: 'trabalho' } });
   assert.deepEqual([saved.settings.format, saved.settings.reminder_at, saved.settings.fluency, saved.settings.topic], ['text', '07:30', true, 'trabalho']);
   assert.equal(saved.settings.evil, undefined);
-  assert.equal(saved.settings.show_on_profile, false);
+  assert.equal(saved.settings.show_on_profile, true);
+  assert.ok(!('phone' in saved) && !('state' in saved));
   for (const bad of [{ format: 'video' }, { reminder_at: '25:00' }, { paused: 'sim' }, { topic: 'x'.repeat(200) }]) {
     await assert.rejects(db.rpc('go_sotaque_settings', { p_person: a.id, p: bad }), { code: 'invalid_settings' });
   }
@@ -135,11 +136,13 @@ test('apagar: forget remove tudo e devolve os prefixos', async t => {
   const { db, a, b, link } = await setup(t);
   await link(a, phoneA);
   await db.rpc('go_sotaque_link_start', { p_person: b.id, p_code_hash: hash('SOTAQUE-BBBBBB'), p_consent: CONSENT_VERSION });
-  await db.rpc('go_sotaque_link_claim', { p_phone: phoneB, p_code_hash: hash('nada') });
+  await db.rpc('go_sotaque_link_claim', { p_phone: phoneA, p_code_hash: hash('nada') });
+  assert.equal((await db.sql('select 1 from public.go_sotaque_unknown_numbers')).length, 1);
   assert.deepEqual(await db.rpc('go_sotaque_forget', { p_person: a.id }), { prefixes: [`aluno/${a.id}/`, `tutor/${a.id}/`] });
   for (const table of ['learners', 'link_codes']) {
     assert.deepEqual(await db.sql(`select 1 from public.go_sotaque_${table} where person_id = $1`, [a.id]), [], table);
   }
+  assert.deepEqual(await db.sql('select 1 from public.go_sotaque_unknown_numbers'), []);
   assert.equal((await db.sql('select 1 from public.go_sotaque_learners where person_id = $1', [b.id])).length, 1);
   assert.equal(await db.rpc('go_sotaque_learner_by_phone', { p_phone: phoneA }), null);
 });
@@ -168,9 +171,9 @@ test('learners: gera o código, envia só o hash e lê o código de dentro do te
   assert.equal(sent[0].p_code_hash, hash(code));
   assert.ok(!JSON.stringify(sent).includes(code));
   assert.equal(sent[0].p_consent, CONSENT_VERSION);
-  assert.equal(learners.readCode(`oi, meu código é ${code.toLowerCase()}!`), code);
-  assert.equal(learners.readCode('SOTAQUE-2345O1'), null);
-  assert.equal(learners.readCode('bom dia'), null);
+  assert.equal(learners.readLinkCode(`oi, meu código é ${code.toLowerCase()}!`), code);
+  assert.equal(learners.readLinkCode('SOTAQUE-2345O1'), null);
+  assert.equal(learners.readLinkCode('bom dia'), null);
   await assert.rejects(learners.claim(phoneA, 'bom dia'), { code: 'code_invalid' });
   await assert.rejects(learners.claim(phoneA, 'SOTAQUE-ZZZZZZ'), { code: 'code_invalid' });
   const linked = await learners.claim(phoneA, `Meu código: ${code}`);

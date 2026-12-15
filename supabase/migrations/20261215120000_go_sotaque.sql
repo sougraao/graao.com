@@ -10,7 +10,7 @@ create table public.go_sotaque_learners (
   person_id uuid not null unique references public.go_rede_people (id),
   phone text unique,
   status text not null default 'pending' check (status in ('pending', 'linked', 'unlinked')),
-  settings jsonb not null default '{"tutor":"","topic":"","fluency":false,"format":"audio","reminder_at":null,"show_on_profile":false,"paused":false}'::jsonb,
+  settings jsonb not null default '{"tutor":"","topic":"","fluency":false,"format":"audio","reminder_at":null,"show_on_profile":true,"paused":false}'::jsonb,
   level jsonb not null default '{}'::jsonb,   -- { cefr, confidence, pillars }
   streak integer not null default 0 check (streak >= 0),
   last_practice_day date,
@@ -142,7 +142,7 @@ begin
     mine := mine || jsonb_build_object(key, value);
   end loop;
   update public.go_sotaque_learners set settings = mine, updated_at = now() where person_id = p_person returning * into learner;
-  return to_jsonb(learner);
+  return to_jsonb(learner) - 'phone' - 'state'; -- o site chama esta função: telefone e estado do tutor não saem
 end;
 $$;
 

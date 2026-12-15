@@ -1,7 +1,7 @@
 -- Acesso do servidor às tabelas e funções do Sotaque (migração 20261215120000_go_sotaque.sql).
--- Rode depois de provision-rede.sql: a política usa public.go_rede_authorized(), definida lá. Troque
--- GO_STORAGE_KEY_SHA256 pelo SHA-256 hexadecimal da GO_STORAGE_KEY (o mesmo dos outros provision). Trocar a chave
--- exige rodar todos os provision de novo. Tabela e função novas do Sotaque entram nas listas abaixo.
+-- Rode depois de provision-rede.sql: a política usa public.go_rede_authorized(), definida lá com o hash da chave
+-- (GO_STORAGE_KEY_SHA256), então este arquivo não tem placeholder. Trocar a chave exige rodar o provision-rede.sql
+-- de novo. Tabela e função novas do Sotaque entram nas listas abaixo.
 begin;
 
 grant select, insert, update, delete on table
