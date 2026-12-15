@@ -10,11 +10,13 @@ const key = 'a'.repeat(64);
 async function build() {
   const pg = new PGlite();
   await pg.exec('create role anon; create role authenticated; create role service_role;');
-  for (const file of (await readdir(new URL('migrations/', folder))).filter(name => /_go_rede_/.test(name)).sort()) {
+  for (const file of (await readdir(new URL('migrations/', folder))).filter(name => /_go_(rede|sotaque)[_.]/.test(name)).sort()) {
     await pg.exec(await readFile(new URL('migrations/' + file, folder), 'utf8'));
   }
-  const provision = await readFile(new URL('provision-rede.sql', folder), 'utf8');
-  await pg.exec(provision.replaceAll('GO_STORAGE_KEY_SHA256', createHash('sha256').update(key).digest('hex')));
+  for (const name of ['provision-rede.sql', 'provision-sotaque.sql']) {
+    const provision = await readFile(new URL(name, folder), 'utf8');
+    await pg.exec(provision.replaceAll('GO_STORAGE_KEY_SHA256', createHash('sha256').update(key).digest('hex')));
+  }
   const image = await pg.dumpDataDir('none');
   await pg.close();
   return image;
