@@ -159,7 +159,7 @@ export function createWorker({ queue, learners, ai, wa, r2, secret, limits = {},
   }
 
   async function work() {
-    const jobs = await queue.claim({ limit: 5, leaseSeconds: 180 });
+    const jobs = await queue.claim({ limit: 5, leaseSeconds: 600 });
     await Promise.all(jobs.map(processJob));
     return { processed: jobs.length };
   }

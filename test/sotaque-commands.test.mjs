@@ -34,6 +34,9 @@ test('intenção: frases de controle não viram prática', () => {
     ['responde em áudio', 'format_audio'],
     ['quero o menu', 'menu'],
     ['para de me mandar mensagem', 'stop'],
+    ['não manda mais áudio', 'format_text'],
+    ['não quero mais áudio', 'format_text'],
+    ['não quero mais', 'stop'],
     ['não quero mais receber mensagens', 'stop'],
   ];
   for (const [said, intent] of cases) assert.equal(readIntent(said), intent, said);
@@ -56,6 +59,15 @@ test('escolha: número, ordinal escrito e texto', () => {
   assert.equal(readChoice('três', options), 3);
   assert.equal(readChoice('terceira', options), 3);
   assert.equal(readChoice('4', options), null);
+  // palavras que começam com n, o ou a não perdem a primeira letra
+  const many = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j'];
+  assert.equal(readChoice('oito', many), 8);
+  assert.equal(readChoice('nove', many), 9);
+  assert.equal(readChoice('nona', many), 9);
+  assert.equal(readChoice('Avançado: converso com facilidade', ['Básico', 'Avançado: converso com facilidade']), 2);
+  assert.equal(readChoice('opção 2', options), 2);
+  assert.equal(readChoice('n 2', options), 2);
+  assert.equal(readChoice('a 3', options), 3);
   assert.equal(readChoice('I think two', options), null);
   assert.equal(readChoice('', options), null);
 });

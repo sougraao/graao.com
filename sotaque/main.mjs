@@ -52,7 +52,9 @@ export function createSotaqueServer({ worker, queue, secretPath = '/wuzapi/' }) 
       let body;
       try { body = await readWebhookBody(req); }
       catch (error) { return reply(error.status || 400, { ok: false }); }
-      const { status } = await worker.webhook(decodeURIComponent(path.slice(secretPath.length)), body);
+      let secret;
+      try { secret = decodeURIComponent(path.slice(secretPath.length)); } catch { return reply(401, { ok: false }); }
+      const { status } = await worker.webhook(secret, body);
       return reply(status, { ok: status === 200 });
     }
     reply(404, { ok: false });

@@ -37,7 +37,8 @@ export const SAY = {
   phoneTaken: 'Este WhatsApp já está ligado a outro perfil do graao. Para trocar, desligue o número no outro perfil em graao.com/sotaque.',
   tooMany: 'Foram muitas tentativas com código errado hoje. Tente de novo amanhã, com um código novo de graao.com/sotaque.',
   notMember: 'O Sotaque é para quem está ativo na rede do graao. Confira sua conta em graao.com/sotaque.',
-  failed: 'Tive um problema para responder agora. Pode mandar de novo daqui a pouco?',
+  failed: 'Tive um problema para responder agora. Pode mandar de novo daqui a pouco?', // igual em go_sotaque_claim
+  welcomeBack: name => `Que bom ter você de volta, ${name}! Seu WhatsApp está ligado ao Sotaque outra vez. Seu nível e seu histórico continuam aqui: é só mandar um áudio ou uma mensagem em inglês.`,
   welcome: name =>`Oi, ${name}! Seu WhatsApp está ligado ao Sotaque. Eu sou um tutor de inglês feito com IA. `
     + 'Vamos começar com um nivelamento rápido, de uns 5 minutos. Se quiser parar no meio, mande "menu".',
   repeat: 'Não consegui entender bem esse áudio. Pode mandar de novo, falando um pouco mais perto do celular?',
@@ -136,6 +137,10 @@ export async function handleTurn({ context, input, ai, limits = {}, now = new Da
   const resumePlacement = () => { state.placement.paused = false; ask(askFor(state.placement)); };
 
   // ------------------------------------------------------------ entradas sem fala do aluno
+  if (input.kind === 'link_ok' && state.placement?.done) {
+    say(SAY.welcomeBack(learner.name || 'tudo bem'));
+    return done();
+  }
   if (input.kind === 'link_ok') {
     say(SAY.welcome(learner.name || 'tudo bem'));
     const first = nextPlacementStep(null, null, { random });
@@ -155,10 +160,25 @@ export async function handleTurn({ context, input, ai, limits = {}, now = new Da
   const typed = input.kind === 'text' ? String(input.text || '').slice(0, 4000) : '';
   if (input.kind === 'text') result.usage.texts = 1;
 
+  const used = context.usage_today || {};
+  const overBudget = (Number(context.month_cost_micros) || 0) >= limit.budgetMicros;
+  /** Barra o turno no limite do dia ou no orçamento do mês: nada é contado, o aviso sai uma vez por dia. */
+  const stopHere = () => {
+    result.usage = { audios: 0, seconds: 0, texts: 0, practice: 0, cost_micros: 0 };
+    if (!used.limit_noticed) {
+      say(overBudget ? SAY.budget : SAY.limit);
+      result.usage.limit_notice = true;
+    }
+    return done();
+  };
+  /** Comandos que chamam a IA (traduz, devagar) passam pelo mesmo portão de uma mensagem de texto. */
+  const aiBlocked = () => overBudget || (used.texts || 0) >= limit.textsPerDay;
+
   // ------------------------------------------------------------ 1. escolhas, comandos e frases de controle
   if (typed) {
     if (pending && await choose(pending, typed)) return done();
     const command = readCommand(typed);
+    if (command && ['traduz', 'devagar'].includes(command.command) && aiBlocked()) return stopHere();
     if (command) { await run(command.command, command.arg); return done(); }
     const intent = readIntent(typed);
     if (intent) {
@@ -171,20 +191,11 @@ export async function handleTurn({ context, input, ai, limits = {}, now = new Da
   }
 
   // ------------------------------------------------------------ 2. limite do dia e 3. orçamento do mês
-  const used = context.usage_today || {};
   const seconds = input.kind === 'audio' ? Math.max(0, Math.round(Number(input.seconds) || 0)) : 0;
   const overDay = input.kind === 'audio'
     ? (used.audios || 0) >= limit.audiosPerDay || (used.seconds || 0) + seconds > limit.secondsPerDay
     : (used.texts || 0) >= limit.textsPerDay;
-  const overBudget = (Number(context.month_cost_micros) || 0) >= limit.budgetMicros;
-  if (overDay || overBudget) {
-    result.usage = { audios: 0, seconds: 0, texts: 0, practice: 0, cost_micros: 0 };
-    if (!used.limit_noticed) {
-      say(overBudget ? SAY.budget : SAY.limit);
-      result.usage.limit_notice = true;
-    }
-    return done();
-  }
+  if (overDay || overBudget) return stopHere();
 
   // ------------------------------------------------------------ a fala do aluno: texto ou áudio transcrito
   let transcript = typed;
@@ -241,7 +252,8 @@ export async function handleTurn({ context, input, ai, limits = {}, now = new Da
     state.placement = next.state;
     if (!next.state.done) { ask(next.ask); return done(); }
     const score = next.state.result;
-    result.learner_patch.level = { cefr: score.cefr, confidence: score.confidence, pillars: score.pillars };
+    // Amostra curta (cefr null) nunca apaga um nível que a pessoa já tinha.
+    if (score.cefr || !learner.level?.cefr) result.learner_patch.level = { cefr: score.cefr, confidence: score.confidence, pillars: score.pillars };
     result.assessment = {
       answers: { band: next.state.band, correct: next.state.correct, questions: next.state.questions, samples: next.state.samples.length },
       pillars: score.pillars, cefr: score.cefr, confidence: score.confidence, rubric_version: RUBRIC_VERSION,

@@ -41,7 +41,7 @@ const ASK = '(manda|mande|mandar|envia|envie|enviar|responde|responda|responder|
 const INTENTS = [
   ['stop', [
     /\b(para|pare|parar|chega) de (me )?(mandar|enviar|mandando|enviando)\b/,
-    /\bnao (quero|me mande|me manda|mande|manda) mais\b/,
+    /\bnao (quero|me mande|me manda|mande|manda) mais\b(?!\s+(audio|audios|voz)\b)/,
     /\b(cancela|cancelar|cancele) (as |os )?(mensagens|lembretes)\b/,
     /\bme (tira|tire|remove|remova) (daqui|da lista)\b/,
   ]],
@@ -75,7 +75,7 @@ const NUMBERS = ['um|uma|primeiro|primeira', 'dois|duas|segundo|segunda', 'tres|
 
 /** A opção escolhida (1, 2, …) pelo número, pelo número escrito, pelo ordinal ou pelo texto da opção; senão null. */
 export function readChoice(text, options) {
-  const said = plain(text).replace(/^(opcao|numero|n|o|a)\s*/, '');
+  const said = plain(text).replace(/^(opcao|numero)\s*/, '').replace(/^(n|o|a)\s+(?=\d)/, '');
   if (!said) return null;
   let choice = null;
   const digits = /^(\d{1,2})[.)º°]?$/.exec(said);

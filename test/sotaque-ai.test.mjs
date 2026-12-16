@@ -120,7 +120,11 @@ test('custo: soma entrada, saída e segundos', () => {
   assert.equal(costMicros({ model: 'gpt-transcribe', audioSeconds: 60 }), 4500);
   assert.equal(costMicros({ model: 'gpt-audio-1.5', inputTokens: 100, outputTokens: 20, audioOutputTokens: 280 }), 250 + 200 + 17920);
   assert.equal(costMicros({ model: 'tts-1', characters: 1000 }), 15000);
-  assert.equal(costMicros({ model: 'modelo-desconhecido', inputTokens: 10 }), 0);
+  // Modelo fora das tabelas conta pelo preço mais caro conhecido da etapa: o teto do mês nunca conta a menos.
+  assert.equal(costMicros({ model: 'modelo-desconhecido', inputTokens: 10, outputTokens: 1 }), 25 + 10);
+  assert.equal(costMicros({ model: 'modelo-desconhecido', audioOutputTokens: 100 }), 6400);
+  assert.equal(costMicros({ model: 'modelo-desconhecido', audioSeconds: 60 }), 6000);
+  assert.equal(costMicros({ model: 'modelo-desconhecido', characters: 1000 }), 30000);
 });
 
 test('transcrição: confiança dos logprobs quando o modelo dá, null quando não dá, 0 quando nada foi entendido', async () => {
@@ -155,6 +159,18 @@ test('memórias: no máximo 5 e sem tipo sensível', async () => {
   assert.ok(result.items.every(item => ['goal', 'work', 'interest', 'routine', 'preference'].includes(item.kind)));
   assert.ok(!JSON.stringify(result.items).match(/diabetes|evangélica|123\.456/));
   assert.match(fake.calls[0].body.instructions, /health/i);
+});
+
+test('memórias: assunto sensível é barrado no código, qualquer que seja o tipo', async () => {
+  const items = [
+    { kind: 'routine', text: 'Toma remédio para depressão' }, { kind: 'interest', text: 'Vai à igreja todo domingo' },
+    { kind: 'interest', text: 'Votou no partido do prefeito' }, { kind: 'preference', text: 'É gay e mora com o namorado' },
+    { kind: 'work', text: 'Is a Muslim nurse' }, { kind: 'goal', text: 'Quer tirar o passaporte' },
+    { kind: 'work', text: 'Trabalha com vendas' },
+  ];
+  const fake = fakeOpenAI({ '/v1/responses': textOut({ items }) });
+  const result = await createSotaqueAI({ apiKey: 'sk-test', request: fake.request, models }).extractMemories({ history: [{ role: 'learner', text: 'hi' }] });
+  assert.deepEqual(result.items, [{ kind: 'work', text: 'Trabalha com vendas' }]);
 });
 
 test('tradução e tutores', async () => {

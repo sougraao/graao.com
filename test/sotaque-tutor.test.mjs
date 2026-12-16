@@ -293,3 +293,40 @@ test('mídia: áudio longo, vazio ou corrompido não vira prática', async () =>
   assert.equal(calls.transcribe.length, 1);
   assert.deepEqual(texts(await turn(ctx(), { kind: 'other' }, ai)), [SAY.onlyTextAudio]);
 });
+
+test('limite e orçamento: traduz e devagar também param', async () => {
+  const { ai, used } = fakeAI();
+  const state = { ...practicing, last_reply: 'Nice! Where did you go?' };
+  assert.deepEqual(texts(await turn(ctx({ state, month: 50_000_000 }), text('traduz'), ai)), [SAY.budget]);
+  assert.deepEqual(texts(await turn(ctx({ state, usage: { texts: 100 } }), text('devagar'), ai)), [SAY.limit]);
+  assert.deepEqual((await turn(ctx({ state, usage: { texts: 100, limit_noticed: true } }), text('traduz'), ai)).outbox, []);
+  assert.equal(used(), 0);
+  // comando que não chama a IA continua valendo
+  assert.equal((await turn(ctx({ state, month: 50_000_000 }), text('texto'), ai)).learner_patch.settings.format, 'text');
+});
+
+test('religar: quem já fez o nivelamento não refaz e não perde o nível', async () => {
+  const { ai, used } = fakeAI();
+  const state = { placement: { step: 'done', done: true, result: { cefr: 'B1' } } };
+  const result = await turn(ctx({ state, level: { cefr: 'B1' } }), { kind: 'link_ok' }, ai);
+  assert.equal(result.learner_patch.level, undefined);
+  assert.equal(result.learner_patch.state.placement.done, true);
+  assert.match(all(result), /de volta/);
+  assert.doesNotMatch(all(result), /nível de inglês hoje/);
+  assert.equal(used(), 0);
+});
+
+test('nivelamento: amostra curta não apaga um nível que já existia', async () => {
+  const { ai } = fakeAI();
+  let context = ctx({ state: { placement: null }, level: { cefr: 'B2', confidence: 0.7 } });
+  context = apply(context, await turn(context, text('oi'), ai)); // começa o nivelamento de novo
+  for (const answer of ['3', '1', '1', '1']) context = apply(context, await turn(context, text(answer), ai));
+  let result;
+  for (const seconds of [3, 3, 3]) {
+    result = await turn(context, audio(seconds), ai);
+    context = apply(context, result);
+  }
+  assert.equal(context.learner.state.placement.done, true);
+  assert.equal(result.learner_patch.level, undefined);
+  assert.equal(context.learner.level.cefr, 'B2');
+});

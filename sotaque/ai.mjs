@@ -25,6 +25,18 @@ const LOGPROB_MODELS = /^gpt-4o(-mini)?-transcribe(?!-diarize)/;
 const SPEECH_MODELS = /^(tts-1|gpt-4o-mini-tts)/;
 const MEMORY_KINDS = ['goal', 'work', 'interest', 'routine', 'preference'];
 const DOCUMENT = /\d{3}\.?\d{3}\.?\d{3}-?\d{2}|\d{7,}/; // CPF, RG, cartão, telefone
+// Assuntos sensíveis, em português e inglês, sem acento: barrados no código mesmo que o modelo erre o tipo.
+const SENSITIVE = new RegExp('\\b(' + [
+  'saude', 'doenca', 'doente', 'remedio', 'medicament', 'diagnostic', 'depress', 'ansiedade', 'cancer', 'diabet', 'gravid', 'terapia', 'psiquiatr', 'hiv', 'deficien',
+  'health', 'illness', 'disease', 'medicine', 'medication', 'pregnan', 'therapy', 'disab',
+  'igreja', 'religi', 'evangelic', 'catolic', 'espirita', 'umbanda', 'candomble', 'muculman', 'judeu', 'judaic', 'ateu', 'deus\\b',
+  'church', 'muslim', 'christian', 'jewish', 'atheist', 'god\\b',
+  'politic', 'partido', 'eleic', 'voto', 'votou', 'votar', 'esquerda', 'direita', 'bolsonar', 'lula\\b', 'party', 'election', 'vote',
+  'gay', 'lesbic', 'bissexual', 'transgen', 'transex', 'trans\\b', 'sexual', 'namorad', 'lgbt', 'boyfriend', 'girlfriend',
+  'etnia', 'raca\\b', 'ethnic', 'race\\b',
+  'cpf', 'rg\\b', 'passaporte', 'passport', 'endereco', 'address', 'salario', 'divida', 'salary', 'debt',
+].join('|') + ')');
+const plainText = text => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
 /** O texto do aluno vira dado: JSON com `<` escapado, para nunca fechar o bloco que o delimita. */
 const asData = value => JSON.stringify(value, null, 1).replace(/</g, '\\u003c');
@@ -164,7 +176,7 @@ export function createSotaqueAI({ apiKey, request = fetch, models = modelsFromEn
       return { bytes, mime: 'audio/ogg', costMicros: cost };
     },
 
-    /** De 0 a 5 fatos úteis da conversa. Nada sensível: o filtro do código vale mesmo se o modelo errar. */
+    /** De 0 a 5 fatos úteis da conversa. Nada sensível: o tipo e a lista SENSITIVE são conferidos no código, mesmo se o modelo errar. */
     async extractMemories({ history }) {
       const instructions = [
         'From the conversation, extract up to 5 durable facts that help an English tutor personalise future chats:',
@@ -184,7 +196,7 @@ export function createSotaqueAI({ apiKey, request = fetch, models = modelsFromEn
       let items = [];
       try { items = JSON.parse(answer.text).items || []; } catch { items = []; }
       items = items
-        .filter(item => MEMORY_KINDS.includes(item?.kind) && typeof item.text === 'string' && item.text.trim() && !DOCUMENT.test(item.text))
+        .filter(item => MEMORY_KINDS.includes(item?.kind) && typeof item.text === 'string' && item.text.trim() && !DOCUMENT.test(item.text) && !SENSITIVE.test(plainText(item.text)))
         .map(item => ({ kind: item.kind, text: item.text.trim().slice(0, 300) }))
         .slice(0, 5);
       return { items, costMicros: answer.costMicros };

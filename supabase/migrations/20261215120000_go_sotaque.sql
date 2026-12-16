@@ -108,7 +108,7 @@ begin
   if not exists (select 1 from public.go_rede_people where id = link.person_id and status = 'active') then raise exception 'not_member'; end if;
   if exists (select 1 from public.go_sotaque_learners where phone = p_phone and person_id <> link.person_id) then raise exception 'phone_taken'; end if;
   update public.go_sotaque_link_codes set used_at = public.go_sotaque_now() where code_hash = p_code_hash;
-  update public.go_sotaque_learners set phone = p_phone, status = 'linked', updated_at = now()
+  update public.go_sotaque_learners set phone = p_phone, status = 'linked', updated_at = public.go_sotaque_now()
   where person_id = link.person_id returning * into learner;
   return to_jsonb(learner);
 end;
@@ -131,7 +131,7 @@ language plpgsql volatile security invoker set search_path = '' as $$
 begin
   delete from public.go_sotaque_link_codes where person_id = p_person and used_at is null;
   delete from public.go_sotaque_memories where learner_id in (select id from public.go_sotaque_learners where person_id = p_person);
-  update public.go_sotaque_learners set phone = null, status = 'unlinked', updated_at = now() where person_id = p_person;
+  update public.go_sotaque_learners set phone = null, status = 'unlinked', updated_at = public.go_sotaque_now() where person_id = p_person;
 end;
 $$;
 
@@ -160,7 +160,7 @@ begin
     end if;
     mine := mine || jsonb_build_object(key, value);
   end loop;
-  update public.go_sotaque_learners set settings = mine, updated_at = now() where person_id = p_person returning * into learner;
+  update public.go_sotaque_learners set settings = mine, updated_at = public.go_sotaque_now() where person_id = p_person returning * into learner;
   return to_jsonb(learner) - 'phone' - 'state'; -- o site chama esta função: telefone e estado do tutor não saem
 end;
 $$;
@@ -419,6 +419,23 @@ declare
   v_at timestamptz := public.go_sotaque_now();
   v_jobs jsonb;
 begin
+  -- Job cuja posse venceu 3 vezes derrubou o worker: vira failed e, se era mensagem, o aluno fica sabendo (o mesmo texto
+  -- de SAY.failed em sotaque/tutor.mjs). Assim a fila do aluno anda.
+  with dead as (
+    update public.go_sotaque_jobs job set status = 'failed', finished_at = v_at, lease_until = null, leased_by = null,
+      last_error = 'posse_vencida'
+    where job.id in (
+      select stuck.id from public.go_sotaque_jobs stuck
+      where stuck.status = 'running' and stuck.lease_until < v_at and stuck.attempts >= 3
+      for update skip locked)
+    returning job.id, job.kind, job.learner_id
+  )
+  insert into public.go_sotaque_outbox (learner_id, job_id, to_phone, part, created_at)
+  select dead.learner_id, dead.id, learner.phone,
+    jsonb_build_object('kind', 'text', 'text', 'Tive um problema para responder agora. Pode mandar de novo daqui a pouco?'), v_at
+  from dead join public.go_sotaque_learners learner on learner.id = dead.learner_id
+  where dead.kind = 'message' and learner.phone is not null;
+
   with heads as (
     select distinct on (coalesce(open.learner_id, open.id)) open.id, open.status, open.run_after, open.lease_until
     from public.go_sotaque_jobs open
@@ -427,7 +444,10 @@ begin
   ), ready as (
     select job.id from public.go_sotaque_jobs job
     join heads on heads.id = job.id
-    where (heads.status = 'queued' and heads.run_after <= v_at) or (heads.status = 'running' and heads.lease_until < v_at)
+    -- As condições se repetem na linha travada: o Postgres reconfere só as colunas dela depois do lock, então outro
+    -- worker que já pegou o job não o entrega de novo.
+    where ((job.status = 'queued' and job.run_after <= v_at) or (job.status = 'running' and job.lease_until < v_at and job.attempts < 3))
+      and ((heads.status = 'queued' and heads.run_after <= v_at) or (heads.status = 'running' and heads.lease_until < v_at))
     order by job.run_after, job.seq
     limit greatest(least(coalesce(p_limit, 1), 50), 0)
     for update of job skip locked
@@ -691,6 +711,7 @@ begin
     insert into public.go_sotaque_usage as usage (learner_id, day, reminder_sent_at)
     select due.id, v_day, v_at from due
     on conflict (learner_id, day) do update set reminder_sent_at = excluded.reminder_sent_at
+      where usage.reminder_sent_at is null
     returning usage.learner_id
   ), queued as (
     insert into public.go_sotaque_jobs (kind, learner_id, payload, run_after, created_at)

@@ -315,6 +315,20 @@ test('cliente do WhatsApp: envio com tempo esgotado é incerto; recusa não é',
   assert.equal(calls[2].body.Caption, 'legenda');
 });
 
+test('cliente do WhatsApp: só recusa certa volta para a fila; queda no meio é incerta', async () => {
+  const answers = [
+    () => new Response(JSON.stringify({ code: 400, error: 'invalid phone', success: false }), { status: 400 }),
+    () => new Response(JSON.stringify({ code: 500, error: 'failed to send message', success: false }), { status: 500 }),
+    () => { throw new TypeError('fetch failed', { cause: Object.assign(new Error('reset'), { code: 'ECONNRESET' }) }); },
+    () => { throw new TypeError('fetch failed', { cause: Object.assign(new Error('refused'), { code: 'ECONNREFUSED' }) }); },
+  ];
+  const wa = createSotaqueWhatsApp({ baseUrl: 'http://wuzapi:8080', token: 't', request: async () => answers.shift()() });
+  assert.equal((await wa.sendText(phoneA, 'a')).uncertain, false); // 4xx: não saiu
+  assert.equal((await wa.sendText(phoneA, 'b')).uncertain, true); // 5xx no envio: pode ter saído
+  assert.equal((await wa.sendText(phoneA, 'c')).uncertain, true); // conexão caiu no meio
+  assert.equal((await wa.sendText(phoneA, 'd')).uncertain, false); // nem conectou
+});
+
 test('servidor: webhook pelo caminho com segredo, JSON ou formulário, e saúde', async t => {
   const { createSotaqueServer } = await import('../sotaque/main.mjs');
   const calls = [];
@@ -333,4 +347,7 @@ test('servidor: webhook pelo caminho com segredo, JSON ou formulário, e saúde'
   assert.deepEqual(calls[1].body, body);
   assert.deepEqual(await (await fetch(`${base}/saude`)).json(), { pending: 0 });
   assert.equal((await fetch(`${base}/outra`)).status, 404);
+  // caminho malformado não derruba o processo
+  assert.equal((await fetch(`${base}/wuzapi/%E0`, { method: 'POST', body: '{}' })).status, 401);
+  assert.equal((await fetch(`${base}/saude`)).status, 200);
 });

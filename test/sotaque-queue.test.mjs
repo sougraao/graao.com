@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import { createTestRedeDb, founderCode } from './helpers/rede-db.mjs';
 import { CONSENT_VERSION } from '../sotaque/learners.mjs';
 import { makeQueue } from '../sotaque/queue.mjs';
+import { SAY } from '../sotaque/tutor.mjs';
 
 const authA = '5c34d555-7b3b-4d8c-8fe5-04875179bd90', authB = '0d9d8c5e-2f0a-4a53-9f57-3f8f0f5b9a11';
 const ana = { handle: 'ana.souza', name: 'Ana Souza', birth_date: '1990-05-20', terms_version: '2026-12' };
@@ -90,6 +91,48 @@ test('fila: 3 falhas viram failed', async t => {
   assert.deepEqual(await queue.claim({ limit: 1 }), []);
   const [job] = await db.sql('select attempts, last_error from public.go_sotaque_jobs');
   assert.deepEqual(job, { attempts: 3, last_error: 'openai_timeout' });
+});
+
+test('fila: job que derruba o worker para na 3ª posse e avisa o aluno', async t => {
+  const { db, clock, queue } = await setup(t);
+  await clock('2026-12-15T12:00:00-03:00');
+  const { job_id } = await queue.receive('wamid.1', phoneA, text('hello'));
+  for (let i = 0; i < 3; i++) {
+    assert.equal((await queue.claim({ limit: 1, leaseSeconds: 1 }))[0].id, job_id);
+    await clock(`2026-12-15T12:00:0${2 * (i + 1)}-03:00`); // o worker caiu: a posse vence sem fail nem finish
+  }
+  assert.deepEqual(await queue.claim({ limit: 1 }), []);
+  const [job] = await db.sql('select status, attempts, finished_at is not null as finished from public.go_sotaque_jobs');
+  assert.deepEqual(job, { status: 'failed', attempts: 3, finished: true });
+  const out = await queue.takeOutbox(5);
+  assert.equal(out.length, 1);
+  assert.deepEqual(out[0].part, { kind: 'text', text: SAY.failed });
+  // a fila do aluno anda: a próxima mensagem sai
+  const next = await queue.receive('wamid.2', phoneA, text('again'));
+  assert.equal((await queue.claim({ limit: 1 }))[0].id, next.job_id);
+});
+
+test('fila: claim reconfere a linha travada (job já tomado não sai de novo)', async t => {
+  const { db, queue } = await setup(t);
+  const { job_id } = await queue.receive('wamid.1', phoneA, text('hello'));
+  // Simula o estado que um claim concorrente vê depois do lock: o job já está em posse válida.
+  const sql = await db.sql("select pg_get_functiondef('public.go_sotaque_claim(text,integer,integer)'::regprocedure) as def");
+  assert.match(sql[0].def, /job\.status = 'queued' and job\.run_after <= v_at/);
+  assert.match(sql[0].def, /job\.status = 'running' and job\.lease_until < v_at/);
+  assert.equal((await queue.claim({ limit: 1 }))[0].id, job_id);
+});
+
+test('lembrete: só enfileira quando a marcação do dia muda a linha', async t => {
+  const sql = await (await setup(t)).db.sql("select pg_get_functiondef('public.go_sotaque_due_reminders(timestamptz)'::regprocedure) as def");
+  assert.match(sql[0].def, /where usage\.reminder_sent_at is null\s*returning/);
+});
+
+test('relógio: ligar, desligar e preferências usam go_sotaque_now()', async t => {
+  const { db } = await setup(t);
+  for (const name of ['go_sotaque_link_claim(text,text)', 'go_sotaque_unlink(uuid)', 'go_sotaque_settings(uuid,jsonb)']) {
+    const [row] = await db.sql(`select pg_get_functiondef('public.${name}'::regprocedure) as def`);
+    assert.doesNotMatch(row.def, /updated_at = now\(\)/, name);
+  }
 });
 
 test('fila: espera antes de tentar de novo', async t => {
@@ -258,8 +301,8 @@ test('limpeza: prazos', async t => {
   await old('messages', 'created_at', '13 months');
   await old('jobs', 'created_at', '8 days');
   await old('outbox', 'created_at', '8 days');
-  await db.sql("insert into public.go_sotaque_usage (learner_id, day) values ($1, current_date - interval '14 months'), ($1, current_date - interval '12 months')", [la.id]);
-  await db.sql(`insert into public.go_sotaque_unknown_numbers (phone_hash, day) values ('${hash('x')}', current_date - 31), ('${hash('y')}', current_date - 29)`);
+  await db.sql("insert into public.go_sotaque_usage (learner_id, day) values ($1, public.go_sotaque_today() - interval '14 months'), ($1, public.go_sotaque_today() - interval '12 months')", [la.id]);
+  await db.sql(`insert into public.go_sotaque_unknown_numbers (phone_hash, day) values ('${hash('x')}', public.go_sotaque_today() - 31), ('${hash('y')}', public.go_sotaque_today() - 29)`);
   const counts = await queue.purge();
   assert.deepEqual(counts, { messages: 1, assessments: 0, conversations: 0, jobs: 1, outbox: 1, usage: 1, unknown_numbers: 1, link_codes: 0, memories: 0 });
   for (const [table, left] of [['messages', 1], ['jobs', 1], ['outbox', 1], ['usage', 2], ['unknown_numbers', 1]]) {

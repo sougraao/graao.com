@@ -1,8 +1,11 @@
 // O WuzAPI da instância do Sotaque, pela rede interna do Docker. Só o que o worker usa: baixar o áudio recebido,
 // mandar texto, nota de voz e imagem, e saber se a sessão está conectada.
 //
-// Cada envio devolve { ok, id, uncertain }. uncertain: o pedido pode ter saído e a resposta não chegou (tempo
-// esgotado ou resposta ilegível). O worker nunca repete um envio incerto.
+// Cada envio devolve { ok, id, uncertain }. uncertain: o pedido pode ter saído (tempo esgotado, conexão caída no meio,
+// resposta ilegível ou erro 5xx no envio). O worker nunca repete um envio incerto. Recusa certa, que volta para a fila,
+// é só a que garante que nada saiu: não conectou, 4xx, ou o WuzAPI sem sessão do WhatsApp.
+const NEVER_CONNECTED = new Set(['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'EHOSTUNREACH', 'ENETUNREACH']);
+const NO_SESSION = /no session|not connected|not logged/i;
 const fail = (message, status) => Object.assign(new Error(message), { status });
 
 export function createSotaqueWhatsApp({ baseUrl, token, request = fetch, timeoutMs = 30000 }) {
@@ -19,11 +22,11 @@ export function createSotaqueWhatsApp({ baseUrl, token, request = fetch, timeout
     let response;
     try { response = await call(path, body); }
     catch (error) {
-      const uncertain = error?.name === 'TimeoutError' || error?.name === 'AbortError';
-      return { ok: false, id: '', uncertain };
+      return { ok: false, id: '', uncertain: !NEVER_CONNECTED.has(error?.cause?.code || error?.code) };
     }
     const answer = await json(response);
-    if (answer === undefined) return { ok: false, id: '', uncertain: response.ok };
+    if (answer === undefined) return { ok: false, id: '', uncertain: response.ok || response.status >= 500 };
+    if (response.status >= 500) return { ok: false, id: '', uncertain: !NO_SESSION.test(String(answer?.error || '')) };
     if (!response.ok || answer?.success === false) return { ok: false, id: '', uncertain: false };
     const data = dataOf(answer);
     return { ok: true, id: String(data?.Id || data?.id || '').slice(0, 128), uncertain: false };
