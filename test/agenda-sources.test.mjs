@@ -235,3 +235,10 @@ test('The command is accepted by the module and keeps the rest of the record', a
   assert.equal(task.notes, 'Não esquecer');
   assert.equal(task.owner, 'Bia');
 });
+
+test('A scheduled event message confirmed to go now carries sendNow, and only it', () => {
+  const s = workspace(), message = item(s, 'eventItems:e1:i3');
+  assert.equal(moveCommand(s, message, '2026-12-09', { zone, now, sendNow: true }).data.sendNow, 'i3');
+  assert.equal('sendNow' in moveCommand(s, message, '2026-12-09', { zone, now }).data, false);
+  assert.equal('sendNow' in moveCommand(s, item(s, 'tasks:t1'), '2026-12-22', { zone, now, sendNow: true }).data, false, 'só o roteiro de evento envia');
+});

@@ -144,8 +144,10 @@ const sources = {
     })),
     record: (s, item) => (s.eventPlans || []).find(row => row.id === item.id),
     // O servidor remarca junto a tarefa, o post, a campanha e o agendamento gerados (eventPlanCascade).
-    command: (row, day, { item }) => ({ type: 'save', key: 'eventPlans', id: row.id, data: {
-      ...row, plan: { ...row.plan, items: row.plan.items.map(entry => entry.id === item.subId ? { ...entry, date: day } : entry) }, revision: row.revision || 0
+    // `sendNow`: a mensagem agendada cuja saída imediata a pessoa confirmou (o servidor exige, como na Linha do tempo).
+    command: (row, day, { item, sendNow }) => ({ type: 'save', key: 'eventPlans', id: row.id, data: {
+      ...row, plan: { ...row.plan, items: row.plan.items.map(entry => entry.id === item.subId ? { ...entry, date: day } : entry) }, revision: row.revision || 0,
+      ...(sendNow ? { sendNow: item.subId } : {})
     } })
   },
   tasks: {
@@ -236,7 +238,7 @@ export function moveCommand(s, item, day, options = {}) {
   if (!current) throw Error('Este item não existe mais.');
   if (current.locked) throw Error(current.locked);
   const source = sources[item.kind];
-  return source.command(structuredClone(source.record(s, current)), day, { zone: ctx.zone, item: current });
+  return source.command(structuredClone(source.record(s, current)), day, { zone: ctx.zone, item: current, sendNow: Boolean(options.sendNow) });
 }
 
 /**
