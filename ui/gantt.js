@@ -176,7 +176,7 @@ export function installBars({ bar: barSelector, frame, scroll: scrollSelector, t
   return { flush };
 }
 
-const escape = value => globalThis.CSS?.escape?.(value) ?? String(value).replace(/["\\]/g, '\\$&');
+const cssEscape = value => globalThis.CSS?.escape?.(value) ?? String(value).replace(/["\\]/g, '\\$&');
 
 /**
  * Instala o Gantt de `ganttHtml` com o mesmo `scope`: barras de outro scope (os Eventos e o Calendário ficam
@@ -186,7 +186,7 @@ export function installGantt({ scope, lookup, move, open, repaint, flash, settle
   const mine = element => element.closest?.('[data-gantt]')?.dataset.gantt === scope;
   const bars = installBars({
     bar: '[data-gantt-bar]', frame: '[data-gantt]', scroll: '[data-gantt-scroll]', tip: '[data-gantt-date]',
-    keyOf: bar => bar.dataset.ganttBar, accept: mine, focus: key => `[data-gantt="${escape(scope)}"] [data-gantt-bar="${escape(key)}"]`,
+    keyOf: bar => bar.dataset.ganttBar, accept: mine, focus: key => `[data-gantt="${cssEscape(scope)}"] [data-gantt-bar="${cssEscape(key)}"]`,
     lookup, move, open, repaint, flash, settled, listen, ...(later && { later }), ...(drop && { drop })
   });
   listen('click', async domEvent => {

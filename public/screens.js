@@ -51,6 +51,7 @@ import { walletScreen } from './wallet.js';
 import { labsScreen } from './labs.js';
 import { trashView } from './contact-trash.js';
 import { schedulingScreen, schedulingTabs } from './scheduling.js';
+import { agendaView } from './agenda.js';
 import { meetingsScreen } from './meetings.js';
 import { contactScoreCell, scoringScreen, trackingScreen } from './tracking.js';
 import {ordersScreenFor, orderTabsKeys} from './orders.js';
@@ -155,6 +156,7 @@ function calendars(c){
   const calendarTabs = { key: 'calendars', items: [['calendar','Calendário'],['appointments','Agendamentos'],...schedulingTabs,['meetings','Reuniões']], current: c.tab||'calendar', label: 'Seções de calendários' };
   if (schedulingTabs.some(([k]) => k === c.tab)) return schedulingScreen(c, calendarTabs);
   if (c.tab === 'meetings') return meetingsScreen(c, calendarTabs);
+  if ((c.tab || 'calendar') === 'calendar') return agendaView(c, calendarTabs);
   const y=c.month.getFullYear(), m=c.month.getMonth(), title=(t=>t[0].toUpperCase()+t.slice(1))(new Intl.DateTimeFormat('pt-BR',{month:'long',year:'numeric'}).format(c.month)), shift=new Date(y,m,1).getDay(), len=new Date(y,m+1,0).getDate(), tab=c.tab||'calendar';
   const keyFor=n=>`${y}-${String(m+1).padStart(2,'0')}-${String(n).padStart(2,'0')}`;
   const dates=new Intl.DateTimeFormat('en-CA',{year:'numeric',month:'2-digit',day:'2-digit',timeZone:c.s.profile.timezone});
