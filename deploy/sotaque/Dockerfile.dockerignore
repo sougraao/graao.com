@@ -1,0 +1,5 @@
+# O build parte da raiz do repositório, mas só estes arquivos entram no contexto (nada de .env, node_modules ou dados).
+*
+!r2-storage.mjs
+!rede/db.mjs
+!sotaque/
