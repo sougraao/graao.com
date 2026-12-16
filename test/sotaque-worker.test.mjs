@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { test } from 'node:test';
 import { createTestRedeDb, founderCode } from './helpers/rede-db.mjs';
 import { redeError } from '../rede/db.mjs';
@@ -192,6 +193,9 @@ test('número desconhecido recebe o aviso uma vez por dia', async t => {
   assert.deepEqual(wa.sent, [{ to: stranger, kind: 'text', text: SAY.unknown }]);
   assert.match(SAY.unknown, /graao\.com\/sotaque/);
   assert.equal((await db.sql('select 1 from public.go_sotaque_jobs')).length, 0);
+  // O aviso do dia usa o mesmo hash do número que go_sotaque_link_claim e go_sotaque_forget: uma linha só por número.
+  const [row] = await db.sql('select phone_hash from public.go_sotaque_unknown_numbers');
+  assert.equal(row.phone_hash, createHash('sha256').update(stranger).digest('hex'));
 });
 
 test('ligação pelo WhatsApp: código certo liga e começa o nivelamento', async t => {

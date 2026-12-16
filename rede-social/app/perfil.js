@@ -15,19 +15,28 @@ function invitedBy({ founder, invitedBy: host }) {
   return `Entrou a convite de ${host.handle ? `<a href="/perfil/${esc(host.handle)}">${esc(host.name)}</a>` : esc(host.name)}`;
 }
 
-export function renderProfile(profile) {
+/** "Sotaque · Inglês · nível B1 (estimado) · 23 dias seguidos · 14 h de conversa". Nível sempre estimado. */
+export function sotaqueLine(summary) {
+  if (!summary?.cefr) return '';
+  const streak = Number(summary.streak) || 0, hours = Math.round(Number(summary.hours) || 0);
+  return `Sotaque · Inglês · nível ${summary.cefr} (estimado) · ${streak} ${streak === 1 ? 'dia seguido' : 'dias seguidos'} · ${hours ? `${hours} h` : 'menos de 1 h'} de conversa`;
+}
+
+/** `sotaque`: o resumo de go_sotaque_profile (ou null). `sotaqueLink`: o módulo está ligado e o dono ganha o atalho. */
+export function renderProfile(profile, sotaque = null, { sotaqueLink = false } = {}) {
   const { mine, name, headline, city, since, birthday, about: { social = {}, profissional = {}, pessoal = {} } } = profile;
   const tabs = [
     ['social', 'Social', sheet([['quem sou', social.sobre], ['relacionamento', relations[social.relacionamento]], ['aniversário', birthday],
       ['cidade', city], ['interesses', social.interesses?.join(', ')], ['na rede desde', dateText(since)]])],
-    ['profissional', 'Profissional', sheet([['o que faz', profissional.ocupacao], ['onde trabalha', profissional.empresa], ['formação', profissional.formacao]])],
+    ['profissional', 'Profissional', sheet([['o que faz', profissional.ocupacao], ['onde trabalha', profissional.empresa], ['formação', profissional.formacao],
+      ['idiomas', sotaqueLine(sotaque)]])],
     ['pessoal', 'Pessoal', sheet([['gosta de', pessoal.gosto], ['não gosta de', pessoal.nao_gosto]])],
   ].filter(([, , content]) => content);
   const empty = mine && !headline && !social.sobre && !profissional.ocupacao;
   return `<section class="box"><div class="who profile-head">${face(profile)}<div><h1>${esc(name)}</h1>${headline ? `<p class="soft">${esc(headline)}</p>` : ''}</div></div>
 <p class="quote" style="margin-top:12px">${invitedBy(profile)}</p>
 ${empty ? '<div class="empty"><h2>Conte quem você é</h2><p>Uma foto, uma frase e o que você faz já ajudam a galera a reconhecer você.</p></div>' : ''}
-${mine ? `<p class="buttons"><a class="button${empty ? ' main' : ''}" href="/perfil/${esc(profile.handle)}?editar=1">Editar perfil</a></p>` : ''}</section>
+${mine ? `<p class="buttons"><a class="button${empty ? ' main' : ''}" href="/perfil/${esc(profile.handle)}?editar=1">Editar perfil</a>${sotaqueLink ? '<a class="button" href="/sotaque">Sotaque</a>' : ''}</p>` : ''}</section>
 <section class="box" data-tabs>${tabs.map(([id, label, content]) => `<section id="aba-${id}" data-tab="${label}"><h2>${label}</h2>${content}</section>`).join('')}</section>`;
 }
 

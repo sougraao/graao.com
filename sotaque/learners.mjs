@@ -1,6 +1,7 @@
 // O aluno do Sotaque: ligação do WhatsApp à pessoa da rede, preferências, resumo no perfil e apagar. O que vale é
 // decidido no banco (supabase/migrations/20261215120000_go_sotaque.sql); aqui ficam o código e a leitura do texto.
 import { createHash, randomInt } from 'node:crypto';
+import { TUTORS } from './tutors.mjs';
 
 export const CONSENT_VERSION = '2026-12';
 
@@ -13,6 +14,30 @@ const refusal = code => Object.assign(new Error(code), { code, status: 409 });
 export function readLinkCode(text) {
   const found = typeof text === 'string' && text.length <= 1000 ? CODE.exec(text) : null;
   return found ? 'SOTAQUE-' + found[1].toUpperCase() : null;
+}
+
+const invalid = () => Object.assign(new Error('invalid_settings'), { code: 'invalid_settings', status: 400 });
+const CHECKS = {
+  tutor: value => value === '' || TUTORS.some(tutor => tutor.id === value),
+  topic: value => typeof value === 'string' && value.trim().length <= 80,
+  fluency: value => typeof value === 'boolean',
+  format: value => value === 'audio' || value === 'text',
+  reminder_at: value => value === null || (typeof value === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(value)),
+  show_on_profile: value => typeof value === 'boolean',
+  paused: value => typeof value === 'boolean',
+};
+
+/** Só as preferências conhecidas, com valor da lista. Qualquer valor fora dela recusa tudo (invalid_settings). */
+export function cleanSettings(input) {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) throw invalid();
+  const clean = {};
+  for (const [key, check] of Object.entries(CHECKS)) {
+    if (!(key in input)) continue;
+    const value = key === 'reminder_at' && input[key] === '' ? null : input[key];
+    if (!check(value)) throw invalid();
+    clean[key] = key === 'topic' ? value.trim() : value;
+  }
+  return clean;
 }
 
 export function makeLearners({ db, now = () => new Date() }) { // now: reservado para as próximas tarefas
@@ -33,7 +58,12 @@ export function makeLearners({ db, now = () => new Date() }) { // now: reservado
     },
     byPhone: phone => db.rpc('go_sotaque_learner_by_phone', { p_phone: phone }),
     unlink: personId => db.rpc('go_sotaque_unlink', { p_person: personId }),
-    save: (personId, input) => db.rpc('go_sotaque_settings', { p_person: personId, p: input }),
+    save: (personId, input) => db.rpc('go_sotaque_settings', { p_person: personId, p: cleanSettings(input) }),
+    /** A página /sotaque do dono, ou null antes de começar a ligar. */
+    dashboard: personId => db.rpc('go_sotaque_dashboard', { p_person: personId }),
+    /** A chave do áudio, só se a mensagem é da pessoa. */
+    audioKey: (personId, messageId) => db.rpc('go_sotaque_audio_key', { p_person: personId, p_message: messageId }),
+    exportOf: personId => db.rpc('go_sotaque_export', { p_person: personId }),
     summary: (viewerId, handle) => db.rpc('go_sotaque_profile', { p_viewer: viewerId, p_handle: String(handle).toLowerCase() }),
     forget: personId => db.rpc('go_sotaque_forget', { p_person: personId }),
   };

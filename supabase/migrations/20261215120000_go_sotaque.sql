@@ -123,11 +123,16 @@ language sql stable security invoker set search_path = '' as $$
   where learner.phone = p_phone and learner.status = 'linked';
 $$;
 
--- Desfaz a ligação e libera o número. Nível, dias seguidos e preferências ficam para uma ligação futura.
+-- Desfaz a ligação e libera o número. Nível, dias seguidos e preferências ficam para uma ligação futura; as memórias
+-- do tutor saem (a spec as guarda "até a pessoa apagar ou desligar o Sotaque"). Em plpgsql porque a tabela das
+-- memórias vem na parte 2, e o corpo plpgsql só é conferido quando roda.
 create function public.go_sotaque_unlink(p_person uuid) returns void
-language sql volatile security invoker set search_path = '' as $$
+language plpgsql volatile security invoker set search_path = '' as $$
+begin
   delete from public.go_sotaque_link_codes where person_id = p_person and used_at is null;
+  delete from public.go_sotaque_memories where learner_id in (select id from public.go_sotaque_learners where person_id = p_person);
   update public.go_sotaque_learners set phone = null, status = 'unlinked', updated_at = now() where person_id = p_person;
+end;
 $$;
 
 -- ---------------------------------------------------------------- preferências
@@ -735,6 +740,70 @@ language sql stable security invoker set search_path = '' as $$
     where message.conversation_id = p_conversation order by message.created_at desc limit 40) recent;
 $$;
 
+-- ---------------------------------------------------------------- site
+-- A página /sotaque do dono. Null quando a pessoa ainda não começou a ligar o WhatsApp. Do telefone, só os 4 últimos
+-- dígitos; das mensagens, o texto, a correção e se há áudio (a chave do R2 nunca sai daqui).
+create function public.go_sotaque_dashboard(p_person uuid) returns jsonb
+language sql stable security invoker set search_path = '' as $$
+  select jsonb_build_object(
+    'status', learner.status,
+    'phone_last4', case when learner.status = 'linked' then right(learner.phone, 4) end,
+    'settings', learner.settings,
+    'level', learner.level,
+    'streak', case when learner.last_practice_day >= public.go_sotaque_today() - 1 then learner.streak else 0 end,
+    'spoken_seconds', learner.spoken_seconds,
+    'week_seconds', (select coalesce(sum(week.seconds), 0) from public.go_sotaque_usage week
+      where week.learner_id = learner.id and week.day > public.go_sotaque_today() - 7),
+    'usage_today', jsonb_build_object('audios', coalesce(usage.audios, 0), 'seconds', coalesce(usage.seconds, 0), 'texts', coalesce(usage.texts, 0)),
+    'recent', coalesce((select jsonb_agg(recent order by recent.created_at desc) from (
+        select message.id, message.role, coalesce(nullif(message.transcript, ''), message.text) as text,
+          message.evaluation -> 'correction' as correction,
+          message.audio_key is not null and coalesce(message.audio_expires_at > public.go_sotaque_now(), true) as has_audio,
+          message.created_at
+        from public.go_sotaque_messages message
+        where message.learner_id = learner.id and message.kind <> 'other'
+        order by message.created_at desc limit 20) recent), '[]'::jsonb))
+  from public.go_sotaque_learners learner
+  left join public.go_sotaque_usage usage on usage.learner_id = learner.id and usage.day = public.go_sotaque_today()
+  where learner.person_id = p_person;
+$$;
+
+-- A chave do áudio de uma mensagem, só se a mensagem é da própria pessoa e o áudio ainda vale.
+create function public.go_sotaque_audio_key(p_person uuid, p_message uuid) returns text
+language sql stable security invoker set search_path = '' as $$
+  select message.audio_key from public.go_sotaque_messages message
+  join public.go_sotaque_learners learner on learner.id = message.learner_id
+  where message.id = p_message and learner.person_id = p_person and message.audio_key is not null
+    and coalesce(message.audio_expires_at > public.go_sotaque_now(), true);
+$$;
+
+-- "Baixar meus dados": tudo o que o Sotaque guarda da pessoa, sem o telefone inteiro e sem as chaves do R2.
+create function public.go_sotaque_export(p_person uuid) returns jsonb
+language sql stable security invoker set search_path = '' as $$
+  select jsonb_build_object(
+    'situacao', learner.status,
+    'telefoneFinal', right(learner.phone, 4),
+    'preferencias', learner.settings,
+    'nivelEstimado', learner.level,
+    'diasSeguidos', learner.streak,
+    'segundosFalados', learner.spoken_seconds,
+    'consentimento', jsonb_build_object('versao', learner.consent_version, 'em', learner.consent_at),
+    'conversas', coalesce((select jsonb_agg(jsonb_build_object('inicio', item.started_at, 'fim', item.ended_at, 'tutor', item.tutor,
+        'tema', item.topic, 'modo', item.mode, 'resumo', item.summary) order by item.started_at)
+        from public.go_sotaque_conversations item where item.learner_id = learner.id), '[]'::jsonb),
+    'mensagens', coalesce((select jsonb_agg(jsonb_build_object('em', message.created_at, 'quem', message.role, 'tipo', message.kind,
+        'texto', message.text, 'transcricao', message.transcript, 'avaliacao', message.evaluation, 'temAudio', message.audio_key is not null)
+        order by message.created_at) from public.go_sotaque_messages message where message.learner_id = learner.id), '[]'::jsonb),
+    'avaliacoes', coalesce((select jsonb_agg(jsonb_build_object('em', item.created_at, 'nivel', item.cefr, 'confianca', item.confidence,
+        'pilares', item.pillars, 'rubrica', item.rubric_version) order by item.created_at)
+        from public.go_sotaque_assessments item where item.learner_id = learner.id), '[]'::jsonb),
+    'memorias', coalesce((select jsonb_agg(jsonb_build_object('tipo', item.kind, 'texto', item.text, 'em', item.created_at) order by item.created_at)
+        from public.go_sotaque_memories item where item.learner_id = learner.id), '[]'::jsonb),
+    'usoPorDia', coalesce((select jsonb_agg(jsonb_build_object('dia', item.day, 'audios', item.audios, 'segundos', item.seconds, 'textos', item.texts) order by item.day)
+        from public.go_sotaque_usage item where item.learner_id = learner.id), '[]'::jsonb))
+  from public.go_sotaque_learners learner where learner.person_id = p_person;
+$$;
+
 -- ---------------------------------------------------------------- saúde e limpeza
 create function public.go_sotaque_health_beat(p jsonb) returns void
 language sql volatile security invoker set search_path = '' as $$
@@ -798,7 +867,8 @@ revoke all on function
   public.go_sotaque_job_fail(uuid, text, text, integer), public.go_sotaque_outbox_take(text, integer),
   public.go_sotaque_outbox_mark(uuid, text, text), public.go_sotaque_unknown_notice(text), public.go_sotaque_due_reminders(timestamptz),
   public.go_sotaque_health_beat(jsonb), public.go_sotaque_health(), public.go_sotaque_purge(), public.go_sotaque_month_cost(),
-  public.go_sotaque_memory_due(timestamptz), public.go_sotaque_conversation(uuid)
+  public.go_sotaque_memory_due(timestamptz), public.go_sotaque_conversation(uuid),
+  public.go_sotaque_dashboard(uuid), public.go_sotaque_audio_key(uuid, uuid), public.go_sotaque_export(uuid)
 from public, anon, authenticated;
 grant execute on function
   public.go_sotaque_link_start(uuid, text, text), public.go_sotaque_link_claim(text, text),
@@ -809,5 +879,6 @@ grant execute on function
   public.go_sotaque_job_fail(uuid, text, text, integer), public.go_sotaque_outbox_take(text, integer),
   public.go_sotaque_outbox_mark(uuid, text, text), public.go_sotaque_unknown_notice(text), public.go_sotaque_due_reminders(timestamptz),
   public.go_sotaque_health_beat(jsonb), public.go_sotaque_health(), public.go_sotaque_purge(), public.go_sotaque_month_cost(),
-  public.go_sotaque_memory_due(timestamptz), public.go_sotaque_conversation(uuid)
+  public.go_sotaque_memory_due(timestamptz), public.go_sotaque_conversation(uuid),
+  public.go_sotaque_dashboard(uuid), public.go_sotaque_audio_key(uuid, uuid), public.go_sotaque_export(uuid)
 to service_role;

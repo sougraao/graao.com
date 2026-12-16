@@ -16,6 +16,7 @@ import { renderWelcome } from '../rede-social/app/boas-vindas.js';
 import { renderAccount } from '../rede-social/app/conta.js';
 import { renderAskCode, renderInvitation, renderInvites } from '../rede-social/app/convites.js';
 import { renderCard, renderProfile, renderProfileForm } from '../rede-social/app/perfil.js';
+import { renderSotaque } from '../rede-social/app/sotaque.js';
 import { NEXT_ROUTE } from './next-route.mjs';
 
 const base = '/rede-social', welcome = base + '/boas-vindas', start = base + '/inicio', signUp = base + '/cadastro';
@@ -25,7 +26,20 @@ const onSite = url => loopback(url) || url.origin === site.origin || url.origin 
 const tooMany = () => refusal('Muitas tentativas a partir desta conexão. Aguarde um minuto.', 429);
 const underage = () => refusal('A rede social do graao é para maiores de 18 anos.', 403, 'underage');
 
-export function createRedeRoutes({ root, session, people, invites, accessLog, payload, r2 = null, redirectToR2, enabled = false, game = null, portal = null }) {
+// As recusas do Sotaque (códigos das funções go_sotaque_*) na língua de quem usa.
+const sotaqueRefusals = {
+  consent: ['Para ligar, confirme que leu como o Sotaque usa os seus dados.', 400],
+  already_linked: ['Seu WhatsApp já está ligado. Para trocar de número, desligue primeiro.', 409],
+  invalid_settings: ['Confira as preferências: algum valor não vale.', 400],
+  not_found: ['Ligue o seu WhatsApp primeiro.', 409],
+};
+const sotaqueRefusal = problem => sotaqueRefusals[problem.code] ? refusal(...sotaqueRefusals[problem.code], problem.code) : problem;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/**
+ * `sotaque`: o módulo de prática de inglês (GRAAO_SOTAQUE=1), ou null. { learners, queue, r2, limits, tutors, number }.
+ */
+export function createRedeRoutes({ root, session, people, invites, accessLog, payload, r2 = null, redirectToR2, enabled = false, game = null, portal = null, sotaque = null }) {
   const screens = resolve(root, 'rede-social', 'app');
   const registerLimit = makeLimit(10), handleLimit = makeLimit(60), codeLimit = makeLimit(20);
 
@@ -61,7 +75,7 @@ export function createRedeRoutes({ root, session, people, invites, accessLog, pa
     res.writeHead(status, { 'Content-Type': html, 'X-Robots-Tag': 'noindex' });
     res.end(markup);
   }
-  const inside = (res, view, status = 200) => write(res, status, appPage({ ...view, game: Boolean(game) }));
+  const inside = (res, view, status = 200) => write(res, status, appPage({ ...view, game: Boolean(game), sotaque: Boolean(sotaque) }));
   const page = (res, title, main, status = 200) => write(res, status, gatePage({ title, main }));
   const notice = (res, title, message, status, more = '') => page(res, title, `<section class="box"><h1>${esc(title)}</h1><p>${esc(message)}</p>${more}</section>`, status);
 
@@ -115,7 +129,10 @@ export function createRedeRoutes({ root, session, people, invites, accessLog, pa
       }
     }
     // Baixar e apagar valem também para quem está suspenso ou ainda não aceitou os termos novos.
-    if (person && path === '/api/rede/meus-dados' && method === 'GET') return download(res, await people.exportOf(person, user.email));
+    if (person && path === '/api/rede/meus-dados' && method === 'GET') {
+      const data = await people.exportOf(person, user.email);
+      return download(res, sotaque ? { ...data, sotaque: await sotaque.learners.exportOf(person.id) } : data);
+    }
     if (person && path === '/api/rede/apagar' && method === 'POST') return json(await removeAccount(req, res, url, user, person, await payload(req)));
     if (state === 'suspended') throw refusalOf('suspended');
     if (state !== 'ready') throw refusal('Complete o seu cadastro para continuar.', 403);
@@ -126,7 +143,43 @@ export function createRedeRoutes({ root, session, people, invites, accessLog, pa
       return json({ url: '/perfil/' + handle });
     }
     if (path === '/api/rede/foto' && method === 'POST') return json({ photo: photoUrl(await changePhoto(person, (await payload(req)).data)) });
+    if (sotaque && path.startsWith('/api/rede/sotaque/')) {
+      try { return await sotaqueApi(res, person, path, method, json, req); }
+      catch (problem) { throw sotaqueRefusal(problem); }
+    }
     throw refusal('Página não encontrada.', 404);
+  }
+
+  async function sotaqueApi(res, person, path, method, json, req) {
+    const { learners, number } = sotaque;
+    if (path === '/api/rede/sotaque/ligar' && method === 'POST') {
+      if ((await payload(req))?.consent !== true) throw refusal(...sotaqueRefusals.consent, 'consent');
+      const { code, expiresAt, whatsappText } = await learners.startLink(person.id);
+      res.setHeader('Cache-Control', 'no-store');
+      return json({ code, expiresAt, whatsappUrl: number ? `https://wa.me/${number}?text=${encodeURIComponent(whatsappText)}` : '' });
+    }
+    if (path === '/api/rede/sotaque/desligar' && method === 'POST') {
+      await learners.unlink(person.id);
+      return json({ ok: true });
+    }
+    if (path === '/api/rede/sotaque/preferencias' && method === 'POST') {
+      const { settings } = await learners.save(person.id, await payload(req));
+      return json({ settings });
+    }
+    const audio = path.match(/^\/api\/rede\/sotaque\/audio\/([^/]+)$/);
+    if (audio && method === 'GET') {
+      const key = UUID.test(audio[1]) && sotaque.r2 ? await learners.audioKey(person.id, audio[1]) : null;
+      if (!key) throw refusal('Áudio não encontrado.', 404);
+      res.writeHead(302, { Location: sotaque.r2.downloadUrl(key, { expires: 600 }), 'Cache-Control': 'no-store' });
+      return res.end();
+    }
+    throw refusal('Página não encontrada.', 404);
+  }
+
+  async function sotaquePage(res, person) {
+    const dashboard = await sotaque.learners.dashboard(person.id);
+    return inside(res, { title: 'Sotaque', person, current: 'sotaque',
+      main: renderSotaque({ dashboard, tutors: sotaque.tutors, limits: sotaque.limits, number: Boolean(sotaque.number) }) });
   }
 
   function download(res, data) {
@@ -138,6 +191,11 @@ export function createRedeRoutes({ root, session, people, invites, accessLog, pa
   // O login do Supabase continua: ele também serve ao Gestor de negócios.
   async function removeAccount(req, res, url, user, person, input) {
     if (String(input?.handle ?? '').trim().toLowerCase() !== person.handle) throw refusal('Digite o seu nome de usuário para confirmar.', 400, 'handle');
+    // O Sotaque sai antes da pessoa; os áudios do R2 saem depois, pelo worker (job forget_files).
+    if (sotaque) {
+      const { prefixes } = await sotaque.learners.forget(person.id);
+      await sotaque.queue.enqueue('forget_files', null, { prefixes });
+    }
     const { photo } = await people.remove(person);
     await dropPhoto(photo);
     const { portal: community, workspace } = session.config(), secure = !loopback(url);
@@ -173,11 +231,15 @@ export function createRedeRoutes({ root, session, people, invites, accessLog, pa
   }
 
   async function profile(res, person, path, url) {
-    const handle = path.slice('/perfil/'.length), seen = /^[\w.]{3,30}$/.test(handle) ? await people.view(person.id, handle) : null;
+    const handle = path.slice('/perfil/'.length), valid = /^[\w.]{3,30}$/.test(handle);
+    const [seen, summary] = valid ? await Promise.all([people.view(person.id, handle), sotaque ? sotaque.learners.summary(person.id, handle).catch(problem => {
+      console.error(`Sotaque (perfil): ${problem.message}`);
+      return null;
+    }) : null]) : [null, null];
     if (!seen) return inside(res, { title: 'Perfil', person, current: '', main: '<section class="box"><h1>Perfil não encontrado.</h1><p>Confira o endereço ou peça o link de novo.</p></section>' }, 404);
     const editing = seen.mine && url.searchParams.get('editar') === '1';
     return inside(res, { title: editing ? 'Editar perfil' : seen.name, person, current: seen.mine ? 'perfil' : '', side: renderCard(seen),
-      main: editing ? renderProfileForm(seen, { photoUpload: Boolean(r2) }) : renderProfile(seen) });
+      main: editing ? renderProfileForm(seen, { photoUpload: Boolean(r2) }) : renderProfile(seen, summary, { sotaqueLink: Boolean(sotaque) }) });
   }
 
   // A política da página libera um iframe só: o do jogo.
@@ -215,6 +277,7 @@ export function createRedeRoutes({ root, session, people, invites, accessLog, pa
     if (path.startsWith('/perfil/')) return profile(res, person, path, url);
     if (path === '/convites') return inside(res, { title: 'Convites', person, current: 'convites', main: renderInvites(await invitesOf(person, url)) });
     if (path === '/agencia') return playGame(res, person);
+    if (path === '/sotaque' && sotaque) return sotaquePage(res, person);
     if (path === '/configuracoes') return inside(res, { title: 'Conta', person, current: 'configuracoes', main: renderAccount(person) });
     return NEXT_ROUTE;
   }
@@ -244,7 +307,7 @@ export function createRedeRoutes({ root, session, people, invites, accessLog, pa
 
     const asApi = path.startsWith('/api/rede/');
     const { portal, workspace } = session.config();
-    const invite = path === '/convite' || path.startsWith('/convite/'), member = path === '/convites' || path === '/configuracoes' || path.startsWith('/perfil/') || Boolean(game) && path === '/agencia';
+    const invite = path === '/convite' || path.startsWith('/convite/'), member = path === '/convites' || path === '/configuracoes' || path.startsWith('/perfil/') || Boolean(game) && path === '/agencia' || Boolean(sotaque) && path === '/sotaque';
     const guarded = invite || member || path === welcome || path === signUp || path === start || portal && path === `/api/client-portal/${workspace}/entrada-social`;
     if (!asApi && !(reading && guarded)) return NEXT_ROUTE;
     // Os cookies valem só para graao.com: o link com www recomeça lá.

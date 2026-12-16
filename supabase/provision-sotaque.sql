@@ -53,7 +53,8 @@ grant execute on function
   public.go_sotaque_job_fail(uuid, text, text, integer), public.go_sotaque_outbox_take(text, integer),
   public.go_sotaque_outbox_mark(uuid, text, text), public.go_sotaque_unknown_notice(text), public.go_sotaque_due_reminders(timestamptz),
   public.go_sotaque_health_beat(jsonb), public.go_sotaque_health(), public.go_sotaque_purge(), public.go_sotaque_month_cost(),
-  public.go_sotaque_memory_due(timestamptz), public.go_sotaque_conversation(uuid)
+  public.go_sotaque_memory_due(timestamptz), public.go_sotaque_conversation(uuid),
+  public.go_sotaque_dashboard(uuid), public.go_sotaque_audio_key(uuid, uuid), public.go_sotaque_export(uuid)
 to anon;
 
 commit;

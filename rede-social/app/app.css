@@ -120,3 +120,19 @@ fieldset{display:grid;gap:14px;border-top:1px solid var(--line);padding-top:8px}
 
 /* Termos */
 .legal h2{margin:22px 0 6px;font-size:18px}.legal ul{padding-left:22px;display:grid;gap:4px;list-style:disc}.legal p+p{margin-top:8px}
+
+/* Sotaque */
+.status.ok{margin-top:10px;color:var(--good);font-weight:700}
+.big{font-size:22px;margin-top:6px}
+.code-box{display:grid;gap:8px;margin-top:14px;padding:14px;border:2px dashed var(--on);border-radius:8px;background:var(--zebra)}
+.code-box .buttons{margin-top:4px}
+.code{font:700 26px/1.2 ui-monospace,Consolas,monospace;letter-spacing:1px;color:var(--tab-ink);overflow-wrap:anywhere;user-select:all}
+.radar{width:100%;max-width:360px;height:auto;margin:10px auto}
+.radar .grid{fill:none;stroke:var(--line)}.radar .pending{stroke:var(--soft);stroke-dasharray:4 4}
+.radar .area{fill:color-mix(in srgb,var(--on) 22%,transparent);stroke:var(--on);stroke-width:2}
+.radar text{fill:var(--ink);font-size:12px}.radar .soft{fill:var(--soft)}
+.talk{display:grid;gap:8px;margin-top:10px}
+.talk li{display:grid;gap:4px;padding:10px 12px;border-radius:6px;background:var(--zebra);max-width:88%}
+.talk li.tutor{background:var(--box);border:1px solid var(--line);justify-self:end}
+.talk p{overflow-wrap:anywhere}.fix{font-size:14px;color:var(--soft)}
+@media(max-width:700px){.talk li{max-width:100%}.code{font-size:22px}}

@@ -432,5 +432,12 @@
     "titulo": "Quem vê o seu perfil, baixar os dados e apagar a conta",
     "fase": "extra",
     "status": "escrito"
+  },
+  {
+    "grupo": "rede-social",
+    "artigo": "sotaque",
+    "titulo": "Praticar inglês no WhatsApp com o Sotaque",
+    "fase": "extra",
+    "status": "escrito"
   }
 ]

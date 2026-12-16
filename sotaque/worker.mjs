@@ -19,7 +19,8 @@ const sameSecret = (given, expected) => {
   const a = createHash('sha256').update(String(given || '')).digest(), b = createHash('sha256').update(String(expected || '')).digest();
   return Boolean(expected) && timingSafeEqual(a, b);
 };
-const phoneHash = phone => createHash('sha256').update(`sotaque:${phone}`).digest('hex');
+// O mesmo hash de go_sotaque_link_claim e go_sotaque_forget: tentativas, aviso do dia e apagar usam a mesma linha.
+const phoneHash = phone => createHash('sha256').update(String(phone)).digest('hex');
 
 /** Data e hora de São Paulo: { day: 'AAAA-MM-DD', hour }. */
 export function saoPaulo(date) {

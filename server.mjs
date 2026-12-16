@@ -68,6 +68,10 @@ import { makePeople } from './rede/people.mjs';
 import { makeInvites } from './rede/invites.mjs';
 import { makeAccessLog } from './rede/access-log.mjs';
 import { gameAddress } from './rede/game.mjs';
+import { makeLearners } from './sotaque/learners.mjs';
+import { makeQueue } from './sotaque/queue.mjs';
+import { limitsFromEnv } from './sotaque/tutor.mjs';
+import { TUTORS } from './sotaque/tutors.mjs';
 import { createPushRoutes } from './routes/push.mjs';
 import { createProductionRoutes } from './routes/production.mjs';
 import { createMentionRoutes } from './routes/mentions.mjs';
@@ -107,7 +111,7 @@ import { agencyAccess, apiLimiter, apiPerMinute, planCommand, publicBilling, req
 import { MARKETPLACE_DOC_ID, emptyMarketplace, findMarketplaceSetup, hydrateMarketplace, publicMarketplaceList, publishToMarketplace, recordMarketplaceInstall, unpublishFromMarketplace } from './setup-marketplace.mjs';
 import { runProspectingAction } from './prospecting-model.mjs';
 import { collectProspectAudit, fetchPage, marketingAuditVars } from './prospect-audit.mjs';
-import { r2FromEnv } from './r2-storage.mjs';
+import { createR2, r2FromEnv } from './r2-storage.mjs';
 import { makeMemberAccounts } from './member-accounts.mjs';
 import { makeMemberWall } from './member-wall.mjs';
 import { mapsEmbedKey, placeSummaries, placesConfigured, placesSearch } from './prospecting-places.mjs';
@@ -337,6 +341,13 @@ const defaultDbPath = process.env.GO_DB_PATH ? resolve(process.env.GO_DB_PATH) :
   ? resolve(tmpdir(), 'go.sqlite')
   : resolve(root, '.data', 'go.sqlite');
 
+/** O bucket privado dos áudios do Sotaque, com as mesmas credenciais do R2 do graao. Sem SOTAQUE_R2_BUCKET, null. */
+function sotaqueBucket(env) {
+  if (!env.SOTAQUE_R2_BUCKET) return null;
+  try { return createR2({ accountId: env.R2_ACCOUNT_ID, accessKeyId: env.R2_ACCESS_KEY_ID, secretAccessKey: env.R2_SECRET_ACCESS_KEY, bucket: env.SOTAQUE_R2_BUCKET, jurisdiction: env.R2_JURISDICTION }); }
+  catch (problem) { console.error(`Sotaque (R2): ${problem.message}`); return null; }
+}
+
 export function makeServer({
   pushEnv=process.env, pushRequest=fetch, connectorRequest=fetch, dbPath=defaultDbPath, port=defaultPort, store=createSqliteStore(dbPath), socialScheduler=localScheduler(store.kind), cronConcurrency=4, cronBudgetMs=45_000,
   auth=authFromEnv(), agencyOwnerId=process.env.GO_AGENCY_OWNER_ID, agentModel=openAIModel, generateAgentReply=replyAsAgent, contentAI=null, contentStudio=null, workflowAI=null, mediaAI=null, brandFetch=fetch, ghlFetch=fetch, ghlResolve=null, metaFetch=fetch, inboundFetch=fetch, brandResolve=null, designAgentConfig=designAgent,
@@ -345,7 +356,7 @@ export function makeServer({
   phoneVerify={ number: process.env.GRAAO_VERIFY_WHATSAPP || '', instance: process.env.GRAAO_VERIFY_INSTANCE || '', secret: process.env.GRAAO_VERIFY_SECRET || '' },
   portalOptions={}, prospectAudit=collectProspectAudit, reportMail=reportMailer(), documentMail=documentMailer(), emailDomainApi=emailDomains(), campaignMail=campaignMailer(),
   signupOpen=undefined, allowLocalAccess=process.env.GO_DEV_NO_AUTH === '1', r2=r2FromEnv(), platformEnv=process.env, platformRequest=fetch, hosting=hostingDomains(),
-  redeDb=undefined, socialAuthRequest=undefined, build=undefined
+  redeDb=undefined, socialAuthRequest=undefined, build=undefined, sotaqueR2=undefined
 }={}) {
   const cronReads = scopedReads(store);
   store = cronReads.store;
@@ -2809,7 +2820,14 @@ if (window.opener) { window.opener.postMessage(m, ${JSON.stringify(base)}); wind
   const redeData = redeOn ? redeDb || redeDbFromEnv(platformEnv) : null;
   const socialSession = createSocialSession({ env: platformEnv, authFetch: socialAuthRequest });
   const redeAccess = redeOn ? makeAccessLog({ db: redeData }) : null;
-  const redeRoute = createRedeRoutes({ root, session: socialSession, enabled: redeOn, payload, accessLog: redeAccess, r2, redirectToR2, game: gameAddress(platformEnv.GRAAO_REDE_JOGO),
+  // O Sotaque (GRAAO_SOTAQUE=1, só com a rede ligada): /sotaque, a ligação do WhatsApp e o resumo no perfil. O worker
+  // que conversa fica na VPS (sotaque/main.mjs); daqui saem só a página, as preferências e o apagar.
+  const sotaque = redeOn && platformEnv.GRAAO_SOTAQUE === '1' ? {
+    learners: makeLearners({ db: redeData }), queue: makeQueue({ db: redeData, worker: 'site' }), tutors: TUTORS.map(({ id, name, accent }) => ({ id, name, accent })),
+    limits: limitsFromEnv(platformEnv), number: String(platformEnv.SOTAQUE_WHATSAPP_NUMERO || '').replace(/\D/g, ''),
+    r2: sotaqueR2 !== undefined ? sotaqueR2 : sotaqueBucket(platformEnv),
+  } : null;
+  const redeRoute = createRedeRoutes({ root, session: socialSession, enabled: redeOn, payload, accessLog: redeAccess, r2, redirectToR2, game: gameAddress(platformEnv.GRAAO_REDE_JOGO), sotaque,
     portal: { memberOf: clientPortal.memberOf, updateMember: clientPortal.updateMember, signOut: clientPortal.signOut },
     people: makePeople({ db: redeData, open: redeOpen }), invites: makeInvites({ db: redeData, open: redeOpen }) });
   const socialRoute = createSocialRoutes({ redeAccess, platformMonitor, agencyBillingSweep: agencyPlan.sweep, store, auth, localAccess, redirectToR2, ready, root, error, spaceId, privateSpace, stamp, socialFilePath, socialInvitePath, socialApprovePath, accountIsActive, approvalView, brandVoiceOf, callbackPath, change, content, fileBytes, inviteAttach, meteredAI, openAI, payload, publicAccountPolicy, publicBase, clientBase, routeMetaAccounts, runAllSocial, runSocial, socialActor, socialPopup, socialRow, socialSecrets, startSocialOAuth, validateApproval, validateInvite, whatsapp, workspaceAccess });
