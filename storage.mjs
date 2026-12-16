@@ -43,6 +43,19 @@ const productionSchema = `CREATE TABLE IF NOT EXISTS go_production_index (key TE
   CREATE INDEX IF NOT EXISTS go_production_index_owner ON go_production_index (agency_id, owner_id, phase, step_due);
   CREATE INDEX IF NOT EXISTS go_production_index_workspace ON go_production_index (workspace_id);`;
 const productionPage = (rows, limit) => ({ rows: rows.slice(0, limit), next: rows.length > limit ? `${rows[limit - 1].step_due}|${rows[limit - 1].key}` : '' });
+// Eventos de produção (production-flush.mjs, eventRows): só inclusão, chave fixa por fato, lidos por agência e período.
+const eventText = ['agency_id', 'workspace_id', 'demand_id', 'person_id', 'event', 'phase_from', 'phase_to', 'step_from', 'step_to', 'type'];
+const eventColumns = ['key', ...eventText, 'minutes', 'at'];
+const eventValue = (row, column) => column === 'at' ? new Date(row.at).toISOString() : column === 'minutes' ? Math.max(0, Math.round(Number(row.minutes) || 0)) : String(row[column] ?? '');
+const eventRow = row => Object.fromEntries(eventColumns.map(column => [column, eventValue(row, column)]));
+const eventSchema = `CREATE TABLE IF NOT EXISTS go_production_events (key TEXT PRIMARY KEY, ${eventText.map(column => `${column} TEXT NOT NULL DEFAULT ''`).join(', ')},
+  minutes INTEGER NOT NULL DEFAULT 0, at TEXT NOT NULL) STRICT;
+  CREATE INDEX IF NOT EXISTS go_production_events_agency_at ON go_production_events (agency_id, at, key);
+  CREATE INDEX IF NOT EXISTS go_production_events_person ON go_production_events (agency_id, person_id, at);
+  CREATE INDEX IF NOT EXISTS go_production_events_workspace ON go_production_events (workspace_id, at);`;
+const eventPage = (rows, limit) => ({ rows: rows.slice(0, limit), next: rows.length > limit ? `${rows[limit - 1].at}|${rows[limit - 1].key}` : '' });
+const eventLimit = wanted => Math.max(1, Math.min(Number(wanted) || 1000, 999));
+const eventKinds = events => (Array.isArray(events) ? events : []).map(String).filter(Boolean);
 /** personId e ownerId são as duas abas de Minhas demandas: uma ou outra. */
 function productionQuery({ personId, ownerId, limit = 200 }) {
   if (personId !== undefined && ownerId !== undefined) throw Object.assign(new Error('Escolha a pessoa da vez ou o dono, não os dois.'), { status: 400 });
@@ -194,7 +207,9 @@ export function createSqliteStore(path) {
   db.exec('PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS workspaces (id TEXT PRIMARY KEY, state TEXT NOT NULL) STRICT;');
   db.exec(ledgerSchema);
   db.exec(productionSchema);
+  db.exec(eventSchema);
   let ledgerInsert = null;
+  const eventInsert = db.prepare(`INSERT INTO go_production_events (${eventColumns.join(', ')}) VALUES (${eventColumns.map(() => '?').join(', ')}) ON CONFLICT(key) DO NOTHING`);
   const productionUpsert = db.prepare(`INSERT INTO go_production_index (${productionColumns.join(', ')}) VALUES (${productionColumns.map(() => '?').join(', ')})
     ON CONFLICT(key) DO UPDATE SET ${productionColumns.slice(1).map(column => `${column} = excluded.${column}`).join(', ')}`);
   const productionDelete = db.prepare('DELETE FROM go_production_index WHERE key = ?');
@@ -318,6 +333,26 @@ export function createSqliteStore(path) {
       if (!wanted.length) return [];
       return db.prepare(`SELECT ${productionColumns.join(', ')} FROM go_production_index WHERE agency_id = ? AND key IN (${wanted.map(() => '?').join(', ')})`).all(String(agencyId), ...wanted).map(row => ({ ...row }));
     },
+    async productionEventsAppend(rows) {
+      if (!rows.length) return;
+      inTransaction(() => { for (const row of rows) eventInsert.run(...eventColumns.map(column => eventValue(row, column))); });
+    },
+    /** Eventos de uma agência em ordem de tempo; `workspaceIds` (quando vem) limita às subcontas que a pessoa enxerga. */
+    async productionEventsList({ agencyId, workspaceIds = null, personId, events, from, to, limit: wanted = 1000, after = '' }) {
+      const limit = eventLimit(wanted), kinds = eventKinds(events);
+      if (Array.isArray(workspaceIds) && !workspaceIds.length) return { rows: [], next: '' };
+      const where = ['agency_id = ?'], values = [String(agencyId)];
+      if (Array.isArray(workspaceIds)) { where.push(`workspace_id IN (${workspaceIds.map(() => '?').join(', ')})`); values.push(...workspaceIds.map(String)); }
+      if (personId !== undefined) { where.push('person_id = ?'); values.push(String(personId)); }
+      if (kinds.length) { where.push(`event IN (${kinds.map(() => '?').join(', ')})`); values.push(...kinds); }
+      if (from) { where.push('at >= ?'); values.push(new Date(from).toISOString()); }
+      if (to) { where.push('at < ?'); values.push(new Date(to).toISOString()); }
+      if (after) { const c = readCursor(after); where.push('(at > ? OR (at = ? AND key > ?))'); values.push(c.at, c.at, c.key); }
+      const rows = db.prepare(`SELECT ${eventColumns.join(', ')} FROM go_production_events WHERE ${where.join(' AND ')} ORDER BY at ASC, key ASC LIMIT ?`).all(...values, limit + 1);
+      return eventPage(rows.map(row => ({ ...row })), limit);
+    },
+    async productionEventsRemoveWorkspace(workspaceId) { db.prepare('DELETE FROM go_production_events WHERE workspace_id = ?').run(String(workspaceId)); },
+    async productionEventsPrune(before) { db.prepare('DELETE FROM go_production_events WHERE at < ?').run(new Date(before).toISOString()); },
     close: () => db.close()
   };
 }
@@ -392,6 +427,7 @@ export function createSupabaseStore({ projectUrl, publishableKey, storageKey, re
       await production('go_production_index', { on_conflict: 'key' }, { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: rows.slice(start, start + 500).map(productionRow) });
     }
   };
+  const productionEvents = optionalTable('production events', 'production_events_unavailable');
   const events = optionalTable('tracking events', 'tracking_unavailable');
   const tracking = {
     async append(workspace, rows) {
@@ -698,6 +734,32 @@ export function createSupabaseStore({ projectUrl, publishableKey, storageKey, re
       if (!wanted.length) return [];
       const rows = await (await production('go_production_index', { select: productionColumns.join(','), agency_id: `eq.${agencyId}`, key: `in.(${wanted.map(quoted).join(',')})` }, {})).json();
       return rows.map(productionFromDb);
+    },
+    async productionEventsAppend(rows) {
+      for (let start = 0; start < rows.length; start += 500) {
+        await productionEvents('go_production_events', { on_conflict: 'key' }, { method: 'POST', headers: { Prefer: 'resolution=ignore-duplicates,return=minimal' }, body: rows.slice(start, start + 500).map(eventRow) });
+      }
+    },
+    async productionEventsList({ agencyId, workspaceIds = null, personId, events, from, to, limit: wanted = 1000, after = '' }) {
+      const limit = eventLimit(wanted), kinds = eventKinds(events);
+      if (Array.isArray(workspaceIds) && !workspaceIds.length) return { rows: [], next: '' };
+      const both = [];
+      if (from) both.push(`at.gte.${new Date(from).toISOString()}`);
+      if (to) both.push(`at.lt.${new Date(to).toISOString()}`);
+      if (after) { const c = readCursor(after); both.push(`or(at.gt.${c.at},and(at.eq.${c.at},key.gt.${quoted(c.key)}))`); }
+      const query = { select: eventColumns.join(','), agency_id: `eq.${agencyId}`, order: 'at.asc,key.asc', limit: String(limit + 1) };
+      if (Array.isArray(workspaceIds)) query.workspace_id = `in.(${workspaceIds.map(id => quoted(String(id))).join(',')})`;
+      if (personId !== undefined) query.person_id = `eq.${personId}`;
+      if (kinds.length) query.event = `in.(${kinds.map(quoted).join(',')})`;
+      if (both.length) query.and = `(${both.join(',')})`;
+      const rows = await (await productionEvents('go_production_events', query, {})).json();
+      return eventPage(rows.map(row => ({ ...row, at: new Date(row.at).toISOString() })), limit);
+    },
+    async productionEventsRemoveWorkspace(workspaceId) {
+      await productionEvents('go_production_events', { workspace_id: `eq.${workspaceId}` }, { method: 'DELETE', headers: { Prefer: 'return=minimal' } });
+    },
+    async productionEventsPrune(before) {
+      await productionEvents('go_production_events', { at: `lt.${new Date(before).toISOString()}` }, { method: 'DELETE', headers: { Prefer: 'return=minimal' } });
     },
     close() {}
   };
