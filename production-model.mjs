@@ -346,6 +346,46 @@ function followPost(s, demand, mark, post, { at, by, uid, workspace }) {
   return true;
 }
 
+// ---- Decisões do cliente pelo link (approval-model.mjs, Fase 2a) ---------------------------------
+
+/** Avisa a pessoa da vez e o dono da demanda (sem repetir). */
+export function noticeDemandPeople(s, demand, title, workspace, body) {
+  const flow = flowOf(s, demand.flowId);
+  for (const personId of new Set([turnOf(demand, flow), demand.owner].filter(Boolean))) demandNotice(s, demand, flow, personId, title, workspace, body);
+}
+
+/** Comentário do cliente na demanda, sem passar pela pessoa da sessão. */
+export function clientComment(s, demand, { at, by, text, uid }) {
+  const body = str(text, max.comment);
+  if (!body) return;
+  demand.comments.push({ id: uid(), by: str(by, max.name) || 'Cliente', at, text: body, source: 'client' });
+  touch(s, demand, at);
+  retainDemands(s, Date.parse(at));
+}
+
+/**
+ * O cliente decidiu sobre uma demanda geral que está na fase de aprovação: `approved` leva para a etapa seguinte (a fase
+ * Pronto fecha); `changes` devolve para a última etapa `doing` antes dela, com o comentário do cliente. Avisa quem recebe a vez.
+ */
+export function clientMoveDemand(s, demand, decision, { at, by, note = '', uid, workspace }) {
+  const flow = flowOf(s, demand.flowId), steps = flow?.steps || [], i = steps.findIndex(step => step.id === demand.stepId);
+  if (i < 0) fail('Esta demanda mudou de etapa. Atualize a página.', 409);
+  const approved = decision === 'approved';
+  const to = approved ? steps[i + 1] || steps[i] : steps.slice(0, i).findLast(step => step.phase === 'doing') || steps[0];
+  const from = demand.stepId, before = turnOf(demand, flow);
+  demand.stepId = to.id;
+  if (flow.kind === 'general') demand.closedAt = to.phase === 'done' ? demand.closedAt || at : '';
+  if (!approved && str(note, max.comment)) demand.comments.push({ id: uid(), by: str(by, max.name) || 'Cliente', at, text: str(note, max.comment), source: 'client' });
+  record(demand, { id: str(by, max.name) || 'Cliente' }, at, from, to.id, approved ? 'Aprovado pelo cliente' : 'O cliente pediu ajuste');
+  touch(s, demand, at);
+  if (approved) {
+    const now = turnOf(demand, flow);
+    if (now && now !== before) demandNotice(s, demand, flow, now, `Sua vez: ${demand.title}`, workspace);
+  } else noticeDemandPeople(s, demand, `Ajuste pedido: ${demand.title}`, workspace);
+  retainDemands(s, Date.parse(at));
+  return demand.id;
+}
+
 // ---- Cópia dos fluxos da agência (spec 4.4) -----------------------------------------------------
 
 const FLOWS_ACTOR = 'Fluxos da agência';
