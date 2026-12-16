@@ -1,6 +1,7 @@
 // Página Plataforma: lê plano e uso de cada serviço externo. Um coletor por serviço, `request` injetado.
 // Nenhum token sai daqui: erros viram textos curtos ("HTTP 401", "tempo esgotado"), sem URL nem cabeçalho.
 import { PLAN_LIMITS } from './platform-limits.mjs';
+import { createRedeDb } from './rede/db.mjs';
 import { dayMonth } from './ui/platform-format.js';
 
 const MiB = 1024 * 1024, DAY = 86_400_000;
@@ -236,11 +237,33 @@ export const collectMeta = guarded('meta', 'Meta', async function collectMeta({ 
   ] });
 });
 
+/**
+ * Sotaque (GRAAO_SOTAQUE=1): a saúde do worker da VPS, que ele grava no banco da rede a cada volta. Batimento ou fila
+ * parados há 5 minutos, qualquer resposta incerta nas últimas 24 h e o WhatsApp desconectado viram alerta urgente;
+ * o custo do mês aparece contra SOTAQUE_ORCAMENTO_MENSAL_USD.
+ */
+export const collectSotaque = guarded('sotaque', 'Sotaque', async function collectSotaque({ env, request, now }) {
+  if (env.GRAAO_SOTAQUE !== '1' || !env.SUPABASE_URL || !env.SUPABASE_PUBLISHABLE_KEY || !env.GO_STORAGE_KEY) return notConfigured('sotaque', 'Sotaque');
+  const db = createRedeDb({ projectUrl: env.SUPABASE_URL, publishableKey: env.SUPABASE_PUBLISHABLE_KEY, storageKey: env.GO_STORAGE_KEY, request });
+  const health = await db.rpc('go_sotaque_health') || {};
+  const beat = health.beat_at ? Date.parse(health.beat_at) : NaN;
+  const budget = Number(env.SOTAQUE_ORCAMENTO_MENSAL_USD) > 0 ? Number(env.SOTAQUE_ORCAMENTO_MENSAL_USD) : null;
+  const whatsapp = health.whatsapp === 'offline' ? 1 : health.whatsapp === 'online' ? 0 : null;
+  return reading('sotaque', 'Sotaque', { plan: 'worker na VPS', metrics: [
+    metric('beat_minutes', 'Minutos sem batimento do worker', Number.isFinite(beat) ? Math.max(0, Math.floor((now - beat) / 60_000)) : null, 5, 'count', 'now',
+      Number.isFinite(beat) ? {} : { note: 'o worker nunca mandou batimento' }),
+    metric('oldest_minutes', 'Minutos do item mais antigo na fila', Math.floor((Number(health.oldest_seconds) || 0) / 60), 5, 'count', 'now'),
+    metric('uncertain', 'Respostas incertas (24 h)', Number(health.uncertain) || 0, 1, 'count', 'now'),
+    metric('whatsapp_offline', 'WhatsApp do Sotaque desconectado', whatsapp, 1, 'count', 'now', whatsapp === null ? { note: 'sem leitura do WhatsApp' } : {}),
+    metric('budget_usd', 'Custo de IA no mês', (Number(health.month_cost_micros) || 0) / 1e6, budget, 'usd', 'month', budget ? {} : { note: 'defina SOTAQUE_ORCAMENTO_MENSAL_USD' }),
+  ] });
+});
+
 // A OpenAI não entra: cada agência conecta a própria chave, então não há uma conta da plataforma para ler.
 const COLLECTORS = [
   ['supabase', 'Supabase', collectSupabase], ['vercel', 'Vercel', collectVercel], ['cloudflare', 'Cloudflare R2', collectCloudflare],
   ['hostinger', 'Hostinger', collectHostinger], ['wuzapi', 'Servidor de WhatsApp', collectWuzapi],
-  ['resend', 'Resend', collectResend], ['meta', 'Meta', collectMeta]
+  ['resend', 'Resend', collectResend], ['meta', 'Meta', collectMeta], ['sotaque', 'Sotaque', collectSotaque]
 ];
 
 /** Os serviços que a página acompanha hoje: uma leitura guardada de um serviço que saiu da lista não aparece mais. */
