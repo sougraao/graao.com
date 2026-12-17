@@ -61,9 +61,16 @@ export function createSotaqueServer({ worker, queue, secretPath = '/wuzapi/' }) 
   });
 }
 
-async function main(env = process.env) {
+/** O que o worker exige para subir: o segredo do webhook e um teto mensal de IA (sem ele a conta não teria limite). */
+export function requiredEnv(env) {
   const secret = env.SOTAQUE_WEBHOOK_SECRET || '';
   if (secret.length < 24) throw new Error('Sotaque: defina SOTAQUE_WEBHOOK_SECRET com 24 caracteres ou mais.');
+  if (!(Number(env.SOTAQUE_ORCAMENTO_MENSAL_USD) > 0)) throw new Error('Sotaque: defina SOTAQUE_ORCAMENTO_MENSAL_USD, o teto de custo de IA no mês, em dólares.');
+  return { secret };
+}
+
+async function main(env = process.env) {
+  const { secret } = requiredEnv(env);
   const db = createRedeDb({ projectUrl: env.SUPABASE_URL, publishableKey: env.SUPABASE_PUBLISHABLE_KEY, storageKey: env.GO_STORAGE_KEY });
   const workerId = `${hostname()}-${process.pid}`;
   const queue = makeQueue({ db, worker: workerId });

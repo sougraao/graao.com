@@ -39,7 +39,10 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 /**
  * `sotaque`: o módulo de prática de inglês (GRAAO_SOTAQUE=1), ou null. { learners, queue, r2, limits, tutors, number }.
  */
-export function createRedeRoutes({ root, session, people, invites, accessLog, payload, r2 = null, redirectToR2, enabled = false, game = null, portal = null, sotaque = null }) {
+export function createRedeRoutes({ root, session, people, invites, accessLog, payload, r2 = null, redirectToR2, enabled = false, game = null, portal = null, sotaque = null, sotaqueData = sotaque }) {
+  // Os dados do Sotaque saem e são baixados mesmo com a página desligada (GRAAO_SOTAQUE), como promete a Política de
+  // Privacidade. Banco ainda sem a migração do Sotaque (função inexistente): ninguém tem dados nele.
+  const withoutSotaque = problem => { if (/PGRST202|42883/.test(String(problem?.message))) return null; throw problem; };
   const screens = resolve(root, 'rede-social', 'app');
   const registerLimit = makeLimit(10), handleLimit = makeLimit(60), codeLimit = makeLimit(20);
 
@@ -131,7 +134,8 @@ export function createRedeRoutes({ root, session, people, invites, accessLog, pa
     // Baixar e apagar valem também para quem está suspenso ou ainda não aceitou os termos novos.
     if (person && path === '/api/rede/meus-dados' && method === 'GET') {
       const data = await people.exportOf(person, user.email);
-      return download(res, sotaque ? { ...data, sotaque: await sotaque.learners.exportOf(person.id) } : data);
+      const mine = sotaqueData ? await sotaqueData.learners.exportOf(person.id).catch(withoutSotaque) : null;
+      return download(res, mine ? { ...data, sotaque: mine } : data);
     }
     if (person && path === '/api/rede/apagar' && method === 'POST') return json(await removeAccount(req, res, url, user, person, await payload(req)));
     if (state === 'suspended') throw refusalOf('suspended');
@@ -192,10 +196,8 @@ export function createRedeRoutes({ root, session, people, invites, accessLog, pa
   async function removeAccount(req, res, url, user, person, input) {
     if (String(input?.handle ?? '').trim().toLowerCase() !== person.handle) throw refusal('Digite o seu nome de usuário para confirmar.', 400, 'handle');
     // O Sotaque sai antes da pessoa; os áudios do R2 saem depois, pelo worker (job forget_files).
-    if (sotaque) {
-      const { prefixes } = await sotaque.learners.forget(person.id);
-      await sotaque.queue.enqueue('forget_files', null, { prefixes });
-    }
+    const forgotten = sotaqueData ? await sotaqueData.learners.forget(person.id).catch(withoutSotaque) : null;
+    if (forgotten) await sotaqueData.queue.enqueue('forget_files', null, { prefixes: forgotten.prefixes });
     const { photo } = await people.remove(person);
     await dropPhoto(photo);
     const { portal: community, workspace } = session.config(), secure = !loopback(url);

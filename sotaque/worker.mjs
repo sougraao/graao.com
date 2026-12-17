@@ -1,8 +1,11 @@
 // O worker do Sotaque: recebe o webhook do WuzAPI, processa a fila e envia a caixa de saída.
 //
 // - webhook: responde 200 só depois que a mensagem e o job foram gravados juntos (go_sotaque_receive). Banco fora: 503.
-// - work: pega até 5 jobs (um por aluno), roda o turno do tutor, grava os áudios no R2 e o resultado no banco.
-// - deliver: envia a caixa de saída. Envio incerto nunca se repete; recusa certa volta para a fila daqui a 30 s.
+// - work: pega até 5 jobs (um por aluno), roda o turno do tutor, grava os áudios no R2 e o resultado no banco. Em
+//   produção (start) cada vaga livre pega um job novo sem esperar o lote, e cada turno entrega a própria resposta ao
+//   terminar: uma resposta pronta nunca espera o turno mais lento.
+// - deliver: envia a caixa de saída, uma parte por vez (só a parte que vai ser tentada fica "enviando"). Envio incerto
+//   nunca se repete; recusa certa volta para a fila daqui a 30 s.
 // - housekeeping: batimento, lembretes do dia, memórias das conversas paradas há 30 min e limpeza às 03h de São Paulo.
 //
 // Os logs são JSON com job, etapa, ms e custo: nunca o texto da mensagem nem o telefone.
@@ -14,6 +17,8 @@ import { DEFAULT_LIMITS, handleTurn, SAY } from './tutor.mjs';
 const LINK_REFUSALS = { code_invalid: 'codeInvalid', phone_taken: 'phoneTaken', too_many: 'tooMany', not_member: 'notMember' };
 const IMAGE = /^sotaque\/content\/imagens\/[a-z0-9-]+\.jpg$/;
 const MAX_ATTEMPTS = 3;
+const SLOTS = 5; // turnos ao mesmo tempo
+const PER_DELIVERY = 10; // partes por rodada de entrega
 
 const sameSecret = (given, expected) => {
   const a = createHash('sha256').update(String(given || '')).digest(), b = createHash('sha256').update(String(expected || '')).digest();
@@ -45,7 +50,8 @@ export function createWorker({ queue, learners, ai, wa, r2, secret, limits = {},
   const audioCache = new Map(); // os áudios do tutor deste processo, para enviar sem ir ao R2
   let lastPurgeDay = '';
   let timers = [];
-  let running = null;
+  const active = new Set(); // turnos em andamento no laço de produção
+  let delivering = null, deliverAgain = false;
 
   const note = (etapa, extra = {}) => { try { log({ worker: workerId, etapa, ...extra }); } catch { /* log nunca derruba o worker */ } };
 
@@ -159,7 +165,7 @@ export function createWorker({ queue, learners, ai, wa, r2, secret, limits = {},
   }
 
   async function work() {
-    const jobs = await queue.claim({ limit: 5, leaseSeconds: 600 });
+    const jobs = await queue.claim({ limit: SLOTS, leaseSeconds: 600 });
     await Promise.all(jobs.map(processJob));
     return { processed: jobs.length };
   }
@@ -186,12 +192,19 @@ export function createWorker({ queue, learners, ai, wa, r2, secret, limits = {},
     return wa.sendText(to, String(part.text || ''));
   }
 
+  /** Grava o status de uma parte. Falha aqui não para a entrega: a parte fica "enviando" e vira incerta depois. */
+  async function mark(item, status, waId = null) {
+    try { await queue.markOutbox(item.id, status, waId); }
+    catch (error) { note('envio_erro_gravar', { saida: item.id, status, erro: error.code || error.status || 'erro' }); }
+  }
+
   async function deliver() {
-    const items = await queue.takeOutbox(10);
     const waiting = new Set(); // aluno com uma parte recusada: as seguintes esperam, para não sair fora de ordem
     let sent = 0;
-    for (const item of items) {
-      if (waiting.has(item.learner_id)) { await queue.markOutbox(item.id, 'retry'); continue; }
+    for (let round = 0; round < PER_DELIVERY; round++) {
+      const [item] = await queue.takeOutbox(1);
+      if (!item) break;
+      if (waiting.has(item.learner_id)) { await mark(item, 'retry'); continue; }
       const started = Date.now();
       let answer;
       try { answer = await sendPart(item.to, item.part); }
@@ -199,7 +212,7 @@ export function createWorker({ queue, learners, ai, wa, r2, secret, limits = {},
       const status = answer.ok ? 'sent' : answer.uncertain ? 'uncertain' : answer.gone ? 'failed' : 'retry';
       if (status === 'retry') waiting.add(item.learner_id);
       if (status === 'sent') sent++;
-      await queue.markOutbox(item.id, status, answer.id || null);
+      await mark(item, status, answer.id || null);
       note('envio', { saida: item.id, tipo: item.part?.kind, status, ms: Date.now() - started });
     }
     return { sent };
@@ -209,6 +222,31 @@ export function createWorker({ queue, learners, ai, wa, r2, secret, limits = {},
     const { processed } = await work();
     const { sent } = await deliver();
     return { processed, sent };
+  }
+
+  /** Uma entrega por vez; pedida durante outra, roda de novo logo depois. */
+  function deliverSoon() {
+    if (delivering) { deliverAgain = true; return delivering; }
+    delivering = (async () => {
+      try {
+        do { deliverAgain = false; await deliver(); } while (deliverAgain);
+      } catch (error) { note('entrega_erro', { erro: error.code || error.status || 'erro' }); }
+      finally { delivering = null; }
+    })();
+    return delivering;
+  }
+
+  /** O laço de produção: vaga livre pega job novo, e cada turno entrega a própria resposta ao terminar. */
+  async function pump() {
+    const free = SLOTS - active.size;
+    if (free > 0) {
+      const jobs = await queue.claim({ limit: free, leaseSeconds: 600 });
+      for (const job of jobs) {
+        const turn = processJob(job).then(deliverSoon).finally(() => active.delete(turn));
+        active.add(turn);
+      }
+    }
+    await deliverSoon();
   }
 
   // ---------------------------------------------------------------------------------------------------- rotina
@@ -226,28 +264,30 @@ export function createWorker({ queue, learners, ai, wa, r2, secret, limits = {},
     }
   }
 
+  /** Cada laço tem a própria corrente: a rotina (batimento) não espera os turnos. */
   function loop(task, ms, name) {
-    let stopped = false, timer;
+    let stopped = false, timer, current = Promise.resolve();
     const run = async () => {
       if (stopped) return;
-      running = (running || Promise.resolve()).then(task).catch(error => note(`${name}_erro`, { erro: error.code || error.status || 'erro' }));
-      await running;
+      current = Promise.resolve().then(task).catch(error => note(`${name}_erro`, { erro: error.code || error.status || 'erro' }));
+      await current;
       if (!stopped) timer = setTimeout(run, ms);
     };
     timer = setTimeout(run, 0);
-    return () => { stopped = true; clearTimeout(timer); };
+    return async () => { stopped = true; clearTimeout(timer); await current; };
   }
 
   return {
     webhook, work, deliver, tick, housekeeping,
     start() {
       if (timers.length) return;
-      timers = [loop(tick, tickMs, 'tick'), loop(housekeeping, housekeepingMs, 'rotina')];
+      timers = [loop(pump, tickMs, 'tick'), loop(housekeeping, housekeepingMs, 'rotina')];
     },
     async stop() {
-      timers.forEach(stop => stop());
+      await Promise.all(timers.map(stop => stop()));
       timers = [];
-      await running;
+      await Promise.all([...active]);
+      await delivering;
     },
   };
 }

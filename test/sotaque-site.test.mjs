@@ -184,6 +184,17 @@ test('desligar: o número e as memórias saem, e a página volta a oferecer a li
   assert.match(await (await get('/sotaque', cookie)).text(), /Ligar meu WhatsApp/);
 });
 
+test('chave desligada: baixar e apagar a conta ainda levam o Sotaque', async t => {
+  const { db, get, post, join } = await redeApp(t);
+  const { cookie, person } = await join(ana, 'ana.souza');
+  await linked(db, person);
+  const data = JSON.parse(await (await get('/api/rede/meus-dados', cookie)).text());
+  assert.equal(data.sotaque.telefoneFinal, '1234');
+  assert.equal((await post('/api/rede/apagar', { handle: 'ana.souza' }, cookie)).status, 200);
+  assert.equal((await db.sql('select 1 from public.go_sotaque_learners')).length, 0);
+  assert.equal((await db.sql("select 1 from public.go_sotaque_jobs where kind = 'forget_files'")).length, 1);
+});
+
 test('chave desligada: /sotaque é 404 e o perfil não tem a linha', async t => {
   const { db, get, post, join } = await redeApp(t);
   const { cookie, person } = await join(ana, 'ana.souza');

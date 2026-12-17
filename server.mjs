@@ -2822,12 +2822,14 @@ if (window.opener) { window.opener.postMessage(m, ${JSON.stringify(base)}); wind
   const redeAccess = redeOn ? makeAccessLog({ db: redeData }) : null;
   // O Sotaque (GRAAO_SOTAQUE=1, só com a rede ligada): /sotaque, a ligação do WhatsApp e o resumo no perfil. O worker
   // que conversa fica na VPS (sotaque/main.mjs); daqui saem só a página, as preferências e o apagar.
+  // Baixar e apagar a conta levam os dados do Sotaque mesmo com a página desligada: sotaqueData vale com a rede ligada.
+  const sotaqueData = redeOn ? { learners: makeLearners({ db: redeData }), queue: makeQueue({ db: redeData, worker: 'site' }) } : null;
   const sotaque = redeOn && platformEnv.GRAAO_SOTAQUE === '1' ? {
-    learners: makeLearners({ db: redeData }), queue: makeQueue({ db: redeData, worker: 'site' }), tutors: TUTORS.map(({ id, name, accent }) => ({ id, name, accent })),
+    ...sotaqueData, tutors: TUTORS.map(({ id, name, accent }) => ({ id, name, accent })),
     limits: limitsFromEnv(platformEnv), number: String(platformEnv.SOTAQUE_WHATSAPP_NUMERO || '').replace(/\D/g, ''),
     r2: sotaqueR2 !== undefined ? sotaqueR2 : sotaqueBucket(platformEnv),
   } : null;
-  const redeRoute = createRedeRoutes({ root, session: socialSession, enabled: redeOn, payload, accessLog: redeAccess, r2, redirectToR2, game: gameAddress(platformEnv.GRAAO_REDE_JOGO), sotaque,
+  const redeRoute = createRedeRoutes({ root, session: socialSession, enabled: redeOn, payload, accessLog: redeAccess, r2, redirectToR2, game: gameAddress(platformEnv.GRAAO_REDE_JOGO), sotaque, sotaqueData,
     portal: { memberOf: clientPortal.memberOf, updateMember: clientPortal.updateMember, signOut: clientPortal.signOut },
     people: makePeople({ db: redeData, open: redeOpen }), invites: makeInvites({ db: redeData, open: redeOpen }) });
   const socialRoute = createSocialRoutes({ redeAccess, platformMonitor, agencyBillingSweep: agencyPlan.sweep, store, auth, localAccess, redirectToR2, ready, root, error, spaceId, privateSpace, stamp, socialFilePath, socialInvitePath, socialApprovePath, accountIsActive, approvalView, brandVoiceOf, callbackPath, change, content, fileBytes, inviteAttach, meteredAI, openAI, payload, publicAccountPolicy, publicBase, clientBase, routeMetaAccounts, runAllSocial, runSocial, socialActor, socialPopup, socialRow, socialSecrets, startSocialOAuth, validateApproval, validateInvite, whatsapp, workspaceAccess });

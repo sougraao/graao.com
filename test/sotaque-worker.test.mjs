@@ -81,9 +81,10 @@ async function setup(t, { practicing = true, format = 'text' } = {}) {
   }
   const make = (id, over = {}) => {
     const fakes = { ai: fakeAI(), wa: fakeWA(), r2: fakeR2(), ...over };
+    const plain = makeQueue({ db: over.db || db, worker: id });
     const worker = createWorker({
-      queue: makeQueue({ db: over.db || db, worker: id }), learners, ai: fakes.ai.ai, wa: fakes.wa.wa, r2: fakes.r2,
-      secret: SECRET, limits: {}, budgetMicros: 50_000_000, now: () => new Date(), log: quiet, workerId: id,
+      queue: over.queue ? over.queue(plain) : plain, learners, ai: fakes.ai.ai, wa: fakes.wa.wa, r2: fakes.r2,
+      secret: SECRET, limits: {}, budgetMicros: 50_000_000, now: () => new Date(), log: quiet, workerId: id, ...over.options,
     });
     return { worker, ...fakes };
   };
@@ -184,6 +185,33 @@ test('envio recusado volta para a fila e sai depois, na ordem', async t => {
   await db.sql('update public.go_sotaque_outbox set lease_until = null');
   await drain(worker);
   assert.deepEqual(wa.sent.map(item => item.text), [SAY.correction(EVAL.correction), 'Nice! What did you buy?']);
+});
+
+test('entrega: falha ao gravar o status de uma parte não prende as outras', async t => {
+  const { db, make } = await setup(t);
+  let failures = 1;
+  const { worker, wa } = make('w1', { queue: plain => ({ ...plain,
+    markOutbox: async (...args) => { if (failures-- > 0) throw Object.assign(new Error('banco lento'), { code: 'timeout' }); return plain.markOutbox(...args); } }) });
+  await worker.webhook(SECRET, event({ id: 'wamid.1', text: 'I goed to the market' }));
+  assert.equal((await worker.work()).processed, 1);
+  await worker.deliver();
+  assert.equal(wa.tried.length, 2); // a segunda parte foi tentada, não ficou presa em "enviando"
+  assert.deepEqual((await db.sql('select status from public.go_sotaque_outbox order by seq')).map(row => row.status), ['sending', 'sent']);
+});
+
+test('entrega: resposta pronta não espera o turno lento de outro job', async t => {
+  const { db, make } = await setup(t);
+  let open;
+  const gate = new Promise(resolve => { open = resolve; });
+  const r2 = { ...fakeR2(), removePrefix: () => gate };
+  const { worker, wa } = make('w1', { r2, options: { tickMs: 10, housekeepingMs: 60000 } });
+  await db.rpc('go_sotaque_enqueue', { p_kind: 'forget_files', p_learner: null, p_payload: { prefixes: ['aluno/x/'] }, p_run_after: null });
+  await worker.webhook(SECRET, event({ id: 'wamid.1', text: 'I goed to the market' }));
+  worker.start();
+  t.after(async () => { open(); await worker.stop(); });
+  const until = Date.now() + 4000;
+  while (wa.sent.length < 2 && Date.now() < until) await new Promise(resolve => setTimeout(resolve, 20));
+  assert.equal(wa.sent.length, 2); // saiu com o job lento ainda rodando
 });
 
 test('número desconhecido recebe o aviso uma vez por dia', async t => {
@@ -313,6 +341,14 @@ test('cliente do WhatsApp: envio com tempo esgotado é incerto; recusa não é',
   assert.match(calls[1].body.Audio, /^data:audio\/ogg;base64,/);
   assert.match(calls[2].body.Image, /^data:image\/jpeg;base64,/);
   assert.equal(calls[2].body.Caption, 'legenda');
+});
+
+test('início: o worker não sobe sem segredo do webhook nem sem teto mensal', async () => {
+  const { requiredEnv } = await import('../sotaque/main.mjs');
+  const env = { SOTAQUE_WEBHOOK_SECRET: SECRET, SOTAQUE_ORCAMENTO_MENSAL_USD: '50' };
+  assert.doesNotThrow(() => requiredEnv(env));
+  assert.throws(() => requiredEnv({ ...env, SOTAQUE_WEBHOOK_SECRET: 'curto' }), /SOTAQUE_WEBHOOK_SECRET/);
+  for (const budget of ['', '0', 'abc', '-5']) assert.throws(() => requiredEnv({ ...env, SOTAQUE_ORCAMENTO_MENSAL_USD: budget }), /SOTAQUE_ORCAMENTO_MENSAL_USD/);
 });
 
 test('cliente do WhatsApp: só recusa certa volta para a fila; queda no meio é incerta', async () => {
