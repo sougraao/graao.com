@@ -75,7 +75,7 @@ export function approvalTabHtml(c, zone) {
 
 /** Bloco do painel da demanda na etapa de aprovação: gerar o link deste item e ver o que o cliente já respondeu. */
 export function demandApprovalHtml(demand, step, zone) {
-  if (!step || step.phase !== 'approval') return demand.sentToClientAt ? `<p class="dim pd-client-sent">Enviado ao cliente em ${shortDate(demand.sentToClientAt, zone)}</p>` : '';
+  if (step?.phase !== 'approval') return demand.sentToClientAt ? `<p class="dim pd-client-sent">Enviado ao cliente em ${shortDate(demand.sentToClientAt, zone)}</p>` : '';
   const record = demand.clientApproval, last = record?.decisions?.filter(row => row.round === record.round) || [];
   return `<section class="pd-section pd-client-box"><h3>Aprovação do cliente</h3>
     ${demand.sentToClientAt ? `<p class="dim">Enviado ao cliente em ${shortDate(demand.sentToClientAt, zone)}</p>` : '<p class="dim">Ainda não enviado ao cliente.</p>'}
