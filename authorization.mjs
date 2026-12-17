@@ -97,6 +97,11 @@ export function requireModule(access, ...modules) {
   if (modules.some(module => !hasModule(access, module))) throw denies('Seu usuário não tem permissão para este módulo.');
 }
 
+// Capacidades por função (Fase 0 do plano mestre de produção). Esta é a tabela padrão; a agência passa a escolher na Fase 4.
+export const capabilityRoles = { clientLinks: ['Agency Owner', 'Agency Admin', 'Account Admin'] };
+/** `who` (o acesso da requisição) tem a capacidade? Função sem a capacidade na tabela, ou sem função, não tem. */
+export const can = (who, capability) => Boolean(who?.role) && (capabilityRoles[capability] || []).includes(who.role);
+
 export function requireCapability(access, capability, message) {
   if (!access[capability]) throw denies(message);
 }
