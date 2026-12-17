@@ -120,7 +120,7 @@ test('entrada: lê texto, áudio e o resto, e ignora o que não é conversa', ()
   assert.equal(readInbound(event({ id: 'w4', message: { reactionMessage: { text: '👍' } } })).ignore, true);
   assert.equal(readInbound({ type: 'ReadReceipt', event: {} }), null);
   // número antigo sem o nono dígito: vem como o WhatsApp entrega
-  assert.equal(readInbound(event({ id: 'w5', from: '558188887777', text: 'oi' })).from, '558188887777');
+  assert.equal(readInbound(event({ id: 'w5', from: '550088887777', text: 'oi' })).from, '550088887777');
 });
 
 test('webhook: o mesmo evento 5 vezes gera 1 resposta', async t => {

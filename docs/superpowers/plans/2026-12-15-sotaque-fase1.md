@@ -135,8 +135,8 @@ Situações que a spec implica, mas que nenhum teste óbvio cobre. Cada uma ganh
   - `ligação: número já ligado a outra pessoa recusa`: Bia tenta o número da Ana e recebe `phone_taken`.
   - `ligação: 5 erros no dia bloqueiam o número`: seis tentativas com hash errado. A sexta dá `too_many`, mesmo com
     o código certo.
-  - `ligação: número sem o nono dígito é reconhecido`: ligar `558188887777` faz
-    `go_sotaque_learner_by_phone('558188887777')` devolver o aluno, e `5581988887777` devolver null.
+  - `ligação: número sem o nono dígito é reconhecido`: ligar `550088887777` faz
+    `go_sotaque_learner_by_phone('550088887777')` devolver o aluno, e `5500988887777` devolver null.
   - `ligação: pessoa suspensa não liga nem é reconhecida`: claim dá `not_member`; um aluno já ligado cuja pessoa foi
     suspensa faz `by_phone` devolver null.
   - `perfil: resumo segue a aba profissional e a escolha do dono`: com privacidade `network` e
