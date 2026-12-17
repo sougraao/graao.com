@@ -226,6 +226,8 @@ export function emailCommand(s, { type, id, data: d }, { run, add }) {
     const row = campaign();
     if (row.status !== 'scheduled') fail('Só uma campanha agendada pode ser remarcada.', 409);
     if (!d?.at) fail('Escolha a nova data de envio.');
+    // Remarcar nunca dispara: um instante que já passou é recusado (agendar para agora é o `schedule`).
+    if (Date.parse(d.at) < at) fail('Escolha uma data de envio no futuro.');
     Object.assign(row, { scheduledAt: iso(whenOf(d.at, at)), updated: iso(at) });
     return { scheduledAt: row.scheduledAt };
   }

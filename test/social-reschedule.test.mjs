@@ -46,3 +46,13 @@ test('mesma data devolve same', () => {
 test('id inexistente devolve missing', () => {
   assert.equal(reschedulePost(workspace(), 'nada', ahead(3), ctx), 'missing');
 });
+
+test('post recorrente remarcado continua se repetindo', () => {
+  const s = workspace();
+  const id = execute(s, { type: 'social-post', actor: 'Bia', data: { mode: 'schedule', summary: 'Bom dia', accountIds: ['a1'], scheduleDate: ahead(5), recurrence: { freq: 'daily', interval: 1 } } });
+  assert.equal(find(s, id).recurrence?.freq, 'daily');
+  const date = ahead(7);
+  assert.equal(reschedulePost(s, id, date, ctx), 'moved');
+  assert.equal(find(s, id).recurrence?.freq, 'daily');
+  assert.equal(find(s, id).scheduleDate, date);
+});

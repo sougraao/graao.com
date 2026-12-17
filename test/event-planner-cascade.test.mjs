@@ -125,3 +125,14 @@ test('An event that was never orchestrated changes nothing else', () => {
   assert.deepEqual({ tasks: app.s.tasks, socialPosts: app.s.socialPosts, emailCampaigns: app.s.emailCampaigns, appointments: app.s.appointments }, before);
   assert.ok(app.event().plan.items.every(row => row.date === D2));
 });
+
+test('A tarefa só com data anda o dia certo mesmo quando o horário de verão muda no meio', () => {
+  const app = orchestrated();
+  app.s.profile.timezone = 'America/New_York';
+  const task = () => app.s.tasks.find(row => row.id === app.bound(app.ids.task).taskId);
+  task().due = '2027-03-12T00:00:00.000Z';
+  const from = app.event().plan.items.find(row => row.id === app.ids.task).date;
+  const to = new Date(Date.parse(`${from}T00:00:00.000Z`) + 3 * 864e5).toISOString().slice(0, 10);
+  app.moveItem(app.ids.task, to);
+  assert.equal(task().due, '2027-03-15T00:00:00.000Z');
+});

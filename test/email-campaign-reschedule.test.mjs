@@ -40,9 +40,7 @@ test('The new instant follows the schedule limits', () => {
   const row = s.emailCampaigns.find(r => r.id === id);
   assert.throws(() => act(s, 'email-campaign-reschedule', id, { at: 'nunca' }), /^Error: Data de envio inválida\.$/);
   assert.throws(() => act(s, 'email-campaign-reschedule', id, { at: new Date(Date.now() + 366 * DAY).toISOString() }), /^Error: Agende para no máximo um ano à frente\.$/);
-  const before = Date.now();
-  act(s, 'email-campaign-reschedule', id, { at: new Date(before - DAY).toISOString() });
-  assert.ok(Date.parse(row.scheduledAt) >= before, 'a past instant becomes now');
+  assert.equal(row.status, 'scheduled');
 });
 
 test('Rescheduling needs a new date', () => {
@@ -53,4 +51,13 @@ test('Rescheduling needs a new date', () => {
     assert.throws(() => execute(s, { type: 'email-campaign-reschedule', id, data }, { workspace: 'demo' }), e => e.status === 400 && e.message === 'Escolha a nova data de envio.');
   }
   assert.equal(s.emailCampaigns.find(r => r.id === id).scheduledAt, before);
+});
+
+test('Remarcar para um instante que já passou é recusado e não dispara o envio', () => {
+  const s = blank();
+  const id = scheduled(s);
+  const row = s.emailCampaigns.find(r => r.id === id), before = row.scheduledAt;
+  assert.throws(() => act(s, 'email-campaign-reschedule', id, { at: new Date(Date.now() - DAY).toISOString() }), /futuro/);
+  assert.equal(row.scheduledAt, before);
+  assert.equal(row.status, 'scheduled');
 });

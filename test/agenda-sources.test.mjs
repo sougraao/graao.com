@@ -107,7 +107,7 @@ test('Every kind is read with its day, time and lock', () => {
     'invoices:v2': ['2026-12-23', '', 'Fatura paga ou cancelada.'],
     'emailCampaigns:c1': ['2026-12-24', '08:00', ''],
     'webinars:w1:aaaaaaaaaaa1': ['2026-12-26', '19:00', ''],
-    'webinars:w1:aaaaaaaaaaa2': ['2026-12-28', '19:00', 'Tem inscritos: remarque no webinar, que avisa.'],
+    'webinars:w1:aaaaaaaaaaa2': ['2026-12-28', '19:00', 'Tem inscritos: remarque no editor do webinar.'],
     'webinars:w1:aaaaaaaaaaa3': ['2026-12-01', '19:00', 'Sessão já aconteceu.'],
     'communityEvents:ce1': ['2026-12-29', '20:00', ''],
     'communityEvents:ce2:0': ['2026-12-12', '20:00', 'Evento recorrente: mude a série no editor.'],
@@ -174,10 +174,10 @@ test('Each kind builds the command its module uses', () => {
   s.socialPosts[0].status = 'draft';
   assert.equal(move('socialPosts:p1', '2026-12-19').data.mode, 'draft');
   assert.deepEqual(move('demands:d1', '2026-12-19'), { type: 'demand-save', id: 'd1', data: { due: '2026-12-19T20:00:00.000Z' } });
-  assert.deepEqual(move('eventPlans:e1', '2026-12-21'), { type: 'save', key: 'eventPlans', id: 'e1', data: { ...record('eventPlans', 'e1'), eventDate: '2026-12-21', revision: 3 } });
+  assert.deepEqual(move('eventPlans:e1', '2026-12-21'), { type: 'save', key: 'eventPlans', id: 'e1', data: { eventDate: '2026-12-21', revision: 3 } });
   const event = record('eventPlans', 'e1');
   event.plan.items.find(row => row.id === 'i1').date = '2026-12-17';
-  assert.deepEqual(move('eventItems:e1:i1', '2026-12-17'), { type: 'save', key: 'eventPlans', id: 'e1', data: { ...event, revision: 3 } });
+  assert.deepEqual(move('eventItems:e1:i1', '2026-12-17'), { type: 'save', key: 'eventPlans', id: 'e1', data: { plan: event.plan, revision: 3 } });
   assert.deepEqual(move('tasks:t1', '2026-12-22'), { type: 'save', key: 'tasks', id: 't1', data: { ...record('tasks', 't1'), due: '2026-12-22T00:00:00.000Z' } });
   assert.equal(move('tasks:t1', '2026-12-22').data.notes, 'Não esquecer');
   assert.deepEqual(move('opportunities:o1', '2026-12-30'), { type: 'save', key: 'opportunities', id: 'o1', data: { ...record('opportunities', 'o1'), closeDate: '2026-12-30' } });
@@ -194,7 +194,7 @@ test('Each kind builds the command its module uses', () => {
 
 test('Locked items build no command', () => {
   const s = workspace();
-  for (const [key, text] of [['tasks:t2', 'Tarefa concluída.'], ['socialPosts:p2', 'Post já publicado.'], ['eventItems:e1:i2', 'A mensagem já foi enviada.'], ['webinars:w1:aaaaaaaaaaa2', 'Tem inscritos: remarque no webinar, que avisa.'], ['communityEvents:ce2:1', 'Evento recorrente: mude a série no editor.']])
+  for (const [key, text] of [['tasks:t2', 'Tarefa concluída.'], ['socialPosts:p2', 'Post já publicado.'], ['eventItems:e1:i2', 'A mensagem já foi enviada.'], ['webinars:w1:aaaaaaaaaaa2', 'Tem inscritos: remarque no editor do webinar.'], ['communityEvents:ce2:1', 'Evento recorrente: mude a série no editor.']])
     assert.throws(() => moveCommand(s, item(s, key), '2026-12-30', { zone, now }), { message: text });
   // O que travou depois de listado também não grava.
   const listed = item(s, 'tasks:t1');
@@ -241,4 +241,27 @@ test('A scheduled event message confirmed to go now carries sendNow, and only it
   assert.equal(moveCommand(s, message, '2026-12-09', { zone, now, sendNow: true }).data.sendNow, 'i3');
   assert.equal('sendNow' in moveCommand(s, message, '2026-12-09', { zone, now }).data, false);
   assert.equal('sendNow' in moveCommand(s, item(s, 'tasks:t1'), '2026-12-22', { zone, now, sendNow: true }).data, false, 'só o roteiro de evento envia');
+});
+
+test('O evento manda só o que muda: uma orquestração velha não volta a ser gravada', () => {
+  const s = workspace(), move = (key, day) => moveCommand(s, item(s, key), day, { zone, now });
+  for (const key of ['eventPlans:e1', 'eventItems:e1:i1']) assert.ok(!('orchestration' in move(key, '2026-12-17').data), key);
+});
+
+test('Post publicando, post recorrente e evento com ingresso vendido ficam travados', () => {
+  const s = workspace();
+  s.socialPosts[0].status = 'in_progress';
+  assert.equal(item(s, 'socialPosts:p1').locked, 'Publicando agora.');
+  s.socialPosts[0].status = 'scheduled';
+  s.socialPosts[0].recurrence = { freq: 'daily', interval: 1, days: [], count: 0, done: 0, until: '', anchor: s.socialPosts[0].scheduleDate };
+  assert.match(item(s, 'socialPosts:p1').locked, /recorrente/);
+  assert.equal(item(s, 'communityEvents:ce1').locked, '');
+  s.invoices.push({ id: 'v3', title: 'Ingresso', due: '2026-12-20T00:00:00.000Z', status: 'Paid', eventTicket: { eventId: 'ce1', communityId: 'g1' } });
+  assert.match(item(s, 'communityEvents:ce1').locked, /ingresso/);
+});
+
+test('Um demandId velho no post não esconde o post: só a demanda que aponta para ele', () => {
+  const s = workspace();
+  s.socialPosts[0].demandId = 'd2';
+  assert.ok(items(s).some(row => row.key === 'socialPosts:p1'));
 });

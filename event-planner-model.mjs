@@ -238,7 +238,9 @@ export function eventPlanCascade(s, prior, row, { add, now, actor, zone }) {
     if (!old || !bound || !old.date || !item.date || old.date === item.date) continue;
     const days = daysBetween(old.date, item.date);
     const task = bound.taskId && s.tasks.find(t => t.id === bound.taskId);
-    if (task) Object.assign(task, { due: task.due ? moved(task.due, days) : new Date(item.date).toISOString(), updated: now() });
+    // Prazo só com data (meia-noite UTC) anda o dia direto, sem passar pelo fuso (o horário de verão mudaria o dia).
+    const dueOf = due => due.slice(10) === 'T00:00:00.000Z' ? shiftDay(due.slice(0, 10), days) + due.slice(10) : moved(due, days);
+    if (task) Object.assign(task, { due: task.due ? dueOf(task.due) : new Date(item.date).toISOString(), updated: now() });
     const post = bound.socialPostId && s.socialPosts.find(p => p.id === bound.socialPostId);
     if (post) unlessRefused(() => reschedulePost(s, post.id, post.scheduleDate ? moved(post.scheduleDate, days) : new Date(instant(item.date, item.time || '09:00')).toISOString(), { add, now, actor }));
     const campaign = bound.emailCampaignId && s.emailCampaigns.find(c => c.id === bound.emailCampaignId);

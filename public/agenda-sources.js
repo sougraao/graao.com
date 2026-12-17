@@ -115,9 +115,11 @@ const sources = {
   },
   socialPosts: {
     read: (s, { zone, hidden }) => {
-      const demands = new Set((s.demands || []).map(row => row.id));
-      return (s.socialPosts || []).filter(row => valid(row.scheduleDate) && !hidden.socialPosts.has(row.id) && !(row.demandId && demands.has(row.demandId))).map(row => ({
-        id: row.id, title: postTitle(row), ...local(row.scheduleDate, zone), locked: row.status === 'published' ? 'Post já publicado.' : '', open: view('marketing', 'social', row.id)
+      // O post de uma demanda aparece só como a demanda (mover a demanda move o post).
+      const ofDemand = new Set((s.demands || []).map(row => row.postId).filter(Boolean));
+      return (s.socialPosts || []).filter(row => valid(row.scheduleDate) && !hidden.socialPosts.has(row.id) && !ofDemand.has(row.id)).map(row => ({
+        id: row.id, title: postTitle(row), ...local(row.scheduleDate, zone), open: view('marketing', 'social', row.id),
+        locked: row.status === 'published' ? 'Post já publicado.' : row.status === 'in_progress' ? 'Publicando agora.' : row.recurrence?.freq ? 'Post recorrente: mude no Planejador social.' : ''
       }));
     },
     record: (s, item) => (s.socialPosts || []).find(row => row.id === item.id),
@@ -135,7 +137,8 @@ const sources = {
   eventPlans: {
     read: s => (s.eventPlans || []).filter(row => row.eventDate).map(row => ({ id: row.id, title: row.title, day: row.eventDate, locked: '', open: view('marketing', 'events', row.id) })),
     record: (s, item) => (s.eventPlans || []).find(row => row.id === item.id),
-    command: (row, day) => ({ type: 'save', key: 'eventPlans', id: row.id, data: { ...row, eventDate: day, revision: row.revision || 0 } })
+    // Só o que muda, como o Planejador de eventos: regravar o registro inteiro levaria uma orquestração velha junto.
+    command: (row, day) => ({ type: 'save', key: 'eventPlans', id: row.id, data: { eventDate: day, revision: row.revision || 0 } })
   },
   eventItems: {
     // `copies`: o post e a campanha gerados, com a data de agora, para o `afterMoveNote`.
@@ -147,7 +150,7 @@ const sources = {
     // O servidor remarca junto a tarefa, o post, a campanha e o agendamento gerados (eventPlanCascade).
     // `sendNow`: a mensagem agendada cuja saída imediata a pessoa confirmou (o servidor exige, como na Linha do tempo).
     command: (row, day, { item, sendNow }) => ({ type: 'save', key: 'eventPlans', id: row.id, data: {
-      ...row, plan: { ...row.plan, items: row.plan.items.map(entry => entry.id === item.subId ? { ...entry, date: day } : entry) }, revision: row.revision || 0,
+      plan: { ...row.plan, items: row.plan.items.map(entry => entry.id === item.subId ? { ...entry, date: day } : entry) }, revision: row.revision || 0,
       ...(sendNow ? { sendNow: item.subId } : {})
     } })
   },
@@ -181,13 +184,13 @@ const sources = {
     command: (row, day, { zone }) => ({ type: 'email-campaign-reschedule', id: row.id, data: { at: instantOnDay(row.scheduledAt, day, zone) } })
   },
   webinars: {
-    // Uma linha por sessão. Sessão que já começou não se move; com inscritos, só no webinar (que avisa quem se inscreveu).
+    // Uma linha por sessão. Sessão que já começou não se move; com inscritos, só no editor do webinar.
     read: (s, { zone, now }) => (s.webinars || []).flatMap(webinar => (webinar.sessions || []).filter(session => valid(session.start)).map(session => {
       const end = new Date(Date.parse(session.start) + (Number(session.duration) || 60) * 60000).toISOString();
       const registered = (s.webinarRegistrations || []).some(row => row.webinarId === webinar.id && row.sessionId === session.id);
       return {
         id: webinar.id, subId: session.id, title: webinar.name, ...local(session.start, zone), endDay: lastDay(session.start, end, zone),
-        locked: Date.parse(session.start) <= now ? 'Sessão já aconteceu.' : registered ? 'Tem inscritos: remarque no webinar, que avisa.' : '',
+        locked: Date.parse(session.start) <= now ? 'Sessão já aconteceu.' : registered ? 'Tem inscritos: remarque no editor do webinar.' : '',
         open: view('sites', `webinar/${webinar.id}`)
       };
     })),
@@ -200,9 +203,11 @@ const sources = {
     // Uma linha por ocorrência; a série recorrente se muda no editor. Abre na comunidade do evento.
     read: (s, { zone, now }) => (s.communityEvents || []).filter(row => valid(row.start) && valid(row.end)).flatMap(event => {
       const series = (event.recurrence || 'none') !== 'none';
+      // Com ingresso vendido, a data muda só no editor do evento, como o webinar com inscritos.
+      const sold = (s.invoices || []).some(row => row.eventTicket?.eventId === event.id && row.status !== 'Void');
       return occurrences(event).map(at => ({
         id: event.id, subId: series ? String(at.index) : undefined, title: event.title, ...local(at.start, zone), endDay: lastDay(at.start, at.end, zone),
-        locked: Date.parse(at.start) <= now ? 'Evento já aconteceu.' : series ? 'Evento recorrente: mude a série no editor.' : '',
+        locked: Date.parse(at.start) <= now ? 'Evento já aconteceu.' : series ? 'Evento recorrente: mude a série no editor.' : sold ? 'Tem ingresso vendido: remarque no editor do evento.' : '',
         open: view('memberships', `community/${event.communityId}`)
       }));
     }),
