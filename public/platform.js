@@ -12,7 +12,8 @@ const SETUP = {
   hostinger: 'HOSTINGER_API_TOKEN',
   wuzapi: 'WUZAPI_BASE_URL e WUZAPI_ADMIN_TOKEN',
   resend: 'RESEND_API_KEY com acesso total',
-  meta: 'META_APP_ID e META_APP_SECRET'
+  meta: 'META_APP_ID e META_APP_SECRET',
+  sotaque: 'GRAAO_SOTAQUE=1 com o banco da rede (SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY e GO_STORAGE_KEY)'
 };
 const LEVEL_TEXT = { ok: 'Normal', warn: 'Atenção', critical: 'Urgente' };
 

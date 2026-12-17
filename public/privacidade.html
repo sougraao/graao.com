@@ -58,7 +58,7 @@
 
   <main>
     <h1>Política de Privacidade</h1>
-    <p class="updated">Última atualização: 15 de dezembro de 2026</p>
+    <p class="updated">Última atualização: 14 de dezembro de 2026</p>
 
     <p>Esta política explica quais dados pessoais o <strong>graao</strong> (plataforma disponível em <a href="https://graao.com">graao.com</a>) coleta, para que os usa, com quem os compartilha e quais direitos você tem, conforme a Lei Geral de Proteção de Dados (Lei nº 13.709/2018, “LGPD”).</p>
 
@@ -105,7 +105,7 @@
       <li><strong>Supabase</strong>: autenticação e banco de dados.</li>
       <li><strong>Vercel</strong>: hospedagem da aplicação.</li>
       <li><strong>Google</strong>: login com Google, no módulo de Prospecção a busca de empresas no Google Maps e, nas páginas públicas do site, a medição de visitas com o Google Analytics.</li>
-      <li><strong>OpenAI</strong>: quando você usa o AI Studio ou os Agentes de IA, o texto que você envia (descrições, instruções, mensagens de teste e conhecimento cadastrado) é processado pela OpenAI para gerar a resposta. No Sotaque (item 11), os seus áudios e mensagens também passam pela OpenAI.</li>
+      <li><strong>OpenAI</strong>: quando você usa o AI Studio ou os Agentes de IA, o texto que você envia (descrições, instruções, mensagens de teste e conhecimento cadastrado) é processado pela OpenAI para gerar a resposta.</li>
       <li><strong>Redes sociais que você conectar</strong>: recebem o conteúdo que você mandar publicar.</li>
     </ul>
     <p>Também podemos compartilhar dados quando exigido por lei ou por ordem de autoridade competente.</p>
@@ -147,39 +147,10 @@
     <p>Em <strong>Conta</strong>, dentro da rede, você baixa um arquivo com os seus dados (conta, perfil, convites e acessos) e apaga a sua conta. Ao apagar, o perfil e a foto são apagados na hora. O que você escreveu nas comunidades continua lá, com o nome “Conta apagada”. Os registros de acesso ficam até completar os 6 meses exigidos por lei. Para os demais direitos do item 9, escreva para o e-mail do item 1.</p>
     <p>As regras de uso da rede estão nos <a href="/rede-social/termos">termos de uso da rede social</a>.</p>
 
-    <h2 id="sotaque">11. Sotaque, o tutor de inglês da rede</h2>
-    <p>O Sotaque é um tutor de inglês para quem está na rede social do graao, usado pelo WhatsApp. <strong>O tutor é uma inteligência artificial</strong>, não uma pessoa: as respostas, as correções e o nível são gerados por um modelo de IA. O nível é sempre uma <strong>estimativa</strong>, não um certificado. O Sotaque só começa quando você liga o seu WhatsApp em graao.com/sotaque e confirma o aceite próprio dele; o graao é o <strong>controlador</strong> destes dados.</p>
-    <div class="table-wrap">
-      <table>
-        <thead><tr><th>Dado</th><th>Para quê</th><th>Base legal (LGPD)</th><th>Por quanto tempo</th></tr></thead>
-        <tbody>
-          <tr><td>Número do WhatsApp</td><td>Saber que a mensagem é sua e responder. O site mostra só os 4 últimos dígitos, e o número nunca aparece no perfil</td><td>Consentimento (o aceite na ligação)</td><td>Até você desligar o WhatsApp ou apagar a conta</td></tr>
-          <tr><td>Seus áudios</td><td>Transcrever o que você falou e ouvir de novo no seu histórico</td><td>Consentimento</td><td>90 dias</td></tr>
-          <tr><td>Áudios de resposta do tutor</td><td>Ouvir de novo no seu histórico</td><td>Consentimento</td><td>30 dias</td></tr>
-          <tr><td>Mensagens, transcrições, correções e avaliações (nível estimado e pilares)</td><td>Continuar a conversa, mostrar as correções e acompanhar a sua evolução</td><td>Consentimento</td><td>12 meses</td></tr>
-          <tr><td>Memórias do tutor (fatos curtos que você contou, como o seu trabalho ou uma viagem)</td><td>Retomar assuntos nas próximas conversas</td><td>Consentimento</td><td>Até você desligar o WhatsApp ou apagar a conta. O tutor guarda no máximo 30, e as mais antigas saem primeiro</td></tr>
-          <tr><td>Preferências, nível estimado, dias seguidos e aceite (versão e data)</td><td>Ajustar o tutor ao seu jeito e comprovar o que você aceitou</td><td>Consentimento e cumprimento de obrigação legal</td><td>Até você apagar a conta</td></tr>
-          <tr><td>Uso diário (quantos áudios, segundos e mensagens)</td><td>Aplicar os limites diários e controlar o custo</td><td>Legítimo interesse</td><td>13 meses</td></tr>
-          <tr><td>Fila de trabalho e respostas a enviar</td><td>Processar cada mensagem uma vez só e entregar a resposta</td><td>Consentimento</td><td>7 dias</td></tr>
-          <tr><td>Hash do número de quem escreve sem estar ligado</td><td>Limitar tentativas de código e avisar no máximo uma vez por dia</td><td>Legítimo interesse (segurança)</td><td>30 dias</td></tr>
-        </tbody>
-      </table>
-    </div>
-    <h3>A OpenAI processa os áudios</h3>
-    <p>Para transcrever os seus áudios, avaliar o seu inglês, escrever as respostas e gerar a voz do tutor, os áudios e as mensagens são enviados à <strong>OpenAI</strong>, nos Estados Unidos, com as salvaguardas do item 6 e conforme os termos da API da OpenAI. Não usamos a sua voz para identificar você.</p>
-    <h3>O hash do número</h3>
-    <p>Quando um número que não está ligado escreve para o Sotaque, guardamos só um hash SHA-256 dele, sem sal, por 30 dias. Isso é <strong>pseudonimização, não anonimização</strong>: quem já conhece o número consegue calcular o mesmo hash e reconhecê-lo. Por isso esse dado também é tratado como pessoal e apagado no prazo.</p>
-    <h3>Onde ficam</h3>
-    <p>As mensagens, as avaliações e as memórias ficam no banco do <strong>Supabase</strong>. Os áudios ficam num armazenamento privado da <strong>Cloudflare</strong> (R2) e só abrem por um link que vale 10 minutos, gerado para você. As mensagens passam pelo <strong>WhatsApp</strong> e são processadas num servidor contratado pelo graao.</p>
-    <h3>No perfil</h3>
-    <p>Quando você já tem um nível estimado, o perfil mostra um resumo na aba Profissional (por exemplo, nível, dias seguidos e horas de conversa), com a mesma regra de quem vê essa aba. Você pode esconder o resumo em graao.com/sotaque. O resumo nunca mostra o número nem o conteúdo das conversas.</p>
-    <h3>Desligar e apagar</h3>
-    <p>Para desligar, clique em <strong>Desligar o WhatsApp</strong> em graao.com/sotaque ou mande “sair” para o Sotaque. O número sai, os lembretes param e as memórias do tutor são apagadas; o nível e o histórico continuam até os prazos da tabela. Ao <strong>apagar a conta</strong> da rede, tudo o que o Sotaque guarda sobre você sai do banco na hora, e os seus áudios são removidos do armazenamento logo em seguida. O arquivo de <strong>Baixar meus dados</strong> inclui as suas conversas, avaliações, memórias e preferências do Sotaque, sem os áudios e sem o número inteiro.</p>
-
-    <h2>12. Crianças e adolescentes</h2>
+    <h2>11. Crianças e adolescentes</h2>
     <p>O graao é destinado a empresas e profissionais e não é direcionado a menores de 18 anos. A rede social do graao pede a data de nascimento no cadastro e não aceita quem tem menos de 18 anos.</p>
 
-    <h2>13. Alterações</h2>
+    <h2>12. Alterações</h2>
     <p>Podemos atualizar esta política. Mudanças relevantes serão avisadas na plataforma, e a data no topo indicará a versão em vigor.</p>
   </main>
 
