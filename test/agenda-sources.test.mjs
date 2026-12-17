@@ -122,15 +122,15 @@ test('Every kind is read with its day, time and lock', () => {
   assert.deepEqual(item(s, 'appointments:a1').open, { edit: 'appointments' });
   assert.deepEqual(item(s, 'meetings:m1').open, { view: 'calendars', tab: 'meetings', select: 'm1' });
   assert.deepEqual(item(s, 'socialPosts:p1').open, { view: 'marketing', tab: 'social', select: 'p1' });
-  assert.deepEqual(item(s, 'demands:d1').open, { view: 'production', tab: '', select: 'd1' });
+  assert.deepEqual(item(s, 'demands:d1').open, { view: 'production', tab: 'd1' });
   assert.deepEqual(item(s, 'eventPlans:e1').open, { view: 'marketing', tab: 'events', select: 'e1' });
   assert.deepEqual(item(s, 'eventItems:e1:i1').open, { view: 'marketing', tab: 'events', select: 'e1' });
   assert.deepEqual(item(s, 'tasks:t1').open, { edit: 'tasks' });
   assert.deepEqual(item(s, 'opportunities:o1').open, { edit: 'opportunities' });
   assert.deepEqual(item(s, 'invoices:v1').open, { edit: 'invoices' });
-  assert.deepEqual(item(s, 'emailCampaigns:c1').open, { view: 'marketing', tab: 'email-report', select: 'c1' });
-  assert.deepEqual(item(s, 'webinars:w1:aaaaaaaaaaa1').open, { view: 'sites', tab: 'webinar', select: 'w1' });
-  assert.deepEqual(item(s, 'communityEvents:ce1').open, { view: 'memberships', tab: 'community', select: 'g1' });
+  assert.deepEqual(item(s, 'emailCampaigns:c1').open, { view: 'marketing', tab: 'email-report/c1' });
+  assert.deepEqual(item(s, 'webinars:w1:aaaaaaaaaaa1').open, { view: 'sites', tab: 'webinar/w1' });
+  assert.deepEqual(item(s, 'communityEvents:ce1').open, { view: 'memberships', tab: 'community/g1' });
 });
 
 test('Linked items show once', () => {

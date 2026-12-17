@@ -105,7 +105,7 @@ export function installAgenda({ c, mutate, flash, render, go, ask, now = Date.no
   async function open(key) {
     const item = find(key); if (!item) return;
     if (item.open.edit) { const host = globalThis.document?.body; if (host) { const b = document.createElement('button'); b.type = 'button'; b.hidden = true; b.dataset.edit = item.open.edit; b.dataset.id = item.id; host.append(b); b.click(); b.remove(); } return; }
-    c.pendingOpen = { kind: item.kind, id: item.open.select };
+    c.pendingOpen = item.open.select ? { kind: item.kind, id: item.open.select } : null;
     go(item.open.view, item.open.tab);
   }
 

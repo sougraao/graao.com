@@ -85,7 +85,8 @@ function occurrences(event) {
 }
 
 const postTitle = post => String(post.summary || '').trim().split('\n')[0].slice(0, 80) || 'Post';
-const view = (name, tab, select) => ({ view: name, tab, select });
+// `select`: o que a tela de destino abre ao desenhar (`c.pendingOpen`); sem ele o endereço (`tab` com o id) já abre o item.
+const view = (name, tab, select) => ({ view: name, tab, ...(select ? { select } : {}) });
 
 // Uma entrada por tipo. `read` devolve as linhas do tipo; `record` acha o registro de um item; `command` monta a
 // gravação do dia novo a partir de uma cópia do registro atual.
@@ -125,7 +126,7 @@ const sources = {
   },
   demands: {
     read: (s, { zone }) => (s.demands || []).filter(row => valid(row.due)).map(row => ({
-      id: row.id, title: row.title, ...local(row.due, zone), locked: row.closedAt ? 'Demanda concluída.' : '', open: view('production', '', row.id)
+      id: row.id, title: row.title, ...local(row.due, zone), locked: row.closedAt ? 'Demanda concluída.' : '', open: view('production', row.id)
     })),
     record: (s, item) => (s.demands || []).find(row => row.id === item.id),
     // `demand-save` só muda o que chega; mudar o prazo já remarca o post da demanda.
@@ -174,7 +175,7 @@ const sources = {
   emailCampaigns: {
     // Rascunho não tem data; enviando ou enviada já saiu.
     read: (s, { zone, hidden }) => (s.emailCampaigns || []).filter(row => row.status === 'scheduled' && valid(row.scheduledAt) && !hidden.emailCampaigns.has(row.id)).map(row => ({
-      id: row.id, title: row.name, ...local(row.scheduledAt, zone), locked: '', open: view('marketing', 'email-report', row.id)
+      id: row.id, title: row.name, ...local(row.scheduledAt, zone), locked: '', open: view('marketing', `email-report/${row.id}`)
     })),
     record: (s, item) => (s.emailCampaigns || []).find(row => row.id === item.id),
     command: (row, day, { zone }) => ({ type: 'email-campaign-reschedule', id: row.id, data: { at: instantOnDay(row.scheduledAt, day, zone) } })
@@ -187,7 +188,7 @@ const sources = {
       return {
         id: webinar.id, subId: session.id, title: webinar.name, ...local(session.start, zone), endDay: lastDay(session.start, end, zone),
         locked: Date.parse(session.start) <= now ? 'Sessão já aconteceu.' : registered ? 'Tem inscritos: remarque no webinar, que avisa.' : '',
-        open: view('sites', 'webinar', webinar.id)
+        open: view('sites', `webinar/${webinar.id}`)
       };
     })),
     record: (s, item) => (s.webinars || []).find(row => row.id === item.id),
@@ -202,7 +203,7 @@ const sources = {
       return occurrences(event).map(at => ({
         id: event.id, subId: series ? String(at.index) : undefined, title: event.title, ...local(at.start, zone), endDay: lastDay(at.start, at.end, zone),
         locked: Date.parse(at.start) <= now ? 'Evento já aconteceu.' : series ? 'Evento recorrente: mude a série no editor.' : '',
-        open: view('memberships', 'community', event.communityId)
+        open: view('memberships', `community/${event.communityId}`)
       }));
     }),
     record: (s, item) => (s.communityEvents || []).find(row => row.id === item.id),
