@@ -1,0 +1,76 @@
+---
+title: Ver tudo que tem data num calendário só
+description: A aba Calendário junta agendamentos, reuniões, posts, demandas, eventos, tarefas, oportunidades, faturas, e-mails, webinars e eventos da comunidade, em Mês ou Gantt. Arraste para remarcar.
+modulo: agendas
+sidebar:
+  order: 2
+  badge: { text: Novo, variant: tip }
+---
+
+import { Steps, Aside, CardGrid, LinkCard } from '@astrojs/starlight/components';
+import Print from '../../../components/Print.astro';
+import Requisitos from '../../../components/Requisitos.astro';
+
+Na aba **Calendário** de **Calendários** aparece tudo que tem data na subconta, cada tipo com a sua cor. Você vê o mês inteiro ou uma linha do tempo em Gantt. Para remarcar, arraste o item para outro dia: o graao salva no módulo de origem, então o post, a demanda ou a fatura mudam de data lá também.
+
+<Requisitos permissao="Acesso ao módulo Calendários na subconta. Para remarcar um item, acesso ao módulo de onde ele vem." />
+
+## Passo a passo
+
+<Steps>
+
+1. No menu da subconta, abra **Calendários**. A aba **Calendário** mostra o mês. Em **Tipos**, clique num tipo para esconder ou mostrar os itens dele. O graao lembra a sua escolha neste navegador.
+
+   <Print src="docs/agendas/calendario-unificado/01-mes.226b7257.webp" alt="Calendário de dezembro com agendamentos, tarefas, uma fatura e um evento, cada um com a sua cor, e a barra de tipos em destaque." />
+
+2. Para remarcar, arraste o item até o novo dia. Um horário marcado continua o mesmo, só o dia muda. Um item com cadeado não se move; passe o mouse por cima para ver o motivo.
+
+3. Clique em **Gantt** para ver uma linha por item, agrupada por tipo, com a linha vertical em hoje. Use **Dia** ou **Semana** para mudar a escala e **Hoje** para voltar ao dia atual. Arraste a barra para remarcar. Pelo teclado, selecione a barra e use as setas para mover um dia.
+
+   <Print src="docs/agendas/calendario-unificado/02-gantt.adc55f98.webp" alt="Visão Gantt com grupos Agendamentos, Eventos, Tarefas e Faturas e uma barra colorida por item." />
+
+4. Clique no nome de um item para abrir. Agendamentos, tarefas, oportunidades e faturas abrem na janela de edição. Os demais abrem na tela do módulo, já com o item aberto: o evento no Planejador de eventos, o post no Planejador social, a demanda na Produção.
+
+   <Print src="docs/agendas/calendario-unificado/03-abrir.73490e67.webp" alt="Evento Semana do sorriso aberto no Planejador de eventos depois do clique no Calendário." />
+
+</Steps>
+
+<Aside type="tip">Mover uma mensagem ou tarefa do roteiro de um evento orquestrado leva junto o que ela gerou: a tarefa, o post, a campanha de e-mail e o agendamento mudam de data com ela.</Aside>
+
+## Quando um item não se move
+
+| Tipo | Fica travado quando |
+| --- | --- |
+| Agendamento | Já terminou ou foi cancelado |
+| Reunião | Já tem a gravação ou a transcrição |
+| Post | Já foi publicado |
+| Demanda | Foi concluída |
+| Mensagem do roteiro de evento | Já foi enviada |
+| Tarefa | Foi concluída |
+| Oportunidade | Foi ganha ou perdida |
+| Fatura | Foi paga ou cancelada |
+| Sessão de webinar | Já aconteceu, ou já tem inscritos (remarque no webinar, que avisa quem se inscreveu) |
+| Evento da comunidade | Já aconteceu, ou faz parte de uma série recorrente (mude a série no editor) |
+
+## Perguntas frequentes
+
+**Por que um post não aparece no Calendário?**
+Se ele está ligado a uma demanda da Produção, aparece só a demanda. Mover a demanda remarca o post junto.
+
+**Mover uma mensagem agendada para um horário que já passou?**
+O graao pergunta antes. Se você confirmar **Enviar agora**, a mensagem sai em seguida.
+
+**E se uma cópia do evento já tiver saído?**
+O graao remarca o item e avisa qual cópia ficou como estava, por exemplo um post já publicado.
+
+**Os anúncios e as lives aparecem?**
+Ainda não. O Calendário mostra os tipos listados em **Tipos** acima do mês.
+
+## Veja também
+
+<CardGrid>
+  <LinkCard title="Planejador social" href="/marketing/planejador-social/" />
+  <LinkCard title="Produção" href="/marketing/producao/" />
+  <LinkCard title="Planejador de eventos" href="/marketing/planejador-de-eventos/" />
+  <LinkCard title="Abrir a agenda para os clientes marcarem" href="/agendas/pagina-de-agendamento/" />
+</CardGrid>

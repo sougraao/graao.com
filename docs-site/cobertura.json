@@ -161,6 +161,13 @@
     "status": "escrito"
   },
   {
+    "grupo": "agendas",
+    "artigo": "calendario-unificado",
+    "titulo": "Calendário unificado com Gantt",
+    "fase": "extra",
+    "status": "escrito"
+  },
+  {
     "grupo": "pagamentos",
     "artigo": "conectar-gateway",
     "titulo": "Conectar o gateway de pagamento",
