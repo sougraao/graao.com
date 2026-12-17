@@ -153,7 +153,7 @@ function feed() {
     : el('div', { className: `ca-grid${tab === 'stories' ? ' stories' : ''}` }, list.map((item, i) => tile(item, i, list)));
   const waiting = view.items.filter(inTab).filter(item => item.status === 'waiting');
   const allStatus = el('p', { className: 'ca-status', role: 'alert' });
-  const all = waiting.length > 1 ? el('div', { className: 'ca-all' }, button(t.approveAll(waiting.length), () => approveAll(waiting, allStatus), 'primary'), allStatus) : null;
+  const all = waiting.length > 1 ? el('div', { className: 'ca-all' }, button(t.approveAll(waiting.length), () => approveAll(waiting, allStatus), 'primary'), allStatus) : '';
   return [filters, body, all];
 }
 
@@ -241,7 +241,8 @@ function openItem(list, index) {
       status.textContent = '';
       if (!name) { status.textContent = t.needName; return; }
       if (decision === 'changes' && !note.value.trim()) { note.focus(); status.textContent = t.needNote; return; }
-      for (const b of decide.querySelectorAll('button')) b.disabled = true;
+      // Anterior e Próximo continuam valendo: só os botões da decisão esperam a resposta.
+      for (const b of decide.querySelectorAll('button')) if (!nav.contains(b)) b.disabled = true;
       try {
         view = await api('decide', { key: item.key, round: item.round, decision, kind, note: note.value, name });
         const next = view.items.find(row => row.key === item.key);
