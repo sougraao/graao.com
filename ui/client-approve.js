@@ -1,5 +1,6 @@
 // Página pública de aprovação do cliente (/aprovar/<subconta>/<link>#<segredo>). O segredo fica no fragmento, então não
 // chega a logs nem ao Referer. Todo texto entra por textContent. O servidor manda só a visão montada por clientView.
+import { ask } from './ask.js';
 const [, , workspace, linkId] = location.pathname.split('/');
 const token = location.hash.slice(1);
 const app = document.getElementById('app');
@@ -40,6 +41,8 @@ const dict = {
 };
 let t = dict[new URLSearchParams(location.search).get('lang')] || dict.pt;
 let view = null, tab = 'feed', filter = 'all', name = '';
+// Recado que aparece uma vez no topo da página, no próximo render (por exemplo, depois de aprovar tudo).
+let banner = '';
 try { name = localStorage.getItem(nameKey) || ''; } catch {}
 
 const el = (tag, props = {}, ...children) => {
@@ -149,7 +152,8 @@ function feed() {
     }))
     : el('div', { className: `ca-grid${tab === 'stories' ? ' stories' : ''}` }, list.map((item, i) => tile(item, i, list)));
   const waiting = view.items.filter(inTab).filter(item => item.status === 'waiting');
-  const all = waiting.length > 1 ? el('div', { className: 'ca-all' }, button(t.approveAll(waiting.length), () => approveAll(waiting), 'primary')) : null;
+  const allStatus = el('p', { className: 'ca-status', role: 'alert' });
+  const all = waiting.length > 1 ? el('div', { className: 'ca-all' }, button(t.approveAll(waiting.length), () => approveAll(waiting, allStatus), 'primary'), allStatus) : null;
   return [filters, body, all];
 }
 
@@ -187,7 +191,9 @@ function render() {
     b.setAttribute('aria-selected', String(tab === key));
     return b;
   }));
-  app.append(...header(), whoBox(), tabs.length > 1 ? tabBar : '', ...(tab === 'themes' ? themesList() : feed()),
+  const note = banner ? el('p', { className: 'ca-done', role: 'status', textContent: banner }) : '';
+  banner = '';
+  app.append(...header(), note, whoBox(), tabs.length > 1 ? tabBar : '', ...(tab === 'themes' ? themesList() : feed()),
     el('p', { className: 'ca-foot', textContent: `${t.expires} ${when(new Date(view.expires).toISOString())}` }));
 }
 
@@ -259,15 +265,17 @@ function openItem(list, index) {
 }
 viewer.addEventListener('close', () => render());
 
-async function approveAll(items) {
-  if (!name) { alert(t.needName); return; }
-  if (!confirm(t.confirmAll(items.length))) return;
+async function approveAll(items, status) {
+  status.textContent = '';
+  if (!name) { status.textContent = t.needName; return; }
+  if (!await ask(t.confirmAll(items.length), { ok: t.approve, cancel: t.cancel, danger: false })) return;
+  let failed = '';
   for (const item of items) {
     try { view = await api('decide', { key: item.key, round: item.round, decision: 'approved', name }); }
-    catch (e) { if (e.status !== 409) { alert(e.message); break; } }
+    catch (e) { if (e.status !== 409) { failed = e.message; break; } }
   }
+  banner = failed || t.allDone;
   render();
-  alert(t.allDone);
 }
 
 // ---- Começo ----
