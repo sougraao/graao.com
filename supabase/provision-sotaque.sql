@@ -1,8 +1,19 @@
--- Acesso do servidor às tabelas e funções do Sotaque (migração 20261215120000_go_sotaque.sql).
--- Rode depois de provision-rede.sql: a política usa public.go_rede_authorized(), definida lá com o hash da chave
--- (GO_STORAGE_KEY_SHA256), então este arquivo não tem placeholder. Trocar a chave exige rodar o provision-rede.sql
--- de novo. Tabela e função novas do Sotaque entram nas listas abaixo.
+-- Acesso às tabelas e funções do Sotaque (migrações 20261215120000_go_sotaque.sql e 20261218120000_go_sotaque_chave.sql).
+-- Duas chaves passam: a da rede (o site na Vercel, public.go_rede_authorized() de provision-rede.sql) e a própria do
+-- worker na VPS, SOTAQUE_CHAVE_BANCO, no cabeçalho X-Go-Sotaque-Key. Troque GO_SOTAQUE_KEY_SHA256 pelo SHA-256
+-- hexadecimal da SOTAQUE_CHAVE_BANCO e rode depois de provision-rede.sql. A chave do worker não abre a rede nem o
+-- Gestor: da rede ela vê só id, nome e status de quem é aluno (go_sotaque_people). Trocar uma das chaves exige rodar
+-- de novo o arquivo dela. Tabela e função novas do Sotaque entram nas listas abaixo.
 begin;
+
+create or replace function public.go_sotaque_authorized() returns boolean
+language sql stable security invoker set search_path = '' as $$
+  select encode(sha256(convert_to(coalesce(nullif(current_setting('request.headers', true), '')::jsonb ->> 'x-go-sotaque-key', ''), 'UTF8')), 'hex') = 'GO_SOTAQUE_KEY_SHA256';
+$$;
+revoke all on function public.go_sotaque_authorized() from public, anon, authenticated;
+grant execute on function public.go_sotaque_authorized() to anon;
+
+grant select on public.go_sotaque_people to anon;
 
 grant select, insert, update, delete on table
   public.go_sotaque_learners, public.go_sotaque_link_codes, public.go_sotaque_unknown_numbers, public.go_sotaque_conversations,
@@ -22,27 +33,27 @@ drop policy if exists go_sotaque_server on public.go_sotaque_usage;
 drop policy if exists go_sotaque_server on public.go_sotaque_memories;
 drop policy if exists go_sotaque_server on public.go_sotaque_health;
 create policy go_sotaque_server on public.go_sotaque_learners for all to anon
-using ((select public.go_rede_authorized())) with check ((select public.go_rede_authorized()));
+using ((select public.go_rede_authorized() or public.go_sotaque_authorized())) with check ((select public.go_rede_authorized() or public.go_sotaque_authorized()));
 create policy go_sotaque_server on public.go_sotaque_link_codes for all to anon
-using ((select public.go_rede_authorized())) with check ((select public.go_rede_authorized()));
+using ((select public.go_rede_authorized() or public.go_sotaque_authorized())) with check ((select public.go_rede_authorized() or public.go_sotaque_authorized()));
 create policy go_sotaque_server on public.go_sotaque_unknown_numbers for all to anon
-using ((select public.go_rede_authorized())) with check ((select public.go_rede_authorized()));
+using ((select public.go_rede_authorized() or public.go_sotaque_authorized())) with check ((select public.go_rede_authorized() or public.go_sotaque_authorized()));
 create policy go_sotaque_server on public.go_sotaque_conversations for all to anon
-using ((select public.go_rede_authorized())) with check ((select public.go_rede_authorized()));
+using ((select public.go_rede_authorized() or public.go_sotaque_authorized())) with check ((select public.go_rede_authorized() or public.go_sotaque_authorized()));
 create policy go_sotaque_server on public.go_sotaque_messages for all to anon
-using ((select public.go_rede_authorized())) with check ((select public.go_rede_authorized()));
+using ((select public.go_rede_authorized() or public.go_sotaque_authorized())) with check ((select public.go_rede_authorized() or public.go_sotaque_authorized()));
 create policy go_sotaque_server on public.go_sotaque_assessments for all to anon
-using ((select public.go_rede_authorized())) with check ((select public.go_rede_authorized()));
+using ((select public.go_rede_authorized() or public.go_sotaque_authorized())) with check ((select public.go_rede_authorized() or public.go_sotaque_authorized()));
 create policy go_sotaque_server on public.go_sotaque_jobs for all to anon
-using ((select public.go_rede_authorized())) with check ((select public.go_rede_authorized()));
+using ((select public.go_rede_authorized() or public.go_sotaque_authorized())) with check ((select public.go_rede_authorized() or public.go_sotaque_authorized()));
 create policy go_sotaque_server on public.go_sotaque_outbox for all to anon
-using ((select public.go_rede_authorized())) with check ((select public.go_rede_authorized()));
+using ((select public.go_rede_authorized() or public.go_sotaque_authorized())) with check ((select public.go_rede_authorized() or public.go_sotaque_authorized()));
 create policy go_sotaque_server on public.go_sotaque_usage for all to anon
-using ((select public.go_rede_authorized())) with check ((select public.go_rede_authorized()));
+using ((select public.go_rede_authorized() or public.go_sotaque_authorized())) with check ((select public.go_rede_authorized() or public.go_sotaque_authorized()));
 create policy go_sotaque_server on public.go_sotaque_memories for all to anon
-using ((select public.go_rede_authorized())) with check ((select public.go_rede_authorized()));
+using ((select public.go_rede_authorized() or public.go_sotaque_authorized())) with check ((select public.go_rede_authorized() or public.go_sotaque_authorized()));
 create policy go_sotaque_server on public.go_sotaque_health for all to anon
-using ((select public.go_rede_authorized())) with check ((select public.go_rede_authorized()));
+using ((select public.go_rede_authorized() or public.go_sotaque_authorized())) with check ((select public.go_rede_authorized() or public.go_sotaque_authorized()));
 
 grant execute on function
   public.go_sotaque_link_start(uuid, text, text), public.go_sotaque_link_claim(text, text),
