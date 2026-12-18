@@ -2,7 +2,9 @@
 // community events manage attendance and delivery; an event plan coordinates the launch work of a sub-account.
 import { randomUUID } from 'node:crypto';
 import { eventTargets, guardDeliveries, itemStatusChanged } from './event-send-model.mjs';
-import { zonedInstant } from './scheduling-model.mjs';
+import { clockIn, dayIn, zonedInstant } from './scheduling-model.mjs';
+import { reschedulePost } from './social-model.mjs';
+import { emailCommand } from './email-campaign-model.mjs';
 
 export const eventPlanCollections = ['eventPlans'];
 export const eventPlanStatuses = ['planejado', 'em_andamento', 'concluido', 'arquivado'];
@@ -167,13 +169,9 @@ export function eventPlanCommand(s, command, { add, now, save, createSocial, emi
   }
 
   if (options.calendar !== false && !integration.appointmentId) {
-    const agenda = items.filter(row => row.kind === 'agenda' && row.date && row.time && Number(row.duration) > 0).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
-    if (agenda.length) {
-      const first = agenda[0], last = agenda.reduce((picked, row) => (row.date + row.time > picked.date + picked.time ? row : picked), first);
-      const startAt = calendarInstant(first.date, first.time);
-      const start = new Date(startAt).toISOString();
-      const endDate = new Date(calendarInstant(last.date, last.time) + Math.max(1, Number(last.duration) || 30) * 60000).toISOString();
-      integration.appointmentId = save('appointments', { title: event.title, start, end: endDate, notes: agenda.map(row => row.time + ' · ' + row.title + ' (' + row.duration + ' min)').join('\n'), source: 'event-planner' });
+    const span = agendaSpan(items, calendarInstant);
+    if (span) {
+      integration.appointmentId = save('appointments', { title: event.title, ...span, source: 'event-planner' });
       result.calendar++;
     }
   }
@@ -196,6 +194,63 @@ export function eventPlanCommand(s, command, { add, now, save, createSocial, emi
   const payload = { ...eventPayload(event), created: result, appointmentId: integration.appointmentId };
   emit('custom_event', { event: 'event_plan_orchestrated', ...payload, payload });
   return result;
+}
+
+// O agendamento do evento vai do primeiro ao último item da agenda (com data, hora e duração).
+function agendaSpan(items, instant) {
+  const agenda = items.filter(row => row.kind === 'agenda' && row.date && row.time && Number(row.duration) > 0).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
+  if (!agenda.length) return null;
+  const first = agenda[0], last = agenda.reduce((picked, row) => (row.date + row.time > picked.date + picked.time ? row : picked), first);
+  return {
+    start: new Date(instant(first.date, first.time)).toISOString(),
+    end: new Date(instant(last.date, last.time) + Math.max(1, Number(last.duration) || 30) * 60000).toISOString(),
+    notes: agenda.map(row => `${row.time} · ${row.title} (${row.duration} min)`).join('\n')
+  };
+}
+
+const shiftDay = (day, days) => { const [y, m, d] = day.split('-').map(Number); return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10); };
+const daysBetween = (from, to) => Math.round((Date.parse(`${to}T00:00:00.000Z`) - Date.parse(`${from}T00:00:00.000Z`)) / 864e5);
+
+// A cópia que não pode ser remarcada (data no passado, publicando agora, mais de um ano à frente) fica como está
+// e o evento grava. Só a recusa do modelo (erro com `status`) é engolida; o post e a campanha validam tudo antes
+// de mudar o registro, então nada fica pela metade. Qualquer outro erro sobe.
+const unlessRefused = change => {
+  try { change(); } catch (error) { if (!Number.isInteger(error?.status)) throw error; }
+};
+
+/**
+ * Depois do save de um evento: o item orquestrado que mudou de dia leva junto a tarefa, o post e a campanha
+ * gerados (mesmo horário local, dia andado o tanto que o item andou); mudar a agenda ou a data do evento
+ * remarca o agendamento. Post publicado e campanha que não está agendada ficam como estão; cópia apagada é ignorada.
+ */
+export function eventPlanCascade(s, prior, row, { add, now, actor, zone }) {
+  const bindings = row.orchestration?.items || {}, appointmentId = row.orchestration?.appointmentId;
+  if (!prior || (!Object.keys(bindings).length && !appointmentId)) return;
+  const instant = (day, hhmm) => zonedInstant(day, hhmm, zone);
+  // Mesmo horário local, no dia local de antes andado `days` dias.
+  const moved = (iso, days) => {
+    const at = Date.parse(iso);
+    return new Date(instant(shiftDay(dayIn(at, zone), days), clockIn(at, zone))).toISOString();
+  };
+  const before = new Map((prior.plan?.items || []).map(item => [item.id, item]));
+  for (const item of row.plan.items) {
+    const old = before.get(item.id), bound = bindings[item.id];
+    if (!old || !bound || !old.date || !item.date || old.date === item.date) continue;
+    const days = daysBetween(old.date, item.date);
+    const task = bound.taskId && s.tasks.find(t => t.id === bound.taskId);
+    // Prazo só com data (meia-noite UTC) anda o dia direto, sem passar pelo fuso (o horário de verão mudaria o dia).
+    const dueOf = due => due.slice(10) === 'T00:00:00.000Z' ? shiftDay(due.slice(0, 10), days) + due.slice(10) : moved(due, days);
+    if (task) Object.assign(task, { due: task.due ? dueOf(task.due) : new Date(item.date).toISOString(), updated: now() });
+    const post = bound.socialPostId && s.socialPosts.find(p => p.id === bound.socialPostId);
+    if (post) unlessRefused(() => reschedulePost(s, post.id, post.scheduleDate ? moved(post.scheduleDate, days) : new Date(instant(item.date, item.time || '09:00')).toISOString(), { add, now, actor }));
+    const campaign = bound.emailCampaignId && s.emailCampaigns.find(c => c.id === bound.emailCampaignId);
+    if (campaign?.status === 'scheduled' && campaign.scheduledAt) unlessRefused(() => emailCommand(s, { type: 'email-campaign-reschedule', id: campaign.id, data: { at: moved(campaign.scheduledAt, days) } }, { run: () => {}, add }));
+  }
+  const agendaOf = event => JSON.stringify((event.plan?.items || []).filter(item => item.kind === 'agenda').map(item => [item.id, item.date, item.time, item.duration]));
+  const appointment = appointmentId && s.appointments.find(a => a.id === appointmentId);
+  if (!appointment || (prior.eventDate === row.eventDate && agendaOf(prior) === agendaOf(row))) return;
+  const span = agendaSpan(row.plan.items, instant);
+  if (span && (span.start !== appointment.start || span.end !== appointment.end || span.notes !== appointment.notes)) Object.assign(appointment, span, { updated: now() });
 }
 
 function resetStatus(row) {

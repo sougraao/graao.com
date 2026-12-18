@@ -23,6 +23,8 @@ export function createSocialRoutes(deps) {
       const published = await runAllSocial(publicBase(req));
       // Página Plataforma: de hora em hora confere os limites dos serviços. Depois das publicações e sem derrubá-las.
       await deps.platformMonitor?.runIfDue().catch(problem => console.error(`Plataforma: ${problem.message}`));
+      // Rede social: apaga os registros de acesso com mais de 6 meses, uma vez por dia.
+      await deps.redeAccess?.purgeIfDue();
       // Cobrança das agências: aviso do fim do teste, cancelamento na data marcada e bloqueio. No máximo uma vez por hora.
       await deps.agencyBillingSweep?.(new Date()).catch(problem => console.error(`Cobrança das agências: ${problem.message}`));
       return json({ published });

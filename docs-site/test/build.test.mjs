@@ -56,11 +56,11 @@ test('vitrine fora da busca e do menu', async () => {
 const GRUPOS = [
   ['comece-aqui', 'Comece aqui'], ['agencia', 'Agência'], ['configuracoes', 'Configurações'], ['crm', 'CRM'],
   ['conversas', 'Conversas e canais'], ['agendas', 'Agendas'], ['automacoes', 'Automações'], ['sites', 'Sites e conteúdo'],
-  ['marketing', 'Marketing'], ['reputacao', 'Reputação'], ['pagamentos', 'Pagamentos e documentos'], ['cursos', 'Cursos e comunidades'],
+  ['marketing', 'Marketing'], ['reputacao', 'Reputação'], ['pagamentos', 'Pagamentos e documentos'], ['cursos', 'Cursos e comunidades'], ['rede-social', 'Rede social'],
   ['ia', 'Inteligência artificial'], ['relatorios', 'Relatórios'], ['apps', 'Apps e integrações'], ['suporte', 'Suporte e conformidade'],
 ];
 
-test('16 grupos no menu na ordem do design', async () => {
+test('17 grupos no menu na ordem do design', async () => {
   const html = await lerPagina('comece-aqui');
   const menu = html.slice(html.indexOf('<nav'), html.indexOf('</nav>', html.indexOf('sidebar')) + 6);
   let ultimo = -1;

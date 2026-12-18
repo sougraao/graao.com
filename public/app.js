@@ -58,6 +58,7 @@ import { installSequences } from './sequences.js';
 import { installLoyalty } from './loyalty.js';
 import { installContentStudio } from './content-studio.js';
 import { installScheduling } from './scheduling.js';
+import { installAgenda } from './agenda.js';
 import { installMeetings } from './meetings.js';
 import { installSeo } from './seo.js';
 import { installWallet } from './wallet.js';
@@ -1474,6 +1475,7 @@ if(viewPath){
   installLoyalty({ c, mutate, flash, dialog, close, render });
   installContentStudio({ c, mutate, flash, dialog, close, render, load });
   installScheduling({ c, mutate, flash, dialog, close, render });
+  installAgenda({ c, mutate, flash, render, go, ask });
   installMeetings({ c, mutate, flash, dialog, close, render });
   installPreferences({ c, mutate, flash, render });
   installContactTrash({ c, mutate, flash, render });

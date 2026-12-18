@@ -66,6 +66,7 @@ const notices = {
   google: 'A entrada com Google está indisponível no momento.',
   config: 'A autenticação ainda está sendo configurada.',
   limite: 'Aguarde um pouco antes de tentar de novo.',
+  convite: 'O graao é só para quem recebe convite. Abra o link do seu convite para criar a conta.',
   falha: 'Não foi possível completar a solicitação. Tente novamente.'
 };
 

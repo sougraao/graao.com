@@ -13,6 +13,18 @@ node --env-file-if-exists=rede-social/.env.local scripts/rede-social-demo.mjs --
 
 Abra [o login local](http://127.0.0.1:4178/rede-social).
 
+## O jogo A agência
+
+O jogo mora fora deste repositório e abre num iframe em `/agencia`, só para quem entrou na rede. `GRAAO_REDE_JOGO` guarda o endereço dele (`https`, nunca o do próprio graao); vazia, a página e o item do menu não aparecem.
+
+Na prévia local, suba o jogo na pasta dele com `npm start` e depois a rede:
+
+```powershell
+node scripts/rede-social-demo.mjs --rede
+```
+
+Entre com `rafa@exemplo.test` e qualquer senha, e abra [a página do jogo](http://localhost:4179/agencia).
+
 ## Supabase e Google
 
 O projeto é `vqrexhlvfsjnzlazrosx`. O arquivo `supabase/config.toml` nesta pasta registra os retornos de produção e da prévia, além dos retornos do Gestor. Antes de aplicá-lo de novo, confira se a lista ainda inclui os endereços que já estão no painel.

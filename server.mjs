@@ -61,8 +61,20 @@ import { createConnectorHookRoutes, createConnectorRoutes } from './routes/conne
 import { createPhoneRoutes } from './routes/phone.mjs';
 import { createAuthRoutes } from './routes/auth.mjs';
 import { createSocialAccessRoutes, isGraaoSocialPortal } from './routes/social-access.mjs';
+import { createRedeRoutes } from './routes/rede.mjs';
+import { createSocialSession } from './rede/session.mjs';
+import { redeDbFromEnv } from './rede/db.mjs';
+import { makePeople } from './rede/people.mjs';
+import { makeInvites } from './rede/invites.mjs';
+import { makeAccessLog } from './rede/access-log.mjs';
+import { gameAddress } from './rede/game.mjs';
+import { makeLearners } from './sotaque/learners.mjs';
+import { makeQueue } from './sotaque/queue.mjs';
+import { limitsFromEnv } from './sotaque/tutor.mjs';
+import { TUTORS } from './sotaque/tutors.mjs';
 import { createPushRoutes } from './routes/push.mjs';
 import { createProductionRoutes } from './routes/production.mjs';
+import { createClientApprovalRoutes } from './routes/client-approval.mjs';
 import { createMentionRoutes } from './routes/mentions.mjs';
 import { NEXT_ROUTE } from './routes/next-route.mjs';
 import { createServer } from 'node:http';
@@ -100,7 +112,7 @@ import { agencyAccess, apiLimiter, apiPerMinute, planCommand, publicBilling, req
 import { MARKETPLACE_DOC_ID, emptyMarketplace, findMarketplaceSetup, hydrateMarketplace, publicMarketplaceList, publishToMarketplace, recordMarketplaceInstall, unpublishFromMarketplace } from './setup-marketplace.mjs';
 import { runProspectingAction } from './prospecting-model.mjs';
 import { collectProspectAudit, fetchPage, marketingAuditVars } from './prospect-audit.mjs';
-import { r2FromEnv } from './r2-storage.mjs';
+import { createR2, r2FromEnv } from './r2-storage.mjs';
 import { makeMemberAccounts } from './member-accounts.mjs';
 import { makeMemberWall } from './member-wall.mjs';
 import { mapsEmbedKey, placeSummaries, placesConfigured, placesSearch } from './prospecting-places.mjs';
@@ -221,7 +233,7 @@ export const staticFiles = new Map([
   ['/design-workspace.js','text/javascript; charset=utf-8'], ['/design-workspace.css','text/css; charset=utf-8'],
   ['/automation.js','text/javascript; charset=utf-8'], ['/automation.css','text/css; charset=utf-8'], ['/expressions.js','text/javascript; charset=utf-8'], ['/workflow-data.js','text/javascript; charset=utf-8'], ['/workflow-runs-data.js','text/javascript; charset=utf-8'], ['/workflow-runs-feed.js','text/javascript; charset=utf-8'], ['/workflow-builder.js','text/javascript; charset=utf-8'],
   ['/client-portal.js','text/javascript; charset=utf-8'], ['/app-link.js','text/javascript; charset=utf-8'], ['/media.js','text/javascript; charset=utf-8'], ['/media.css','text/css; charset=utf-8'], ['/scheduling.js','text/javascript; charset=utf-8'], ['/meetings.js','text/javascript; charset=utf-8'], ['/seo.js','text/javascript; charset=utf-8'], ['/wallet.js','text/javascript; charset=utf-8'], ['/wallet.css','text/css; charset=utf-8'], ['/labs.js','text/javascript; charset=utf-8'], ['/conversation-ai.js','text/javascript; charset=utf-8'], ['/labs-data.js','text/javascript; charset=utf-8'], ['/labs.css','text/css; charset=utf-8'], ['/seo.css','text/css; charset=utf-8'], ['/scheduling.css','text/css; charset=utf-8'], ['/portal-page.js','text/javascript; charset=utf-8'], ['/portal-community.js','text/javascript; charset=utf-8'], ['/portal-community-feed.js','text/javascript; charset=utf-8'], ['/portal-community-forum.js','text/javascript; charset=utf-8'], ['/portal-community-personality.js','text/javascript; charset=utf-8'], ['/portal-profile.js','text/javascript; charset=utf-8'], ['/portal-wall.js','text/javascript; charset=utf-8'], ['/portal-community-academy.js','text/javascript; charset=utf-8'], ['/portal-community.css','text/css; charset=utf-8'], ['/portal-smooth-scroll.js','text/javascript; charset=utf-8'],['/portal-loyalty.js','text/javascript; charset=utf-8'], ['/portal-course-extra.js','text/javascript; charset=utf-8'], ['/phone-input.js','text/javascript; charset=utf-8'], ['/locales/es.js','text/javascript; charset=utf-8'], ['/client-portal.css','text/css; charset=utf-8'], ['/courses.js','text/javascript; charset=utf-8'], ['/courses.css','text/css; charset=utf-8'], ['/communities.js','text/javascript; charset=utf-8'], ['/community-events.js','text/javascript; charset=utf-8'], ['/community-data.js','text/javascript; charset=utf-8'], ['/community-admin.js','text/javascript; charset=utf-8'], ['/course-builder-extra.js','text/javascript; charset=utf-8'], ['/certificates.js','text/javascript; charset=utf-8'], ['/tickets.js','text/javascript; charset=utf-8'], ['/sequences.js','text/javascript; charset=utf-8'], ['/loyalty.js','text/javascript; charset=utf-8'], ['/preferences.js','text/javascript; charset=utf-8'], ['/contact-trash.js','text/javascript; charset=utf-8'], ['/ticket-data.js','text/javascript; charset=utf-8'], ['/agency-desktop.js','text/javascript; charset=utf-8'], ['/certificate-data.js','text/javascript; charset=utf-8'],['/offers.js','text/javascript; charset=utf-8'], ['/documents.js','text/javascript; charset=utf-8'], ['/document-render.js','text/javascript; charset=utf-8'], ['/document-sign.js','text/javascript; charset=utf-8'], ['/document-sign.css','text/css; charset=utf-8'], ['/estimate-render.js','text/javascript; charset=utf-8'], ['/estimate-view.js','text/javascript; charset=utf-8'], ['/estimates.js','text/javascript; charset=utf-8'], ['/estimates.css','text/css; charset=utf-8'], ['/invoices.js','text/javascript; charset=utf-8'], ['/invoices.css','text/css; charset=utf-8'], ['/invoice-data.js','text/javascript; charset=utf-8'], ['/fiscal.js','text/javascript; charset=utf-8'], ['/tax-id.js','text/javascript; charset=utf-8'], ['/ledger.js','text/javascript; charset=utf-8'], ['/invoice-render.js','text/javascript; charset=utf-8'], ['/invoice-view.js','text/javascript; charset=utf-8'], ['/payment-settings.js','text/javascript; charset=utf-8'], ['/email-services.js','text/javascript; charset=utf-8'], ['/call-report.js','text/javascript; charset=utf-8'], ['/mobile-shell.js','text/javascript; charset=utf-8'], ['/agency-mobile.js','text/javascript; charset=utf-8'], ['/connectors.js','text/javascript; charset=utf-8'], ['/connectors-data.js','text/javascript; charset=utf-8'], ['/email-blocks.js','text/javascript; charset=utf-8'], ['/email-marketing.js','text/javascript; charset=utf-8'], ['/countdown-data.js','text/javascript; charset=utf-8'], ['/countdowns.js','text/javascript; charset=utf-8'], ['/checkout-data.js','text/javascript; charset=utf-8'], ['/catalog.js','text/javascript; charset=utf-8'], ['/orders.js','text/javascript; charset=utf-8'], ['/line-items.js','text/javascript; charset=utf-8'], ['/document-data.js','text/javascript; charset=utf-8'], ['/documents.css','text/css; charset=utf-8'], ['/communities.css','text/css; charset=utf-8'],
-  ['/agents.js','text/javascript; charset=utf-8'], ['/agents-data.js','text/javascript; charset=utf-8'], ['/ai-data.js','text/javascript; charset=utf-8'], ['/content-ai.js','text/javascript; charset=utf-8'], ['/content-ai-data.js','text/javascript; charset=utf-8'], ['/content-ai.css','text/css; charset=utf-8'], ['/reputation.js','text/javascript; charset=utf-8'], ['/gbp-data.js','text/javascript; charset=utf-8'], ['/affiliates.js','text/javascript; charset=utf-8'], ['/ads.js','text/javascript; charset=utf-8'], ['/ads-data.js','text/javascript; charset=utf-8'], ['/ads.css','text/css; charset=utf-8'], ['/affiliates.css','text/css; charset=utf-8'], ['/brand-data.js','text/javascript; charset=utf-8'], ['/brand.js','text/javascript; charset=utf-8'], ['/brand.css','text/css; charset=utf-8'], ['/content-data.js','text/javascript; charset=utf-8'], ['/content-studio.js','text/javascript; charset=utf-8'], ['/content-studio.css','text/css; charset=utf-8'], ['/tracking.js','text/javascript; charset=utf-8'], ['/tracking.css','text/css; charset=utf-8'], ['/scoring-data.js','text/javascript; charset=utf-8'],['/destination-field.js','text/javascript; charset=utf-8'],['/reputation.css','text/css; charset=utf-8'], ['/production.js','text/javascript; charset=utf-8'], ['/production.css','text/css; charset=utf-8'], ['/production-data.js','text/javascript; charset=utf-8'], ['/state-diff.js','text/javascript; charset=utf-8'], ['/production-agency.js','text/javascript; charset=utf-8'], ['/agent-hub.js','text/javascript; charset=utf-8'], ['/agents.css','text/css; charset=utf-8'],
+  ['/agents.js','text/javascript; charset=utf-8'], ['/agents-data.js','text/javascript; charset=utf-8'], ['/ai-data.js','text/javascript; charset=utf-8'], ['/content-ai.js','text/javascript; charset=utf-8'], ['/content-ai-data.js','text/javascript; charset=utf-8'], ['/content-ai.css','text/css; charset=utf-8'], ['/reputation.js','text/javascript; charset=utf-8'], ['/gbp-data.js','text/javascript; charset=utf-8'], ['/affiliates.js','text/javascript; charset=utf-8'], ['/ads.js','text/javascript; charset=utf-8'], ['/ads-data.js','text/javascript; charset=utf-8'], ['/ads.css','text/css; charset=utf-8'], ['/affiliates.css','text/css; charset=utf-8'], ['/brand-data.js','text/javascript; charset=utf-8'], ['/brand.js','text/javascript; charset=utf-8'], ['/brand.css','text/css; charset=utf-8'], ['/content-data.js','text/javascript; charset=utf-8'], ['/content-studio.js','text/javascript; charset=utf-8'], ['/content-studio.css','text/css; charset=utf-8'], ['/tracking.js','text/javascript; charset=utf-8'], ['/tracking.css','text/css; charset=utf-8'], ['/scoring-data.js','text/javascript; charset=utf-8'],['/destination-field.js','text/javascript; charset=utf-8'],['/reputation.css','text/css; charset=utf-8'], ['/production.js','text/javascript; charset=utf-8'], ['/production.css','text/css; charset=utf-8'], ['/production-data.js','text/javascript; charset=utf-8'], ['/production-approval.js','text/javascript; charset=utf-8'], ['/state-diff.js','text/javascript; charset=utf-8'], ['/production-agency.js','text/javascript; charset=utf-8'], ['/agent-hub.js','text/javascript; charset=utf-8'], ['/agents.css','text/css; charset=utf-8'],
   ['/agency.js','text/javascript; charset=utf-8'], ['/agency-data.js','text/javascript; charset=utf-8'], ['/platform.js','text/javascript; charset=utf-8'], ['/ghl-import-view.js','text/javascript; charset=utf-8'], ['/agency-charts.js','text/javascript; charset=utf-8'], ['/fluid-chart.js','text/javascript; charset=utf-8'], ['/platform-format.js','text/javascript; charset=utf-8'], ['/agency-plan.js','text/javascript; charset=utf-8'], ['/setup-art.js','text/javascript; charset=utf-8'], ['/agency.css','text/css; charset=utf-8'],
   ['/deck-model.js','text/javascript; charset=utf-8'], ['/deck-render.js','text/javascript; charset=utf-8'], ['/deck-editor.js','text/javascript; charset=utf-8'], ['/deck.css','text/css; charset=utf-8'],
   ['/presentations.js','text/javascript; charset=utf-8'], ['/presentation-data.js','text/javascript; charset=utf-8'], ['/presentations.css','text/css; charset=utf-8'],
@@ -235,8 +247,8 @@ export const staticFiles = new Map([
   ['/prospect-report.js','text/javascript; charset=utf-8'], ['/prospecting.css','text/css; charset=utf-8'],
   ['/crm.js','text/javascript; charset=utf-8'], ['/crm-data.js','text/javascript; charset=utf-8'],
   ['/opportunity-data.js','text/javascript; charset=utf-8'], ['/opportunity-filters.js','text/javascript; charset=utf-8'], ['/opportunities.js','text/javascript; charset=utf-8'], ['/opportunities.css','text/css; charset=utf-8'],
-  ['/social.js','text/javascript; charset=utf-8'], ['/social-data.js','text/javascript; charset=utf-8'], ['/social.css','text/css; charset=utf-8'], ['/event-planner.js','text/javascript; charset=utf-8'], ['/event-planner-data.js','text/javascript; charset=utf-8'], ['/event-copy-editor.js','text/javascript; charset=utf-8'], ['/event-message-parts.js','text/javascript; charset=utf-8'], ['/event-sends.js','text/javascript; charset=utf-8'], ['/event-timeline.js','text/javascript; charset=utf-8'], ['/event-planner.css','text/css; charset=utf-8'],
-  ['/social-connect.js','text/javascript; charset=utf-8'], ['/mcp.js','text/javascript; charset=utf-8'], ['/mcp-autorizar.js','text/javascript; charset=utf-8'], ['/mcp.css','text/css; charset=utf-8'], ['/social-approve.js','text/javascript; charset=utf-8'], ['/brand-group-data.js','text/javascript; charset=utf-8'], ['/brand-groups.css','text/css; charset=utf-8'],
+  ['/social.js','text/javascript; charset=utf-8'], ['/social-data.js','text/javascript; charset=utf-8'], ['/social.css','text/css; charset=utf-8'], ['/event-planner.js','text/javascript; charset=utf-8'], ['/gantt.js','text/javascript; charset=utf-8'], ['/agenda.js','text/javascript; charset=utf-8'], ['/agenda-sources.js','text/javascript; charset=utf-8'], ['/event-planner-data.js','text/javascript; charset=utf-8'], ['/event-copy-editor.js','text/javascript; charset=utf-8'], ['/event-message-parts.js','text/javascript; charset=utf-8'], ['/event-sends.js','text/javascript; charset=utf-8'], ['/event-timeline.js','text/javascript; charset=utf-8'], ['/event-planner.css','text/css; charset=utf-8'],
+  ['/social-connect.js','text/javascript; charset=utf-8'], ['/mcp.js','text/javascript; charset=utf-8'], ['/mcp-autorizar.js','text/javascript; charset=utf-8'], ['/mcp.css','text/css; charset=utf-8'], ['/social-approve.js','text/javascript; charset=utf-8'], ['/client-approve.js','text/javascript; charset=utf-8'], ['/client-approve.css','text/css; charset=utf-8'], ['/brand-group-data.js','text/javascript; charset=utf-8'], ['/brand-groups.css','text/css; charset=utf-8'],
   ['/prancheta.js','text/javascript; charset=utf-8'], ['/prancheta.css','text/css; charset=utf-8'],
   ['/prancheta-editor.html','text/html; charset=utf-8'], ['/vendor/prancheta-editor.js','text/javascript; charset=utf-8'], ['/vendor/prancheta-editor.css','text/css; charset=utf-8'],
   ['/mobile-app-view.js','text/javascript; charset=utf-8'], ['/mobile-home-data.js','text/javascript; charset=utf-8'], ['/mobile-app.css','text/css; charset=utf-8'], ['/mobile-creator.css','text/css; charset=utf-8'],
@@ -330,6 +342,13 @@ const defaultDbPath = process.env.GO_DB_PATH ? resolve(process.env.GO_DB_PATH) :
   ? resolve(tmpdir(), 'go.sqlite')
   : resolve(root, '.data', 'go.sqlite');
 
+/** O bucket privado dos áudios do Sotaque, com as mesmas credenciais do R2 do graao. Sem SOTAQUE_R2_BUCKET, null. */
+function sotaqueBucket(env) {
+  if (!env.SOTAQUE_R2_BUCKET) return null;
+  try { return createR2({ accountId: env.R2_ACCOUNT_ID, accessKeyId: env.R2_ACCESS_KEY_ID, secretAccessKey: env.R2_SECRET_ACCESS_KEY, bucket: env.SOTAQUE_R2_BUCKET, jurisdiction: env.R2_JURISDICTION }); }
+  catch (problem) { console.error(`Sotaque (R2): ${problem.message}`); return null; }
+}
+
 export function makeServer({
   pushEnv=process.env, pushRequest=fetch, connectorRequest=fetch, dbPath=defaultDbPath, port=defaultPort, store=createSqliteStore(dbPath), socialScheduler=localScheduler(store.kind), cronConcurrency=4, cronBudgetMs=45_000,
   auth=authFromEnv(), agencyOwnerId=process.env.GO_AGENCY_OWNER_ID, agentModel=openAIModel, generateAgentReply=replyAsAgent, contentAI=null, contentStudio=null, workflowAI=null, mediaAI=null, brandFetch=fetch, ghlFetch=fetch, ghlResolve=null, metaFetch=fetch, inboundFetch=fetch, brandResolve=null, designAgentConfig=designAgent,
@@ -338,7 +357,7 @@ export function makeServer({
   phoneVerify={ number: process.env.GRAAO_VERIFY_WHATSAPP || '', instance: process.env.GRAAO_VERIFY_INSTANCE || '', secret: process.env.GRAAO_VERIFY_SECRET || '' },
   portalOptions={}, prospectAudit=collectProspectAudit, reportMail=reportMailer(), documentMail=documentMailer(), emailDomainApi=emailDomains(), campaignMail=campaignMailer(),
   signupOpen=undefined, allowLocalAccess=process.env.GO_DEV_NO_AUTH === '1', r2=r2FromEnv(), platformEnv=process.env, platformRequest=fetch, hosting=hostingDomains(),
-  build=undefined
+  redeDb=undefined, socialAuthRequest=undefined, build=undefined, sotaqueR2=undefined
 }={}) {
   const cronReads = scopedReads(store);
   store = cronReads.store;
@@ -2797,7 +2816,24 @@ if (window.opener) { window.opener.postMessage(m, ${JSON.stringify(base)}); wind
   const agencyPlan = createAgencyPlanRoutes({ AGENCY_ID, asaas, accessContext, verifiedUser, changeAgency, loadFresh, payload, publicBase, documentMail, mailSent, recordAudit, error, store,
     platformOwner: platformOwner({ verifiedUser, agencyOwnerId, auth, localAccess, error }) });
   const platformRoute = createPlatformRoutes({ monitor: platformMonitor, verifiedUser, agencyOwnerId, auth, localAccess, error, payload });
-  const socialRoute = createSocialRoutes({ platformMonitor, agencyBillingSweep: agencyPlan.sweep, store, auth, localAccess, redirectToR2, ready, root, error, spaceId, privateSpace, stamp, socialFilePath, socialInvitePath, socialApprovePath, accountIsActive, approvalView, brandVoiceOf, callbackPath, change, content, fileBytes, inviteAttach, meteredAI, openAI, payload, publicAccountPolicy, publicBase, clientBase, routeMetaAccounts, runAllSocial, runSocial, socialActor, socialPopup, socialRow, socialSecrets, startSocialOAuth, validateApproval, validateInvite, whatsapp, workspaceAccess });
+  // A rede social (GRAAO_REDE=1): cadastro, convites, perfil e o jogo (GRAAO_REDE_JOGO). As pessoas abrem convites com GRAAO_REDE_CONVITES=1.
+  const redeOn = platformEnv.GRAAO_REDE === '1', redeOpen = platformEnv.GRAAO_REDE_CONVITES === '1';
+  const redeData = redeOn ? redeDb || redeDbFromEnv(platformEnv) : null;
+  const socialSession = createSocialSession({ env: platformEnv, authFetch: socialAuthRequest });
+  const redeAccess = redeOn ? makeAccessLog({ db: redeData }) : null;
+  // O Sotaque (GRAAO_SOTAQUE=1, só com a rede ligada): /sotaque, a ligação do WhatsApp e o resumo no perfil. O worker
+  // que conversa fica na VPS (sotaque/main.mjs); daqui saem só a página, as preferências e o apagar.
+  // Baixar e apagar a conta levam os dados do Sotaque mesmo com a página desligada: sotaqueData vale com a rede ligada.
+  const sotaqueData = redeOn ? { learners: makeLearners({ db: redeData }), queue: makeQueue({ db: redeData, worker: 'site' }) } : null;
+  const sotaque = redeOn && platformEnv.GRAAO_SOTAQUE === '1' ? {
+    ...sotaqueData, tutors: TUTORS.map(({ id, name, accent }) => ({ id, name, accent })),
+    limits: limitsFromEnv(platformEnv), number: String(platformEnv.SOTAQUE_WHATSAPP_NUMERO || '').replace(/\D/g, ''),
+    r2: sotaqueR2 !== undefined ? sotaqueR2 : sotaqueBucket(platformEnv),
+  } : null;
+  const redeRoute = createRedeRoutes({ root, session: socialSession, enabled: redeOn, payload, accessLog: redeAccess, r2, redirectToR2, game: gameAddress(platformEnv.GRAAO_REDE_JOGO), sotaque, sotaqueData,
+    portal: { memberOf: clientPortal.memberOf, updateMember: clientPortal.updateMember, signOut: clientPortal.signOut },
+    people: makePeople({ db: redeData, open: redeOpen }), invites: makeInvites({ db: redeData, open: redeOpen }) });
+  const socialRoute = createSocialRoutes({ redeAccess, platformMonitor, agencyBillingSweep: agencyPlan.sweep, store, auth, localAccess, redirectToR2, ready, root, error, spaceId, privateSpace, stamp, socialFilePath, socialInvitePath, socialApprovePath, accountIsActive, approvalView, brandVoiceOf, callbackPath, change, content, fileBytes, inviteAttach, meteredAI, openAI, payload, publicAccountPolicy, publicBase, clientBase, routeMetaAccounts, runAllSocial, runSocial, socialActor, socialPopup, socialRow, socialSecrets, startSocialOAuth, validateApproval, validateInvite, whatsapp, workspaceAccess });
   const adsRoute = createAdsRoutes({ store, localAccess, error, spaceId, privateSpace, stamp, adsAccess, adsCallbackPath, adsPopup, adsView, payload, publicBase, recordAudit, runAds, socialActor, socialPopupOrigin, socialRow, workspaceAccess });
   const runCommand = createCommandRunner({ store, r2, messageMedia, clearVideoChunks, documentMail, error, privateSpace, mailSent, deliveryFailure, accountIsActive, change, deliverMetaMessage, emailLater, eventSendsLater, flushLater, listWorkspaces, publicBase, clientBase, recordAudit, sendingAddress, whatsapp, workspaceAccess, ensureFlows, loadAgency });
   const actionRoute = createActionRoutes({ error, spaceId, privateSpace, payload, workspaceAccess, runCommand });
@@ -2817,6 +2853,7 @@ if (window.opener) { window.opener.postMessage(m, ${JSON.stringify(base)}); wind
     store, auth, ready, root, error, portalApi, portalPage, asaas, change, clientPortal, community, accounts, wall,
     flushLater, grantOffer, payload, publicAccountPolicy, publicBase, clientBase, redirectToR2, requireActiveAccount, workspaceAccess, allowVisit,
     isSocialPortal: (workspace, url) => isGraaoSocialPortal(workspace, url, platformEnv),
+    redeGate: redeOn ? redeRoute.gate : null,
   });
   const documentRoute = createDocumentRoutes({ store, ready, root, error, workspaceSegment, asaas, allowSign, change, flushLater, payload, publicAccountPolicy, publicBase, clientBase });
   const affiliateRoute = createAffiliateRoutes({ store, ready, error, workspaceSegment, allowSign, change, flushLater, payload, publicAccountPolicy, publicBase, clientBase, referralsOf });
@@ -2845,6 +2882,10 @@ if (window.opener) { window.opener.postMessage(m, ${JSON.stringify(base)}); wind
   const socialAccess = createSocialAccessRoutes({
     root,
     env: platformEnv,
+    authFetch: socialAuthRequest,
+    session: socialSession,
+    entry: redeOn ? 'app/entrar.html' : 'index.html',
+    ...(redeOn && { signUpRefusal: redeRoute.signUpRefusal }),
     async openPortal({ workspace, community: communityId }, user, previous) {
       await ready;
       await publicAccountPolicy(workspace, true, 'memberships');
@@ -2856,6 +2897,7 @@ if (window.opener) { window.opener.postMessage(m, ${JSON.stringify(base)}); wind
     closePortal: clientPortal.signOut,
   });
   const pushRoute = createPushRoutes({ error, spaceId, privateSpace, change, payload, pushEnv, access, loadAgency, workspaceAccess });
+  const clientApprovalRoute = createClientApprovalRoutes({ error, spaceId, privateSpace, workspaceSegment, root, store, payload, workspaceAccess, socialRow, socialSecrets, change, clientBase, publicAccountPolicy, whatsapp, accountIsActive, AGENCY_ID });
   const productionRoute = createProductionRoutes({ error, spaceId, privateSpace, access, payload, loadAgency, changeAgency, workspaceAccess, listWorkspaces, store, ensureFlows, productionFlush, recordAudit, inBackground, uid });
   const mentionRoute = createMentionRoutes({ error, spaceId, access, workspaceAccess, loadAgency, listWorkspaces, handlesReady, store });
   const phoneRoute = createPhoneRoutes();
@@ -2942,6 +2984,8 @@ if (window.opener) { window.opener.postMessage(m, ${JSON.stringify(base)}); wind
       if (!['GET','HEAD','POST'].includes(method) && !(ghlImportPublic && method === 'OPTIONS')) throw error('Method not allowed.',405);
       // Tracking events come from the business's own site, so they are the one cross-site POST accepted.
       if (method==='POST' && !trackingPath.test(p) && !ghlImportPublic && (req.headers['sec-fetch-site']==='cross-site' || (req.headers.origin && req.headers.origin!==url.origin))) throw error('This workspace only accepts local requests.',403);
+      const redeRouteHandled = await redeRoute({ req, res, p, method, url, send, json, goTo });
+      if (redeRouteHandled !== NEXT_ROUTE) return redeRouteHandled;
       const socialAccessHandled = await socialAccess({ req, res, p, method, url, send, json, goTo });
       if (socialAccessHandled !== NEXT_ROUTE) return socialAccessHandled;
       // Versão para o rodapé das páginas (ui/rodape.js): pública, sem banco, guardada por alguns minutos.
@@ -2969,6 +3013,8 @@ if (window.opener) { window.opener.postMessage(m, ${JSON.stringify(base)}); wind
       if (platformHandled !== NEXT_ROUTE) return platformHandled;
       const socialHandled = await socialRoute({ req, res, p, method, url, id, json, send });
       if (socialHandled !== NEXT_ROUTE) return socialHandled;
+      const clientApprovalHandled = await clientApprovalRoute({ req, res, p, method, id, json, send });
+      if (clientApprovalHandled !== NEXT_ROUTE) return clientApprovalHandled;
       const publicMediaRouteHandled = await publicMediaRoute({ req, res, p, method });
       if (publicMediaRouteHandled !== NEXT_ROUTE) return publicMediaRouteHandled;
       const documentRouteHandled = await documentRoute({ req, res, p, method, json, send });

@@ -161,6 +161,13 @@
     "status": "escrito"
   },
   {
+    "grupo": "agendas",
+    "artigo": "calendario-unificado",
+    "titulo": "Calendário unificado com Gantt",
+    "fase": "extra",
+    "status": "escrito"
+  },
+  {
     "grupo": "pagamentos",
     "artigo": "conectar-gateway",
     "titulo": "Conectar o gateway de pagamento",
@@ -336,6 +343,13 @@
     "status": "escrito"
   },
   {
+    "grupo": "marketing",
+    "artigo": "aprovacao-do-cliente",
+    "titulo": "Mandar o conteúdo para o cliente aprovar",
+    "fase": "extra",
+    "status": "escrito"
+  },
+  {
     "grupo": "agencia",
     "artigo": "fluxos-de-producao",
     "titulo": "Montar os fluxos de produção da agência",
@@ -409,6 +423,34 @@
     "grupo": "agencia",
     "artigo": "plano-do-graao",
     "titulo": "Escolher e pagar o plano do graao",
+    "fase": "extra",
+    "status": "escrito"
+  },
+  {
+    "grupo": "rede-social",
+    "artigo": "criar-conta",
+    "titulo": "Entrar na rede social com um convite",
+    "fase": "extra",
+    "status": "escrito"
+  },
+  {
+    "grupo": "rede-social",
+    "artigo": "convites",
+    "titulo": "Convidar pessoas para a rede social",
+    "fase": "extra",
+    "status": "escrito"
+  },
+  {
+    "grupo": "rede-social",
+    "artigo": "privacidade-e-conta",
+    "titulo": "Quem vê o seu perfil, baixar os dados e apagar a conta",
+    "fase": "extra",
+    "status": "escrito"
+  },
+  {
+    "grupo": "rede-social",
+    "artigo": "sotaque",
+    "titulo": "Praticar inglês no WhatsApp com o Sotaque",
     "fase": "extra",
     "status": "escrito"
   }

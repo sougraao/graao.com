@@ -67,7 +67,7 @@ export function createCommandRunner(deps) {
     requireWorkspaceCommand(who, command);
     command.actor = who.name;
     // Produção: quem age e se é administrador saem da sessão; um `person` mandado pelo navegador é descartado.
-    if (/^demand-/.test(command.type) || command.type === 'production-team-save') {
+    if (/^demand-/.test(command.type) || command.type === 'production-team-save' || command.type === 'approval-settings-save') {
       command.person = { id: personOf(who), name: who.name, admin: isProductionAdmin(who) };
       // Subconta criada antes da Produção (ou que perdeu uma cópia) recebe os fluxos da agência antes do comando.
       await ensureFlows?.(who.agencyId || 'agency', id);
@@ -172,7 +172,7 @@ export function createCommandRunner(deps) {
       await recordAudit(who, command.type === 'delete' ? `Deleted ${command.key}` : command.type === 'save' ? `Saved ${command.key}` : command.type === 'content-setup' ? 'Saved workflows (conteúdo automático)' : label || `Ran ${command.type}`, account);
     }
     if (state.workflowOutbox?.length) flushLater(id);
-    if (command.type === 'email-campaign-schedule') emailLater(id);
+    if (['email-campaign-schedule', 'email-campaign-reschedule'].includes(command.type)) emailLater(id);
     if (['event-message-schedule', 'event-message-retry'].includes(command.type)) eventSendsLater(id);
     return { id: result.id, state, delivery };
   };

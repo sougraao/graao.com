@@ -1,0 +1,43 @@
+# Worker do Sotaque, na mesma VPS do WuzAPI (deploy/wuzapi). Sem porta aberta para fora: o WuzAPI chama
+# http://sotaque-worker:8090/wuzapi/<segredo> pela rede do compose dele (wuzapi_default), e o worker fala
+# com o WuzAPI em http://wuzapi:8080. O autoheal do compose do WuzAPI reinicia o worker se o healthcheck falhar.
+#
+# Uso (na raiz do repositório, com deploy/sotaque/.env preenchido a partir do .env.example):
+#   docker compose -f deploy/sotaque/docker-compose.yml up -d --build
+name: sotaque
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "20m"
+    max-file: "5"
+
+services:
+  sotaque-worker:
+    build:
+      context: ../..
+      dockerfile: deploy/sotaque/Dockerfile
+    image: graao/sotaque-worker:local
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      TZ: ${TZ:-America/Sao_Paulo}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO /dev/null http://127.0.0.1:$${SOTAQUE_PORTA:-8090}/saude || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    # Tempo para terminar a volta da fila em andamento antes de parar.
+    stop_grace_period: 30s
+    mem_limit: 512m
+    labels:
+      autoheal: "true"
+    networks:
+      - wuzapi
+    logging: *logging
+
+networks:
+  wuzapi:
+    external: true
+    name: wuzapi_default

@@ -1,0 +1,15 @@
+{
+  "name": "graao",
+  "short_name": "graao",
+  "description": "A rede social da galera do marketing.",
+  "lang": "pt-BR",
+  "id": "/rede-social",
+  "start_url": "/rede-social/inicio",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#D9E6F7",
+  "theme_color": "#D9E6F7",
+  "icons": [
+    { "src": "/rede-social/app/icone.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}

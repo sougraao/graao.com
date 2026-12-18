@@ -1,0 +1,51 @@
+---
+title: Convidar pessoas para a rede social
+description: Cada pessoa tem 5 convites. Copie ou compartilhe o link de um deles e veja quem entrou com cada um.
+sidebar:
+  order: 2
+  badge: { text: Novo, variant: tip }
+---
+
+import { Steps, Aside, CardGrid, LinkCard } from '@astrojs/starlight/components';
+import Print from '../../../components/Print.astro';
+import Requisitos from '../../../components/Requisitos.astro';
+
+Cada pessoa da rede tem 5 convites. Cada convite é um link que vale para uma pessoa só, e o seu nome fica no perfil de quem entrar com ele. Assim a rede cresce por quem se conhece.
+
+<Requisitos permissao="Conta na rede social do graao" />
+
+## Passo a passo
+
+<Steps>
+
+1. Clique em **Convites** no topo (no celular, na barra de baixo). Cada cartão é um convite: os tracejados ainda estão livres.
+
+   <Print src="docs/rede-social/convites/01-meus-convites.f7010192.webp" alt="Página Seus convites com o primeiro convite já usado por Nina Sampaio e quatro convites livres, cada um com o link e os botões Copiar link e Compartilhar." />
+
+2. Clique em **Copiar link** e mande para a pessoa pelo canal que preferir. No celular, **Compartilhar** abre os apps do aparelho.
+
+3. Quando a pessoa entra, o cartão mostra o nome dela e a data. O link daquele convite deixa de valer.
+
+   <Print src="docs/rede-social/convites/02-quem-entrou.6ab0743f.webp" alt="Página Seus convites com dois convites usados, por Nina Sampaio e Laura Mendes, e três ainda livres." />
+
+</Steps>
+
+<Aside type="caution">Convide quem você conhece. Vender, trocar ou publicar convites em massa vai contra os termos de uso e pode suspender a conta.</Aside>
+
+## Perguntas frequentes
+
+**Acabaram os meus convites. Ganho mais?**
+Por enquanto são 5 por pessoa.
+
+**Mandei o link para a pessoa errada. E agora?**
+Quem usar o link primeiro entra, e o convite deixa de valer. Enquanto ninguém usar, ele continua livre.
+
+**A pessoa que convidei aparece como "Conta apagada". Por quê?**
+Ela apagou a conta. O convite continua contado como usado.
+
+## Veja também
+
+<CardGrid>
+  <LinkCard title="Entrar na rede social com um convite" href="/rede-social/criar-conta/" />
+  <LinkCard title="Quem vê o seu perfil, baixar os dados e apagar a conta" href="/rede-social/privacidade-e-conta/" />
+</CardGrid>

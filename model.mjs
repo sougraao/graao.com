@@ -18,6 +18,7 @@ import { adFormLead, leadFormCollections, newGoogleLeadKey } from './lead-forms.
 import { applyScoring, changeScore, scoringCollections, scoringFields } from './scoring-model.mjs';
 import { adCollections, adDefaults, adSettingsOf, attributionSnapshot, recordAttribution, saveAdSettings } from './ads-model.mjs';
 import { socialBeforeDelete, socialCollections, socialCommand, socialFields, workflowPost } from './social-model.mjs';
+import { approvalCommand, approvalDefaults, settleApprovals } from './approval-model.mjs';
 import { MENTION_NOTICES, demandMarks, productionBeforeDelete, productionCollections, productionCommand, productionDefaults, reconcileDemands } from './production-model.mjs';
 import { plainText } from './ui/mention-format.js';
 import { chatBeforeDelete, chatCollections, chatCommand, chatFields } from './chat-model.mjs';
@@ -30,7 +31,7 @@ import { mediaBeforeDelete, mediaCollections as driveCollections, mediaCommand, 
 import { courseFields } from './course-model.mjs';
 import { communityCollections, communityFields } from './community.mjs';
 import { communityEventBeforeDelete, communityEventCollections, communityEventCommand, communityEventFields } from './community-events.mjs';
-import { eventPlanAfterSave, eventPlanCollections, eventPlanCommand, eventPlanFields } from './event-planner-model.mjs';
+import { eventPlanAfterSave, eventPlanCascade, eventPlanCollections, eventPlanCommand, eventPlanFields } from './event-planner-model.mjs';
 import { eventSendCollections, eventSendCommand, eventSendDefaults, eventSendsAfterSave, eventSendsBeforeDelete, eventSendSettingsOf } from './event-send-model.mjs';
 import { communityCommand } from './community-config.mjs';
 import { courseActivityCommand } from './course-learning.mjs';
@@ -81,6 +82,7 @@ export const defaults = {
   threads: [], teamMessages: [], inboxViews: [],
   dashboards:[defaultDashboard()], dashboardReports:[], customReports:[], studioProjects:[], pranchetaFiles:[],
   ...productionDefaults(),
+  ...approvalDefaults(),
   ...contentDefaults(),
   ...Object.fromEntries([...crmCollections, ...socialCollections, ...productionCollections, ...chatCollections, ...blogCollections, ...storeCollections, ...webinarCollections, ...qrCollections, ...liveCollections, ...communityCollections, ...communityEventCollections, ...eventPlanCollections, ...eventSendCollections, ...credentialCollections, ...certificateCollections, ...ticketCollections, ...sequenceCollections, ...loyaltyCollections, ...schedulingCollections, ...meetingCollections, ...offerCollections, ...driveCollections, ...documentCollections, ...estimateCollections, ...invoiceCollections, ...emailCollections, ...checkoutCollections, ...catalogCollections].map(key => [key, []])),
   eventSendSettings: eventSendDefaults(),
@@ -108,6 +110,7 @@ export function hydrateWorkspace(state) {
   state.listings ??= {};
   state.wallet ??= walletDefaults(); state.labs ??= labsDefaults(); state.seo ??= seoDefaults(); state.seoAudits ??= []; state.visibility ??= visibilityDefaults(); state.visibilityRuns ??= [];
   for (const [key, value] of Object.entries(productionDefaults())) state[key] ??= value;
+  for (const [key, value] of Object.entries(approvalDefaults())) state[key] ??= value;
   for (const [key, value] of Object.entries(contentDefaults())) state[key] ??= value;
   eventSendSettingsOf(state);
   affiliateSettings(state);
@@ -654,10 +657,20 @@ function executeCommand(s, command, { workspace = 'demo', trackClick = true } = 
     const marks = demandMarks(s);
     const out = socialCommand(s, { ...command, data:d }, { add, now });
     reconcileDemands(s, marks, { now, uid, actor: command.actor, workspace });
+    settleApprovals(s);
+    return out;
+  }
+  // Aprovação pelo cliente (approval-model.mjs): a decisão mexe no post, então a demanda ligada acompanha na mesma mudança.
+  if (['approval-settings-save', 'client-approval-decide', 'client-theme-decide', 'approval-sent'].includes(type)) {
+    const marks = demandMarks(s);
+    const out = approvalCommand(s, { ...command, data:d }, { add, now, uid, workspace });
+    const client = typeof d.name === 'string' && d.name.trim() ? `${d.name.replace(/\s+/g, ' ').trim().slice(0, 80)} (cliente)` : 'Cliente';
+    reconcileDemands(s, marks, { now, uid, actor: client, workspace });
+    settleApprovals(s);
     return out;
   }
   // Produção (production-model.mjs): demandas e equipe padrão. `command.person` vem do servidor (routes/action.mjs).
-  if (type.startsWith('demand-') || type === 'production-team-save') { const out = productionCommand(s, { ...command, data:d }, { add, now, uid, workspace }); if (out !== undefined) return out; }
+  if (type.startsWith('demand-') || type === 'production-team-save') { const out = productionCommand(s, { ...command, data:d }, { add, now, uid, workspace }); settleApprovals(s); if (out !== undefined) return out; }
   // Conteúdo automático (content-model.mjs): perfil, quadro, rodadas pedidas e os três fluxos prontos. content-apply e
   // content-art-file são só do servidor (fora de authorization.mjs, então /api/action recusa).
   if (typeof type === 'string' && type.startsWith('content-')) {
@@ -907,6 +920,7 @@ function executeCommand(s, command, { workspace = 'demo', trackClick = true } = 
     engine.recordChange(s, key, prior, row);
     if (key === 'eventPlans') {
       eventSendsAfterSave(s, prior, row, { instant: (day, time) => zonedInstant(day, time, s.profile?.timezone || 'America/Sao_Paulo') });
+      eventPlanCascade(s, prior, row, { add, now, actor: command.actor, zone: s.profile?.timezone || 'America/Sao_Paulo' });
       eventPlanAfterSave(prior, row, (event, ctx) => run(s, event, ctx));
     }
     if (key === 'affiliates') affiliateCampaignChanges(s, prior, row, { emit: (st, event, ctx) => engine.emit(st, event, ctx) });

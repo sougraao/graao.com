@@ -3,7 +3,7 @@
 // sessão (routes/action.mjs): nada do navegador vale.
 import { randomUUID } from 'node:crypto';
 import { mediaMime } from './media-model.mjs';
-import { socialCommand } from './social-model.mjs';
+import { postData, reschedulePost as moveSocialPost, socialCommand } from './social-model.mjs';
 import { planPreview, productionLimits, stepDeadlines, stepOf, turnOf } from './ui/production-data.js';
 import { zonedParts } from './ui/social-data.js';
 
@@ -210,11 +210,6 @@ function backStep(flow) {
 
 const linkedPost = (s, demand) => demand.postId ? (s.socialPosts || []).find(post => post.id === demand.postId && post.demandId === demand.id) : undefined;
 
-/** Os campos atuais do post, no formato que `social-post` recebe. */
-const postData = post => ({ type: post.type, summary: post.summary, overrides: post.overrides, accountIds: post.accountIds, media: post.media, link: post.link,
-  firstComment: post.firstComment, location: post.location, userTags: post.userTags, tiktok: post.tiktok, categoryId: post.categoryId, tags: post.tags,
-  needsApproval: post.needsApproval, scheduleDate: post.scheduleDate });
-
 const postCommand = (s, command, { add, now, person }) => socialCommand(s, { actor: person.name, ...command }, { add, now });
 
 /** O rascunho que nasce com a demanda (ou com "Criar post de novo"): vazio, na data do `due`. Devolve o id do post. */
@@ -229,9 +224,9 @@ function linkPost(s, demand, postId) {
 /** Mudar o `due` reagenda o post: o rascunho continua rascunho; o que já saiu da produção é validado de novo. */
 function reschedulePost(s, demand, due, ctx) {
   const post = linkedPost(s, demand);
-  if (!post || post.status === 'published' || post.scheduleDate === due) return;
-  postCommand(s, { type: 'social-post', id: post.id, data: { ...postData(post), scheduleDate: due, mode: post.status === 'draft' ? 'draft' : 'schedule' } }, ctx);
-  demand.postFailed = post.status === 'failed';
+  if (!post) return;
+  const failed = post.status === 'failed';
+  if (moveSocialPost(s, post.id, due, { add: ctx.add, now: ctx.now, actor: ctx.person.name }) === 'moved') demand.postFailed = failed;
 }
 
 /**
@@ -344,6 +339,46 @@ function followPost(s, demand, mark, post, { at, by, uid, workspace }) {
   if (failed && demand.owner) demandNotice(s, demand, flow, demand.owner, `Falha ao publicar: ${demand.title}`, workspace,
     `${s.profile?.name || 'Cliente'} · ${str(post?.error, 160) || 'A publicação falhou'}`);
   return true;
+}
+
+// ---- Decisões do cliente pelo link (approval-model.mjs, Fase 2a) ---------------------------------
+
+/** Avisa a pessoa da vez e o dono da demanda (sem repetir). */
+export function noticeDemandPeople(s, demand, title, workspace, body) {
+  const flow = flowOf(s, demand.flowId);
+  for (const personId of new Set([turnOf(demand, flow), demand.owner].filter(Boolean))) demandNotice(s, demand, flow, personId, title, workspace, body);
+}
+
+/** Comentário do cliente na demanda, sem passar pela pessoa da sessão. */
+export function clientComment(s, demand, { at, by, text, uid }) {
+  const body = str(text, max.comment);
+  if (!body) return;
+  demand.comments.push({ id: uid(), by: str(by, max.name) || 'Cliente', at, text: body, source: 'client' });
+  touch(s, demand, at);
+  retainDemands(s, Date.parse(at));
+}
+
+/**
+ * O cliente decidiu sobre uma demanda geral que está na fase de aprovação: `approved` leva para a etapa seguinte (a fase
+ * Pronto fecha); `changes` devolve para a última etapa `doing` antes dela, com o comentário do cliente. Avisa quem recebe a vez.
+ */
+export function clientMoveDemand(s, demand, decision, { at, by, note = '', uid, workspace }) {
+  const flow = flowOf(s, demand.flowId), steps = flow?.steps || [], i = steps.findIndex(step => step.id === demand.stepId);
+  if (i < 0) fail('Esta demanda mudou de etapa. Atualize a página.', 409);
+  const approved = decision === 'approved';
+  const to = approved ? steps[i + 1] || steps[i] : steps.slice(0, i).findLast(step => step.phase === 'doing') || steps[0];
+  const from = demand.stepId, before = turnOf(demand, flow);
+  demand.stepId = to.id;
+  if (flow.kind === 'general') demand.closedAt = to.phase === 'done' ? demand.closedAt || at : '';
+  if (!approved && str(note, max.comment)) demand.comments.push({ id: uid(), by: str(by, max.name) || 'Cliente', at, text: str(note, max.comment), source: 'client' });
+  record(demand, { id: str(by, max.name) || 'Cliente' }, at, from, to.id, approved ? 'Aprovado pelo cliente' : 'O cliente pediu ajuste');
+  touch(s, demand, at);
+  if (approved) {
+    const now = turnOf(demand, flow);
+    if (now && now !== before) demandNotice(s, demand, flow, now, `Sua vez: ${demand.title}`, workspace);
+  } else noticeDemandPeople(s, demand, `Ajuste pedido: ${demand.title}`, workspace);
+  retainDemands(s, Date.parse(at));
+  return demand.id;
 }
 
 // ---- Cópia dos fluxos da agência (spec 4.4) -----------------------------------------------------

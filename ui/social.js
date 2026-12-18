@@ -288,7 +288,12 @@ function competitorsView(c) {
   </div>`;
 }
 
-export function socialPlanner(c, { pageShell, utabs, marketingTabs }) {
+// Clique num botão escondido `data-sp-open`: abre o editor do post pelo mesmo caminho do clique na agenda.
+const clickOpen = id => { const b = document.createElement('button'); b.type = 'button'; b.hidden = true; b.dataset.spOpen = id; document.body.append(b); b.click(); b.remove(); };
+
+export function socialPlanner(c, { pageShell, utabs, marketingTabs, openPost = clickOpen, later = fn => setTimeout(fn, 0) }) {
+  // Aberto pelo Calendário: depois de desenhar a tela, abre o post como o clique na agenda abriria.
+  if (c.pendingOpen?.kind === 'socialPosts') { const id = c.pendingOpen.id; c.pendingOpen = null; later(() => openPost(id)); }
   if (plannerWorkspace !== c.workspace) {
     plannerWorkspace = c.workspace;
     csv = freshCsv(); ui.account = ''; ui.status = 'all'; ui.picked.clear();

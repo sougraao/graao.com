@@ -1,4 +1,5 @@
 // Demonstração local do portal do graao. Execute com node scripts/rede-social-demo.mjs.
+// Com --rede, a rede social inteira (login de mentira que aceita qualquer senha, banco em memória) na porta 4179 (ou na de PORT).
 import { once } from 'node:events';
 import { makeServer } from '../server.mjs';
 import { createSqliteStore } from '../storage.mjs';
@@ -6,8 +7,10 @@ import { themePresets } from '../ui/community-data.js';
 
 const workspace = 'demo';
 const portal = '/api/client-portal/' + workspace;
-const loginPreview = process.argv.includes('--login');
-const platformEnv = loginPreview ? {
+const loginPreview = process.argv.includes('--login'), redePreview = process.argv.includes('--rede');
+const port = redePreview ? Number(process.env.PORT || 4179) : loginPreview ? 4178 : 0;
+const rede = redePreview ? await (await import('./rede-previa.mjs')).redePreview() : null;
+const platformEnv = rede ? rede.env : loginPreview ? {
   GRAAO_SOCIAL_SUPABASE_URL: process.env.GRAAO_SOCIAL_SUPABASE_URL,
   GRAAO_SOCIAL_SUPABASE_PUBLISHABLE_KEY: process.env.GRAAO_SOCIAL_SUPABASE_PUBLISHABLE_KEY,
 } : {};
@@ -15,13 +18,14 @@ const deliveries = new Map();
 const store = createSqliteStore(':memory:');
 const { server } = makeServer({
   store,
-  port: loginPreview ? 4178 : 0,
+  port,
   auth: null,
   allowLocalAccess: true,
   socialScheduler: false,
   pushEnv: {},
   platformEnv,
   r2: null,
+  ...rede?.options,
   portalOptions: {
     mailKey: 'local-demo',
     from: 'portal@graao.example',
@@ -35,7 +39,7 @@ const { server } = makeServer({
   },
 });
 
-server.listen(loginPreview ? 4178 : 0, '127.0.0.1');
+server.listen(port, '127.0.0.1');
 await once(server, 'listening');
 const base = 'http://127.0.0.1:' + server.address().port;
 
@@ -97,7 +101,8 @@ try {
   await post(wall, { action: 'fan' }, mila.cookie);
   platformEnv.GRAAO_SOCIAL_WORKSPACE = workspace;
   platformEnv.GRAAO_SOCIAL_COMMUNITY = social;
-  if (loginPreview) {
+  if (rede) await rede.start(base, server);
+  else if (loginPreview) {
     console.log('Abra a página de entrada da rede social: ' + base + '/rede-social');
   } else {
     const token = await invite('laura@exemplo.test', 'Laura Mendes');
