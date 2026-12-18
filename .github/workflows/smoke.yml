@@ -6,8 +6,9 @@ name: Smoke pós-deploy
 # o contexto é "Vercel", que também é aceito. Até 12/2026 esperava "Vercel – graao-app-br", nome antigo do
 # projeto, e o smoke era pulado em todo deploy sem ninguém perceber.
 # Quando esse status fica "success" num commit da main, o deploy de produção está pronto:
-# o smoke confere https://www.graao.com, o endereço principal (graao.com redireciona para ele com 308,
-# e o smoke não segue redirecionamentos: apontar para graao.com reprova todos os endereços).
+# o smoke confere https://gestordenegocios.graao.com, o endereço do painel. Não aponte para www.graao.com:
+# ele redireciona a página inicial e o login para graao.com (a rede social), e o smoke não segue redirecionamentos.
+# O script importa server.mjs para saber a lista de estáticos, então precisa dos pacotes (npm ci).
 # Também dá para rodar à mão (Actions → Run workflow), inclusive contra um preview protegido,
 # com o segredo VERCEL_AUTOMATION_BYPASS_SECRET.
 on:
@@ -17,7 +18,7 @@ on:
       url:
         description: Endereço a testar
         required: true
-        default: https://www.graao.com
+        default: https://gestordenegocios.graao.com
 
 permissions:
   contents: read
@@ -37,7 +38,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 26
+      - run: npm ci --omit=dev
       - run: npm run smoke -- "$SMOKE_URL"
         env:
-          SMOKE_URL: ${{ inputs.url || 'https://www.graao.com' }}
+          SMOKE_URL: ${{ inputs.url || 'https://gestordenegocios.graao.com' }}
           VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
