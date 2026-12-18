@@ -182,10 +182,24 @@ function itemView(s, entry, settings) {
   return view;
 }
 
+/**
+ * O perfil que a página do cliente imita: a conta do Instagram dos posts do link, senão a primeira conectada.
+ * Só o que o Instagram já mostra em público (nome, @ e foto); a foto cai no logo da subconta e depois na inicial.
+ */
+function profileOf(s, entries) {
+  const accounts = (s.socialAccounts || []).filter(account => account.provider === 'instagram');
+  const used = new Set(entries.flatMap(entry => entry.post?.accountIds || []));
+  const account = accounts.find(row => used.has(row.id)) || accounts[0];
+  const logo = s.profile?.logoFileId ? (s.files || []).find(file => file.id === s.profile.logoFileId)?.data : '';
+  const avatar = [account?.avatar, logo].find(src => /^https:\/\//.test(src || '')) || '';
+  return { name: str(account?.name, 120) || str(s.profile?.name, 120), handle: str(account?.handle, 120), avatar: str(avatar, 1000) };
+}
+
 /** Tudo o que a página do cliente recebe. Nada fora desta lista sai do servidor. */
 export function clientView(s, link, { now = Date.now() } = {}) {
   const settings = approvalSettingsOf(s);
-  let items = reach(s, link).map(entry => itemView(s, entry, settings));
+  const entries = reach(s, link);
+  let items = entries.map(entry => itemView(s, entry, settings));
   if (link.scope !== 'item') {
     if (settings.hideInProduction) items = items.filter(item => item.status !== 'production');
     if (settings.onlyPending) items = items.filter(item => item.status === 'waiting');
@@ -196,7 +210,7 @@ export function clientView(s, link, { now = Date.now() } = {}) {
     return { key: `d:${demand.id}`, title: demand.title, date: demand.due, type: post?.type || 'post', caption: text(post?.summary, 2200),
       status: demand.themeApproval?.status || 'waiting', note: demand.themeApproval?.note || '' };
   }) : [];
-  return { brand: str(s.profile?.name, 120), zone: zoneOf(s), lang: link.lang, scope: link.scope, month: link.month, expires: link.expires,
+  return { brand: str(s.profile?.name, 120), profile: profileOf(s, entries), zone: zoneOf(s), lang: link.lang, scope: link.scope, month: link.month, expires: link.expires,
     approvers: settings.approvers, themesNote: showsThemes(s, link) ? text(settings.themesNote, approvalLimits.themesNote) : '',
     items, themes, generatedAt: new Date(now).toISOString() };
 }
