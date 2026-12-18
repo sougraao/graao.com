@@ -2,7 +2,7 @@
 // Templates: a template holds the items, notes, terms and due days of an invoice used again and again; a
 // recurring invoice issues one invoice per cycle (daily, weekly, monthly or yearly, every N), from a start
 // date until never, a number of invoices or a date. Each issued invoice gets a number (FAT-0001) and a
-// personal link (/fatura/<ws>#token) that the client uses to see and pay it through AbacatePay.
+// personal link (/fatura/<ws>#token) that the client uses to see and pay it through Asaas.
 // Missed cycles (the server was off) are not billed backwards: one invoice is issued and the schedule jumps
 // to the next date from today.
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
@@ -333,7 +333,7 @@ export function issueReceipt(s, invoice, workspace = 'demo', origin = '') {
   return invoice.receiptNumber;
 }
 
-/** A paid invoice gets its receipt: saved by hand, paid by AbacatePay or paid through a store order. */
+/** A paid invoice gets its receipt: saved by hand, paid by Asaas or paid through a store order. */
 export function invoiceAfterSave(s, key, prior, row, workspace) {
   if (row.status !== 'Paid' || prior?.status === 'Paid') return;
   if (key === 'invoices') issueReceipt(s, row, workspace);

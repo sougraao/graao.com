@@ -1,11 +1,11 @@
 // Rotas públicas dos links de pagamento: a página (/pagar/<subconta>/<link>) e a compra
-// (/api/pagar/<subconta>/<link>), que abre a fatura e devolve a cobrança da AbacatePay. Mesmo desenho das ofertas.
+// (/api/pagar/<subconta>/<link>), que abre a fatura e devolve a cobrança do Asaas. Mesmo desenho das ofertas.
 import { AGENCY_ID } from '../agency-model.mjs';
 import { paymentLinkCsp, paymentLinkPath, renderPaymentLinkPage, sellableLink } from '../payment-link.mjs';
 import { NEXT_ROUTE } from './next-route.mjs';
 
 export function createPaymentLinkRoutes(deps) {
-  const { store, ready, error, workspaceSegment, abacate, allowPurchase = () => true, change, payload, publicAccountPolicy, publicBase, clientBase = req => publicBase(req), clientPortal, withPixels } = deps;
+  const { store, ready, error, workspaceSegment, asaas, allowPurchase = () => true, change, payload, publicAccountPolicy, publicBase, clientBase = req => publicBase(req), clientPortal, withPixels } = deps;
   const pagePath = new RegExp(`^/pagar/${workspaceSegment}/([0-9a-f-]{36})/?$`);
   const apiPath = new RegExp(`^/api/pagar/${workspaceSegment}/([0-9a-f-]{36})$`);
   const sellable = (state, linkId) => {
@@ -31,7 +31,7 @@ export function createPaymentLinkRoutes(deps) {
       await ready;
       if (method !== 'POST') throw error('Method not allowed.', 405);
       const [, workspace, linkId] = api;
-      // Cada compra abre fatura, contato e cobrança na AbacatePay: no máximo 20 por conexão a cada 10 minutos.
+      // Cada compra abre fatura, contato e cobrança no Asaas: no máximo 20 por conexão a cada 10 minutos.
       const ip = String(req.headers?.['x-forwarded-for'] || req.socket?.remoteAddress || '').split(',')[0].trim().slice(0, 64);
       if (!allowPurchase(ip)) throw error('Muitas tentativas a partir desta conexão. Aguarde alguns minutos.', 429);
       const input = await payload(req);
@@ -39,10 +39,10 @@ export function createPaymentLinkRoutes(deps) {
       const current = await store.load(workspace);
       sellable(current, linkId);
       const agencyId = current.agencyId || AGENCY_ID;
-      if (!(await abacate.connected(agencyId, workspace))) throw error('O pagamento online deste link ainda não está disponível. Fale com a equipe.', 409);
+      if (!(await asaas.connected(agencyId, workspace))) throw error('O pagamento online deste link ainda não está disponível. Fale com a equipe.', 409);
       const result = await change(workspace, { type: 'payment-link-checkout', id: linkId, data: { name: input.name, email: input.email } });
       const origin = publicBase(req), back = `${await clientBase(req, workspace, current)}${paymentLinkPath(workspace, linkId)}`;
-      const payment = await abacate.chargeInvoice(agencyId, workspace, result.id, origin, { returnUrl: `${back}?status=voltou`, completionUrl: `${back}?status=pago` });
+      const payment = await asaas.chargeInvoice(agencyId, workspace, result.id, origin, { returnUrl: `${back}?status=voltou`, completionUrl: `${back}?status=pago` });
       return json({ payUrl: payment.url });
     }
     return NEXT_ROUTE;

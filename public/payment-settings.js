@@ -41,7 +41,7 @@ export function paymentSettingsScreen(c) {
     tabs: { key: 'payments', items: crmTabs.payments, current: 'payment-settings', label: 'Seções de pagamentos' },
     content: `<section class="surface set-card es-form" aria-labelledby="ps-receipts"><div class="set-section"><header class="set-head"><h2 id="ps-receipts">Recibos</h2><p class="dim">Enviados sozinhos quando uma fatura é paga.</p></header><div class="set-body">
         <fieldset class="dc-channels"><label><input type="checkbox" data-ps="enabled" ${r.enabled ? 'checked' : ''}><span><b>Enviar o recibo por e-mail quando a fatura for paga</b>
-          <small>Vale para pagamentos pelo AbacatePay, baixas manuais e pedidos da loja. O número do recibo é dado mesmo com o envio desligado.</small></span></label></fieldset>
+          <small>Vale para pagamentos pelo Asaas, baixas manuais e pedidos da loja. O número do recibo é dado mesmo com o envio desligado.</small></span></label></fieldset>
         <div class="es-two">${field('Título', `<input data-ps="title" maxlength="40" value="${h(r.title)}">`, 'Aparece no e-mail e na página da fatura paga.')}
           ${field('Prefixo', `<input data-ps="prefix" maxlength="12" value="${h(r.prefix)}">`)}</div>
         <div class="es-two">${field('Número inicial', `<input type="number" data-ps="startNumber" min="1" max="9999999" value="${h(r.startNumber)}">`, `Próximo recibo: <b data-ps-next>${h(nextReceipt(c, r))}</b>`)}

@@ -134,7 +134,6 @@ export const addOns = [
 ];
 
 export const agencyPlans = [['Starter', 97], ['Growth', 297], ['Agency Pro', 497]];
-export const planSlugs = { Starter: 'starter', Growth: 'growth', 'Agency Pro': 'agency-pro' };
 // Nomes antigos (o plano do meio se chamava Unlimited até 09/12/2026) e slugs que chegam pelo link do site.
 const planNames = { starter: 'Starter', growth: 'Growth', unlimited: 'Growth', 'agency-pro': 'Agency Pro', 'agency pro': 'Agency Pro' };
 /** Nome do plano a partir do nome, do slug ou do nome antigo; '' quando não é um plano. */
@@ -183,8 +182,11 @@ export const overagePrices = { emails: 6, whatsapp: 10, actions: 2, contacts: 15
 // No teste de 15 dias vale a estrutura do plano e esta fração de cada cota do mês, sem excedente.
 export const trialQuotaShare = 0.2;
 
+/** Um link de pagamento do Asaas vale 24 horas: ainda dá tempo de pagar por ele? (5 minutos de folga) */
+export const linkAlive = (link, now = Date.now()) => Boolean(link?.url) && Date.parse(link.expiresAt || '') - now > 300000;
+
 export const integrationCatalog = [
-  ['abacatepay', 'AbacatePay', 'pay', 'Payments', 'Collect invoices, store orders and SaaS subscriptions by Pix or card.'],
+  ['asaas', 'Asaas', 'pay', 'Payments', 'Collect invoices, store orders and SaaS subscriptions by Pix or card.'],
   ['google', 'Google Workspace', 'cal', 'Calendars', 'Calendar sync and Business Profile reviews.'],
   ['meta', 'Meta', 'send', 'Social', 'Facebook and Instagram messages, leads and posts.'],
   ['mailgun', 'Mailgun', 'mail', 'Email', 'Transactional and campaign email delivery.'],

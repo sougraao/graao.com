@@ -78,7 +78,7 @@ function inviteView({ agency, error } = {}) {
   </section>`;
 }
 
-/** A escolha do plano no portão: carregando, escolhendo ou esperando a volta do AbacatePay. */
+/** A escolha do plano no portão: carregando, escolhendo ou esperando a volta do Asaas. */
 function planGate(plan) {
   if (plan.step === 'loading') return '<section class="vf-card"><p class="vf-wait">Carregando os planos…</p></section>';
   if (plan.step === 'wait' || plan.step === 'late') return planWaitView(plan.view, { late: plan.step === 'late', busy: plan.busy, error: plan.error });
@@ -125,7 +125,7 @@ export function mountGate(root, { code, error, agency, api, onDone, open = link 
     } catch { plan = null; }
     paint();
   }
-  // Volta do AbacatePay: a cada 3 s por 2 min; depois, a cada 15 s por mais 13 min, com o Cadastrar de novo.
+  // Volta do Asaas: a cada 3 s por 2 min; depois, a cada 15 s por mais 13 min, com o Cadastrar de novo.
   let waitStarted = 0, ticks = 0;
   function startWait() { stop(); waitStarted = Date.now(); ticks = 0; timer = setInterval(waitPoll, POLL_MS); }
   async function waitPoll() {

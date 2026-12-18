@@ -39,7 +39,7 @@ export function renderOfferPage(state, offer, { workspace, status = '', color: t
   const groups = offer.communityIds.map(id => state.communities.find(row => row.id === id)).filter(Boolean);
   const lessons = course => courseOutline(course).reduce((sum, module) => sum + module.lessons.length, 0);
   const paid = offer.type !== 'free';
-  const notice = status === 'pago' ? '<p class="note ok" role="status">Pagamento enviado! Assim que o AbacatePay confirmar, você recebe o acesso por e-mail.</p>'
+  const notice = status === 'pago' ? '<p class="note ok" role="status">Pagamento enviado! Assim que o Asaas confirmar, você recebe o acesso por e-mail.</p>'
     : status === 'voltou' ? '<p class="note" role="status">O pagamento não foi concluído. Você pode tentar de novo quando quiser.</p>' : '';
   return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${h(offer.title)} · ${h(state.profile.name)}</title><meta name="description" content="${h(offer.description.slice(0, 160))}">

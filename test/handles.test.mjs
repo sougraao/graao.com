@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { assignHandles, blankAgency, claimHandle, executeAgency, handleOwners } from '../agency-model.mjs';
-import { startBilling } from './helpers/abacate.mjs';
+import { startBilling } from './helpers/asaas.mjs';
 import { createSqliteStore } from '../storage.mjs';
 
 // Spec 5.0: identificador único por agência, num espaço só para pessoas e clientes.

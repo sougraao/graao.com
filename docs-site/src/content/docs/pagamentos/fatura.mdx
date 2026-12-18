@@ -1,6 +1,6 @@
 ---
 title: Emitir uma fatura
-description: Crie uma fatura para um contato, acompanhe o status e cobre por Pix ou cartão com a AbacatePay.
+description: Crie uma fatura para um contato, acompanhe o status e cobre por Pix ou cartão com o Asaas.
 modulo: pagamentos
 sidebar:
   order: 2
@@ -12,9 +12,9 @@ import Print from '../../../components/Print.astro';
 import Requisitos from '../../../components/Requisitos.astro';
 import Automacao from '../../../components/Automacao.astro';
 
-A fatura registra quanto um contato deve e até quando. Com a AbacatePay conectada, ela vira cobrança por Pix ou cartão e a baixa é automática. Sem gateway, você marca o pagamento manualmente.
+A fatura registra quanto um contato deve e até quando. Com o Asaas conectado, ela vira cobrança por Pix ou cartão e a baixa é automática. Sem gateway, você marca o pagamento manualmente.
 
-<Requisitos permissao="Acesso ao módulo Pagamentos na subconta" integracoes={['AbacatePay, para cobrar por Pix ou cartão']} />
+<Requisitos permissao="Acesso ao módulo Pagamentos na subconta" integracoes={['Asaas, para cobrar por Pix ou cartão']} />
 
 ## Passo a passo
 
@@ -45,14 +45,14 @@ Para cobranças que se repetem todo mês, use a aba **Faturas recorrentes**. Par
 ## Perguntas frequentes
 
 **O cliente recebe a fatura por onde?**
-Com a AbacatePay conectada, a fatura ganha um link de pagamento para enviar ao contato. Um fluxo de trabalho com a ação **Enviar fatura** pode mandar o link automaticamente.
+Com o Asaas conectado, a fatura ganha um link de pagamento para enviar ao contato. O link vale 24 horas; depois disso, clique de novo em **Cobrar** para gerar outro. Um fluxo de trabalho com a ação **Enviar fatura** pode mandar o link automaticamente.
 
 **O que acontece quando o cliente paga?**
-Com a AbacatePay, a fatura é marcada como paga sozinha e o gatilho **Pagamento recebido** pode iniciar um fluxo, como um agradecimento.
+Com o Asaas, a fatura é marcada como paga sozinha e o gatilho **Pagamento recebido** pode iniciar um fluxo, como um agradecimento.
 
 ## Veja também
 
 <CardGrid>
-  <LinkCard title="Conectar a AbacatePay" href="/pagamentos/conectar-gateway/" description="Receba as faturas por Pix ou cartão." />
+  <LinkCard title="Conectar o Asaas" href="/pagamentos/conectar-gateway/" description="Receba as faturas por Pix ou cartão." />
   <LinkCard title="Criar o primeiro fluxo de trabalho" href="/automacoes/primeiro-workflow/" description="Envie a fatura e agradeça o pagamento sozinho." />
 </CardGrid>

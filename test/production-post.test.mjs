@@ -5,7 +5,7 @@ import { blank, execute } from '../model.mjs';
 import { presetFlows } from '../ui/production-data.js';
 import { demandMarks, reconcileDemands } from '../production-model.mjs';
 import { settle } from '../social-model.mjs';
-import { startBilling } from './helpers/abacate.mjs';
+import { startBilling } from './helpers/asaas.mjs';
 
 // Spec 5.4 e critérios 13.6 e 13.7: a demanda de post e o post do planejador andam juntos.
 const bia = { id: 'u1', name: 'Bia', admin: false };

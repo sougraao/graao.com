@@ -1,6 +1,6 @@
 // Public Live Studio routes:
 // - /ao-vivo/<workspace>/<liveId>: public YouTube watch + PIX SuperChat + poll vote + showcase page
-// - POST /api/live/<workspace>/<liveId>/superchat: AbacatePay checkout for a SuperChat
+// - POST /api/live/<workspace>/<liveId>/superchat: Asaas checkout for a SuperChat
 // - POST /api/live/<workspace>/<liveId>/vote: public poll vote
 // - /overlay/<workspace>/<liveId>?secret=...: transparent OBS Browser Source
 // - /api/live/overlay-state/<workspace>/<liveId>?secret=...: delta JSON state
@@ -20,7 +20,7 @@ const ONLY_MODES = ['alerts', 'qr', 'pinned', 'goal', 'ranking', 'poll', 'raffle
 
 export function createLiveRoutes(deps) {
   const {
-    store, ready, error, workspaceSegment, abacate, allowPurchase = () => true,
+    store, ready, error, workspaceSegment, asaas, allowPurchase = () => true,
     change, payload, publicAccountPolicy, publicBase, clientBase = req => publicBase(req), publicPreview, liveBus,
     spaceId, privateSpace, workspaceAccess, liveVoice, serverless = Boolean(process.env.VERCEL)
   } = deps;
@@ -80,13 +80,13 @@ export function createLiveRoutes(deps) {
       const preview = await publicPreview(req, res, url, workspace);
       if (!live || (!live.active && !preview)) throw error('Esta live não está disponível.', 404);
       const agencyId = state.agencyId || AGENCY_ID;
-      const abacateReady = await abacate.connected(agencyId, workspace);
+      const asaasReady = await asaas.connected(agencyId, workspace);
       const status = ['pago', 'voltou'].includes(url.searchParams.get('status')) ? url.searchParams.get('status') : '';
       const superchats = (state.liveSuperchats || []).filter(row => row.liveId === live.id);
       const snapshot = overlaySnapshot(state, liveId, { base: await clientBase(req, workspace, state), workspace });
       const view = publicLiveState(state, liveId, { base: await clientBase(req, workspace, state), workspace });
       const brand = { name: state.profile?.name || '', logo: accountLogo(state) };
-      const html = renderPublicLivePage(live, superchats, { workspace, abacateReady, status, snapshot, view, brand });
+      const html = renderPublicLivePage(live, superchats, { workspace, asaasReady, status, snapshot, view, brand });
       res.writeHead(200, {
         'Content-Type': 'text/html; charset=utf-8',
         'Cache-Control': 'no-store',
@@ -107,7 +107,7 @@ export function createLiveRoutes(deps) {
       await publicAccountPolicy(workspace, true, 'lives');
       const current = await store.load(workspace);
       const agencyId = current.agencyId || AGENCY_ID;
-      if (!(await abacate.connected(agencyId, workspace))) {
+      if (!(await asaas.connected(agencyId, workspace))) {
         throw error('O pagamento PIX desta subconta ainda não está conectado.', 409);
       }
       const created = await change(workspace, {
@@ -117,7 +117,7 @@ export function createLiveRoutes(deps) {
       });
       const origin = publicBase(req);
       const back = `${await clientBase(req, workspace)}/ao-vivo/${encodeURIComponent(workspace)}/${encodeURIComponent(liveId)}`;
-      const payment = await abacate.chargeInvoice(agencyId, workspace, created.id.invoiceId, origin, {
+      const payment = await asaas.chargeInvoice(agencyId, workspace, created.id.invoiceId, origin, {
         returnUrl: `${back}?status=voltou`,
         completionUrl: `${back}?status=pago`
       });

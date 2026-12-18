@@ -149,16 +149,16 @@ test('Subir de plano em outra instância vale na hora para criar subconta (o pla
   for (const name of ['Um', 'Dois', 'Três']) assert.equal((await s.create(name)).status, 200);
   limited(await s.create('Quatro'), 'subaccount', 'Growth');
   assert.equal((await s.call('/api/agency')).status, 200, 'a agência volta ao cache');
-  // O aviso do AbacatePay gravou o Growth por outra instância: este servidor não soube.
+  // O aviso do Asaas gravou o Growth por outra instância: este servidor não soube.
   await s.set({ plan: 'Growth' });
   const r = await s.create('Quatro');
   assert.equal(r.status, 200, JSON.stringify(r.body));
-  // A assinatura de subconta também lê o plano de novo: no Agency Pro ela passa da trava (e para no AbacatePay, que não
+  // A assinatura de subconta também lê o plano de novo: no Agency Pro ela passa da trava (e para no Asaas, que não
   // está conectado neste teste).
-  limited(await s.call('/api/abacatepay/agency/subscribe', { workspace: r.body.result }), 'saas', 'Agency Pro');
+  limited(await s.call('/api/asaas/agency/subscribe', { workspace: r.body.result }), 'saas', 'Agency Pro');
   assert.equal((await s.call('/api/agency')).status, 200);
   await s.set({ plan: 'Agency Pro' });
-  const sub = await s.call('/api/abacatepay/agency/subscribe', { workspace: r.body.result });
+  const sub = await s.call('/api/asaas/agency/subscribe', { workspace: r.body.result });
   assert.notEqual(sub.body?.code, 'PLAN_LIMIT', JSON.stringify(sub.body));
 });
 
@@ -177,7 +177,7 @@ test('Growth recusa o modo SaaS e a assinatura de subconta com o Agency Pro como
   const s = await boot(t, paid('Growth'));
   limited(await s.action('saas-mode', { enabled: true }), 'saas', 'Agency Pro');
   const sub = (await s.create('Cliente')).body.result;
-  limited(await s.call('/api/abacatepay/agency/subscribe', { workspace: sub }), 'saas', 'Agency Pro');
+  limited(await s.call('/api/asaas/agency/subscribe', { workspace: sub }), 'saas', 'Agency Pro');
   const desktop = await s.action('desktop-app', { appName: 'Minha Agência' });
   assert.notEqual(desktop.status, 403, JSON.stringify(desktop.body));
 });

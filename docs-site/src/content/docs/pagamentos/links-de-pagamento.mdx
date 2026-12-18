@@ -14,7 +14,7 @@ import Automacao from '../../../components/Automacao.astro';
 
 O link de pagamento serve para cobrar um produto sem montar fatura nem loja. Você cria o link uma vez e o manda por WhatsApp, e-mail, Instagram ou onde quiser. Quem abre vê o produto e o preço, informa nome e e-mail e paga por Pix ou cartão. O contato entra no CRM e o pagamento aparece em **Transações**.
 
-<Requisitos permissao="Acesso ao módulo Pagamentos na subconta" integracoes={['AbacatePay, para cobrar por Pix ou cartão']} />
+<Requisitos permissao="Acesso ao módulo Pagamentos na subconta" integracoes={['Asaas, para cobrar por Pix ou cartão']} />
 
 ## Passo a passo
 
@@ -32,7 +32,7 @@ O link de pagamento serve para cobrar um produto sem montar fatura nem loja. Voc
 
    <Print src="docs/pagamentos/links-de-pagamento/03-copiar-link.84f38010.webp" alt="Lista de links de pagamento com o link Clareamento no Instagram ativo, o preço de 350 reais e o botão Copiar link em destaque." />
 
-4. O cliente abre o link, vê o produto e o preço, informa nome e e-mail e clica em **Pagar agora**. A página segura da AbacatePay abre para ele pagar por Pix ou cartão. Quando o pagamento é confirmado, a fatura fica paga e o valor entra em **Transações**, com origem **Link de pagamento**.
+4. O cliente abre o link, vê o produto e o preço, informa nome e e-mail e clica em **Pagar agora**. A página segura do Asaas abre para ele pagar por Pix ou cartão. Quando o pagamento é confirmado, a fatura fica paga e o valor entra em **Transações**, com origem **Link de pagamento**.
 
    <Print src="docs/pagamentos/links-de-pagamento/04-pagina-de-pagamento.241683ff.webp" alt="Página pública do link com o nome da Clínica Sorriso Leve, o produto Clareamento dental, o preço e o botão Pagar agora." />
 
@@ -40,7 +40,7 @@ O link de pagamento serve para cobrar um produto sem montar fatura nem loja. Voc
 
 <Aside type="tip">Crie um link para cada lugar onde você divulga o produto, como "Clareamento no Instagram" e "Clareamento no WhatsApp". Assim você sabe de onde vieram as vendas.</Aside>
 
-<Aside type="caution">Sem a AbacatePay conectada, a página abre, mas o botão **Pagar agora** avisa que o pagamento online ainda não está disponível. Veja como [conectar o gateway de pagamento](/pagamentos/conectar-gateway/).</Aside>
+<Aside type="caution">Sem o Asaas conectado, a página abre, mas o botão **Pagar agora** avisa que o pagamento online ainda não está disponível. Veja como [conectar o gateway de pagamento](/pagamentos/conectar-gateway/).</Aside>
 
 ## Automações ligadas
 
@@ -65,6 +65,6 @@ Para barrar robôs que criam cobranças em massa, o link aceita até 20 compras 
 ## Veja também
 
 <CardGrid>
-  <LinkCard title="Conectar o gateway de pagamento" href="/pagamentos/conectar-gateway/" description="Ligue a AbacatePay para receber por Pix e cartão." />
+  <LinkCard title="Conectar o gateway de pagamento" href="/pagamentos/conectar-gateway/" description="Ligue o Asaas para receber por Pix e cartão." />
   <LinkCard title="Criar e enviar uma fatura" href="/pagamentos/fatura/" description="Cobre um valor fechado de um cliente específico." />
 </CardGrid>

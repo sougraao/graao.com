@@ -100,7 +100,9 @@ export function makeMemberWall({ store, clientPortal, community, accounts, chang
     const wall = await write(workspace, doc => {
       doc.walls ||= {};
       const wall = doc.walls[owner.id] ||= blankWall();
-      const at = new Date().toISOString(), id = str(input.id, 60);
+      // Sempre depois da última escrita deste mural: duas no mesmo milissegundo ainda saem do mais novo ao mais antigo.
+      const last = Math.max(0, ...[...wall.scraps, ...wall.testimonials].map(row => Date.parse(row.created) || 0));
+      const at = new Date(Math.max(Date.now(), last + 1)).toISOString(), id = str(input.id, 60);
       const scrap = () => wall.scraps.find(row => row.id === id) || fail('Recado não encontrado.', 404);
       const testimonial = () => wall.testimonials.find(row => row.id === id) || fail('Depoimento não encontrado.', 404);
       const report = row => { row.reports ||= []; if (!row.reports.some(item => item.memberId === who)) row.reports.push({ memberId: who, reason: str(input.reason, 200), at }); };

@@ -1,8 +1,8 @@
 {
   "mcpServers": {
-    "abacatepay": {
+    "asaas": {
       "type": "http",
-      "url": "https://mcp.abacatepay.com/mcp"
+      "url": "https://docs.asaas.com/mcp"
     },
     "transitions-ui": {
       "type": "http",

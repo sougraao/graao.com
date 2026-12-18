@@ -14,7 +14,7 @@ import { graaoSocialTheme } from '../rede-social/tema.mjs';
 
 export function createPortalRoutes(deps) {
   const {
-    store, auth, ready, root, error, portalApi, portalPage, abacate, change, clientPortal, community, accounts = null, wall = null, flushLater, grantOffer, payload, publicAccountPolicy, publicBase, clientBase = req => publicBase(req), requireActiveAccount, workspaceAccess,
+    store, auth, ready, root, error, portalApi, portalPage, asaas, change, clientPortal, community, accounts = null, wall = null, flushLater, grantOffer, payload, publicAccountPolicy, publicBase, clientBase = req => publicBase(req), requireActiveAccount, workspaceAccess,
     allowVisit = () => true, redirectToR2 = null, isSocialPortal = () => false, redeGate = null
   } = deps;
   // The portal session, with the member account linked the first time a member (never the team) opens it by a link
@@ -180,21 +180,21 @@ export function createPortalRoutes(deps) {
         if (input?.action === 'subscribe') {
           const { group, plan } = await community.reservePlan(workspace, state, member, courseId, String(input.planId || ''), input.answers);
           const agencyId = state.agencyId || AGENCY_ID;
-          if (!(await abacate.connected(agencyId, workspace))) throw error('A assinatura desta comunidade ainda não está disponível. Fale com a equipe.',409);
+          if (!(await asaas.connected(agencyId, workspace))) throw error('A assinatura desta comunidade ainda não está disponível. Fale com a equipe.',409);
           const invoiceId = (await change(workspace,{ type:'community-plan-invoice', id:group.id, data:{ planId:plan.id, email:member.email, name:member.name, contactId:member.contactId || '', memberId:member.id } })).id;
           const origin = publicBase(req), page = `${await clientBase(req, workspace, state)}/portal/${workspace}`;
-          const payment = await abacate.chargeInvoice(agencyId, workspace, invoiceId, origin, { returnUrl:`${page}?plano=voltou`, completionUrl:`${page}?plano=pago` });
+          const payment = await asaas.chargeInvoice(agencyId, workspace, invoiceId, origin, { returnUrl:`${page}?plano=voltou`, completionUrl:`${page}?plano=pago` });
           await community.markPlanPending(workspace, courseId, member.id, invoiceId, input.answers);
           return json({ community: withProfiles(await community.read(workspace, await store.load(workspace), doc, member, courseId, {})), payUrl: payment.url });
         }
-        // A paid event ticket: an invoice for the member, charged by AbacatePay; the seat comes with the payment.
+        // A paid event ticket: an invoice for the member, charged by Asaas; the seat comes with the payment.
         if (input?.action === 'ticket') {
           const event = await community.reserve(workspace, state, member, courseId, String(input.eventId || ''));
           const agencyId = state.agencyId || AGENCY_ID;
-          if (!(await abacate.connected(agencyId, workspace))) throw error('A venda de ingressos ainda não está disponível. Fale com a equipe.',409);
+          if (!(await asaas.connected(agencyId, workspace))) throw error('A venda de ingressos ainda não está disponível. Fale com a equipe.',409);
           const invoiceId = (await change(workspace,{ type:'community-event-ticket', id:event.id, data:{ email:member.email, name:member.name, contactId:member.contactId || '', memberId:member.id } })).id;
           const origin = publicBase(req), page = `${await clientBase(req, workspace, state)}/portal/${workspace}`;
-          const payment = await abacate.chargeInvoice(agencyId, workspace, invoiceId, origin, { returnUrl:`${page}?evento=voltou`, completionUrl:`${page}?evento=pago` });
+          const payment = await asaas.chargeInvoice(agencyId, workspace, invoiceId, origin, { returnUrl:`${page}?evento=voltou`, completionUrl:`${page}?evento=pago` });
           await community.markPending(workspace, courseId, event.id, member.id, invoiceId);
           return json({ community: withProfiles(await community.read(workspace, state, doc, member, courseId, {})), payUrl: payment.url });
         }

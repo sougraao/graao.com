@@ -1,5 +1,5 @@
 // Offers: a price for one course or a bundle of courses and communities. Free offers enroll at once;
-// one-time offers create the buyer's contact and an invoice that AbacatePay charges, and enroll on payment.
+// one-time offers create the buyer's contact and an invoice that Asaas charges, and enroll on payment.
 export const offerCollections = ['offers'];
 export const offerTypes = ['free', 'one_time'];
 
