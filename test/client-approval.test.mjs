@@ -97,6 +97,21 @@ test('Visão do cliente: lista fechada, sem briefing, comentários da equipe, hi
   assert.ok(JSON.stringify(clientView(s, l, { now: Date.now() })).includes('NOTA INTERNA'), 'com a opção ligada o briefing aparece');
 });
 
+test('Visão do cliente: perfil do Instagram dos posts, só nome, @ e foto', () => {
+  const s = workspace();
+  const id = inReview(s);
+  const feed = () => clientView(s, link(s, { scope: 'feed', month: monthOf(demand(s, id).due) }).link);
+  assert.deepEqual(feed().profile, { name: 'Padaria Sol', handle: '', avatar: '' }, 'sem Instagram, o nome da subconta e a inicial');
+  s.socialAccounts.push(
+    { id: 'ig1', provider: 'instagram', externalId: 'EXT-1', name: 'Outra', handle: '@outra', avatar: 'https://cdn.example.com/outra.jpg', status: 'connected' },
+    { id: 'ig2', provider: 'instagram', externalId: 'EXT-2', name: 'Padaria Sol', handle: '@padariasol', avatar: 'javascript:alert(1)', status: 'connected' });
+  assert.deepEqual(feed().profile, { name: 'Outra', handle: '@outra', avatar: 'https://cdn.example.com/outra.jpg' }, 'sem conta nos posts, o primeiro Instagram');
+  postOf(s, id).accountIds = ['a1', 'ig2'];
+  const view = feed();
+  assert.deepEqual(view.profile, { name: 'Padaria Sol', handle: '@padariasol', avatar: '' }, 'a conta dos posts vence a primeira; foto sem https não sai');
+  assert.ok(!JSON.stringify(view).includes('EXT-'), 'o id externo da conta não sai');
+});
+
 test('Aprovar pelo link de item agenda o post e leva a demanda para Agendado', () => {
   const s = workspace(), id = inReview(s), { link: l } = link(s, { scope: 'item', demandId: id });
   decide(s, { link: l, key: keyOfPost(s, id), round: 1, decision: 'approved', name: 'Ana' });

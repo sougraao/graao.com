@@ -67,6 +67,8 @@ export async function semearAprovacao(base, banco = store) {
 
 const irPara = async (page, hash) => { await page.evaluate(h => { location.hash = h; }, hash); await page.waitForTimeout(800); };
 const celular = { width: 420, height: 900 };
+// A folha do post abre com animação; o print sai com ela já parada, ocupando a tela do celular.
+const semAnimacao = page => page.locator('.ca-viewer[open]').evaluate(v => v.getAnimations({ subtree: true }).forEach(a => a.finish()));
 let linkDoMes = '';
 
 export default {
@@ -106,6 +108,7 @@ export default {
     { nome: 'conteudo-aberto', acao: async page => {
       await page.locator('.ca-tile').first().click();
       await page.locator('.ca-viewer[open] .ca-decide').waitFor();
+      await semAnimacao(page);
     }, destacar: '.ca-viewer[open] .ca-decide > .ca-decide-row', espera: 800 },
     { nome: 'pedir-ajuste', acao: async page => {
       await page.locator('.ca-viewer[open] .ca-decide > .ca-decide-row button.primary').click();
@@ -114,6 +117,7 @@ export default {
       await page.locator('.ca-viewer[open] .ca-decide > .ca-decide-row button').first().click();
       await page.locator('.ca-viewer[open] .ca-kinds button').nth(2).click();
       await page.locator('.ca-viewer[open] textarea').fill('Troquem o verde por laranja, que é a cor da campanha.');
+      await semAnimacao(page);
     }, destacar: '.ca-viewer[open] .ca-decide', espera: 800 },
     { nome: 'quadro-depois', acao: async page => {
       await page.locator('.ca-viewer[open] .ca-decide-row:visible button.primary').click();
