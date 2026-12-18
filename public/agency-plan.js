@@ -1,5 +1,5 @@
 // Telas do plano da agência (desenho 2026-11-30, seções 5.2 e 5.5): a escolha do plano no portão, a espera pela
-// confirmação do AbacatePay, a página Plano e cobrança e as faixas do topo. Só monta HTML: quem chama faz as consultas.
+// confirmação do Asaas, a página Plano e cobrança e as faixas do topo. Só monta HTML: quem chama faz as consultas.
 // `view` é a resposta de GET /api/billing/agency (publicBilling com fit, pending e payments).
 import { agencyPlans, planFeatureText, planLimits, planName } from './agency-data.js';
 import { icon } from './icons.js';
@@ -9,7 +9,7 @@ const DAY = 86400000;
 export const TRIAL_DAYS = 15;
 /** Onde a tela de login guarda o plano que veio do site (?plano=), até a agência assinar. */
 export const PLAN_KEY = 'graao.plano';
-/** A volta do AbacatePay: a tela espera a confirmação por 2 min, consultando a cada 3 s. */
+/** A volta do Asaas: a tela espera a confirmação por 2 min, consultando a cada 3 s. */
 export const PLAN_WAIT_MS = 2 * 60000;
 
 export const priceOf = plan => agencyPlans.find(([name]) => name === plan)?.[1] ?? 0;
@@ -110,18 +110,18 @@ export function choosePlanView(view, state = {}, now = new Date()) {
       : `Você paga <b>${brl(price)}</b> hoje e o plano renova todo mês.`}</p>
     <p class="vf-error" role="alert">${esc(state.error || '')}</p>
     <button type="button" class="primary" data-vf-plan-go ${state.busy ? 'disabled' : ''}>${trial ? 'Cadastrar cartão' : `Pagar ${brl(price)} agora`}</button>
-    <p class="vf-hint">${trial ? 'O cartão é cadastrado no AbacatePay. O graao não vê o número.' : 'O pagamento é feito no AbacatePay, por cartão ou Pix. O graao não vê o número do cartão.'}</p>
+    <p class="vf-hint">${trial ? 'O cartão é cadastrado no Asaas. O graao não vê o número.' : 'O pagamento é feito no cartão, pelo Asaas, e renova todo mês. O graao não vê o número do cartão.'}</p>
   </section>`;
 }
 
-/** A volta do AbacatePay (?assinatura=ok): espera a confirmação; passados 2 min, a frase e o Cadastrar de novo. */
+/** A volta do Asaas (?assinatura=ok): espera a confirmação; passados 2 min, a frase e o Cadastrar de novo. */
 export function planWaitView(view, { late = false, busy = false, error = '' } = {}) {
   const card = trialDaysOf(view) > 0;
   return `<section class="vf-card pl-card">
     <h1>${card ? 'Confirmando seu cartão…' : 'Confirmando seu pagamento…'}</h1>
     ${late
-      ? '<p>Ainda não recebemos a confirmação do AbacatePay. Se você cadastrou o cartão, ela chega em alguns minutos e esta tela abre sozinha.</p>'
-      : '<p class="vf-wait" aria-live="polite">O AbacatePay avisa o graao quando o cadastro termina. Esta tela continua sozinha.</p>'}
+      ? '<p>Ainda não recebemos a confirmação do Asaas. Se você cadastrou o cartão, ela chega em alguns minutos e esta tela abre sozinha.</p>'
+      : '<p class="vf-wait" aria-live="polite">O Asaas avisa o graao quando o cadastro termina. Esta tela continua sozinha.</p>'}
     <p class="vf-error" role="alert">${esc(error)}</p>
     ${late ? `<button type="button" class="primary" data-vf-plan-again ${busy ? 'disabled' : ''}>Cadastrar de novo</button>
     <button type="button" class="secondary" data-vf-plan-back>Escolher outro plano</button>` : ''}
@@ -143,7 +143,7 @@ function paymentsTable(payments = []) {
 
 /**
  * A página Plano e cobrança. `opts`: { choosing, choice, waiting } — choosing abre a lista para Mudar de plano;
- * waiting mostra a linha "Confirmando seu cartão…" depois da volta do AbacatePay.
+ * waiting mostra a linha "Confirmando seu cartão…" depois da volta do Asaas.
  */
 export function billingPage(view, { choosing = false, choice = '', waiting = false } = {}) {
   if (!view) return '<section class="surface padded"><p class="dim">Carregando o plano…</p></section>';
@@ -152,7 +152,7 @@ export function billingPage(view, { choosing = false, choice = '', waiting = fal
   const price = priceOf(view.plan);
   const head = (title, text) => `<header class="set-head"><h2>${esc(title)}</h2>${text ? `<p class="dim">${text}</p>` : ''}</header>`;
   const section = (title, text, body = '', foot = '') => `<section class="surface settings-form set-form pl-page"><section class="set-section">${head(title, text)}${body ? `<div class="set-body">${body}</div>` : ''}</section>${foot ? `<footer class="set-foot">${foot}</footer>` : ''}</section>`;
-  const waitLine = waiting ? '<p class="pl-waiting" aria-live="polite">Confirmando seu cartão no AbacatePay…</p>' : '';
+  const waitLine = waiting ? '<p class="pl-waiting" aria-live="polite">Confirmando seu cartão no Asaas…</p>' : '';
 
   if (status === 'Exempt') return section('Plano da agência', 'A agência principal do graao não paga plano.');
   if (status === 'Courtesy') {
@@ -177,7 +177,7 @@ export function billingPage(view, { choosing = false, choice = '', waiting = fal
   if (view.cancelAt) lines.push(`<p class="pl-cancel">A assinatura termina em <b>${esc(dayMonth(view.cancelAt))}</b>. Até lá tudo funciona${status === 'Trial' ? ' e nada é cobrado' : ''}.</p>`);
   else if (status === 'Trial') lines.push(`<p>Teste grátis até <b>${esc(dayMonth(view.trialEndsAt))}</b>. No dia <b>${esc(dayMonth(view.nextChargeAt || view.trialEndsAt))}</b> cobramos ${brl(price)} no cartão.</p>`);
   else if (view.nextChargeAt) lines.push(`<p>Próxima cobrança em <b>${esc(dayMonth(view.nextChargeAt))}</b>.</p>`);
-  if (status === 'PastDue') lines.push('<p class="pl-late" role="alert">O último pagamento foi recusado. O AbacatePay tenta cobrar de novo nos próximos dias; se todas as tentativas falharem, a agência é bloqueada.</p>');
+  if (status === 'PastDue') lines.push(`<p class="pl-late" role="alert">O último pagamento não entrou. ${view.payUrl ? `<a href="${esc(view.payUrl)}" target="_blank" rel="noopener">Pague a fatura com outro cartão ou por Pix</a>` : 'Pague a fatura que o Asaas mandou por e-mail'}${view.blockAt ? ` até <b>${esc(dayMonth(view.blockAt))}</b>` : ''}; depois disso a assinatura é cancelada e a agência é bloqueada.</p>`);
 
   const actions = view.cancelAt
     ? '<button type="button" class="primary" data-ag="plan-keep">Manter assinatura</button>'
@@ -195,7 +195,7 @@ export function planBanner(billing, { link = '#agency/settings/billing' } = {}) 
   if (!billing) return '';
   const go = label => `<a class="secondary" href="${esc(link)}">${esc(label)}</a>`;
   if (billing.status === 'PastDue') {
-    return `<div class="ag-banner is-late" role="alert"><b>Pagamento do plano recusado</b><span>O AbacatePay tenta cobrar de novo nos próximos dias.</span>${go('Plano e cobrança')}</div>`;
+    return `<div class="ag-banner is-late" role="alert"><b>Pagamento do plano em aberto</b><span>Pague a fatura com outro cartão ou por Pix para não bloquear a agência.</span>${billing.payUrl ? `<a class="primary" href="${esc(billing.payUrl)}" target="_blank" rel="noopener">Pagar agora</a>` : ''}${go('Plano e cobrança')}</div>`;
   }
   if (billing.cancelAt && ['Trial', 'Active', 'PastDue'].includes(billing.status)) {
     return `<div class="ag-banner warn" role="status"><b>Assinatura cancelada</b><span>O graao funciona até ${esc(dayMonth(billing.cancelAt))}.</span>${go('Manter assinatura')}</div>`;

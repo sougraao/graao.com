@@ -51,7 +51,7 @@ const PAGE_CONTENT: Record<
       },
       {
         heading: 'Foco no mercado brasileiro',
-        body: 'Atendimento em português, documentação aberta em doc.graao.com, integrações para WhatsApp e cobrança em cadeia via AbacatePay (Pix e cartão).',
+        body: 'Atendimento em português, documentação aberta em doc.graao.com, integrações para WhatsApp e cobrança em cadeia via Asaas (Pix e cartão).',
       },
     ],
   },

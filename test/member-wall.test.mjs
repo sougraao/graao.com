@@ -252,6 +252,9 @@ test('The team queue lists held and reported scraps and testimonials; release sh
   const { cookies, ids } = await crew(h, ['Duda']);
   const admin = body => h.call('/api/client-portal/demo/wall-admin?workspace=demo', body);
   assert.deepEqual((await admin()).body.items, []);
+  // With the clock stopped, as on a fast machine, the three writes land in the same millisecond: the queue must still
+  // come newest first.
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
   await h.write(ids.Ana, { action: 'scrap', body: 'um golpe' }, cookies.Bia);
   const fine = (await h.write(ids.Ana, { action: 'scrap', body: 'Oi' }, cookies.Bia)).body.scraps[0].id;
   assert.equal((await h.write(ids.Ana, { action: 'scrap-report', id: fine, reason: 'chato' }, cookies.Duda)).body.scraps.find(row => row.id === fine).reported, true);

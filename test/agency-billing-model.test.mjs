@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { TRIAL_DAYS, agencyAccess, applyGatewayRead, blockAgency, confirmPhone, effectivePlan, hydrateBilling, legacyFloor, legacyTrial, planFit, planPaymentOf, platformEvent, platformRefund, publicBilling, startTrial, sweepDue, usageOf } from '../agency-billing-model.mjs';
+import { PAST_DUE_DAYS, TRIAL_DAYS, agencyAccess, applyGatewayRead, blockAgency, confirmPhone, effectivePlan, hydrateBilling, legacyFloor, legacyTrial, planFit, planPaymentOf, platformEvent, platformRefund, payUrlOf, publicBilling, startTrial, sweepDue, usageOf } from '../agency-billing-model.mjs';
 import { AGENCY_ID, blankAgency, hydrateAgency } from '../agency-model.mjs';
 
 const now = new Date('2026-12-10T12:00:00Z');
@@ -109,9 +109,9 @@ test('A cobrança pública traz plano efetivo, datas, cortesia e o que cabe', ()
   assert.equal('fit' in publicBilling(b, now), false);
 });
 
-// ---- Avisos do AbacatePay ----
+// ---- Avisos do Asaas ----
 const DAYMS = 86400000;
-const sub = (extra = {}) => ({ provider: 'abacatepay', checkoutId: 'bill_1', url: '', plan: 'Starter', amount: 9700, trial: true, status: 'Pending', subscriptionId: '', createdAt: '2026-12-01', ...extra });
+const sub = (extra = {}) => ({ provider: 'asaas', checkoutId: 'bill_1', url: '', plan: 'Starter', amount: 9700, trial: true, status: 'Pending', subscriptionId: '', createdAt: '2026-12-01', ...extra });
 const mk = (status = 'PlanRequired', { sub: subExtra, ...rest } = {}) => hydrateBilling({ status, subscription: sub(subExtra), ...rest }, { root: false });
 const payload = ({ amount = 9700, status = 'ACTIVE', pay = 'pay_1', ...extra } = {}) => ({
   subscription: { id: 'subs_1', method: 'CARD', status, ...extra.subscription },
@@ -141,34 +141,37 @@ test('completed de valor zero em assinatura de teste vale como trial_started', (
   assert.equal(direct.status, 'PlanRequired');
 });
 
-test('completed e renewed com valor pago: Active, everPaid, limpa falhas, devolve o pagamento', () => {
+test('completed e completed com valor pago: Active, everPaid, limpa falhas, devolve o pagamento', () => {
   const b = mk('PastDue', { failures: [{ at: 'x', retryNumber: 1 }] });
-  const out = platformEvent(b, 'subscription.renewed', payload(), now);
+  const out = platformEvent(b, 'subscription.completed', payload(), now);
   assert.deepEqual(out, { effect: 'active', payment: { id: 'pay_1', cents: 9700, feeCents: 80, method: 'Card', receiptUrl: 'https://r/1' } });
   assert.deepEqual([b.status, b.everPaid, b.failures, b.subscription.status], ['Active', true, [], 'Active']);
   assert.equal(platformEvent(mk(), 'completed', payload({ subscription: { method: 'PIX' } }), now).payment.method, 'Pix');
 });
 
-test('renewed repetido devolve o pagamento só na primeira vez', () => {
+test('O mesmo pagamento avisado de novo (confirmado e depois recebido) não muda nada', () => {
   const b = mk();
-  assert.ok(platformEvent(b, 'renewed', payload(), now).payment);
-  const again = platformEvent(b, 'renewed', payload(), now);
-  assert.deepEqual(again, { effect: 'active' });
+  assert.ok(platformEvent(b, 'completed', payload(), now).payment);
+  const again = platformEvent(b, 'completed', payload(), now);
+  assert.deepEqual(again, { effect: '' });
   assert.equal(b.payments.length, 1);
 });
 
-test('trial_started depois de renewed mantém Active', () => {
+test('trial_started depois de completed mantém Active', () => {
   const b = mk();
-  platformEvent(b, 'renewed', payload(), now);
+  platformEvent(b, 'completed', payload(), now);
   assert.equal(platformEvent(b, 'trial_started', payload({ amount: 0 }), now).effect, '');
   assert.deepEqual([b.status, b.subscription.status], ['Active', 'Active']);
 });
 
 test('payment_failed: sem pagamento anterior bloqueia; com pagamento fica em atraso e avisa uma vez por tentativa', () => {
-  const first = mk('Trial');
-  assert.equal(platformEvent(first, 'payment_failed', payload({ amount: 0 }), now).effect, 'blocked');
-  assert.deepEqual([first.status, first.blockedReason], ['Blocked', 'payment_failed']);
-  const b = mk('Active', { everPaid: true });
+  const first = mk('Trial', { sub: { status: 'Trial' } });
+  assert.equal(platformEvent(first, 'payment_failed', payload({ amount: 0, payment: { invoiceUrl: 'https://www.asaas.com/i/1' } }), now).effect, 'blocked');
+  assert.deepEqual([first.status, first.blockedReason, first.subscription.status, first.subscription.payUrl], ['Blocked', 'payment_failed', 'Trial', 'https://www.asaas.com/i/1']);
+  const page = mk('PlanRequired');
+  assert.deepEqual(platformEvent(page, 'payment_failed', payload({ amount: 0 }), now), { effect: '' }, 'cartão recusado na página do Asaas: dá para tentar de novo');
+  assert.equal(page.status, 'PlanRequired');
+  const b = mk('Active', { everPaid: true, sub: { status: 'Active' } });
   assert.deepEqual(platformEvent(b, 'payment_failed', { ...payload(), retryNumber: 1 }, now), { effect: 'past_due', notify: 1 });
   assert.equal(b.status, 'PastDue');
   assert.deepEqual(platformEvent(b, 'payment_failed', { ...payload(), retryNumber: 1 }, now), { effect: 'past_due' });
@@ -209,43 +212,38 @@ test('Fora de ordem: depois de cancelled nada reativa, nem o status CANCELLED do
   assert.equal(platformEvent(b, 'cancelled', payload(), now).effect, 'ignored');
   assert.deepEqual([b.status, b.subscription.status], ['Active', 'Cancelled']);
   const late = mk('Trial', { trialEndsAt: '2026-12-20T00:00:00.000Z' });
-  assert.equal(platformEvent(late, 'renewed', payload({ status: 'CANCELLED' }), now).effect, 'scheduled_end');
+  assert.equal(platformEvent(late, 'completed', payload({ status: 'CANCELLED' }), now).effect, 'scheduled_end');
   assert.deepEqual([late.status, late.subscription.status, late.cancelAt], ['Trial', 'Cancelled', '2026-12-20T00:00:00.000Z']);
-});
-
-test('plan_changed só entra no histórico', () => {
-  const b = mk('Active');
-  assert.deepEqual(platformEvent(b, 'plan_changed', payload(), now), { effect: '' });
-  assert.deepEqual([b.status, b.history.length, b.history[0].event], ['Active', 1, 'subscription.plan_changed']);
 });
 
 test('Link antigo pago com a assinatura atual viva: duplicate com o id da antiga; sem casar, ignored', () => {
   const b = mk('Trial', { sub: { status: 'Trial' }, previous: [sub({ checkoutId: 'bill_old', subscriptionId: 'subs_old', status: 'Pending' })] });
-  const out = platformEvent(b, 'renewed', { subscription: { id: 'subs_old' }, checkout: { id: 'bill_old' }, payment: { id: 'p9', amount: 9700 } }, now);
+  const out = platformEvent(b, 'completed', { subscription: { id: 'subs_old' }, checkout: { id: 'bill_old' }, payment: { id: 'p9', amount: 9700 } }, now);
   assert.deepEqual(out, { effect: 'duplicate', cancelSubscriptionId: 'subs_old' });
   assert.equal(b.status, 'Trial');
-  assert.equal(platformEvent(b, 'renewed', { checkout: { id: 'bill_zzz' }, payment: { id: 'p', amount: 1 } }, now).effect, 'ignored');
-  assert.equal(platformEvent(hydrateBilling({}, { root: false }), 'renewed', payload(), now).effect, 'ignored');
+  assert.equal(platformEvent(b, 'completed', { checkout: { id: 'bill_zzz' }, payment: { id: 'p', amount: 1 } }, now).effect, 'ignored');
+  assert.equal(platformEvent(hydrateBilling({}, { root: false }), 'completed', payload(), now).effect, 'ignored');
 });
 
 test('platformRefund marca refunded uma vez e distingue disputa', () => {
   const b = mk('Active');
-  platformEvent(b, 'renewed', payload(), now);
-  const charge = { checkoutId: 'bill_1', status: 'REFUNDED', updatedAt: '2026-12-20T00:00:00Z' };
+  platformEvent(b, 'completed', payload(), now);
+  const charge = { checkoutId: 'bill_1', paymentId: 'pay_1', status: 'REFUNDED' };
   assert.deepEqual(platformRefund(b, charge, 'checkout.refunded'), { kind: 'refund', paymentId: 'pay_1', cents: 9700 });
   assert.equal(b.payments[0].refunded, true);
   assert.equal(platformRefund(b, charge, 'checkout.refunded').kind, '');
   const d = mk('Active');
-  platformEvent(d, 'renewed', payload(), now);
-  assert.equal(platformRefund(d, { checkoutId: 'bill_1', status: 'UNDER_DISPUTE', updatedAt: '2026-12-20T00:00:00Z' }, 'checkout.disputed').kind, 'dispute_opened');
-  assert.equal(platformRefund(d, { checkoutId: 'bill_1', status: 'PAID', updatedAt: '2026-12-21T00:00:00Z' }, 'checkout.disputed').kind, 'dispute_won');
-  assert.equal(platformRefund(d, { checkoutId: 'bill_1', lost: true, updatedAt: '2026-12-22T00:00:00Z' }, 'checkout.disputed').kind, 'dispute_lost');
-  assert.equal(platformRefund(d, { checkoutId: 'bill_x', status: 'REFUNDED' }, 'checkout.refunded').kind, '');
+  platformEvent(d, 'completed', payload(), now);
+  assert.equal(platformRefund(d, { paymentId: 'pay_1', status: 'UNDER_DISPUTE' }, 'checkout.disputed').kind, 'dispute_opened');
+  assert.equal(platformRefund(d, { paymentId: 'pay_1', status: 'PAID' }, 'checkout.disputed').kind, 'dispute_won');
+  assert.equal(platformRefund(d, { paymentId: 'pay_1', status: 'UNDER_DISPUTE' }, 'checkout.disputed').kind, 'dispute_opened');
+  assert.equal(platformRefund(d, { paymentId: 'pay_1', status: 'REFUNDED' }, 'checkout.refunded').kind, 'dispute_lost', 'o Asaas avisa a disputa perdida como estorno');
+  assert.equal(platformRefund(d, { checkoutId: 'bill_1', paymentId: 'pay_x', status: 'REFUNDED' }, 'checkout.refunded').kind, '', 'outro pagamento do mesmo link');
 });
 
-test('renewed com a assinatura CANCELLED antes do aviso cancelled: agenda o fim, registra o pagamento e o aviso tardio é ignorado', () => {
+test('completed com a assinatura CANCELLED antes do aviso cancelled: agenda o fim, registra o pagamento e o aviso tardio é ignorado', () => {
   const b = mk('Active', { everPaid: true });
-  const out = platformEvent(b, 'renewed', payload({ status: 'CANCELLED', subscription: { cancelPolicy: 'NEXT_CYCLE' } }), now);
+  const out = platformEvent(b, 'completed', payload({ status: 'CANCELLED', subscription: { cancelPolicy: 'NEXT_CYCLE' } }), now);
   assert.deepEqual([out.effect, out.payment.id, b.status, b.subscription.status], ['scheduled_end', 'pay_1', 'Active', 'Cancelled']);
   assert.equal(b.cancelAt, new Date(now.getTime() + 30 * DAYMS).toISOString());
   const kept = b.cancelAt;
@@ -256,29 +254,29 @@ test('renewed com a assinatura CANCELLED antes do aviso cancelled: agenda o fim,
 
 test('Aviso CANCELLED com reembolso bloqueia; agência esperando plano continua PlanRequired', () => {
   const b = mk('Active');
-  const out = platformEvent(b, 'renewed', payload({ status: 'CANCELLED', subscription: { cancelledDueTo: 'Cancelada pelo reembolso pedido pelo cliente no portal' } }), now);
+  const out = platformEvent(b, 'completed', payload({ status: 'CANCELLED', subscription: { cancelledDueTo: 'Cancelada pelo reembolso pedido pelo cliente no portal' } }), now);
   assert.deepEqual([out.effect, b.status, b.blockedReason], ['blocked', 'Blocked', 'cancelled']);
   const wait = mk('PlanRequired');
-  const res = platformEvent(wait, 'renewed', payload({ status: 'CANCELLED', subscription: { cancelledDueTo: 'dispute_opened' } }), now);
+  const res = platformEvent(wait, 'completed', payload({ status: 'CANCELLED', subscription: { cancelledDueTo: 'dispute_opened' } }), now);
   assert.deepEqual([res.effect, res.payment.id, wait.status, wait.everPaid], ['blocked', 'pay_1', 'PlanRequired', true]);
 });
 
 test('Link antigo pago primeiro com o novo pendente: o antigo vira o atual e o novo vai para previous; o outro pago depois é duplicate', () => {
   const b = hydrateBilling({ status: 'PlanRequired', plan: 'Starter', subscription: sub({ checkoutId: 'bill_starter', plan: 'Starter' }),
     previous: [sub({ checkoutId: 'bill_unl', plan: 'Growth', amount: 29700 })] }, { root: false });
-  const out = platformEvent(b, 'renewed', { subscription: { id: 'subs_unl', method: 'CARD', status: 'ACTIVE' }, checkout: { id: 'bill_unl' }, payment: { id: 'pu', amount: 29700 } }, now);
+  const out = platformEvent(b, 'completed', { subscription: { id: 'subs_unl', method: 'CARD', status: 'ACTIVE' }, checkout: { id: 'bill_unl' }, payment: { id: 'pu', amount: 29700 } }, now);
   assert.deepEqual([out.effect, out.payment.id, out.payment.cents, b.status, b.plan, b.subscription.checkoutId, b.subscription.subscriptionId], ['active', 'pu', 29700, 'Active', 'Growth', 'bill_unl', 'subs_unl']);
   assert.deepEqual(b.previous.map(item => item.checkoutId), ['bill_starter']);
   const dup = platformEvent(b, 'trial_started', { subscription: { id: 'subs_starter' }, checkout: { id: 'bill_starter' }, payment: { id: 'ps', amount: 0 } }, now);
   assert.deepEqual(dup, { effect: 'duplicate', cancelSubscriptionId: 'subs_starter' });
-  assert.equal(platformEvent(b, 'renewed', { subscription: { id: 'subs_starter' }, checkout: { id: 'bill_starter' }, payment: { id: 'ps', amount: 9700 } }, now).effect, 'duplicate');
+  assert.equal(platformEvent(b, 'completed', { subscription: { id: 'subs_starter' }, checkout: { id: 'bill_starter' }, payment: { id: 'ps', amount: 9700 } }, now).effect, 'duplicate');
   assert.equal(b.subscription.checkoutId, 'bill_unl');
 });
 
 test('Teste antigo com assinatura pendente: o link antigo pago é adotado, não duplicate', () => {
   const b = hydrateBilling({ status: 'Trial', trialEndsAt: '2026-12-20T00:00:00.000Z', plan: 'Starter', subscription: sub({ checkoutId: 'bill_starter', plan: 'Starter' }),
     previous: [sub({ checkoutId: 'bill_unl', plan: 'Growth', amount: 29700 })] }, { root: false });
-  const out = platformEvent(b, 'renewed', { subscription: { id: 'subs_unl', method: 'CARD', status: 'ACTIVE' }, checkout: { id: 'bill_unl' }, payment: { id: 'pu', amount: 29700 } }, now);
+  const out = platformEvent(b, 'completed', { subscription: { id: 'subs_unl', method: 'CARD', status: 'ACTIVE' }, checkout: { id: 'bill_unl' }, payment: { id: 'pu', amount: 29700 } }, now);
   assert.deepEqual([out.effect, out.payment.id, b.status, b.plan, b.subscription.checkoutId], ['active', 'pu', 'Active', 'Growth', 'bill_unl']);
   assert.deepEqual(b.previous.map(item => item.checkoutId), ['bill_starter']);
   assert.deepEqual(platformEvent(b, 'trial_started', { subscription: { id: 'subs_starter' }, checkout: { id: 'bill_starter' }, payment: { id: 'ps', amount: 0 } }, now), { effect: 'duplicate', cancelSubscriptionId: 'subs_starter' });
@@ -316,6 +314,26 @@ test('legacyFloor: data vazia conta como vencida', () => {
   const b = trialOf({ trialEndsAt: '' }, null);
   assert.equal(legacyFloor(b, sweepNow), true);
   assert.equal(b.trialEndsAt, iso(7 * DAYMS));
+});
+
+test('sweepDue: plano em atraso há 24 dias desiste (o Asaas nunca desiste sozinho), bloqueado com assinatura viva também', () => {
+  assert.equal(PAST_DUE_DAYS, 24);
+  const late = days => mk('PastDue', { sub: { status: 'Active', subscriptionId: 'subs_1' }, failures: [{ at: iso(-days * DAYMS), retryNumber: 1 }] });
+  assert.deepEqual(sweepDue(late(23), sweepNow), { action: '' });
+  assert.deepEqual(sweepDue(late(24), sweepNow), { action: 'give_up' });
+  const blocked = (sub, days = 25) => mk('Blocked', { blockedReason: 'payment_failed', blockedAt: iso(-days * DAYMS), sub });
+  assert.deepEqual(sweepDue(blocked({ status: 'Trial', subscriptionId: 'subs_1' }), sweepNow), { action: 'give_up' });
+  assert.deepEqual(sweepDue(blocked({ status: 'Trial', subscriptionId: 'subs_1' }, 10), sweepNow), { action: '' });
+  assert.deepEqual(sweepDue(blocked({ status: 'Cancelled', subscriptionId: 'subs_1' }), sweepNow), { action: '' }, 'já cancelada');
+  assert.deepEqual(sweepDue(blocked({ status: 'Pending' }), sweepNow), { action: '' }, 'sem assinatura no Asaas');
+});
+
+test('payUrlOf: a fatura em aberto só aparece em atraso ou bloqueada pela falta de pagamento', () => {
+  const at = (status, extra = {}) => payUrlOf(mk(status, { sub: { status: 'Active', payUrl: 'https://www.asaas.com/i/1' }, ...extra }));
+  assert.equal(at('PastDue'), 'https://www.asaas.com/i/1');
+  assert.equal(at('Blocked', { blockedReason: 'payment_failed' }), 'https://www.asaas.com/i/1');
+  assert.equal(at('Blocked', { blockedReason: 'cancelled' }), '');
+  assert.equal(at('Active'), '');
 });
 
 test('sweepDue: cancelAt vencido cancela, em Active também', () => {
@@ -368,12 +386,12 @@ test('sweepDue: um teste novo (outra data de fim) recebe o próprio aviso', () =
 });
 
 // ---- Pagamento, teste com os dias que faltam e leitura do gateway ----
-test('planPaymentOf: só completed e renewed com valor; o recibo fica guardado no pagamento', () => {
-  assert.deepEqual(planPaymentOf('subscription.renewed', payload()), { id: 'pay_1', cents: 9700, feeCents: 80, method: 'Card', receiptUrl: 'https://r/1' });
+test('planPaymentOf: só completed e completed com valor; o recibo fica guardado no pagamento', () => {
+  assert.deepEqual(planPaymentOf('subscription.completed', payload()), { id: 'pay_1', cents: 9700, feeCents: 80, method: 'Card', receiptUrl: 'https://r/1' });
   assert.equal(planPaymentOf('subscription.trial_started', payload()), null);
   assert.equal(planPaymentOf('completed', payload({ amount: 0 })), null);
   const b = mk();
-  platformEvent(b, 'renewed', payload(), now);
+  platformEvent(b, 'completed', payload(), now);
   assert.equal(b.payments[0].receiptUrl, 'https://r/1');
 });
 
@@ -397,11 +415,13 @@ test('applyGatewayRead: ACTIVE numa assinatura sem teste ainda pendente ativa, s
     ['Active', true, '', '', 'Active', 'subs_2', '2027-01-10T12:00:00.000Z', []]);
 });
 
-test('applyGatewayRead: ACTIVE no teste com cartão vencido não muda nada (pode estar nas tentativas)', () => {
+test('applyGatewayRead: UNPAID não muda nada (quem decide é o aviso de atraso); ACTIVE no teste quer dizer que pagou', () => {
   const b = mk('Trial', { sub: { status: 'Trial', subscriptionId: 'subs_1' }, trialEndsAt: new Date(now.getTime() - 2 * DAYMS).toISOString() });
   const before = JSON.stringify(b);
-  assert.deepEqual(applyGatewayRead(b, { status: 'ACTIVE', subscriptionId: 'subs_1', nextChargeAt: null, trialEndsAt: null }, now), { effect: '' });
+  assert.deepEqual(applyGatewayRead(b, { status: 'UNPAID', subscriptionId: 'subs_1', nextChargeAt: null, trialEndsAt: null }, now), { effect: '' });
   assert.equal(JSON.stringify(b), before);
+  assert.deepEqual(applyGatewayRead(b, { status: 'ACTIVE', subscriptionId: 'subs_1', nextChargeAt: null, trialEndsAt: null }, now), { effect: 'active' });
+  assert.equal(b.status, 'Active');
 });
 
 test('applyGatewayRead: CANCELLED decide como o aviso de cancelamento; esperando o plano só marca a assinatura', () => {

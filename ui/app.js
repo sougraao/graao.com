@@ -114,9 +114,9 @@ function startSubWaPoll(){
 }
 async function refreshPay(){
   const ws=c.workspace;
-  try{ const live=await api(url('/api/abacatepay/workspace/status')); if(c.workspace===ws) c.pay=live; }
+  try{ const live=await api(url('/api/asaas/workspace/status')); if(c.workspace===ws) c.pay=live; }
   catch(e){ if(c.workspace===ws) c.pay={error:e.message}; }
-  if(c.workspace===ws&&c.mode!=='agency'&&(c.view==='payments'||c.view==='settings'&&c.tab==='abacatepay')) render();
+  if(c.workspace===ws&&c.mode!=='agency'&&(c.view==='payments'||c.view==='settings'&&c.tab==='asaas')) render();
 }
 // Google Analytics + Business Profile: status for Settings, report numbers for the dashboard widgets.
 async function refreshGoogle(){
@@ -379,7 +379,7 @@ function route(){ const [key,tab,project]=location.hash.slice(1).split('/');
   if(view==='launchpad'){ render(); if(allowedView('settings')) void refreshSubWa(); return; }
   if(view==='settings'&&nextTab==='whatsapp'){ render(); void refreshSubWa(); return; }
   stopSubWaPoll();
-  if(view==='payments'&&!nextTab||view==='settings'&&nextTab==='abacatepay'||view==='payments'&&nextTab==='document'&&!c.pay){ render(); void refreshPay(); return; }
+  if(view==='payments'&&!nextTab||view==='settings'&&nextTab==='asaas'||view==='payments'&&nextTab==='document'&&!c.pay){ render(); void refreshPay(); return; }
   if(view==='dashboard'&&c.google?.workspace!==c.workspace||view==='settings'&&nextTab==='google'){ render(); void refreshGoogle(); return; }
   if(view==='settings'&&nextTab==='email'){ if(c.emailDomain?.workspace!==c.workspace) c.emailDomain=null; render(); void refreshEmail(); return; }
   if(view==='settings'&&nextTab==='connectors'){ if(c.connectorStatus?.workspace!==c.workspace) c.connectorStatus=null; render(); void refreshConnectors(); return; }
@@ -1093,8 +1093,8 @@ document.addEventListener('click',async ev=>{
         break;
       }
       case 'account-pay': location.href=(await api(url('/api/billing/reactivate'),{})).url; break;
-      case 'abacate-refresh': c.pay=null; render(); await refreshPay(); break;
-      case 'abacate-hooks': c.pay=await api(url('/api/abacatepay/workspace/refresh-webhook'),{}); render(); flash('Avisos do AbacatePay atualizados.'); break;
+      case 'asaas-refresh': c.pay=null; render(); await refreshPay(); break;
+      case 'asaas-hooks': c.pay=await api(url('/api/asaas/workspace/refresh-webhook'),{}); render(); flash('Avisos do Asaas atualizados.'); break;
       case 'google-refresh': c.google=null; render(); await refreshGoogle(); break;
       case 'connectors-refresh': c.connectorStatus=null; render(); await refreshConnectors(); break;
       case 'connector-copy': await navigator.clipboard.writeText(d.connectorValue).then(()=>flash(tr('URL copiada.')),()=>flash(tr('Selecione a URL e copie.'),true)); break;
@@ -1125,18 +1125,18 @@ document.addEventListener('click',async ev=>{
         render(); flash('Google desconectado.');
         break;
       }
-      case 'abacate-copy': await navigator.clipboard.writeText(d.url); flash('Link de pagamento copiado.'); break;
-      case 'abacate-charge': {
-        const r=await api(url('/api/abacatepay/workspace/charge'),{invoiceId:d.id});
+      case 'asaas-copy': await navigator.clipboard.writeText(d.url); flash('Link de pagamento copiado.'); break;
+      case 'asaas-charge': {
+        const r=await api(url('/api/asaas/workspace/charge'),{invoiceId:d.id});
         c.s=r.state;c.m=r.metrics;render();
         await navigator.clipboard?.writeText(r.payment.url).catch(()=>{});
         flash('Link de pagamento gerado e copiado.');
         break;
       }
-      case 'abacate-disconnect': {
-        if(!await ask('Desconectar o AbacatePay deste workspace?', { text: 'Links já enviados continuam valendo, mas as baixas automáticas param.', ok: 'Desconectar' })) break;
-        c.pay=await api(url('/api/abacatepay/workspace/disconnect'),{});
-        render(); flash('AbacatePay desconectado.');
+      case 'asaas-disconnect': {
+        if(!await ask('Desconectar o Asaas deste workspace?', { text: 'Links já enviados continuam valendo, mas as baixas automáticas param.', ok: 'Desconectar' })) break;
+        c.pay=await api(url('/api/asaas/workspace/disconnect'),{});
+        render(); flash('Asaas desconectado.');
         break;
       }
       case 'wa-disconnect': {
@@ -1345,9 +1345,9 @@ document.addEventListener('submit',async ev=>{
       c.emailDomain={...await api(url('/api/email/workspace/save'),{localPart:data.localPart}),workspace:c.workspace};
       render(); flash('Remetente salvo.'); return;
     }
-    else if(name==='abacate-connect'){
-      c.pay=await api(url('/api/abacatepay/workspace/connect'),{apiKey:data.apiKey});
-      render(); flash(`AbacatePay conectado${c.pay.storeName?`: ${c.pay.storeName}`:''}.`); return;
+    else if(name==='asaas-connect'){
+      c.pay=await api(url('/api/asaas/workspace/connect'),{apiKey:data.apiKey});
+      render(); flash(`Asaas conectado${c.pay.storeName?`: ${c.pay.storeName}`:''}.`); return;
     }
     else if(name==='wa-test'){
       await api(url('/api/whatsapp/workspace/test'),{phone:data.phone,text:data.text});

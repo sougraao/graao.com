@@ -11,10 +11,10 @@
   },
   "functions": {
     "api/index.mjs": {
-      "includeFiles": "{ui/**,extensions/**}"
+      "includeFiles": "{ui/**,extensions/**,rede-social/index.html,rede-social/*.css,rede-social/acesso.js,rede-social/media/**,rede-social/assets/**}"
     },
     "server.mjs": {
-      "includeFiles": "{ui/**,extensions/**}"
+      "includeFiles": "{ui/**,extensions/**,rede-social/index.html,rede-social/*.css,rede-social/acesso.js,rede-social/media/**,rede-social/assets/**}"
     }
   },
   "rewrites": [

@@ -10,11 +10,12 @@ import { photoObject } from '../member-accounts.mjs';
 import { loyaltyView } from '../loyalty-model.mjs';
 import { pushSubscription } from '../web-push.mjs';
 import { NEXT_ROUTE } from './next-route.mjs';
+import { graaoSocialTheme } from '../rede-social/tema.mjs';
 
 export function createPortalRoutes(deps) {
   const {
-    store, auth, ready, root, error, portalApi, portalPage, abacate, change, clientPortal, community, accounts = null, wall = null, flushLater, grantOffer, payload, publicAccountPolicy, publicBase, clientBase = req => publicBase(req), requireActiveAccount, workspaceAccess,
-    allowVisit = () => true, redirectToR2 = null
+    store, auth, ready, root, error, portalApi, portalPage, asaas, change, clientPortal, community, accounts = null, wall = null, flushLater, grantOffer, payload, publicAccountPolicy, publicBase, clientBase = req => publicBase(req), requireActiveAccount, workspaceAccess,
+    allowVisit = () => true, redirectToR2 = null, isSocialPortal = () => false
   } = deps;
   // The portal session, with the member account linked the first time a member (never the team) opens it by a link
   // from their e-mail. `refresh` (the portal's first page): a linked member's copy follows the account, and goes away
@@ -37,6 +38,7 @@ export function createPortalRoutes(deps) {
     const portalMatch = p.match(portalApi);
     if (portalMatch) {
       const [, workspace, operation, courseId] = portalMatch;
+      const socialGroup = group => isSocialPortal(workspace, url) ? { ...group, theme: graaoSocialTheme } : group;
       if (operation === 'offer-grant') {
         if (method !== 'POST' || !courseId) throw error('Método indisponível.',405);
         const who = await workspaceAccess(req, res, workspace, { modules: ['memberships'] });
@@ -104,7 +106,7 @@ export function createPortalRoutes(deps) {
         await publicAccountPolicy(workspace, method === 'POST', 'memberships');
         const state = await store.load(workspace);
         const group = await community.preview(workspace, state, courseId, method === 'GET' ? () => clientPortal.directory(workspace) : null);
-        if (method === 'GET') return json({ community: group, emailReady: clientPortal.emailConfigured });
+        if (method === 'GET') return json({ community: socialGroup(group), emailReady: clientPortal.emailConfigured });
         if (method !== 'POST') throw error('Método indisponível.',405);
         if (!allowVisit(String(req.headers['x-forwarded-for'] || req.socket?.remoteAddress || '').split(',')[0].trim().slice(0, 64))) throw error('Muitas tentativas a partir desta conexão. Aguarde alguns minutos.',429);
         return json(await clientPortal.visit(workspace, state, await payload(req), group));
@@ -160,26 +162,26 @@ export function createPortalRoutes(deps) {
         await publicAccountPolicy(workspace, method === 'POST', 'memberships');
         const { doc, member, profiles } = await signedWithAccount(workspace, portalCookie(req,res,workspace,undefined,proto === 'https'));
         const state = await store.load(workspace);
-        const withProfiles = view => ({ ...view, profiles });
+        const withProfiles = view => ({ ...view, group: socialGroup(view.group), profiles });
         // Paid access to the community: an invoice for the chosen plan; access opens (or is extended) with the payment.
         if (input?.action === 'subscribe') {
           const { group, plan } = await community.reservePlan(workspace, state, member, courseId, String(input.planId || ''), input.answers);
           const agencyId = state.agencyId || AGENCY_ID;
-          if (!(await abacate.connected(agencyId, workspace))) throw error('A assinatura desta comunidade ainda não está disponível. Fale com a equipe.',409);
+          if (!(await asaas.connected(agencyId, workspace))) throw error('A assinatura desta comunidade ainda não está disponível. Fale com a equipe.',409);
           const invoiceId = (await change(workspace,{ type:'community-plan-invoice', id:group.id, data:{ planId:plan.id, email:member.email, name:member.name, contactId:member.contactId || '', memberId:member.id } })).id;
           const origin = publicBase(req), page = `${await clientBase(req, workspace, state)}/portal/${workspace}`;
-          const payment = await abacate.chargeInvoice(agencyId, workspace, invoiceId, origin, { returnUrl:`${page}?plano=voltou`, completionUrl:`${page}?plano=pago` });
+          const payment = await asaas.chargeInvoice(agencyId, workspace, invoiceId, origin, { returnUrl:`${page}?plano=voltou`, completionUrl:`${page}?plano=pago` });
           await community.markPlanPending(workspace, courseId, member.id, invoiceId, input.answers);
           return json({ community: withProfiles(await community.read(workspace, await store.load(workspace), doc, member, courseId, {})), payUrl: payment.url });
         }
-        // A paid event ticket: an invoice for the member, charged by AbacatePay; the seat comes with the payment.
+        // A paid event ticket: an invoice for the member, charged by Asaas; the seat comes with the payment.
         if (input?.action === 'ticket') {
           const event = await community.reserve(workspace, state, member, courseId, String(input.eventId || ''));
           const agencyId = state.agencyId || AGENCY_ID;
-          if (!(await abacate.connected(agencyId, workspace))) throw error('A venda de ingressos ainda não está disponível. Fale com a equipe.',409);
+          if (!(await asaas.connected(agencyId, workspace))) throw error('A venda de ingressos ainda não está disponível. Fale com a equipe.',409);
           const invoiceId = (await change(workspace,{ type:'community-event-ticket', id:event.id, data:{ email:member.email, name:member.name, contactId:member.contactId || '', memberId:member.id } })).id;
           const origin = publicBase(req), page = `${await clientBase(req, workspace, state)}/portal/${workspace}`;
-          const payment = await abacate.chargeInvoice(agencyId, workspace, invoiceId, origin, { returnUrl:`${page}?evento=voltou`, completionUrl:`${page}?evento=pago` });
+          const payment = await asaas.chargeInvoice(agencyId, workspace, invoiceId, origin, { returnUrl:`${page}?evento=voltou`, completionUrl:`${page}?evento=pago` });
           await community.markPending(workspace, courseId, event.id, member.id, invoiceId);
           return json({ community: withProfiles(await community.read(workspace, state, doc, member, courseId, {})), payUrl: payment.url });
         }
@@ -279,7 +281,12 @@ export function createPortalRoutes(deps) {
       await ready;
       await publicAccountPolicy(portal[1], false, 'memberships');
       res.setHeader('Content-Security-Policy', "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; media-src 'self' data: https:; frame-src https://www.youtube-nocookie.com https://player.vimeo.com https://www.loom.com; base-uri 'none'; frame-ancestors 'none'; object-src 'none'; form-action 'self'");
-      return send(200,'text/html; charset=utf-8',method==='HEAD' ? undefined : readFileSync(resolve(root,'ui','client-portal.html')));
+      if (method === 'HEAD') return send(200, 'text/html; charset=utf-8');
+      const html = readFileSync(resolve(root, 'ui', 'client-portal.html'), 'utf8');
+      const branded = isSocialPortal(portal[1], url)
+        ? html.replace('</head>', '<link rel="stylesheet" href="/rede-social/identidade.css"></head>').replace('class="cp-public"', 'class="cp-public cp-social-brand"')
+        : html;
+      return send(200, 'text/html; charset=utf-8', branded);
     }
     return NEXT_ROUTE;
   };

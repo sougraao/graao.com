@@ -93,7 +93,7 @@ export function blankAgency() {
     aiDefaults: { limit: 0, alertAt: 0.8, enabled: true },
     compliance: { retentionDays: 365, consent: 'By submitting, you agree to receive messages from this business.', cookieBanner: true, hipaa: false },
     saas: { enabled: false, enabledAt: '', rebilling: Object.fromEntries(rebillProducts.map(([key]) => [key, 1])), accounts: [],
-      unitCosts: Object.fromEntries(walletProducts.map(([key, , , cost]) => [key, cost])), rebill: {}, lowBalance: 20, autoSuspend: { enabled: true, maxRetry: 3, retryEvery: 1 } },
+      unitCosts: Object.fromEntries(walletProducts.map(([key, , , cost]) => [key, cost])), rebill: {}, lowBalance: 20, autoSuspend: { enabled: true, days: 3 } },
     workflowSettings: { builder: 'Standard', overrides: {} },
     subFeatures: Object.fromEntries(subFeatures.map(([key]) => [key, { on: {}, rebill: [] }])),
     emailServices: { domain: '', added: '', accounts: [] },
@@ -122,6 +122,9 @@ export function hydrateAgency(state, id) {
   if (state.mobileApp && state.mobileApp.theme === undefined) state.mobileApp = { ...state.mobileApp, theme: null };
   // Agencies from before this option keep their sub-accounts running until they turn it on.
   if (!state.saas?.autoSuspend) state.saas = { ...fresh.saas, ...state.saas, autoSuspend: { ...fresh.saas.autoSuspend, enabled: false } };
+  // Antes do Asaas eram tentativas com um intervalo entre elas: o prazo é o mesmo, dito em dias.
+  const { days, maxRetry, retryEvery } = state.saas.autoSuspend;
+  if (!days) state.saas.autoSuspend = { enabled: Boolean(state.saas.autoSuspend.enabled), days: Math.min(90, maxRetry * retryEvery || fresh.saas.autoSuspend.days) };
   // O Chat interno saiu de Conversas (03/12): quem tinha Conversas ganha também o Chat interno, uma vez só. Roda antes
   // dos padrões abaixo, que trariam a marca preenchida. Depois dela, o dono que desmarcar o chat de alguém é obedecido.
   if (!state.teamChatSplit) {
@@ -733,7 +736,7 @@ export function executeAgency(state, command, { accountIds = [], actor, sharedSn
     }
     case 'saas-suspension': {
       const whole = (value, min, max, message) => { const n = Number(value); return Number.isInteger(n) && n >= min && n <= max ? n : fail(message); };
-      state.saas.autoSuspend = { enabled: flag(d.enabled), maxRetry: whole(d.maxRetry, 1, 10, 'O número de tentativas vai de 1 a 10.'), retryEvery: whole(d.retryEvery, 1, 30, 'O intervalo entre tentativas vai de 1 a 30 dias.') };
+      state.saas.autoSuspend = { enabled: flag(d.enabled), days: whole(d.days, 1, 90, 'O prazo para pagar vai de 1 a 90 dias.') };
       log('Plan payment failure settings updated', state.saas.autoSuspend.enabled ? 'On' : 'Off');
       return 'suspension';
     }

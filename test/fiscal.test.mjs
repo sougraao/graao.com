@@ -5,14 +5,14 @@ import { invoiceView } from '../invoice-model.mjs';
 import { staticFiles } from '../server.mjs';
 import { fiscalForm, fiscalMissing, readFiscal } from '../ui/fiscal.js';
 import { sanitizeFiscal } from '../tax-id.mjs';
-import { KEY_AGENCY, KEY_SHOP, startBilling } from './helpers/abacate.mjs';
+import { KEY_AGENCY, KEY_SHOP, startBilling } from './helpers/asaas.mjs';
 import { demoFiscal, saveFiscal } from './helpers/fiscal.mjs';
 
 test('Conectar um gateway pela primeira vez pede o cadastro fiscal; depois conecta', async t => {
   const b = await startBilling(t);
   for (const [path, apiKey, save] of [
-    ['/api/abacatepay/workspace/connect?workspace=demo', KEY_SHOP, () => b.send('/api/action?workspace=demo', saveFiscal)],
-    ['/api/abacatepay/agency/connect', KEY_AGENCY, () => b.send('/api/agency/action', saveFiscal)]
+    ['/api/asaas/workspace/connect?workspace=demo', KEY_SHOP, () => b.send('/api/action?workspace=demo', saveFiscal)],
+    ['/api/asaas/agency/connect', KEY_AGENCY, () => b.send('/api/agency/action', saveFiscal)]
   ]) {
     const refused = await b.send(path, { apiKey });
     assert.deepEqual([refused.status, refused.body.code], [409, 'FISCAL_REQUIRED'], path);
@@ -27,8 +27,8 @@ test('Conta já conectada continua cobrando e pode trocar a chave sem o cadastro
   b.store.change('demo', s => { s.fiscal = null; });
   const contactId = (await b.save('contacts', { name: 'Ana', email: 'ana@x.com' })).body.id;
   const invoiceId = (await b.save('invoices', { title: 'Projeto', contactId, value: 150, due: '2026-12-01', status: 'Open' })).body.id;
-  assert.equal((await b.send('/api/abacatepay/workspace/charge?workspace=demo', { invoiceId })).status, 200);
-  assert.equal((await b.send('/api/abacatepay/workspace/connect?workspace=demo', { apiKey: KEY_SHOP })).status, 200);
+  assert.equal((await b.send('/api/asaas/workspace/charge?workspace=demo', { invoiceId })).status, 200);
+  assert.equal((await b.send('/api/asaas/workspace/connect?workspace=demo', { apiKey: KEY_SHOP })).status, 200);
 });
 
 test('A fatura pública mostra quem vende e nunca o documento de quem compra', () => {

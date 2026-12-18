@@ -6,7 +6,7 @@ import { checkAiBudget, recordAiUsage } from '../ai-model.mjs';
 import { addTopup, paidTopup, pricingFor, setPricing, walletAdjust, walletCharge, walletSummary } from '../wallet-model.mjs';
 import { emailResults } from '../email-campaign-model.mjs';
 import { makeServer } from '../server.mjs';
-import { signBody } from '../abacatepay.mjs';
+import { deliverTo, fakeAsaas, KEY_AGENCY } from './helpers/asaas.mjs';
 import { saveFiscal } from './helpers/fiscal.mjs';
 
 const agencyWith = () => {
@@ -91,24 +91,11 @@ test('Campaign e-mails delivered are charged to the wallet', () => {
   assert.equal(s.wallet.balance, -0.003);
 });
 
-const KEY = 'abc_dev_agencykey_0000aaaa';
-function fakeAbacate() {
-  const products = new Set();
-  let seq = 0;
-  const ok = data => new Response(JSON.stringify({ data, error: null, success: true }), { status: 200 });
-  return async (url, init = {}) => {
-    const u = new URL(url), body = init.body ? JSON.parse(init.body) : null;
-    if (u.pathname === '/v2/stores/get') return ok({ id: 'store_1', name: 'Agência Teste' });
-    if (u.pathname === '/v2/products/create') { products.add(body.externalId); return ok({ id: body.externalId }); }
-    if (u.pathname === '/v2/checkouts/create') { const id = `bill_${++seq}`; return ok({ id, url: `https://app.abacatepay.com/pay/${id}`, status: 'PENDING', devMode: true }); }
-    return new Response(JSON.stringify({ success: false, error: 'Not found' }), { status: 404 });
-  };
-}
-
 test('Agency sets prices, credits a wallet, the client recharges by Pix and AI stops without credit', async t => {
   const contentAI = { askAssistant: async () => ({ text: 'Resposta.', sources: [] }) };
+  const gateway = fakeAsaas();
   const { server, host } = makeServer({ allowLocalAccess: true, auth: null, dbPath: ':memory:', port: 0, socialScheduler: false, contentAI,
-    openAISecret: 'abacate-test-seal-secret-32-chars!!', abacatePayRequest: fakeAbacate() });
+    openAISecret: 'asaas-test-seal-secret-32-chars!!', asaasRequest: gateway.request });
   await new Promise(resolve => server.listen(0, host, resolve));
   t.after(() => new Promise(resolve => server.close(resolve)));
   const base = `http://${host}:${server.address().port}`;
@@ -133,15 +120,15 @@ test('Agency sets prices, credits a wallet, the client recharges by Pix and AI s
   assert.equal(blocked.status, 402);
   assert.match(blocked.body.error, /créditos/);
 
-  assert.equal((await send('/api/wallet/topup?workspace=demo', { amount: 50 })).status, 409, 'the agency must connect AbacatePay');
+  assert.equal((await send('/api/wallet/topup?workspace=demo', { amount: 50 })).status, 409, 'the agency must connect Asaas');
   await send('/api/agency/action', saveFiscal);
-  const connected = (await send('/api/abacatepay/agency/connect', { apiKey: KEY })).body;
+  const connected = (await send('/api/asaas/agency/connect', { apiKey: KEY_AGENCY })).body;
   assert.equal((await send('/api/wallet/topup?workspace=demo', { amount: 5 })).status, 400, 'minimum R$ 10');
   const topup = await send('/api/wallet/topup?workspace=demo', { amount: 50 });
   assert.equal(topup.status, 200, JSON.stringify(topup.body));
-  assert.match(topup.body.url, /^https:\/\/app\.abacatepay\.com\/pay\//);
-  const raw = JSON.stringify({ id: 'log_w1', event: 'checkout.completed', data: { checkout: { id: topup.body.checkoutId, frequency: 'ONE_TIME', metadata: { walletTopup: 'demo' } }, payerInformation: { method: 'PIX' } } });
-  const hook = () => fetch(`${connected.webhookUrl}?webhookSecret=${connected.webhookSecret}`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Webhook-Signature': signBody(raw) }, body: raw }).then(r => r.json());
+  assert.match(topup.body.url, /^https:\/\/asaas\.com\/checkoutSession\//);
+  const paidNow = { id: 'log_w1', event: 'checkout.completed', data: { checkout: { id: topup.body.checkoutId, frequency: 'ONE_TIME', metadata: { walletTopup: 'demo' } }, payerInformation: { method: 'PIX' } } };
+  const hook = async () => (await deliverTo(gateway, connected, paidNow)).body;
   assert.equal((await hook()).handled, true);
   const after = await state();
   assert.equal(after.wallet.topups[0].status, 'PAID');

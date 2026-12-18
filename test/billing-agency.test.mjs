@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { blank } from '../model.mjs';
-import { addTopup, closeUsage, paidTopup, reverseTopup, setPricing, walletAdjust, walletCharge, walletLimits } from '../wallet-model.mjs';
-import { startBilling } from './helpers/abacate.mjs';
+import { addTopup, closeUsage, disputeTopup, paidTopup, reverseTopup, setPricing, walletAdjust, walletCharge, walletLimits } from '../wallet-model.mjs';
+import { startBilling } from './helpers/asaas.mjs';
 
 const wallet = () => { const s = blank('Loja'); s.profile.timezone = 'America/Sao_Paulo'; setPricing(s, { pricing: { email: { unit: 0.001, markup: 3 }, phone: { unit: 0.12, markup: 1 } }, lowAt: 10 }); return s; };
 const facts = (s, kind) => s.ledgerOutbox.filter(fact => !kind || fact.kind === kind);
@@ -82,10 +82,11 @@ test('Recarga devolvida debita uma vez e pode ficar negativa', () => {
   addTopup(s, { checkoutId: 'bill_1', amount: 100 });
   paidTopup(s, { checkoutId: 'bill_1' });
   walletAdjust(s, { kind: 'debit', amount: 90 });
-  assert.equal(reverseTopup(s, { checkoutId: 'bill_1', kind: 'dispute_lost' }), true);
+  disputeTopup(s, { checkoutId: 'bill_1', opened: true });
+  assert.equal(reverseTopup(s, { checkoutId: 'bill_1' }), true, 'o estorno de uma recarga contestada é a contestação perdida');
   assert.equal(reverseTopup(s, { checkoutId: 'bill_1' }), false);
   assert.equal(s.wallet.balance, -90);
-  assert.deepEqual(facts(s).map(fact => [fact.kind, fact.amountCents]), [['wallet_topup', 10000], ['wallet_debit', -9000], ['dispute_lost', -10000]]);
+  assert.deepEqual(facts(s).map(fact => [fact.kind, fact.amountCents]), [['wallet_topup', 10000], ['wallet_debit', -9000], ['dispute_opened', 0], ['dispute_lost', -10000]]);
   assert.equal(paidTopup(s, { checkoutId: 'bill_1' }), false, 'um aviso atrasado não credita de novo');
 });
 
@@ -94,33 +95,25 @@ async function plan(t, options) {
   const planId = (await b.send('/api/agency/action', { type: 'save', key: 'plans', data: { name: 'Pro', price: 297, trialDays: 0 } })).body.result;
   await b.send('/api/agency/action', { type: 'account-meta', id: 'demo', data: { plan: planId, status: 'Active' } });
   const agency = async () => (await b.send('/api/agency')).body.agency;
-  const { body } = await b.send('/api/abacatepay/agency/subscribe', { workspace: 'demo' });
+  const { body } = await b.send('/api/asaas/agency/subscribe', { workspace: 'demo' });
   const { checkoutId } = body.agency.accounts.demo.billing;
   const event = (name, { payment = { id: 'card_1', amount: 29700, paidAmount: 29700, platformFee: 900 }, subscription = {}, checkout = {}, ...rest } = {}) =>
     ({ event: name, data: { subscription: { id: 'subs_1', status: 'ACTIVE', method: 'CARD', ...subscription }, checkout: { id: checkoutId, frequency: 'SUBSCRIPTION', ...checkout }, payment, ...rest } });
   return { ...b, conn, planId, checkoutId, event, agency, account: async () => (await agency()).accounts.demo };
 }
 
-test('Plano pago entra uma vez, mesmo com os dois avisos e com reenvio', async t => {
+test('Plano pago entra uma vez: confirmado no cartão, recebido um mês depois e reenviado', async t => {
   const c = await plan(t);
   await c.deliver(c.conn, c.event('subscription.completed'));
-  await c.deliver(c.conn, c.event('checkout.completed', { checkout: { paidAmount: 29700 } }));
+  await c.deliver(c.conn, c.event('checkout.completed'));
   await c.deliver(c.conn, c.event('subscription.completed'));
   assert.equal((await c.account()).billing.payments.length, 1);
   let rows = await c.rows('agency');
-  assert.deepEqual(rows.map(row => [row.key, row.kind, row.amount_cents, row.fee_cents, row.workspace_id]), [['agency:plan:abacatepay:card_1', 'plan_payment', 29700, 900, 'demo']]);
-  await c.deliver(c.conn, c.event('subscription.renewed', { payment: { id: 'card_2', amount: 29700 } }));
+  assert.deepEqual(rows.map(row => [row.key, row.kind, row.amount_cents, row.fee_cents, row.workspace_id]), [['agency:plan:asaas:card_1', 'plan_payment', 29700, 900, 'demo']]);
+  await c.deliver(c.conn, c.event('subscription.completed', { payment: { id: 'card_2', amount: 29700 } }));
   rows = await c.rows('agency');
   assert.equal(rows.length, 2);
   assert.deepEqual(await c.rows('account'), [], 'plano não é venda da subconta');
-});
-
-test('Plano sem id de pagamento atualiza a assinatura e não lança automaticamente', async t => {
-  const c = await plan(t);
-  const warn = console.warn; console.warn = () => {}; t.after(() => { console.warn = warn; });
-  await c.deliver(c.conn, c.event('subscription.completed', { payment: { amount: 29700 } }));
-  assert.equal((await c.account()).billing.status, 'Active');
-  assert.deepEqual(await c.rows('agency'), []);
 });
 
 test('Teste grátis e modo de teste do gateway não entram no livro', async t => {
@@ -136,7 +129,7 @@ test('Teste grátis e modo de teste do gateway não entram no livro', async t =>
 test('Reembolso de plano lança o negativo uma vez e não suspende', async t => {
   const c = await plan(t);
   await c.deliver(c.conn, c.event('subscription.completed'));
-  const refund = { event: 'checkout.refunded', data: { checkout: { id: c.checkoutId, frequency: 'SUBSCRIPTION', status: 'REFUNDED', amount: 29700 } } };
+  const refund = { event: 'checkout.refunded', data: { payment: { id: 'card_1', amount: 29700 } } };
   await c.deliver(c.conn, refund);
   await c.deliver(c.conn, refund);
   assert.equal(await c.sum('agency'), 0);
@@ -144,32 +137,27 @@ test('Reembolso de plano lança o negativo uma vez e não suspende', async t => 
   assert.equal((await c.account()).status, 'Active');
 });
 
-test('Reenvio de um reembolso antigo não devolve a renovação', async t => {
-  const c = await plan(t), pause = () => new Promise(resolve => setTimeout(resolve, 5));
-  const refund = updatedAt => c.deliver(c.conn, { event: 'checkout.refunded', data: { checkout: { id: c.checkoutId, frequency: 'SUBSCRIPTION', status: 'REFUNDED', amount: 29700, ...(updatedAt && { updatedAt }) } } });
+test('O estorno de uma mensalidade antiga não devolve a seguinte', async t => {
+  const c = await plan(t);
   await c.deliver(c.conn, c.event('subscription.completed'));
-  await pause();
-  const first = new Date().toISOString();
-  await refund(first);
-  await pause();
-  await c.deliver(c.conn, c.event('subscription.renewed', { payment: { id: 'card_2', amount: 29700 } }));
-  await refund(first);
-  assert.equal(await c.sum('agency'), 29700, 'a renovação continua no livro');
-  await refund();
-  assert.equal(await c.sum('agency'), 29700, 'sem a data, na dúvida não lança');
-  await pause();
-  await refund(new Date().toISOString());
-  assert.equal(await c.sum('agency'), 0, 'o reembolso da renovação entra');
-  assert.deepEqual((await c.rows('agency')).map(row => row.key).sort(), ['agency:plan:abacatepay:card_1', 'agency:plan:abacatepay:card_2', 'agency:refund:abacatepay:card_1', 'agency:refund:abacatepay:card_2']);
+  await c.deliver(c.conn, c.event('subscription.completed', { payment: { id: 'card_2', amount: 29700 } }));
+  const refund = id => c.deliver(c.conn, { event: 'checkout.refunded', data: { payment: { id, amount: 29700 } } });
+  await refund('card_1');
+  await refund('card_1');
+  assert.equal(await c.sum('agency'), 29700, 'a segunda mensalidade continua no livro');
+  await refund('card_2');
+  assert.equal(await c.sum('agency'), 0);
+  assert.deepEqual((await c.rows('agency')).map(row => row.key).sort(), ['agency:plan:asaas:card_1', 'agency:plan:asaas:card_2', 'agency:refund:asaas:card_1', 'agency:refund:asaas:card_2']);
 });
 
 test('Contestação de plano: aberta vale zero, ganha zero, perdida devolve uma vez', async t => {
   const c = await plan(t);
   await c.deliver(c.conn, c.event('subscription.completed'));
-  const dispute = status => c.deliver(c.conn, { event: 'checkout.disputed', data: { checkout: { id: c.checkoutId, frequency: 'SUBSCRIPTION', status, amount: 29700 } } });
+  const dispute = status => c.deliver(c.conn, { event: 'checkout.disputed', data: { payment: { id: 'card_1', amount: 29700 }, checkout: { status } } });
+  const refund = () => c.deliver(c.conn, { event: 'checkout.refunded', data: { payment: { id: 'card_1', amount: 29700 } } });
   await dispute('UNDER_DISPUTE'); await dispute('PAID');
   assert.equal(await c.sum('agency'), 29700);
-  await dispute('REFUNDED'); await dispute('REFUNDED');
+  await dispute('UNDER_DISPUTE'); await refund(); await refund();
   assert.equal(await c.sum('agency'), 0);
   assert.deepEqual((await c.rows('agency')).map(row => row.kind).sort(), ['dispute_lost', 'dispute_opened', 'dispute_won', 'plan_payment']);
 });
@@ -185,7 +173,7 @@ test('Recarga pelo gateway: credita, devolve e contesta na conta da agência', a
   assert.equal(c.store.load('demo').wallet.balance, 100);
   await c.deliver(c.conn, event('checkout.disputed', { status: 'UNDER_DISPUTE' }));
   assert.equal(await c.sum('agency'), 10000);
-  await c.deliver(c.conn, event('checkout.disputed', { status: 'REFUNDED' }));
+  await c.deliver(c.conn, event('checkout.refunded', { status: 'REFUNDED' }));
   await c.deliver(c.conn, event('checkout.refunded', { status: 'REFUNDED' }));
   assert.equal(c.store.load('demo').wallet.balance, 0);
   assert.equal(await c.sum('agency'), 0);

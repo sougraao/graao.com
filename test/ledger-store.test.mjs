@@ -7,7 +7,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { createSqliteStore, createSupabaseStore } from '../storage.mjs';
 
 const row = (key, amount_cents, extra = {}) => ({ key, layer: 'account', agency_id: 'agency', workspace_id: 'demo', kind: 'sale', amount_cents, fee_cents: null, usage_micros: null,
-  method: 'Pix', provider: 'abacatepay', provider_ref: 'bill_1', source: { type: 'invoice', id: 'i1' }, seller: { name: 'Loja', taxId: '' }, payer: { name: 'Ana', taxId: '' }, detail: {},
+  method: 'Pix', provider: 'asaas', provider_ref: 'bill_1', source: { type: 'invoice', id: 'i1' }, seller: { name: 'Loja', taxId: '' }, payer: { name: 'Ana', taxId: '' }, detail: {},
   occurred_at: '2026-05-01T10:00:00.000Z', ...extra });
 const year = { from: '2026-01-01T00:00:00.000Z', to: '2027-01-01T00:00:00.000Z' };
 const mine = { layer: 'account', agencyId: 'agency', ...year };

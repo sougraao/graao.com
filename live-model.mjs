@@ -638,7 +638,7 @@ export function liveCommand(s, command, { add, run, now }) {
   fail('Comando de live desconhecido.');
 }
 
-/** Called from AbacatePay invoice settlement when a SuperChat invoice is paid. */
+/** Called from Asaas invoice settlement when a SuperChat invoice is paid. */
 export function settleLiveSuperchat(s, invoice, at = new Date().toISOString(), emit = null) {
   const info = invoice?.liveSuperchat;
   if (!info?.liveId || !info?.superchatId) return null;

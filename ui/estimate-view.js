@@ -1,5 +1,5 @@
 // Public estimate page (/orcamento/<workspace>#token): the client sees the quote, picks optional items and
-// approves (typing their name) or declines; once invoiced, pays through AbacatePay. The token stays in the
+// approves (typing their name) or declines; once invoiced, pays through Asaas. The token stays in the
 // fragment, out of logs, referrers and the payment gateway.
 import { getLanguage, langToggle, setLanguage, translateDom } from './i18n.js';
 
@@ -59,7 +59,7 @@ function renderPay(v) {
       button.disabled = true; status.textContent = '';
       try { location.href = (await api('pay')).url; } catch (error) { status.textContent = error.message; button.disabled = false; }
     });
-    kids.push(el('p', { className: 'dim', textContent: say('Pix ou cartão, pelo AbacatePay.', 'Pix o tarjeta, por AbacatePay.') }), button);
+    kids.push(el('p', { className: 'dim', textContent: say('Pix ou cartão, pelo Asaas.', 'Pix o tarjeta, por Asaas.') }), button);
   } else if (v.payable) kids.push(el('p', { className: 'dim', textContent: say(`${v.sender || 'Quem enviou'} vai combinar a cobrança com você.`, `${v.sender || 'Quien envió'} acordará el cobro contigo.`) }));
   kids.push(status);
   box.replaceChildren(...kids);
@@ -121,7 +121,7 @@ $('lang').addEventListener('click', async event => {
   const paid = new URLSearchParams(location.search).get('pagamento');
   if (!token && paid) {
     $('title').textContent = paid === 'ok' ? say('Pagamento recebido', 'Pago recibido') : say('Pagamento não concluído', 'Pago no completado');
-    notice(paid === 'ok' ? say('Obrigado! Assim que o AbacatePay confirmar, a fatura é marcada como paga. Você pode fechar esta página.', '¡Gracias! Cuando AbacatePay lo confirme, la factura se marcará como pagada. Puedes cerrar esta página.')
+    notice(paid === 'ok' ? say('Obrigado! Assim que o Asaas confirmar, a fatura é marcada como paga. Você pode fechar esta página.', '¡Gracias! Cuando Asaas lo confirme, la factura se marcará como pagada. Puedes cerrar esta página.')
       : say('O pagamento não foi concluído. Abra de novo o link do orçamento que você recebeu por e-mail.', 'El pago no se completó. Abre de nuevo el enlace del presupuesto que recibiste por correo.'), paid === 'ok' ? 'ok' : 'warn');
     return;
   }

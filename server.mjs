@@ -45,7 +45,7 @@ import { createVerifyRoutes } from './routes/verify.mjs';
 import { createInviteRoutes } from './routes/invite.mjs';
 import { createBrandAIRoutes, createContentAIRoutes, createConversationAIRoutes } from './routes/content-ai.mjs';
 import { createSeoRoutes } from './routes/seo.mjs';
-import { createAbacatePayRoutes, createAbacatePayWorkspaceRoutes, createWalletRoutes } from './routes/payments.mjs';
+import { createAsaasRoutes, createAsaasWorkspaceRoutes, createWalletRoutes } from './routes/payments.mjs';
 import { createDriveRoutes, createPublicMediaRoutes, createVideoRoutes } from './routes/media.mjs';
 import { createTrackingRoutes } from './routes/tracking.mjs';
 import { createWorkflowRunsRoutes } from './routes/workflow-runs.mjs';
@@ -60,6 +60,7 @@ import { createWorkspaceRoutes } from './routes/workspace.mjs';
 import { createConnectorHookRoutes, createConnectorRoutes } from './routes/connectors.mjs';
 import { createPhoneRoutes } from './routes/phone.mjs';
 import { createAuthRoutes } from './routes/auth.mjs';
+import { createSocialAccessRoutes, isGraaoSocialPortal } from './routes/social-access.mjs';
 import { createPushRoutes } from './routes/push.mjs';
 import { createProductionRoutes } from './routes/production.mjs';
 import { createMentionRoutes } from './routes/mentions.mjs';
@@ -177,7 +178,7 @@ import { createWahaHandler } from './waha.mjs';
 import { createMessageMedia } from './message-media.mjs';
 import { createWhatsAppHandler } from './whatsapp.mjs';
 import { createWhatsAppGuard } from './whatsapp-guard.mjs';
-import { createAbacatePayHandler } from './abacatepay.mjs';
+import { createAsaasHandler } from './asaas.mjs';
 import { makeClientPortal } from './client-portal.mjs';
 import { makeCommunity } from './community.mjs';
 import { fillWelcome } from './community-config.mjs';
@@ -332,7 +333,7 @@ const defaultDbPath = process.env.GO_DB_PATH ? resolve(process.env.GO_DB_PATH) :
 export function makeServer({
   pushEnv=process.env, pushRequest=fetch, connectorRequest=fetch, dbPath=defaultDbPath, port=defaultPort, store=createSqliteStore(dbPath), socialScheduler=localScheduler(store.kind), cronConcurrency=4, cronBudgetMs=45_000,
   auth=authFromEnv(), agencyOwnerId=process.env.GO_AGENCY_OWNER_ID, agentModel=openAIModel, generateAgentReply=replyAsAgent, contentAI=null, contentStudio=null, workflowAI=null, mediaAI=null, brandFetch=fetch, ghlFetch=fetch, ghlResolve=null, metaFetch=fetch, inboundFetch=fetch, brandResolve=null, designAgentConfig=designAgent,
-  emailResolver=undefined, openAISecret=process.env.GO_STORAGE_KEY, openAIRequest=fetch, embedTexts=null, fetchMedia=fetchPage, wahaRequest=fetch, whatsappRequest=fetch, abacatePayRequest=fetch,
+  emailResolver=undefined, openAISecret=process.env.GO_STORAGE_KEY, openAIRequest=fetch, embedTexts=null, fetchMedia=fetchPage, wahaRequest=fetch, whatsappRequest=fetch, asaasRequest=fetch,
   wuzapiBaseUrl=process.env.WUZAPI_BASE_URL || '', wuzapiAdminToken=process.env.WUZAPI_ADMIN_TOKEN || '',
   phoneVerify={ number: process.env.GRAAO_VERIFY_WHATSAPP || '', instance: process.env.GRAAO_VERIFY_INSTANCE || '', secret: process.env.GRAAO_VERIFY_SECRET || '' },
   portalOptions={}, prospectAudit=collectProspectAudit, reportMail=reportMailer(), documentMail=documentMailer(), emailDomainApi=emailDomains(), campaignMail=campaignMailer(),
@@ -373,7 +374,7 @@ export function makeServer({
   const openAI = createOpenAI({ store, model: agentModel, secret: openAISecret, request: openAIRequest });
   const handleAsk = createAskHandler({ store, openAI, openAIRequest });
   const waha = createWahaHandler({ store, secret: openAISecret, request: wahaRequest });
-  const abacate = createAbacatePayHandler({ store, secret: openAISecret, request: abacatePayRequest });
+  const asaas = createAsaasHandler({ store, secret: openAISecret, request: asaasRequest });
   const whatsapp = createWhatsAppHandler({
     store, secret: openAISecret, request: whatsappRequest,
     wuzapiBaseUrl, wuzapiAdminToken,
@@ -705,7 +706,7 @@ export function makeServer({
     if (verifyOn) requirePlan(agency.billing, feature, { usage });
   }
   // Fora da gravação da agência, o plano e a contagem vêm de uma leitura nova: o cache de 30 s pode ser de antes de outra
-  // instância criar uma subconta ou gravar o plano que o AbacatePay acabou de confirmar.
+  // instância criar uma subconta ou gravar o plano que o Asaas acabou de confirmar.
   async function requirePlanNow(agencyId, feature) {
     if (verifyOn) requirePlanFor(await loadFresh(agencyId), feature);
   }
@@ -773,8 +774,8 @@ export function makeServer({
       initial.profile.first = first || 'Responsável';
       initial.profile.last = last.join(' ');
       initial.company.name = 'Minha agência';
-      // Na Vercel, sem o AbacatePay do graao não há como cobrar o plano: o cadastro novo espera.
-      const cannotCharge = Boolean(platformEnv.VERCEL) && !(await abacate.connected(AGENCY_ID, abacate.AGENCY_SCOPE));
+      // Na Vercel, sem o Asaas do graao não há como cobrar o plano: o cadastro novo espera.
+      const cannotCharge = Boolean(platformEnv.VERCEL) && !(await asaas.connected(AGENCY_ID, asaas.AGENCY_SCOPE));
       if (!openSignup || cannotCharge) throw Object.assign(error('O cadastro de agências novas está temporariamente fechado. Tente de novo mais tarde.', 503), { code: 'SIGNUP_CLOSED' });
       await store.insert(agencyId,initial);
       agency = await loadAgency(agencyId);
@@ -807,10 +808,9 @@ export function makeServer({
   }
   // A gateway is only connected for the first time when the books can say who sells; who already charges keeps going.
   async function requireFiscal(fiscal, agencyId, scope) {
-    if (fiscal || await abacate.connected(agencyId, scope)) return;
-    throw Object.assign(error('Complete o cadastro fiscal em Configurações antes de conectar o AbacatePay.', 409), { code: 'FISCAL_REQUIRED' });
+    if (fiscal || await asaas.connected(agencyId, scope)) return;
+    throw Object.assign(error('Complete o cadastro fiscal em Configurações antes de conectar o Asaas.', 409), { code: 'FISCAL_REQUIRED' });
   }
-  const retryPolicyOf = agency => ({ maxRetry: agency.saas.autoSuspend.maxRetry, retryEvery: agency.saas.autoSuspend.retryEvery });
   const pausedError = (lifecycle, showReason = false) => Object.assign(
     error(lifecycle.status === 'Closed' ? 'Esta subconta foi encerrada.' : 'Esta subconta está pausada.', 403),
     { code: 'ACCOUNT_SUSPENDED', account: showReason ? lifecycle : { status: lifecycle.status } }
@@ -891,8 +891,8 @@ export function makeServer({
     ]);
     const agency = await handlesReady(who.agencyId, context.agency, workspaces);
     const states = await agencyWorkspaceViews(agency, who, workspaces);
-    const gateway = await abacate.status(who.agencyId, abacate.AGENCY_SCOPE, publicBase(req));
-    return { agency: { ...publicAgency(agency, who), abacatepay: { connected: gateway.connected, storeName: gateway.storeName || '', devMode: Boolean(gateway.devMode) } }, overview: agencyOverview(agency, states), marketplace: publicMarketplaceList(marketplaceDoc, who.agencyId), workspaces, personalWorkspace, access: who,
+    const gateway = await asaas.status(who.agencyId, asaas.AGENCY_SCOPE, publicBase(req));
+    return { agency: { ...publicAgency(agency, who), asaas: { connected: gateway.connected, storeName: gateway.storeName || '', devMode: Boolean(gateway.devMode) } }, overview: agencyOverview(agency, states), marketplace: publicMarketplaceList(marketplaceDoc, who.agencyId), workspaces, personalWorkspace, access: who,
       trash: who.settings ? trashList(agency) : [],
       features:{prospectingMaps:placesConfigured,prospectingMapsEmbed:mapsEmbedKey,planLimits:verifyOn}, billing: publicBilling(agency.billing, new Date()), gate: agencyGate(agency, Boolean(who.userId)), ...extra };
   }
@@ -2792,8 +2792,8 @@ if (window.opener) { window.opener.postMessage(m, ${JSON.stringify(base)}); wind
   };
   // Rotas por domínio (P2.1): cada módulo recebe o que vive neste fechamento e devolve NEXT_ROUTE quando a rota não é dele.
   const platformMonitor = createPlatformMonitor({ store, env: platformEnv, request: platformRequest, mailer: documentMail, pushEnv, pushRequest });
-  // O plano da agência no graao: a tela, os avisos do AbacatePay da raiz e a varredura de hora em hora.
-  const agencyPlan = createAgencyPlanRoutes({ AGENCY_ID, abacate, accessContext, verifiedUser, changeAgency, loadFresh, payload, publicBase, documentMail, mailSent, recordAudit, error, store,
+  // O plano da agência no graao: a tela, os avisos do Asaas da raiz e a varredura de hora em hora.
+  const agencyPlan = createAgencyPlanRoutes({ AGENCY_ID, asaas, accessContext, verifiedUser, changeAgency, loadFresh, payload, publicBase, documentMail, mailSent, recordAudit, error, store,
     platformOwner: platformOwner({ verifiedUser, agencyOwnerId, auth, localAccess, error }) });
   const platformRoute = createPlatformRoutes({ monitor: platformMonitor, verifiedUser, agencyOwnerId, auth, localAccess, error, payload });
   const socialRoute = createSocialRoutes({ platformMonitor, agencyBillingSweep: agencyPlan.sweep, store, auth, localAccess, redirectToR2, ready, root, error, spaceId, privateSpace, stamp, socialFilePath, socialInvitePath, socialApprovePath, accountIsActive, approvalView, brandVoiceOf, callbackPath, change, content, fileBytes, inviteAttach, meteredAI, openAI, payload, publicAccountPolicy, publicBase, clientBase, routeMetaAccounts, runAllSocial, runSocial, socialActor, socialPopup, socialRow, socialSecrets, startSocialOAuth, validateApproval, validateInvite, whatsapp, workspaceAccess });
@@ -2807,17 +2807,21 @@ if (window.opener) { window.opener.postMessage(m, ${JSON.stringify(base)}); wind
   const gbpRoute = createGbpRoutes({ store, error, spaceId, change, flushLater, gbpAccess, gbpStatus, payload, recordAudit, workspaceAccess });
   const agentRoute = createAgentRoutes({ store, localAccess, error, spaceId, privateSpace, agentModel, designAgentConfig, generateAgentReply, listWorkspaces, openAI, payload, recordAudit, workspaceAccess, indexLater, questionEmbed });
   const studioRoute = createStudioRoutes({ store, error, change, openAI, payload, siteDoc, studioGuard, studioRequest, syncMeta });
-  const billingRoute = createBillingRoutes({ abacate, accessContext, verifiedUser, canOpen, changeAgency, recordAudit, error, pausedError, publicBase, retryPolicyOf, spaceId,
+  const billingRoute = createBillingRoutes({ asaas, accessContext, verifiedUser, canOpen, changeAgency, recordAudit, error, pausedError, publicBase, spaceId,
     store, access, requireCapability, workspaceAccess, listWorkspaces });
   const storePageRoute = createStorePageRoutes({ store, ready, error, publicAccountPolicy, publicPreview, storePath, withPixels });
-  const storeApiRoute = createStoreApiRoutes({ store, ready, error, abacate, allowSign, allowTracking, allowPurchase, allowQuote, change, flushLater, payload, publicAccountPolicy, publicBase, clientBase, storeApi });
+  const storeApiRoute = createStoreApiRoutes({ store, ready, error, asaas, allowSign, allowTracking, allowPurchase, allowQuote, change, flushLater, payload, publicAccountPolicy, publicBase, clientBase, storeApi });
   const pranchetaRoute = createPranchetaRoutes({ store, error, access, change, changeAgency, loadAgency, payload, requireActiveAccount, workspaceAccess });
-  const portalRoute = createPortalRoutes({ store, auth, ready, root, error, portalApi, portalPage, abacate, change, clientPortal, community, accounts, wall, flushLater, grantOffer, payload, publicAccountPolicy, publicBase, clientBase, redirectToR2, requireActiveAccount, workspaceAccess, allowVisit });
-  const documentRoute = createDocumentRoutes({ store, ready, root, error, workspaceSegment, abacate, allowSign, change, flushLater, payload, publicAccountPolicy, publicBase, clientBase });
+  const portalRoute = createPortalRoutes({
+    store, auth, ready, root, error, portalApi, portalPage, asaas, change, clientPortal, community, accounts, wall,
+    flushLater, grantOffer, payload, publicAccountPolicy, publicBase, clientBase, redirectToR2, requireActiveAccount, workspaceAccess, allowVisit,
+    isSocialPortal: (workspace, url) => isGraaoSocialPortal(workspace, url, platformEnv),
+  });
+  const documentRoute = createDocumentRoutes({ store, ready, root, error, workspaceSegment, asaas, allowSign, change, flushLater, payload, publicAccountPolicy, publicBase, clientBase });
   const affiliateRoute = createAffiliateRoutes({ store, ready, error, workspaceSegment, allowSign, change, flushLater, payload, publicAccountPolicy, publicBase, clientBase, referralsOf });
   const offerPageRoute = createOfferPageRoutes({ store, ready, error, workspaceSegment, clientPortal, publicAccountPolicy, withPixels });
-  const offerApiRoute = createOfferApiRoutes({ store, ready, error, workspaceSegment, abacate, change, grantOffer, payload, publicAccountPolicy, publicBase, clientBase });
-  const paymentLinkRoute = createPaymentLinkRoutes({ store, ready, error, workspaceSegment, abacate, allowPurchase, change, payload, publicAccountPolicy, publicBase, clientBase, clientPortal, withPixels });
+  const offerApiRoute = createOfferApiRoutes({ store, ready, error, workspaceSegment, asaas, change, grantOffer, payload, publicAccountPolicy, publicBase, clientBase });
+  const paymentLinkRoute = createPaymentLinkRoutes({ store, ready, error, workspaceSegment, asaas, allowPurchase, change, payload, publicAccountPolicy, publicBase, clientBase, clientPortal, withPixels });
   const bookingRoute = createBookingRoutes({ store, ready, error, workspaceSegment, allowSign, change, flushLater, formBody, leave, publicAccountPolicy, withPixels });
   const preferenceRoute = createPreferenceRoutes({ store, ready, error, workspaceSegment, change, flushLater, formBody, publicAccountPolicy });
   const agencyAppRoute = createAgencyAppRoutes({ store, auth, ready, error, loadAgency });
@@ -2837,6 +2841,19 @@ if (window.opener) { window.opener.postMessage(m, ${JSON.stringify(base)}); wind
   const platformOrigin = String(process.env.PLATFORM_PUBLIC_ORIGIN || process.env.PORTAL_PUBLIC_ORIGIN || process.env.SOCIAL_PUBLIC_URL || '').replace(/\/+$/, '');
   // O repasse do login para os domínios das agências só liga com GO_AUTH_RELAY=1 e só para domínios que a hospedagem serve.
   const authRoute = createAuthRoutes({ auth, ready, error, payload, accessContext, store, platformOrigin, hosting, relay: platformEnv.GO_AUTH_RELAY === '1' });
+  const socialAccess = createSocialAccessRoutes({
+    root,
+    env: platformEnv,
+    async openPortal({ workspace, community: communityId }, user, previous) {
+      await ready;
+      await publicAccountPolicy(workspace, true, 'memberships');
+      const state = await store.load(workspace);
+      const group = state.communities.find(row => row.id === communityId && row.active !== false);
+      if (!group || group.visibility !== 'public' || (group.access && group.access !== 'free')) return null;
+      return clientPortal.verifiedSocialSession(workspace, user, previous);
+    },
+    closePortal: clientPortal.signOut,
+  });
   const pushRoute = createPushRoutes({ error, spaceId, privateSpace, change, payload, pushEnv, access, loadAgency, workspaceAccess });
   const productionRoute = createProductionRoutes({ error, spaceId, privateSpace, access, payload, loadAgency, changeAgency, workspaceAccess, listWorkspaces, store, ensureFlows, productionFlush, recordAudit, inBackground, uid });
   const mentionRoute = createMentionRoutes({ error, spaceId, access, workspaceAccess, loadAgency, listWorkspaces, handlesReady, store });
@@ -2846,22 +2863,22 @@ if (window.opener) { window.opener.postMessage(m, ${JSON.stringify(base)}); wind
   const siteRoute = createSiteRoutes({ store, ready, error, workspaceSegment, trackingPath, allowTracking, change, changeSite, flushLater, formFields, publicAccountPolicy, publicBase, clientBase, siteDoc, studioGuard, trackingLog, withPixels, publicGtm });
   const webinarRoute = createWebinarRoutes({ store, ready, error, workspaceSegment, change, payload, publicAccountPolicy, publicBase, clientBase, publicPreview });
   const qrRoute = createQrRoutes({ store, ready, workspaceSegment, change, publicAccountPolicy, publicBase, clientBase });
-  const liveRoute = createLiveRoutes({ store, ready, error, workspaceSegment, abacate, allowPurchase, change, payload, publicAccountPolicy, publicBase, clientBase, publicPreview, liveBus, spaceId, privateSpace, workspaceAccess, liveVoice });
+  const liveRoute = createLiveRoutes({ store, ready, error, workspaceSegment, asaas, allowPurchase, change, payload, publicAccountPolicy, publicBase, clientBase, publicPreview, liveBus, spaceId, privateSpace, workspaceAccess, liveVoice });
   const reputationRoute = createReputationRoutes({ store, ready, error, workspaceSegment, allowSign, change, clientPortal, flushLater, moveVideoToR2, payload, publicAccountPolicy, publicBase, clientBase, sendVideo });
   const inviteRoute = createInviteRoutes({ store, accessContext, verifiedUser, changeAgency, error });
   const verifyRoute = createVerifyRoutes({ store, accessContext, verifiedUser, changeAgency, loadFresh, whatsapp, phoneVerify, payload, error, publicBase });
   // A sessão do dono de uma agência, para ler a chave da OpenAI dele (o Pergunte ao <subconta> usa a chave do dono).
   const ownerKeySession = agencyId => agencyId === AGENCY_ID ? (agencyOwnerId ? { id: agencyOwnerId } : null)
     : String(agencyId).startsWith('agency-') ? { id: String(agencyId).slice('agency-'.length) } : null;
-  const askRoute = createAskRoutes({ accessContext, verifiedUser, handleAsk, listWorkspaces, ensureAccounts, agencyWorkspaceViews, publicAgency, abacate,
+  const askRoute = createAskRoutes({ accessContext, verifiedUser, handleAsk, listWorkspaces, ensureAccounts, agencyWorkspaceViews, publicAgency, asaas,
     handlesReady, requireWorkspaceAccess, ensureFlows, runCommand, store, error, spaceId, privateSpace, ownerKeySession });
   const brandAIRoute = createBrandAIRoutes({ store, error, spaceId, privateSpace, workspaceAccess, payload, brandFetch, brandResolve, localAccess, contentAI, openAI, meteredAI, content });
   const conversationAIRoute = createConversationAIRoutes({ store, error, spaceId, privateSpace, workspaceAccess, payload, change, flushLater, localAccess, contentAI, openAI, meteredAI, content });
   const seoRoute = createSeoRoutes({ store, error, spaceId, privateSpace, workspaceAccess, payload, change, flushLater, stamp, prospectAudit, socialRow, searchCache, localAccess, contentAI, openAI, meteredAI, content });
   const contentAIRoute = createContentAIRoutes({ error, spaceId, privateSpace, workspaceAccess, payload, brandVoiceOf, localAccess, contentAI, openAI, meteredAI, content });
-  const abacatePayRoute = createAbacatePayRoutes({ store, ready, error, abacate, access, payload, publicBase, listWorkspaces, loadAgency, changeAgency, agencyPayload, recordAudit, requireFiscal, retryPolicyOf, stamp, documentMail, mailSent, flushLater, onPlatformEvent: agencyPlan.onPlatformEvent, requirePlanNow, grantOffer, grantEventTicket, grantLiveSuperchat, community });
-  const abacatePayWorkspaceRoute = createAbacatePayWorkspaceRoutes({ store, error, abacate, spaceId, workspaceAccess, payload, publicBase, requireFiscal });
-  const walletRoute = createWalletRoutes({ store, error, abacate, spaceId, workspaceAccess, payload, publicBase, flushLater });
+  const asaasRoute = createAsaasRoutes({ store, ready, error, asaas, access, payload, publicBase, listWorkspaces, loadAgency, changeAgency, agencyPayload, recordAudit, requireFiscal, stamp, documentMail, mailSent, flushLater, onPlatformEvent: agencyPlan.onPlatformEvent, requirePlanNow, grantOffer, grantEventTicket, grantLiveSuperchat, community });
+  const asaasWorkspaceRoute = createAsaasWorkspaceRoutes({ store, error, asaas, spaceId, workspaceAccess, payload, publicBase, requireFiscal });
+  const walletRoute = createWalletRoutes({ store, error, asaas, spaceId, workspaceAccess, payload, publicBase, flushLater });
   const publicMediaRoute = createPublicMediaRoutes({ store, error, ready, workspaceSegment, publicAccountPolicy, sendVideo });
   const driveRoute = createDriveRoutes({ store, error, spaceId, privateSpace, payload, workspaceAccess, r2, fetchMedia, change });
   const trackingRoute = createTrackingRoutes({ store, error, spaceId, privateSpace, payload, workspaceAccess, trackingLog, socialRow, change });
@@ -2924,6 +2941,8 @@ if (window.opener) { window.opener.postMessage(m, ${JSON.stringify(base)}); wind
       if (!['GET','HEAD','POST'].includes(method) && !(ghlImportPublic && method === 'OPTIONS')) throw error('Method not allowed.',405);
       // Tracking events come from the business's own site, so they are the one cross-site POST accepted.
       if (method==='POST' && !trackingPath.test(p) && !ghlImportPublic && (req.headers['sec-fetch-site']==='cross-site' || (req.headers.origin && req.headers.origin!==url.origin))) throw error('This workspace only accepts local requests.',403);
+      const socialAccessHandled = await socialAccess({ req, res, p, method, url, send, json, goTo });
+      if (socialAccessHandled !== NEXT_ROUTE) return socialAccessHandled;
       // Versão para o rodapé das páginas (ui/rodape.js): pública, sem banco, guardada por alguns minutos.
       if (p === '/api/versao' && (method === 'GET' || method === 'HEAD')) {
         res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=300');
@@ -2969,8 +2988,8 @@ if (window.opener) { window.opener.postMessage(m, ${JSON.stringify(base)}); wind
       if (ghlImportRouteHandled !== NEXT_ROUTE) return ghlImportRouteHandled;
       const agencyRouteHandled = await agencyRoute({ req, res, p, method, url, id, json });
       if (agencyRouteHandled !== NEXT_ROUTE) return agencyRouteHandled;
-      const abacatePayRouteHandled = await abacatePayRoute({ req, res, p, method, url, json });
-      if (abacatePayRouteHandled !== NEXT_ROUTE) return abacatePayRouteHandled;
+      const asaasRouteHandled = await asaasRoute({ req, res, p, method, url, json });
+      if (asaasRouteHandled !== NEXT_ROUTE) return asaasRouteHandled;
       const agencyPlanHandled = await agencyPlan.route({ req, res, p, method, url, json });
       if (agencyPlanHandled !== NEXT_ROUTE) return agencyPlanHandled;
       const billingRouteHandled = await billingRoute({ req, res, p, method, url, id, json, send });
@@ -2981,8 +3000,8 @@ if (window.opener) { window.opener.postMessage(m, ${JSON.stringify(base)}); wind
       if (googleRouteHandled !== NEXT_ROUTE) return googleRouteHandled;
       const emailRouteHandled = await emailRoute({ req, res, p, method, id, json });
       if (emailRouteHandled !== NEXT_ROUTE) return emailRouteHandled;
-      const abacatePayWorkspaceRouteHandled = await abacatePayWorkspaceRoute({ req, res, p, method, id, json });
-      if (abacatePayWorkspaceRouteHandled !== NEXT_ROUTE) return abacatePayWorkspaceRouteHandled;
+      const asaasWorkspaceRouteHandled = await asaasWorkspaceRoute({ req, res, p, method, id, json });
+      if (asaasWorkspaceRouteHandled !== NEXT_ROUTE) return asaasWorkspaceRouteHandled;
       const inviteRouteHandled = await inviteRoute({ req, res, p, method, json });
       if (inviteRouteHandled !== NEXT_ROUTE) return inviteRouteHandled;
       const verifyRouteHandled = await verifyRoute({ req, res, p, method, json });

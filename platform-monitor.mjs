@@ -13,11 +13,11 @@ const PAGE_URL = '/app#agency/plataforma';
 
 /**
  * Serviços sem leitura automática: aparecem na página só como atalho para o painel de cada um.
- * AbacatePay: cada agência usa a própria chave, não há uma conta da plataforma para ler.
+ * Asaas: cada agência usa a própria chave, não há uma conta da plataforma para ler.
  * Google: login e Places não têm API de uso com a chave que o app guarda.
  */
 export const UNMONITORED = [
-  { name: 'AbacatePay', url: 'https://www.abacatepay.com/app' },
+  { name: 'Asaas', url: 'https://www.asaas.com/app' },
   { name: 'Google', url: 'https://console.cloud.google.com/billing' }
 ];
 

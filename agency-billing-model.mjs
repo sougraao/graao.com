@@ -2,8 +2,9 @@
 // Puro: o servidor decide quando gravar; aqui só as regras.
 export const TRIAL_DAYS = 15;
 import { planCounted, planFeatureText, planLimits, planName, planNeeds } from './ui/agency-data.js';
-import { paymentOf } from './gateway-events.mjs';
 const DAY = 86400000;
+// Quanto tempo o graao espera o plano atrasado antes de cancelar a assinatura: o Asaas, sozinho, nunca desiste.
+export const PAST_DUE_DAYS = 24;
 const STATUSES = ['Unverified', 'PlanRequired', 'Trial', 'Active', 'PastDue', 'Courtesy', 'Blocked', 'Exempt'];
 
 /** Preenche os campos da cobrança sem mexer em plano, carteira e recarga. */
@@ -156,6 +157,10 @@ export function apiPerMinute(billing) {
   return (planLimits[plan] || planLimits.Starter).apiPerMinute;
 }
 
+/** A fatura do Asaas que falta pagar, para quem quer pagar com outro cartão; '' quando o plano está em dia. */
+export const payUrlOf = billing => billing?.status === 'PastDue' || (billing?.status === 'Blocked' && billing.blockedReason === 'payment_failed' && billing.subscription?.status !== 'Cancelled')
+  ? billing.subscription?.payUrl || '' : '';
+
 /**
  * O que a tela da agência pode ver da própria cobrança (sem hash do código, sem celular inteiro).
  * @param {object} billing
@@ -171,14 +176,14 @@ export function publicBilling(billing, now, { usage } = {}) {
     phone: phone ? `•••• ${phone.slice(-4)}` : '',
     subscription: sub ? { status: sub.status || '', planId: sub.planId || '', nextChargeAt: sub.nextChargeAt || '', cancelAt: sub.cancelAt || '' } : null,
     effectivePlan: effectivePlan(billing), cancelAt: billing?.cancelAt || '', nextChargeAt: sub?.nextChargeAt || '',
-    blockedReason: billing?.blockedReason || '', everPaid: Boolean(billing?.everPaid),
+    blockedReason: billing?.blockedReason || '', everPaid: Boolean(billing?.everPaid), payUrl: payUrlOf(billing),
     courtesy: billing?.courtesy ? { plan: billing.courtesy.plan || '', reason: billing.courtesy.reason || '' } : null
   };
   if (usage) view.fit = Object.fromEntries(Object.keys(planLimits).map(name => [name, planFit(name, usage)]));
   return view;
 }
 
-// ---- Avisos do AbacatePay -------------------------------------------------------------------
+// ---- Avisos do Asaas -------------------------------------------------------------------
 const whole = value => Number.isInteger(value) ? value : null;
 const METHODS = { CARD: 'Card', PIX: 'Pix' };
 const iso = (value, fallback = '') => Number.isFinite(Date.parse(value || '')) ? new Date(value).toISOString() : fallback;
@@ -202,11 +207,11 @@ export function recordPayment(billing, payment, now) {
   return true;
 }
 
-/** O pagamento de um aviso `completed` ou `renewed` com valor; null nos outros (teste, falha, cancelamento). */
+/** O pagamento de um aviso `completed` com valor; null nos outros (teste, falha, cancelamento). */
 export function planPaymentOf(event, data) {
   const name = String(event || '').replace(/^subscription\./, '');
   const cents = whole(data?.payment?.paidAmount) ?? whole(data?.payment?.amount) ?? 0;
-  if (!['completed', 'renewed'].includes(name) || !(cents > 0)) return null;
+  if (name !== 'completed' || !(cents > 0)) return null;
   return { id: String(data?.payment?.id || ''), cents, feeCents: whole(data?.checkout?.platformFee) ?? whole(data?.payment?.platformFee),
     method: METHODS[data?.subscription?.method] || '', receiptUrl: String(data?.payment?.receiptUrl || '') };
 }
@@ -222,7 +227,7 @@ function startCardTrial(billing, sub, endsAt, now) {
 }
 
 /**
- * Aplica um aviso do AbacatePay à cobrança da agência (muda `billing` no lugar).
+ * Aplica um aviso do Asaas à cobrança da agência (muda `billing` no lugar).
  * A ordem de chegada não é garantida: o que já terminou não volta, e o teste não desfaz o pago.
  */
 export function platformEvent(billing, event, data, now, { test = false } = {}) {
@@ -233,7 +238,7 @@ export function platformEvent(billing, event, data, now, { test = false } = {}) 
   if (billing.status === 'Exempt') return { effect: 'ignored' };
   if (!same(sub)) {
     const old = (billing.previous || []).find(same);
-    const starts = ['trial_started', 'completed', 'renewed'].includes(name);
+    const starts = ['trial_started', 'completed'].includes(name);
     const alive = sub && !['Cancelled', 'Pending'].includes(sub.status) && ['Trial', 'Active', 'PastDue'].includes(billing.status);
     if (old && starts && !alive && old.status !== 'Cancelled' && (!sub || sub.status === 'Pending') && billing.status !== 'Courtesy' && data?.subscription?.status !== 'CANCELLED') {
       // O link antigo foi pago primeiro, com a assinatura nova ainda pendente: o antigo passa a ser o atual.
@@ -245,9 +250,15 @@ export function platformEvent(billing, event, data, now, { test = false } = {}) 
     } else return { effect: 'ignored' };
   }
   const gateway = data?.subscription || {};
+  const paymentId = String(data?.payment?.id || '');
+  if (name !== 'cancelled') {
+    // O cartão avisa duas vezes: na confirmação e, um mês depois, quando o dinheiro cai. O segundo aviso não diz nada novo.
+    if (paymentId && (billing.payments || []).some(item => item.id === paymentId)) return { effect: '' };
+    // Cartão recusado ainda na página do Asaas: não há assinatura, e a agência pode tentar de novo pelo mesmo link.
+    if (name === 'payment_failed' && sub.status === 'Pending') return { effect: '' };
+  }
   if (gateway.id) sub.subscriptionId = gateway.id;
   billing.history = [...(billing.history || []), { at: now.toISOString(), event: `subscription.${name}`, detail: String(gateway.cancelledDueTo || '').slice(0, 200) }].slice(-100);
-  if (name === 'plan_changed') return { effect: '' };
   if (name === 'cancelled') return cancelled(billing, sub, gateway, now);
   const payment = planPaymentOf(name, data);
   if (payment && test) payment.test = true;
@@ -276,6 +287,7 @@ export function platformEvent(billing, event, data, now, { test = false } = {}) 
     billing.blockedAt = '';
     billing.blockedReason = '';
     sub.status = 'Active';
+    delete sub.payUrl;
     if (gateway.nextChargeAt) sub.nextChargeAt = iso(gateway.nextChargeAt, sub.nextChargeAt || '');
     return fresh ? { effect: 'active', payment } : { effect: 'active' };
   }
@@ -287,9 +299,10 @@ export function platformEvent(billing, event, data, now, { test = false } = {}) 
     return { effect: 'trial' };
   }
   if (name === 'payment_failed') {
+    if (data?.payment?.invoiceUrl) sub.payUrl = String(data.payment.invoiceUrl);
     if (billing.status === 'Blocked') return { effect: 'ignored' };
     if (!billing.everPaid) {
-      // A primeira cobrança recusada fecha a agência, mas o AbacatePay segue tentando: a assinatura continua viva.
+      // A primeira cobrança recusada fecha a agência, mas a fatura segue aberta no Asaas: a assinatura continua viva.
       const keep = sub.status;
       const out = block(billing, 'payment_failed', now);
       sub.status = keep;
@@ -322,18 +335,17 @@ function cancelled(billing, sub, gateway, now) {
   return { effect: 'scheduled_end' };
 }
 
-/** Reembolso ou disputa do pagamento do plano; marca `refunded` uma vez só (mesma regra do planReversal). */
+/** Reembolso ou disputa de um pagamento do plano; marca `refunded` uma vez só (mesma regra do planReversal). */
 export function platformRefund(billing, charge, event) {
   const none = { kind: '', paymentId: '', cents: 0 };
-  const mine = [billing.subscription, ...(billing.previous || [])].some(item => item && charge.checkoutId && item.checkoutId === charge.checkoutId);
-  const payments = (billing.payments || []).filter(item => item.id && (charge.devMode || !item.test));
-  if (!mine || !payments.length) return none;
-  const payment = paymentOf(payments, charge.updatedAt, { at: item => item.at, returned: item => Boolean(item.refunded) });
+  const payment = (billing.payments || []).find(item => item.id && item.id === charge.paymentId && (charge.devMode || !item.test));
   if (!payment) return none;
-  const lost = Boolean(charge.lost) || (/\.disputed$/.test(event) && charge.status === 'REFUNDED'), back = lost || /\.refunded$/.test(event);
-  const kind = lost ? 'dispute_lost' : back ? 'refund' : charge.status === 'UNDER_DISPUTE' ? 'dispute_opened' : charge.status === 'PAID' ? 'dispute_won' : '';
-  if (!kind || (back && payment.refunded)) return none;
+  const back = event === 'checkout.refunded', opened = charge.status === 'UNDER_DISPUTE';
+  if (back && payment.refunded) return none;
+  // O Asaas também avisa a disputa perdida como estorno.
+  const kind = back ? payment.disputed ? 'dispute_lost' : 'refund' : opened ? 'dispute_opened' : 'dispute_won';
   if (back) payment.refunded = true;
+  else payment.disputed = opened;
   return { kind, paymentId: payment.id, cents: payment.cents ?? Math.round(payment.amount * 100) };
 }
 
@@ -351,8 +363,9 @@ export function blockAgency(billing, reason, now) {
 }
 
 /**
- * Aplica o que o AbacatePay diz da assinatura atual quando o aviso não chegou (volta do cartão, varredura, botão Reler).
- * `read`: { status: 'PENDING'|'TRIAL'|'ACTIVE'|'CANCELLED', subscriptionId, nextChargeAt, trialEndsAt }.
+ * Aplica o que o Asaas diz da assinatura atual quando o aviso não chegou (volta do cartão, varredura, botão Reler).
+ * `read`: { status: 'PENDING'|'TRIAL'|'ACTIVE'|'UNPAID'|'CANCELLED', subscriptionId, nextChargeAt, trialEndsAt }.
+ * ACTIVE quer dizer que há pagamento confirmado; UNPAID não muda nada aqui, porque quem decide é o aviso de atraso.
  * Não lança pagamento: o dinheiro entra no livro só pelo aviso, que traz o id do pagamento.
  */
 export function applyGatewayRead(billing, read, now) {
@@ -367,8 +380,7 @@ export function applyGatewayRead(billing, read, now) {
     return { effect: 'trial' };
   }
   if (status === 'ACTIVE') {
-    // Assinatura com teste: ACTIVE pode ser o teste vencido nas tentativas de cobrança. Quem decide é o aviso de pagamento.
-    if (sub.status === 'Cancelled' || (sub.trial && !billing.everPaid) || billing.status === 'Active') return { effect: '' };
+    if (sub.status === 'Cancelled' || billing.status === 'Active') return { effect: '' };
     own();
     Object.assign(billing, { status: 'Active', everPaid: true, failures: [], blockedAt: '', blockedReason: '' });
     sub.status = 'Active';
@@ -397,8 +409,11 @@ const NO_SWEEP = ['Courtesy', 'Exempt', 'Blocked', 'PlanRequired', 'Unverified']
 
 /** O que a varredura horária deve fazer com a agência; não altera a cobrança. */
 export function sweepDue(billing, now) {
-  if (NO_SWEEP.includes(billing.status)) return { action: '' };
   const t = now.getTime();
+  const late = billing.status === 'PastDue' ? billing.failures?.[0]?.at
+    : billing.status === 'Blocked' && billing.blockedReason === 'payment_failed' && billing.subscription?.subscriptionId && billing.subscription.status !== 'Cancelled' ? billing.blockedAt : '';
+  if (t - Date.parse(late || '') >= PAST_DUE_DAYS * DAY) return { action: 'give_up' };
+  if (NO_SWEEP.includes(billing.status)) return { action: '' };
   const cancelAt = Date.parse(billing.cancelAt);
   if (Number.isFinite(cancelAt) && cancelAt <= t) return { action: 'cancel_now' };
   if (billing.status !== 'Trial') return { action: '' };

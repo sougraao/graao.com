@@ -1,39 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { makeServer } from '../server.mjs';
-import { signBody } from '../abacatepay.mjs';
+import { deliverTo, fakeAsaas, KEY_SHOP } from './helpers/asaas.mjs';
 import { saveFiscal } from './helpers/fiscal.mjs';
 
-const KEY_SHOP = 'abc_dev_shopkey_0000bbbb';
-
-function fakeAbacate() {
-  const products = new Map();
-  let seq = 0;
-  const ok = data => new Response(JSON.stringify({ data, error: null, success: true }), { status: 200, headers: { 'Content-Type': 'application/json' } });
-  const bad = (status, error) => new Response(JSON.stringify({ data: null, error, success: false }), { status });
-  async function request(url, init = {}) {
-    const u = new URL(url);
-    const body = init.body ? JSON.parse(init.body) : null;
-    const auth = init.headers?.Authorization || '';
-    if (auth !== `Bearer ${KEY_SHOP}`) return bad(401, 'Invalid or inactive API key');
-    if (u.pathname === '/v2/stores/get') return ok({ id: 'store_1', name: 'Canal Studio', balance: 0 });
-    if (u.pathname === '/v2/products/create') {
-      if (products.has(body.externalId)) return bad(400, 'Product already exists');
-      products.set(body.externalId, body);
-      return ok({ id: `prod_${++seq}`, ...body, status: 'ACTIVE' });
-    }
-    if (u.pathname === '/v2/checkouts/create') {
-      if (!products.has(body.items[0].id)) return bad(400, 'Product not found');
-      const id = `bill_${++seq}`;
-      return ok({ id, url: `https://app.abacatepay.com/pay/${id}`, status: 'PENDING', devMode: true, amount: products.get(body.items[0].id).price, externalId: body.externalId });
-    }
-    return bad(404, 'Not found');
-  }
-  return { request, products };
-}
 
 async function start(t) {
-  const gateway = fakeAbacate();
+  const gateway = fakeAsaas();
   const { server, host } = makeServer({
     allowLocalAccess: true,
     auth: null,
@@ -41,7 +14,7 @@ async function start(t) {
     port: 0,
     socialScheduler: false,
     openAISecret: 'live-studio-test-secret-32-chars!!',
-    abacatePayRequest: gateway.request
+    asaasRequest: gateway.request
   });
   await new Promise((resolve, reject) => { server.on('error', reject); server.listen(0, host, resolve); });
   t.after(() => {
@@ -58,15 +31,7 @@ async function start(t) {
     try { json = JSON.parse(text); } catch { /* HTML or SSE */ }
     return { status: r.status, body: json, text, headers: r.headers };
   };
-  const hook = async (webhookUrl, secret, event) => {
-    const raw = JSON.stringify(event);
-    const r = await fetch(`${webhookUrl}?webhookSecret=${secret}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Webhook-Signature': signBody(raw) },
-      body: raw
-    });
-    return { status: r.status, body: await r.json().catch(() => null) };
-  };
+  const hook = (webhookUrl, webhookSecret, event) => deliverTo(gateway, { webhookUrl, webhookSecret }, event);
   const action = payload => send('/api/action?workspace=demo', payload);
   const state = async () => (await send('/api/state?workspace=demo')).body.state;
   return { base, send, hook, action, state, gateway };
@@ -144,12 +109,12 @@ test('Sub-account creates YouTube Live, on-screen dynamic QR code, and OBS overl
   assert.equal((await send(`/api/live/overlay-state/demo/${liveId}?secret=${nextSecret}`)).status, 200);
 });
 
-test('SuperChat queue controls, AbacatePay PIX settlement, CRM tagging, and SSE real-time push work end to end', async t => {
+test('SuperChat queue controls, Asaas PIX settlement, CRM tagging, and SSE real-time push work end to end', async t => {
   const { base, send, hook, action, state } = await start(t);
 
-  // Setup AbacatePay on the sub-account.
+  // Setup Asaas on the sub-account.
   await action(saveFiscal);
-  const connected = await send('/api/abacatepay/workspace/connect?workspace=demo', { apiKey: KEY_SHOP });
+  const connected = await send('/api/asaas/workspace/connect?workspace=demo', { apiKey: KEY_SHOP });
   assert.equal(connected.status, 200);
   assert.equal(connected.body.connected, true);
 
@@ -157,7 +122,7 @@ test('SuperChat queue controls, AbacatePay PIX settlement, CRM tagging, and SSE 
   const created = await action({
     type: 'save',
     key: 'liveSessions',
-    data: { title: 'Live AbacatePay PIX', youtubeUrl: 'dQw4w9WgXcQ', status: 'live', active: true, minAmount: 5 }
+    data: { title: 'Live Asaas PIX', youtubeUrl: 'dQw4w9WgXcQ', status: 'live', active: true, minAmount: 5 }
   });
   const liveId = created.body.id;
   let s = await state();
@@ -227,7 +192,7 @@ test('SuperChat queue controls, AbacatePay PIX settlement, CRM tagging, and SSE 
     message: 'Excelente explicação!'
   });
   assert.equal(pixCheckout.status, 201);
-  assert.match(pixCheckout.body.payUrl, /^https:\/\/app\.abacatepay\.com\/pay\/bill_/);
+  assert.match(pixCheckout.body.payUrl, /^https:\/\/asaas\.com\/checkoutSession\//);
 
   // Pending PIX SuperChat is NOT in overlay alerts before payment confirms.
   s = await state();
@@ -240,14 +205,14 @@ test('SuperChat queue controls, AbacatePay PIX settlement, CRM tagging, and SSE 
   const beforePay = await send(`/api/live/overlay-state/demo/${liveId}?secret=${secret}`);
   assert.equal(beforePay.body.alerts.some(a => a.id === scPending.id), false);
 
-  // Signed AbacatePay webhook settles invoice + flips SuperChat to paid + updates overlay!
+  // Signed Asaas webhook settles invoice + flips SuperChat to paid + updates overlay!
   const paidWebhook = {
     id: 'log_live_1',
     event: 'checkout.completed',
     apiVersion: 2,
     devMode: true,
     data: {
-      checkout: { id: inv.payment.checkoutId, frequency: 'ONE_TIME', status: 'PAID', paidAmount: 5000, receiptUrl: 'https://app.abacatepay.com/receipt/live1' },
+      checkout: { id: inv.payment.checkoutId, frequency: 'ONE_TIME', status: 'PAID', paidAmount: 5000, receiptUrl: 'https://app.asaas.com/receipt/live1' },
       payerInformation: { method: 'PIX' }
     }
   };

@@ -11,7 +11,7 @@ import { Steps, Aside, CardGrid, LinkCard } from '@astrojs/starlight/components'
 import Print from '../../../components/Print.astro';
 import Requisitos from '../../../components/Requisitos.astro';
 
-Toda agência do graao tem um plano: **Starter**, **Growth** ou **Agency Pro**. Depois de confirmar o celular, você escolhe o plano e cadastra o cartão no AbacatePay. Os primeiros 15 dias são grátis e a primeira cobrança só sai no 15º dia. Se cancelar antes, você não paga nada.
+Toda agência do graao tem um plano: **Starter**, **Growth** ou **Agency Pro**. Depois de confirmar o celular, você escolhe o plano e cadastra o cartão no Asaas. Os primeiros 15 dias são grátis e a primeira cobrança só sai no 15º dia. Se cancelar antes, você não paga nada.
 
 <Requisitos permissao="Dono da agência ou quem tem acesso às configurações da agência" integracoes={['Cartão de crédito']} />
 
@@ -44,11 +44,11 @@ Contam as subcontas ativas: as pausadas e as que estão na lixeira ficam de fora
 
    <Print src="docs/agencia/plano-do-graao/02-cadastrar-cartao.97530316.webp" alt="Frase com a data e o valor da primeira cobrança e o botão Cadastrar cartão em destaque." />
 
-3. A página do AbacatePay abre na mesma aba. Cadastre o cartão e conclua. O graao não vê o número do cartão.
+3. A página do Asaas abre na mesma aba. Cadastre o cartão e conclua. O graao não vê o número do cartão.
 
-4. De volta ao graao, a tela mostra **Confirmando seu cartão…** e abre o painel da agência sozinha assim que o AbacatePay confirma. Os 15 dias de teste começam nesse momento.
+4. De volta ao graao, a tela mostra **Confirmando seu cartão…** e abre o painel da agência sozinha assim que o Asaas confirma. Os 15 dias de teste começam nesse momento.
 
-   <Print src="docs/agencia/plano-do-graao/03-confirmando.818fc859.webp" alt="Tela Confirmando seu cartão, que espera a confirmação do AbacatePay." />
+   <Print src="docs/agencia/plano-do-graao/03-confirmando.818fc859.webp" alt="Tela Confirmando seu cartão, que espera a confirmação do Asaas." />
 
 </Steps>
 
@@ -93,7 +93,7 @@ O graao confere o plano sempre que você cria ou liga alguma coisa. Nada que já
 
   <Print src="docs/agencia/plano-do-graao/11-despublicar-app.182c8713.webp" alt="Página Aplicativo desktop de uma agência no Starter com o app ainda publicado e o botão Despublicar em destaque no quadro Status." />
 
-- **Modo SaaS:** os planos das subcontas, a assinatura pelo AbacatePay e a suspensão de quem não paga estão só no Agency Pro. No Configurador SaaS, o botão **Ativar o modo SaaS** dá lugar ao selo **Agency Pro**.
+- **Modo SaaS:** os planos das subcontas, a assinatura pelo Asaas e a suspensão de quem não paga estão só no Agency Pro. No Configurador SaaS, o botão **Ativar o modo SaaS** dá lugar ao selo **Agency Pro**.
 
   <Print src="docs/agencia/plano-do-graao/10-modo-saas-no-agency-pro.9d5d5445.webp" alt="Configurador SaaS de uma agência no Starter: no lugar de Ativar o modo SaaS aparecem o selo Agency Pro e o botão Mudar de plano." />
 
@@ -103,7 +103,7 @@ Acima de 50 subcontas não há plano no site: o selo diz **Sob medida** e o bot�
 
 ## Agência bloqueada
 
-A agência fica bloqueada quando o teste acaba sem cartão, quando todas as tentativas de cobrança são recusadas ou depois de um cancelamento. Quem é dono vê a tela **Sua agência está bloqueada**, com o motivo. Escolha o plano e clique em **Pagar R$ X agora**: aqui não há teste, e o pagamento pode ser por cartão ou Pix. Assim que o AbacatePay confirma, a agência volta a funcionar. Nenhum dado é apagado durante o bloqueio.
+A agência fica bloqueada quando o teste acaba sem cartão, quando uma mensalidade fica 24 dias sem pagamento ou depois de um cancelamento. Quem é dono vê a tela **Sua agência está bloqueada**, com o motivo. Escolha o plano e clique em **Pagar R$ X agora**: aqui não há teste, e a primeira mensalidade é cobrada no cartão na hora. Assim que o Asaas confirma, a agência volta a funcionar. Nenhum dado é apagado durante o bloqueio.
 
 <Print src="docs/agencia/plano-do-graao/07-agencia-bloqueada.837638e3.webp" alt="Tela Sua agência está bloqueada com o motivo, os três planos e o botão Pagar R$ 297 agora." />
 
@@ -116,7 +116,7 @@ Durante todo o teste, o topo do painel da agência mostra, ao lado do sino, quan
 <Print src="docs/agencia/plano-do-graao/12-contador-de-teste.7dbaad65.webp" alt="Topo do painel da agência com o contador Teste · 8 dias em destaque, entre a busca e o sino." />
 
 - **Seu teste acaba em N dias**: aparece nos 3 últimos dias de teste, com a data e o valor da primeira cobrança. Você também recebe um e-mail.
-- **Pagamento do plano recusado**: o AbacatePay tenta cobrar de novo a cada 3 dias. Se todas as tentativas falharem, a agência é bloqueada. Você recebe um e-mail a cada recusa.
+- **Pagamento do plano em aberto**: quando o cartão é recusado, a mensalidade fica em aberto e o botão **Pagar agora** abre a fatura do Asaas, que aceita outro cartão ou Pix. Você recebe um e-mail com a fatura e a data limite. Se a fatura continuar em aberto por 24 dias, a assinatura é cancelada e a agência é bloqueada.
 - **Assinatura cancelada**: mostra até quando o graao funciona e o botão **Manter assinatura**.
 
 ## Perguntas frequentes
@@ -128,7 +128,7 @@ No 15º dia depois do cadastro do cartão, e depois todo mês no mesmo dia. No c
 No começo, não: o teste grátis precisa de cartão. O Pix aparece na tela de pagamento da agência bloqueada.
 
 **Me arrependi depois da primeira cobrança. Posso pedir o dinheiro de volta?**
-[Fale com o suporte](/suporte/como-pedir-ajuda/). Quem contrata pela internet tem 7 dias para desistir, e o graao devolve o valor pelo AbacatePay.
+[Fale com o suporte](/suporte/como-pedir-ajuda/). Quem contrata pela internet tem 7 dias para desistir, e o graao devolve o valor pelo Asaas.
 
 **Minha agência foi criada antes dos planos. O que muda?**
 Você termina o teste que já tinha, com os recursos do Agency Pro. Em **Configurações → Plano e cobrança**, escolha o plano e cadastre o cartão. Os dias de teste que faltam continuam grátis. Se o teste acabar sem cartão, a agência fica bloqueada até o pagamento.

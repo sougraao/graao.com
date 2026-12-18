@@ -2,20 +2,24 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { accountLifecycle, blankAgency, executeAgency, hydrateAgency, restoreFromBilling, suspendForBilling } from '../agency-model.mjs';
 import { requireAgencyCommand } from '../authorization.mjs';
-import { planBilling } from './helpers/abacate.mjs';
+import { dayIn, planBilling } from './helpers/asaas.mjs';
 
-const ENDED = ['max_payment_retries_exceeded', 'dispute_opened', 'pix_automatic_authorization_refused'];
+// Sem pagamento nos dias que a agência deu, a varredura desiste da assinatura no Asaas e pausa a subconta.
+const endUnpaid = async c => { await c.deliver(c.event('subscription.payment_failed', { retryNumber: 1 })); await c.sweepLate(3); };
+const removed = c => c.gateway.calls.filter(call => call.method === 'DELETE' && call.path.startsWith('/subscriptions/')).map(call => call.path.split('/').pop());
 
-test('Agência nova liga a suspensão; agência existente continua desligada; limites das tentativas', () => {
-  assert.deepEqual(blankAgency().saas.autoSuspend, { enabled: true, maxRetry: 3, retryEvery: 1 });
+test('Agência nova liga a suspensão; agência existente continua desligada; o prazo vai de 1 a 90 dias', () => {
+  assert.deepEqual(blankAgency().saas.autoSuspend, { enabled: true, days: 3 });
   const old = blankAgency(); delete old.saas.autoSuspend;
-  assert.deepEqual(hydrateAgency(old).saas.autoSuspend, { enabled: false, maxRetry: 3, retryEvery: 1 });
+  assert.deepEqual(hydrateAgency(old).saas.autoSuspend, { enabled: false, days: 3 });
+  const tries = blankAgency(); tries.saas.autoSuspend = { enabled: true, maxRetry: 4, retryEvery: 2 };
+  assert.deepEqual(hydrateAgency(tries).saas.autoSuspend, { enabled: true, days: 8 }, 'as tentativas de antes viram o mesmo prazo em dias');
   const agency = blankAgency();
   const set = data => executeAgency(agency, { type: 'saas-suspension', data }, { actor: 'Dono' });
-  set({ enabled: 'on', maxRetry: 10, retryEvery: 30 });
-  assert.deepEqual(agency.saas.autoSuspend, { enabled: true, maxRetry: 10, retryEvery: 30 });
-  for (const bad of [{ maxRetry: 0, retryEvery: 1 }, { maxRetry: 11, retryEvery: 1 }, { maxRetry: 3, retryEvery: 0 }, { maxRetry: 3, retryEvery: 31 }, { maxRetry: 'x', retryEvery: 1 }, { maxRetry: 1.5, retryEvery: 1 }]) assert.throws(() => set({ enabled: true, ...bad }), /tentativas|intervalo/i);
-  set({ enabled: '', maxRetry: 3, retryEvery: 1 });
+  set({ enabled: 'on', days: 90 });
+  assert.deepEqual(agency.saas.autoSuspend, { enabled: true, days: 90 });
+  for (const days of [0, 91, 'x', 1.5]) assert.throws(() => set({ enabled: true, days }), /prazo/i);
+  set({ enabled: '', days: 3 });
   assert.equal(agency.saas.autoSuspend.enabled, false);
   assert.throws(() => requireAgencyCommand({ settings: false }, { type: 'saas-suspension' }, agency), error => error.status === 403);
 });
@@ -39,10 +43,11 @@ test('A cobrança só pausa conta ativa e só desfaz a própria pausa', () => {
   assert.equal(suspendForBilling(agency, 'desconhecida'), false);
 });
 
-test('A assinatura leva as tentativas configuradas e, em atraso, não gera outra', async t => {
+test('A assinatura é um link do Asaas, mensal e no cartão; em atraso, não gera outra', async t => {
   const c = await planBilling(t);
-  const body = c.gateway.calls.find(call => call.path === '/v2/subscriptions/create').body;
-  assert.deepEqual(body.retryPolicy, { maxRetry: 3, retryEvery: 1 });
+  const body = c.gateway.calls.find(call => call.path === '/checkouts').body;
+  assert.deepEqual([body.billingTypes, body.chargeTypes, body.subscription, body.minutesToExpire], [['CREDIT_CARD'], ['RECURRENT'], { cycle: 'MONTHLY', nextDueDate: dayIn(7) }, 1440]);
+  assert.deepEqual([body.items[0].value, body.externalReference], [297, 'graao?workspace=demo&planId=' + c.planId]);
   await c.paid();
   await c.deliver(c.event('subscription.payment_failed', { retryNumber: 1 }));
   assert.equal((await c.account()).billing.status, 'PastDue');
@@ -60,28 +65,39 @@ test('Recusa deixa em atraso, avisa uma vez por tentativa e a renovação limpa'
   const toRui = c.mails.filter(mail => mail.to === 'rui@agencia.com');
   assert.deepEqual(toRui.map(mail => mail.idempotency), ['plan-failed-subs_1-1-rui@agencia.com', 'plan-failed-subs_1-2-rui@agencia.com']);
   assert.match(toRui[0].text, /Pro/);
+  assert.match(toRui[0].text, /https:\/\/www\.asaas\.com\/i\//, 'a fatura em aberto, para pagar com outro cartão');
+  assert.match(toRui[0].text, /3 dias/);
   assert.equal((await c.send('/api/state?workspace=demo')).body.billingNotice, 'past_due');
-  await c.deliver(c.event('subscription.renewed', { payment: { id: 'card_2', amount: 29700 } }));
+  await c.paid('card_2');
   account = await c.account();
   assert.deepEqual([account.billing.status, account.billing.failures], ['Active', []]);
   assert.equal((await c.send('/api/state?workspace=demo')).body.billingNotice, undefined);
 });
 
-for (const reason of ENDED) {
-  test(`Fim por ${reason}: suspende com a opção ligada e não com ela desligada`, async t => {
-    const on = await planBilling(t);
-    await on.paid();
-    await on.deliver(on.event('subscription.cancelled', { subscription: { cancelledDueTo: reason } }));
-    assert.deepEqual([(await on.account()).status, (await on.account()).suspendedBy, (await on.account()).billing.status], ['Paused', 'billing', 'Cancelled']);
-    const off = await planBilling(t, { enabled: false });
-    await off.paid();
-    await off.deliver(off.event('subscription.cancelled', { subscription: { cancelledDueTo: reason } }));
-    assert.deepEqual([(await off.account()).status, (await off.account()).billing.status], ['Active', 'Cancelled']);
-  });
-}
+test('Sem pagamento nos dias dados, a varredura cancela no Asaas e pausa; com a opção desligada, nada', async t => {
+  const on = await planBilling(t);
+  await on.paid();
+  await on.deliver(on.event('subscription.payment_failed', { retryNumber: 1 }));
+  await on.sweepLate(2);
+  assert.deepEqual([(await on.account()).status, removed(on)], ['Active', []], 'ainda no prazo');
+  await on.sweepLate(3);
+  assert.deepEqual([(await on.account()).status, (await on.account()).suspendedBy, (await on.account()).billing.status, removed(on)], ['Paused', 'billing', 'Cancelled', ['subs_1']]);
+  assert.equal((await on.store.load('agency')).billing.clientsPastDue, undefined, 'ninguém mais atrasado: a varredura deixa de olhar');
+  const off = await planBilling(t, { enabled: false });
+  await off.paid();
+  await endUnpaid(off);
+  assert.deepEqual([(await off.account()).status, (await off.account()).billing.status, removed(off)], ['Active', 'PastDue', []]);
+});
+
+test('Contestação do pagamento cancela a assinatura no Asaas e pausa a subconta', async t => {
+  const c = await planBilling(t);
+  await c.paid();
+  await c.deliver({ event: 'checkout.disputed', data: { payment: { id: 'card_1', amount: 29700 }, checkout: { status: 'UNDER_DISPUTE' } } });
+  assert.deepEqual([(await c.account()).status, (await c.account()).billing.status, removed(c)], ['Paused', 'Cancelled', ['subs_1']]);
+});
 
 test('Cancelamento pela agência ou pelo cliente no portal não suspende', async t => {
-  for (const cancelledDueTo of [null, 'Cancelada pelo cliente no portal: caro', 'Cancelada pelo reembolso pedido pelo cliente no portal']) {
+  for (const cancelledDueTo of [null]) {
     const c = await planBilling(t);
     await c.paid();
     await c.deliver(c.event('subscription.cancelled', { subscription: { cancelledDueTo } }));
@@ -92,50 +108,40 @@ test('Cancelamento pela agência ou pelo cliente no portal não suspende', async
 test('Aviso da assinatura antiga não suspende a nova, nem um atrasado reabre a cancelada', async t => {
   const c = await planBilling(t);
   await c.paid();
-  await c.send('/api/abacatepay/agency/cancel', { workspace: 'demo' });
-  await c.deliver(c.event('subscription.renewed', { payment: { id: 'card_9', amount: 29700 } }));
+  await c.send('/api/asaas/agency/cancel', { workspace: 'demo' });
+  await c.paid('card_9');
   assert.equal((await c.account()).billing.status, 'Cancelled');
   assert.equal((await c.subscribe()).status, 200);
   const fresh = (await c.account()).billing.checkoutId;
   assert.notEqual(fresh, c.checkout);
   await c.paid('card_2', { subscriptionId: 'subs_2', checkoutId: fresh });
-  await c.deliver(c.event('subscription.cancelled', { subscription: { cancelledDueTo: ENDED[0] } }));
+  await c.deliver(c.event('subscription.cancelled'));
   assert.deepEqual([(await c.account()).status, (await c.account()).billing.status], ['Active', 'Active']);
 });
 
 test('Pagar desfaz a pausa da cobrança; conta encerrada continua encerrada e o dinheiro entra no livro', async t => {
   const c = await planBilling(t);
   await c.paid();
-  await c.deliver(c.event('subscription.cancelled', { subscription: { cancelledDueTo: ENDED[0] } }));
+  await endUnpaid(c);
   await c.subscribe();
   const fresh = (await c.account()).billing.checkoutId;
   await c.paid('card_2', { subscriptionId: 'subs_2', checkoutId: fresh });
   assert.deepEqual([(await c.account()).status, (await c.account()).suspendedBy], ['Active', '']);
   await c.action({ type: 'account-meta', id: 'demo', data: { plan: c.planId, status: 'Closed' } });
-  await c.deliver(c.event('subscription.renewed', { subscriptionId: 'subs_2', checkoutId: fresh, payment: { id: 'card_3', amount: 29700 } }));
+  await c.paid('card_3', { subscriptionId: 'subs_2', checkoutId: fresh });
   assert.equal((await c.account()).status, 'Closed');
   assert.equal((await c.rows('agency')).filter(row => row.kind === 'plan_payment').length, 3);
-});
-
-test('Troca de plano só entra no histórico da assinatura', async t => {
-  const c = await planBilling(t);
-  await c.paid();
-  await c.deliver(c.event('subscription.plan_changed', { status: 'PENDING', newAmount: 49700 }));
-  const { billing } = await c.account();
-  assert.equal(billing.status, 'Active');
-  assert.equal(billing.history.at(-1).event, 'subscription.plan_changed');
-  assert.equal(billing.amount, 297);
 });
 
 async function suspended(t) {
   const c = await planBilling(t);
   await c.paid();
-  await c.deliver(c.event('subscription.cancelled', { subscription: { cancelledDueTo: ENDED[0] } }));
+  await endUnpaid(c);
   const person = async (role, email) => (await c.action({ type: 'save', key: 'users', data: { first: 'Lia', last: 'Melo', email, role, accounts: ['demo'] } })).body.result;
   const admin = { 'X-Go-User': await person('Account Admin', 'lia@loja.com') }, user = { 'X-Go-User': await person('Account User', 'caio@loja.com') };
   return { ...c, admin, user, pay: headers => c.send('/api/billing/reactivate?workspace=demo', {}, headers) };
 }
-const creations = c => c.gateway.calls.filter(call => call.path === '/v2/subscriptions/create').length;
+const creations = c => c.gateway.calls.filter(call => call.path === '/checkouts').length;
 
 test('Administrador da subconta pausada por cobrança recebe o link, sem novo teste, e o mesmo na segunda vez', async t => {
   const c = await suspended(t);
@@ -143,14 +149,12 @@ test('Administrador da subconta pausada por cobrança recebe o link, sem novo te
   assert.deepEqual([seen.status, seen.body.code, seen.body.account.canReactivate], [403, 'ACCOUNT_SUSPENDED', true]);
   const first = await c.pay(c.admin);
   assert.equal(first.status, 200, JSON.stringify(first.body));
-  assert.match(first.body.url, /^https:\/\/app\.abacatepay\.com\/pay\//);
+  assert.match(first.body.url, /^https:\/\/asaas\.com\/checkoutSession\//);
   const before = creations(c);
   assert.equal((await c.pay(c.admin)).body.url, first.body.url);
   assert.equal(creations(c), before, 'reaproveita o link pendente');
-  const product = [...c.gateway.products.values()].at(-1);
-  assert.equal('trialDays' in product, false);
-  const call = c.gateway.calls.filter(item => item.path === '/v2/subscriptions/create').at(-1);
-  assert.deepEqual(call.body.retryPolicy, { maxRetry: 3, retryEvery: 1 });
+  const call = c.gateway.calls.filter(item => item.path === '/checkouts').at(-1);
+  assert.equal(call.body.subscription.nextDueDate, dayIn(0), 'sem teste: a primeira cobrança é hoje');
   assert.doesNotMatch(JSON.stringify(first.body), /webhookSecret|keySealed/);
   const fresh = (await c.account()).billing.checkoutId;
   await c.paid('card_2', { subscriptionId: 'subs_2', checkoutId: fresh });
@@ -175,7 +179,7 @@ test('Quem não administra, pausa manual e conta encerrada não reativam', async
 
 test('Sem plano ou sem gateway da agência, manda falar com a agência', async t => {
   const c = await suspended(t);
-  await c.send('/api/abacatepay/agency/disconnect', {});
+  await c.send('/api/asaas/agency/disconnect', {});
   const off = await c.pay(c.admin);
   assert.deepEqual([off.status, /Fale com a sua agência/.test(off.body.error)], [409, true]);
   const other = await suspended(t);
@@ -189,12 +193,13 @@ test('Depois de reativar, a devolução e o pagamento tardio da assinatura antig
   await c.pay(c.admin);
   const fresh = (await c.account()).billing.checkoutId;
   await c.paid('card_2', { subscriptionId: 'subs_2', checkoutId: fresh });
-  await c.deliver({ event: 'checkout.disputed', data: { checkout: { id: c.checkout, frequency: 'SUBSCRIPTION', status: 'REFUNDED', amount: 29700 } } });
+  await c.deliver({ event: 'checkout.disputed', data: { payment: { id: 'card_1', amount: 29700 }, checkout: { status: 'UNDER_DISPUTE' } } });
+  await c.deliver({ event: 'checkout.refunded', data: { payment: { id: 'card_1', amount: 29700 } } });
   let rows = await c.rows('agency');
-  assert.deepEqual(rows.map(row => [row.kind, row.amount_cents, row.provider_ref]).sort(), [['dispute_lost', -29700, 'card_1'], ['plan_payment', 29700, 'card_1'], ['plan_payment', 29700, 'card_2']]);
-  await c.deliver(c.event('subscription.renewed', { payment: { id: 'card_9', amount: 29700 } }));
+  assert.deepEqual(rows.map(row => [row.kind, row.amount_cents, row.provider_ref]).sort(), [['dispute_lost', -29700, 'card_1'], ['dispute_opened', 0, 'card_1'], ['plan_payment', 29700, 'card_1'], ['plan_payment', 29700, 'card_2']]);
+  await c.paid('card_9');
   rows = await c.rows('agency');
-  assert.equal(rows.length, 4);
+  assert.equal(rows.length, 5);
   assert.deepEqual([(await c.account()).status, (await c.account()).billing.checkoutId], ['Active', fresh]);
 });
 

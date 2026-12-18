@@ -11,6 +11,7 @@ import { topbar } from './topbar.js';
 import { applyBrandColor, setFaviconLogo } from './graao.js';
 import { tr, translateDom, getLanguage } from './i18n.js';
 import { fitLogo, money, utabs } from './screens.js';
+import { linkAlive } from './agency-data.js';
 import { colorPicker, mountColorPicker } from './color-picker.js';
 import { phoneField } from './phone-input.js';
 import { handleFieldHtml, installHandlePrefill } from './handle-field.js';
@@ -51,7 +52,7 @@ const subTabs = {
   settings: [['profile', 'Meu perfil'], ['company', 'Empresa e marca'], ['fiscal', 'Cadastro fiscal'], ['users', 'Equipe'], ['billing', 'Plano e cobrança'], ['ledger', 'Livro da cobrança'],
     ['whatsapp', 'WhatsApp'], ['email-services', 'Serviços de e-mail'], ['emails', 'E-mails do sistema'], ['announcements', 'Comunicados'],
     ['workflow-premium', 'Workflow: recursos premium'], ['external-ai', 'Workflow: IA externa'], ['domain-purchase', 'Compra de domínios'],
-    ['openai', 'OpenAI'], ['private-integrations', 'Integrações privadas'], ['affiliates', 'Afiliados'], ['menu-links', 'Links de menu'], ['abacatepay', 'AbacatePay'], ['api-keys', 'Chaves de API'],
+    ['openai', 'OpenAI'], ['private-integrations', 'Integrações privadas'], ['affiliates', 'Afiliados'], ['menu-links', 'Links de menu'], ['asaas', 'Asaas'], ['api-keys', 'Chaves de API'],
     ['compliance', 'Conformidade'], ['labs', 'Recursos experimentais'], ['audit', 'Logs de auditoria'], ['storage', 'Armazenamento de mídia']],
   'ai-suite': [['limits', 'Planos e limites'], ['usage', 'Painel de uso'], ['setup', 'Configuração']]
 };
@@ -458,11 +459,11 @@ export function startAgency(env) {
   function planSection() {
     if (!A.plan && !A.planError) { queueMicrotask(loadPlan); return billingPage(null); }
     if (!A.plan) return `<section class="surface padded"><p class="form-status">${h(A.planError)}</p>${btn('Tentar de novo', 'plan-reload')}</section>`;
-    // Um aviso do AbacatePay pode ter mudado a cobrança: a página guardada há mais de 30 s se atualiza sozinha.
+    // Um aviso do Asaas pode ter mudado a cobrança: a página guardada há mais de 30 s se atualiza sozinha.
     if (Date.now() - (A.planAt || 0) > 30000) queueMicrotask(loadPlan);
     return billingPage(A.plan, { choosing: A.planChoosing, choice: A.planChoice, waiting: A.planWaitUntil > Date.now() });
   }
-  // Volta do AbacatePay com o app aberto (teste antigo que assinou em Plano e cobrança): consulta por 2 min.
+  // Volta do Asaas com o app aberto (teste antigo que assinou em Plano e cobrança): consulta por 2 min.
   function planReturn() {
     const url = new URL(location.href);
     if (url.searchParams.get('assinatura') !== 'ok' || A.data?.gate?.code) return;
@@ -518,7 +519,7 @@ export function startAgency(env) {
     if (isPlatformOwner() && !A.pf && !A.pfError) queueMicrotask(loadPlatform);
     return `<div class="page">${head('Painel da agência', `Boas-vindas, ${D().profile.first}. Métricas consolidadas das suas subcontas e registros da agência.`, locked('subaccount', primary('Criar subconta', 'new-account')))}
       ${isPlatformOwner() && A.pf ? platformBanner(A.pf, { h, tr }) : ''}
-      ${D().abacatepay?.connected ? '' : `<div class="surface padded ag-notice">${i('pay', 20)}<div><b>Os KPIs de faturamento usam registros locais</b><p>A receita dos planos é calculada a partir do plano SaaS atribuído a cada subconta. Conecte o AbacatePay para cobrar as assinaturas por Pix ou cartão.</p></div><a class="secondary" href="#agency/settings/abacatepay">Conectar AbacatePay</a></div>`}
+      ${D().asaas?.connected ? '' : `<div class="surface padded ag-notice">${i('pay', 20)}<div><b>Os KPIs de faturamento usam registros locais</b><p>A receita dos planos é calculada a partir do plano SaaS atribuído a cada subconta. Conecte o Asaas para cobrar as assinaturas no cartão.</p></div><a class="secondary" href="#agency/settings/asaas">Conectar Asaas</a></div>`}
       <div class="metrics">${metric('Receita recorrente mensal (MRR)', money(t.mrr), 'Dos planos SaaS de contas ativas')}${heroMetric({ label: tr('Subcontas ativas'), value: `${t.active} <small>/ ${t.accounts}</small>`, note: tr(`${t.paused} pausada(s) · ${t.closed} encerrada(s)`), series: growth.map(g => g.total) })}${metric('Novas neste mês', t.newThisMonth)}${metric('Planos SaaS cadastrados', D().plans.length, 'Disponíveis no Configurador SaaS')}</div>
       <div class="metrics">${metric('Contatos', t.contacts)}${metric('Oportunidades abertas', t.open)}${metric('Execuções de automação', t.runs)}${metric('Saldo da carteira', money(t.wallet))}</div>
       <div class="ag-two"><section class="surface padded"><h2>Crescimento de subcontas</h2><p class="dim">Total de subcontas acumuladas no final de cada mês</p>${growthChart(growth)}</section>
@@ -722,7 +723,7 @@ export function startAgency(env) {
     const list = accounts().filter(a => match(a.name));
     const rebilled = accounts().filter(a => (s.rebill?.[a.id] || []).length);
     const sum = key => rebilled.reduce((t, a) => t + (key === 'balance' ? a.wallet?.balance || 0 : a.wallet?.month?.[key] || 0), 0);
-    const gateway = D().abacatepay?.connected;
+    const gateway = D().asaas?.connected;
     const others = rebillProducts.filter(([key]) => !walletProducts.some(([k]) => k === key));
     const prices = walletProducts.map(([key, label, unit, fallback, charged]) => {
       const cost = s.unitCosts?.[key] ?? fallback, markup = s.rebilling[key] ?? 1;
@@ -735,7 +736,7 @@ export function startAgency(env) {
         ${others.map(([key]) => `<input type="hidden" name="${key}" value="${s.rebilling[key]}">`).join('')}
         <label>Avisar quando o saldo ficar abaixo de (R$)<input name="lowBalance" type="number" min="0" max="100000" step="1" value="${s.lowBalance ?? 20}"></label>
         <p class="dim">Com saldo zerado, a IA da subconta para; e-mails e WhatsApp continuam e o saldo fica negativo.</p></div></section><footer class="set-foot"><p class="form-status" role="alert"></p><button class="primary">Salvar preços</button></footer></form>
-      <section class="surface padded"><div class="page-head"><div><h2>Carteiras das subcontas</h2><p class="dim">${gateway ? 'Os clientes podem recarregar por Pix ou cartão em Configurações → Carteira; o valor cai na conta AbacatePay da agência.' : 'Conecte o AbacatePay da agência para os clientes recarregarem por Pix. Até lá, lance os créditos aqui.'}</p></div>${gateway ? badge('Recarga por Pix ativa', 'green') : `<a class="secondary" href="#agency/settings/abacatepay">Conectar AbacatePay</a>`}</div>
+      <section class="surface padded"><div class="page-head"><div><h2>Carteiras das subcontas</h2><p class="dim">${gateway ? 'Os clientes podem recarregar por Pix ou cartão em Configurações → Carteira; o valor cai na conta Asaas da agência.' : 'Conecte o Asaas da agência para os clientes recarregarem por Pix. Até lá, lance os créditos aqui.'}</p></div>${gateway ? badge('Recarga por Pix ativa', 'green') : `<a class="secondary" href="#agency/settings/asaas">Conectar Asaas</a>`}</div>
         <div class="toolbar">${search('Buscar subcontas…')}</div>
         ${table(['Subconta', ...walletProducts.map(([, label]) => label.split(' (')[0]), 'Saldo', 'Cobrado no mês', 'Lucro no mês', ''], list.map(a => {
           const on = s.rebill?.[a.id] || [], w = a.wallet || { balance: 0, month: { amount: 0, profit: 0 } };
@@ -818,7 +819,7 @@ export function startAgency(env) {
         ['pay', 'Aumente suas margens', `A carteira repassa o uso de IA, e-mails e WhatsApp com markup de até ${maxMarkup}×. Dá para revender o uso mesmo sem o modo SaaS, em Revenda com margem.`]
       ];
       return `<div class="page">${head('Configurador SaaS', 'Venda a plataforma com a sua marca, em planos mensais.')}<section class="surface padded ag-hero"><div><h2>Transforme a agência em um software com receita recorrente</h2><ul class="ag-points">${points.map(([ico, t, x]) => `<li><span class="metric-icon">${i(ico)}</span><div><b>${h(t)}</b><p class="dim">${h(x)}</p></div></li>`).join('')}</ul>
-        <div class="inline-gap">${locked('saas', btn('Ativar o modo SaaS', 'saas-mode', 'data-on="1"', 'primary', 'spark'))}<a class="secondary" href="#agency/saas/rebilling">Revenda com margem</a></div><p class="dim">Os planos são cobrados como assinaturas mensais no AbacatePay, por Pix ou cartão.</p></div>
+        <div class="inline-gap">${locked('saas', btn('Ativar o modo SaaS', 'saas-mode', 'data-on="1"', 'primary', 'spark'))}<a class="secondary" href="#agency/saas/rebilling">Revenda com margem</a></div><p class="dim">Os planos são cobrados como assinaturas mensais no cartão, pelo Asaas.</p></div>
         <div class="ag-hero-art" aria-hidden="true"><div class="ag-hero-card"><small>Plano mensal</small><b>${money(D().plans[0]?.price || 297)}</b></div><div class="ag-hero-card"><small>Markup da carteira</small><b>até ${maxMarkup}×</b></div><div class="ag-hero-card"><small>Subcontas</small><b>${accounts().length}</b></div></div></section></div>`;
     }
     const sub = A.sub || 'overview', inSaas = accounts().filter(a => s.accounts.includes(a.id));
@@ -829,18 +830,16 @@ export function startAgency(env) {
     const suspension = () => {
       const a = s.autoSuspend;
       return `<form class="surface padded settings-form" data-ag-form="saas-suspension"><h2>Plano não pago</h2>
-        <label class="check"><input type="checkbox" name="enabled" ${a.enabled ? 'checked' : ''}> Suspender a subconta quando a assinatura falhar</label>
-        <p class="dim">A suspensão acontece depois que o AbacatePay esgota as tentativas. A subconta pode pagar e voltar sozinha.</p>
-        <div class="field-grid"><label>Tentativas<input type="number" name="maxRetry" min="1" max="10" step="1" required value="${a.maxRetry}"></label>
-          <label>Dias entre tentativas<input type="number" name="retryEvery" min="1" max="30" step="1" required value="${a.retryEvery}"></label></div>
-        <p class="dim"><small>As tentativas valem para as assinaturas geradas a partir de agora.</small></p>
+        <label class="check"><input type="checkbox" name="enabled" ${a.enabled ? 'checked' : ''}> Cancelar a assinatura e suspender a subconta quando a mensalidade não for paga</label>
+        <p class="dim">O Asaas não cancela assinaturas sozinho: quando o cartão é recusado, a cobrança fica em aberto e o cliente recebe a fatura para pagar com outro cartão ou por Pix. Passado o prazo abaixo, o graao cancela a assinatura no Asaas e suspende a subconta.</p>
+        <label>Dias para pagar<input type="number" name="days" min="1" max="90" step="1" required value="${a.days}"></label>
         <p class="form-status" role="status"></p><button class="primary">Salvar</button></form>`;
     };
     if (sub === 'rebilling') return `<div class="page">${pageHead}${tabCard('saas', rebillingPage(s), 'Seções do configurador SaaS')}</div>`;
     if (sub === 'accounts') return `<div class="page">${pageHead}${tabCard('saas', `<div class="toolbar">${search('Buscar subcontas…')}</div>${table(['Subconta', 'Status', 'Plano', 'Valor mensal', 'Modo SaaS', 'Assinatura', ''], accounts().filter(a => match(a.name)).map(a => `<tr><td><b>${h(a.name)}</b></td><td>${badge(a.status, tone(a.status))}</td><td>${h(a.plan || '—')}</td><td>${a.planPrice ? `${money(a.planPrice)}/mês` : '—'}</td><td>${sw(`Modo SaaS em ${a.name}`, s.accounts.includes(a.id), `data-ag-saas-account="${a.id}"`)}</td><td>${billingCell(a)}</td><td class="right">${btn('Alterar plano', 'edit-account', `data-id="${a.id}"`)}</td></tr>`), empty('Nenhuma subconta', 'Crie uma subconta para ativar o modo SaaS nela.'))}`, 'Seções do configurador SaaS')}</div>`;
     const mrr = inSaas.filter(a => a.status === 'Active').reduce((t, a) => t + a.planPrice, 0);
     const avg = rebillProducts.reduce((t, [k]) => t + s.rebilling[k], 0) / rebillProducts.length;
-    const steps = [['Criar planos SaaS', D().plans.length, 'saas/plans'], ['Definir markups da carteira', rebillProducts.some(([k]) => s.rebilling[k] > 1), 'saas/rebilling'], ['Colocar subcontas no modo SaaS', inSaas.length, 'saas/accounts'], ['Conectar o AbacatePay', D().abacatepay?.connected, 'settings/abacatepay']];
+    const steps = [['Criar planos SaaS', D().plans.length, 'saas/plans'], ['Definir markups da carteira', rebillProducts.some(([k]) => s.rebilling[k] > 1), 'saas/rebilling'], ['Colocar subcontas no modo SaaS', inSaas.length, 'saas/accounts'], ['Conectar o Asaas', D().asaas?.connected, 'settings/asaas']];
     return `<div class="page">${pageHead}${tabCard('saas', `<div class="metrics">${metric('Subcontas no modo SaaS', `${inSaas.length} <small>/ ${accounts().length}</small>`)}${metric('MRR das subcontas SaaS', money(mrr), 'Planos de subcontas ativas')}${metric('Planos SaaS', D().plans.length)}${metric('Markup médio da carteira', `${avg.toFixed(2).replace('.', ',')}×`)}</div>
       <section class="surface padded"><h2>Configuração</h2>${steps.map(([label, done, page]) => `<a class="line-item" href="#agency/${page}"><span>${done ? badge('Concluído', 'green') : badge('Pendente')} ${h(label)}</span>${i('arrow', 15)}</a>`).join('')}</section>${A.data.access?.settings === false ? '' : suspension()}`, 'Seções do configurador SaaS')}</div>`;
   };
@@ -849,12 +848,16 @@ export function startAgency(env) {
   const billingLabel = { Pending: 'Aguardando pagamento', Trial: 'Em teste', Active: 'Ativa', PastDue: 'Em atraso', Cancelled: 'Cancelada' };
   function billingCell(a) {
     const b = D().accounts[a.id]?.billing;
-    const live = b?.provider === 'abacatepay' && b.status !== 'Cancelled';
+    const live = b?.provider === 'asaas' && b.status !== 'Cancelled';
     const parts = live ? [badge(billingLabel[b.status] || b.status, billingTone[b.status] || '')] : [];
-    if (live && b.status === 'Pending') parts.push(`<a class="text-link" href="${h(b.url)}" target="_blank" rel="noopener">Abrir link</a>`, btn('Copiar', 'abacate-copy', `data-url="${h(b.url)}"`));
+    const fresh = live && b.status === 'Pending' && linkAlive(b);
+    if (fresh) parts.push(`<a class="text-link" href="${h(b.url)}" target="_blank" rel="noopener">Abrir link</a>`, btn('Copiar', 'asaas-copy', `data-url="${h(b.url)}"`));
+    // O link vale 24 horas; vencido, gera-se outro.
+    if (live && b.status === 'Pending' && !fresh) parts.push('<small class="dim">Link vencido</small>', btn('Gerar outro link', 'asaas-subscribe', `data-id="${a.id}"`));
+    if (live && b.status === 'PastDue' && b.payUrl) parts.push(`<a class="text-link" href="${h(b.payUrl)}" target="_blank" rel="noopener">Fatura em aberto</a>`, btn('Copiar', 'asaas-copy', `data-url="${h(b.payUrl)}"`));
     if (live && ['Active', 'Trial'].includes(b.status) && b.lastPaidAt) parts.push(`<small class="dim">Último pagamento ${day(b.lastPaidAt)}</small>`);
-    if (live) parts.push(btn('Cancelar', 'abacate-cancel', `data-id="${a.id}"`));
-    else parts.push(btn('Gerar assinatura', 'abacate-subscribe', `data-id="${a.id}" ${D().abacatepay?.connected && a.plan ? '' : 'disabled title="Conecte o AbacatePay e atribua um plano"'}`));
+    if (live) parts.push(btn('Cancelar', 'asaas-cancel', `data-id="${a.id}"`));
+    else parts.push(btn('Gerar assinatura', 'asaas-subscribe', `data-id="${a.id}" ${D().asaas?.connected && a.plan ? '' : 'disabled title="Conecte o Asaas e atribua um plano"'}`));
     return `<div class="inline-gap">${parts.join('')}</div>`;
   }
 
@@ -888,27 +891,26 @@ export function startAgency(env) {
     }
     if (currentVisit === visit && isOpenAIPage()) render();
   }
-  const isAbacatePage = () => A.page === 'settings' && A.sub === 'abacatepay';
-  async function refreshAbacate() {
+  const isAsaasPage = () => A.page === 'settings' && A.sub === 'asaas';
+  async function refreshAsaas() {
     const currentVisit = visit;
-    try { const data = await api('/api/abacatepay/agency/status'); if (currentVisit === visit) A.abacate = data; }
-    catch (error) { if (currentVisit === visit) A.abacate = { error: error.message }; }
-    if (currentVisit === visit && isAbacatePage()) render();
+    try { const data = await api('/api/asaas/agency/status'); if (currentVisit === visit) A.asaas = data; }
+    catch (error) { if (currentVisit === visit) A.asaas = { error: error.message }; }
+    if (currentVisit === visit && isAsaasPage()) render();
   }
-  function abacateSettings() {
-    const g = A.abacate, hl = brandHighlight('abacatepay');
-    const head = title => `<div class="shc-panel-head"><span class="shc-icon-tile" aria-hidden="true"><span class="shc-icon">${brandIcon('abacatepay', 24)}</span></span><h2>${h(title)}</h2></div>`;
+  function asaasSettings() {
+    const g = A.asaas, hl = brandHighlight('asaas');
+    const head = title => `<div class="shc-panel-head"><span class="shc-icon-tile" aria-hidden="true"><span class="shc-icon">${brandIcon('asaas', 24)}</span></span><h2>${h(title)}</h2></div>`;
     const card = (body, on = false) => `<div class="surface padded shc-card shc-panel${on ? ' is-connected' : ''}" style="--shc-highlight:${hl}">${shcLayers()}${body}</div>`;
-    if (!g) return card(`${head('AbacatePay')}<p class="dim">Verificando a conexão…</p>`);
-    if (g.error) return card(`${head('AbacatePay')}<p class="form-status">${h(g.error)}</p>${btn('Tentar novamente', 'abacate-refresh')}`);
-    if (!g.connected) return `<form class="surface settings-form set-form shc-card shc-panel" data-ag-form="abacate-connect" style="--shc-highlight:${hl}">${shcLayers()}<section class="set-section"><header class="set-head">${head('Conectar o AbacatePay')}<p>O AbacatePay é o meio de pagamento da agência: cobra os planos SaaS das subcontas como assinaturas mensais por Pix ou cartão e confirma cada pagamento sozinho.</p></header><div class="set-body">
-      <p class="dim">Crie uma chave de API v2 com permissão de leitura e escrita em <a class="text-link" href="https://app.abacatepay.com/api-keys" target="_blank" rel="noopener">app.abacatepay.com</a>. Use a chave do modo teste para experimentar sem dinheiro real. Cada subconta conecta a própria conta em Configurações → AbacatePay para receber as suas faturas.</p><label>Chave de API v2<input name="apiKey" required autocomplete="off" spellcheck="false" maxlength="400"></label></div></section><footer class="set-foot"><p class="form-status" role="alert"></p><button class="primary">Conectar</button></footer></form>`;
+    if (!g) return card(`${head('Asaas')}<p class="dim">Verificando a conexão…</p>`);
+    if (g.error) return card(`${head('Asaas')}<p class="form-status">${h(g.error)}</p>${btn('Tentar novamente', 'asaas-refresh')}`);
+    if (!g.connected) return `<form class="surface settings-form set-form shc-card shc-panel" data-ag-form="asaas-connect" style="--shc-highlight:${hl}">${shcLayers()}<section class="set-section"><header class="set-head">${head('Conectar o Asaas')}<p>O Asaas é o meio de pagamento da agência: cobra os planos SaaS das subcontas como assinaturas mensais no cartão e confirma cada pagamento sozinho.</p></header><div class="set-body">
+      <p class="dim">No Asaas, abra <b>Integrações → Chaves de API</b> e gere uma chave. Para experimentar sem dinheiro real, use uma chave do Sandbox (<a class="text-link" href="https://sandbox.asaas.com" target="_blank" rel="noopener">sandbox.asaas.com</a>): o graao reconhece pelo começo <code>$aact_hmlg_</code>. Cada subconta conecta a própria conta em Configurações → Asaas para receber as suas faturas.</p><label>Chave de API do Asaas<input name="apiKey" required autocomplete="off" spellcheck="false" maxlength="400" placeholder="$aact_prod_…"></label></div></section><footer class="set-foot"><p class="form-status" role="alert"></p><button class="primary">Conectar</button></footer></form>`;
     const hook = g.webhookStatus === 'registered' ? `<p>${badge('Webhook cadastrado automaticamente', 'green')}</p>`
-      : `<p class="surface padded ag-warn">${h(g.webhookError || 'Cadastre o webhook no painel do AbacatePay.')} Use os dados abaixo em app.abacatepay.com/webhooks.</p>`;
-    const update = g.webhookOutdated ? `<div class="surface padded ag-notice">${i('pay', 20)}<div><b>Há avisos novos do AbacatePay</b><p>Atualize para o graao saber de plano recusado, contestação e devolução.</p></div>${btn('Atualizar avisos', 'abacate-hooks', '', 'primary')}</div>` : '';
-    const missing = g.missingEvents?.length ? `<p class="dim"><small>O AbacatePay não aceitou: ${h(g.missingEvents.join(', '))}</small></p>` : '';
-    return (D().fiscal ? '' : fiscalMissing('#agency/settings/fiscal')) + update + card(`${head(g.storeName || 'AbacatePay')}<p>${badge('Conectado', 'green')} ${g.devMode ? badge('Modo teste', 'gold') : ''}</p><p class="dim">Chave terminada em <b>${h(g.last4)}</b>, conectada em ${day(g.connectedAt)}. Gere as assinaturas em <a class="text-link" href="#agency/saas/accounts">Configurador SaaS → Subcontas SaaS</a>.</p><div class="inline-gap">${btn('Desconectar', 'abacate-disconnect')}</div>`, true)
-      + `<section class="surface set-card"><div class="set-section"><header class="set-head"><h2>Webhook de assinaturas</h2></header><div class="set-body">${hook}<label>URL<input readonly value="${h(g.webhookUrl)}"></label><label>Secret<input readonly value="${h(g.webhookSecret || '')}"></label><p class="dim"><small>Eventos: ${h(g.events.join(', '))}</small></p>${missing}</div></div></section>`;
+      : `<p class="surface padded ag-warn">${h(g.webhookError || 'Cadastre o webhook no painel do Asaas.')} No Asaas, cadastre em Integrações → Webhooks a URL e o token de autenticação abaixo.</p>`;
+    const update = g.webhookOutdated ? `<div class="surface padded ag-notice">${i('pay', 20)}<div><b>Há avisos novos do Asaas</b><p>Atualize para o graao saber de plano recusado, contestação e devolução.</p></div>${btn('Atualizar avisos', 'asaas-hooks', '', 'primary')}</div>` : '';
+    return (D().fiscal ? '' : fiscalMissing('#agency/settings/fiscal')) + update + card(`${head(g.storeName || 'Asaas')}<p>${badge('Conectado', 'green')} ${g.devMode ? badge('Modo teste', 'gold') : ''}</p><p class="dim">Chave terminada em <b>${h(g.last4)}</b>, conectada em ${day(g.connectedAt)}. Gere as assinaturas em <a class="text-link" href="#agency/saas/accounts">Configurador SaaS → Subcontas SaaS</a>.</p><div class="inline-gap">${btn('Desconectar', 'asaas-disconnect')}</div>`, true)
+      + `<section class="surface set-card"><div class="set-section"><header class="set-head"><h2>Webhook de assinaturas</h2></header><div class="set-body">${hook}<label>URL<input readonly value="${h(g.webhookUrl)}"></label><label>Token de autenticação<input readonly value="${h(g.webhookSecret || '')}"></label><p class="dim"><small>Eventos: ${h(g.events.join(', '))}</small></p></div></div></section>`;
   }
   const isWhatsAppPage = () => A.page === 'settings' && A.sub === 'whatsapp';
   async function refreshWhatsApp() {
@@ -1259,7 +1261,7 @@ Authorization: Bearer &lt;sua-chave&gt;</pre></div>`,
       <form class="surface settings-form set-form" data-ag-form="affiliate-pixel"><section class="set-section"><header class="set-head"><h2>Configurações da página</h2></header><div class="set-body"><label>ID do Pixel do Facebook<input name="pixelId" inputmode="numeric" maxlength="20" placeholder="ID do Pixel" value="${h(aff.pixelId || '')}"></label></div></section><footer class="set-foot"><p class="form-status" role="alert"></p><button class="primary">Salvar</button></footer></form>`; },
     ledger: () => `<div class="page-head"><div><h2>Livro da cobrança</h2><p class="dim">O que a agência recebeu das subcontas: planos, recargas e o movimento das carteiras.</p></div></div>${ledgerPanel({ scope: 'agency', accounts: accounts() })}`,
     fiscal: () => fiscalForm(D().fiscal, { attr: 'data-ag-form="fiscal"', intro: 'Estes dados identificam a agência nos planos e créditos que ela vende às subcontas e vão para o livro que o contador usa.' }),
-    abacatepay: abacateSettings,
+    asaas: asaasSettings,
     announcements: () => `<div class="page-head"><div><h2>Comunicados gerais</h2><p class="dim">Comunicados ativos são exibidos em banner de destaque no topo das subcontas selecionadas.</p></div>${primary('Novo comunicado', 'new-record', 'data-key="announcements"')}</div>${table(['Título', 'Estilo', 'Público-alvo', 'Status', ''], [...D().announcements].reverse().map(a => `<tr><td><b>${h(a.title)}</b><br><small class="dim">${h(a.body.slice(0, 90))}</small></td><td>${h(tr(a.tone))}</td><td><small>${a.accounts.length ? h(a.accounts.map(accountName).join(', ')) : 'Todas as subcontas'}</small></td><td>${badge(a.published ? 'Publicado' : 'Rascunho', a.published ? 'green' : '')}</td><td class="right">${btn('Editar', 'edit-record', `data-key="announcements" data-id="${a.id}"`)}</td></tr>`), empty('Nenhum comunicado', 'Crie comunicados informativos ou alertas para os clientes da agência.'))}`,
     emails: () => `<div class="page-head"><div><h2>E-mails do sistema</h2><p class="dim">Modelos de e-mail disparados pela plataforma. O envio em produção requer um provedor de e-mail conectado.</p></div></div>${systemEmailKeys.map(([key, label]) => { const e = D().systemEmails[key]; return `<form class="surface settings-form set-form" data-ag-form="system-email" data-id="${key}"><section class="set-section"><header class="set-head"><h2>${h(tr(label))}</h2></header><div class="set-body"><label class="ag-full">Assunto<input name="subject" required value="${h(e.subject)}"></label><label class="ag-full">Mensagem<textarea name="body" required>${h(e.body)}</textarea></label></div></section><footer class="set-foot"><p class="form-status" role="alert"></p><button class="primary">Salvar modelo</button></footer></form>`; }).join('')}`,
     labs: () => {
@@ -1342,7 +1344,7 @@ Authorization: Bearer &lt;sua-chave&gt;</pre></div>`,
     const nextPage = pages[page] ? page : 'dashboard';
     if (nextPage !== A.page) { A.query = ''; A.status = ''; A.selected.clear(); A.bg = null; closePresentationEditor(); leaveFlows(); }
     A.page = nextPage;
-    const normalizedSub = A.page === 'settings' && sub === 'phone' ? 'whatsapp' : A.page === 'settings' && sub === 'stripe' ? 'abacatepay' : sub;
+    const normalizedSub = A.page === 'settings' && sub === 'phone' ? 'whatsapp' : A.page === 'settings' && sub === 'stripe' ? 'asaas' : sub;
     A.sub = A.page === 'ask'
       ? (sub && /^[\w-]{4,80}$/.test(sub) ? sub : '')
       : A.page === 'prancheta'
@@ -1353,7 +1355,7 @@ Authorization: Bearer &lt;sua-chave&gt;</pre></div>`,
       render();
       if (isOpenAIPage() && A.data.access.session && !A.openAI) await refreshOpenAI();
       if (isWhatsAppPage() && !A.wa) await refreshWhatsApp();
-      if (isAbacatePage() && !A.abacate) await refreshAbacate();
+      if (isAsaasPage() && !A.asaas) await refreshAsaas();
       if (A.page === 'ai-suite' && A.sub === 'usage' && (!A.aiUsage || A.aiUsage.period !== (A.aiPeriod || '30'))) await loadAiUsage();
       return;
     }
@@ -1371,7 +1373,7 @@ Authorization: Bearer &lt;sua-chave&gt;</pre></div>`,
       planReturn();
       if (isOpenAIPage() && data.access.session && !A.openAI) await refreshOpenAI();
       if (isWhatsAppPage() && !A.wa) await refreshWhatsApp();
-      if (isAbacatePage() && !A.abacate) await refreshAbacate();
+      if (isAsaasPage() && !A.asaas) await refreshAsaas();
       if (A.page === 'ai-suite' && A.sub === 'usage') void loadAiUsage();
     } catch (e) {
       if (currentVisit !== visit || !active()) return;
@@ -1503,13 +1505,13 @@ Authorization: Bearer &lt;sua-chave&gt;</pre></div>`,
           break;
         }
         case 'pf-courtesy':
-          dialog(`Liberar ${d.name} sem cobrança`, `<p class="dim">${h(tr('A agência passa a usar o plano escolhido sem pagar. Se houver assinatura viva no AbacatePay, ela é cancelada agora.'))}</p>
+          dialog(`Liberar ${d.name} sem cobrança`, `<p class="dim">${h(tr('A agência passa a usar o plano escolhido sem pagar. Se houver assinatura viva no Asaas, ela é cancelada agora.'))}</p>
             <label>${h(tr('Plano'))}<select name="plan">${agencyPlans.map(([name]) => `<option ${name === 'Growth' ? 'selected' : ''}>${h(name)}</option>`).join('')}</select></label>
             <label>${h(tr('Motivo'))}<textarea name="reason" required minlength="3" maxlength="200" placeholder="${h(tr('Ex.: parceiro do lançamento, até março'))}"></textarea></label>`,
             { form: 'pf-courtesy', id, submit: 'Liberar sem cobrança' });
           break;
         case 'pf-end-courtesy': confirmBox(`Encerrar a cortesia de ${d.name}?`, 'A agência fica bloqueada e vê a tela de pagamento, sem teste. O graao não manda e-mail: avise a agência antes.', 'pf-end-courtesy', id, 'Encerrar cortesia'); break;
-        case 'pf-resync': confirmBox(`Reler a cobrança de ${d.name}?`, 'O graao consulta a assinatura no AbacatePay e aplica o estado que ele informar. Serve para quando um aviso se perdeu.', 'pf-resync', id, 'Reler'); break;
+        case 'pf-resync': confirmBox(`Reler a cobrança de ${d.name}?`, 'O graao consulta a assinatura no Asaas e aplica o estado que ele informar. Serve para quando um aviso se perdeu.', 'pf-resync', id, 'Reler'); break;
         case 'pf-release-phone': confirmBox(`Liberar o celular de ${d.name}?`, 'O número volta a poder confirmar outra conta. A agência continua como está.', 'pf-release-phone', id, 'Liberar o celular'); break;
         case 'ai-apply': {
           const def = D().aiDefaults || {}, all = d.scope === 'all';
@@ -1530,20 +1532,20 @@ Authorization: Bearer &lt;sua-chave&gt;</pre></div>`,
         case 'openai-retry': A.openAI = null; render(); await refreshOpenAI(); break;
         case 'openai-disconnect': confirmBox('Desconectar a chave da OpenAI?', 'Você precisará conectar outra chave para voltar a usar os recursos de IA.', 'openai-disconnect', '', 'Desconectar'); break;
         case 'wa-refresh': await refreshWhatsApp(); flash('Status do WhatsApp atualizado.'); break;
-        case 'abacate-refresh': A.abacate = null; render(); await refreshAbacate(); break;
-        case 'abacate-hooks': A.abacate = await api('/api/abacatepay/agency/refresh-webhook', {}); render(); flash('Avisos do AbacatePay atualizados.'); break;
-        case 'abacate-disconnect': confirmBox('Desconectar o AbacatePay?', 'As assinaturas já contratadas continuam no AbacatePay, mas a agência deixa de receber as confirmações de pagamento aqui.', 'abacate-disconnect', '', 'Desconectar'); break;
-        case 'abacate-copy': await navigator.clipboard.writeText(d.url); flash('Link da assinatura copiado.'); break;
-        case 'abacate-subscribe': {
+        case 'asaas-refresh': A.asaas = null; render(); await refreshAsaas(); break;
+        case 'asaas-hooks': A.asaas = await api('/api/asaas/agency/refresh-webhook', {}); render(); flash('Avisos do Asaas atualizados.'); break;
+        case 'asaas-disconnect': confirmBox('Desconectar o Asaas?', 'As assinaturas já contratadas continuam no Asaas, mas a agência deixa de receber as confirmações de pagamento aqui.', 'asaas-disconnect', '', 'Desconectar'); break;
+        case 'asaas-copy': await navigator.clipboard.writeText(d.url); flash('Link da assinatura copiado.'); break;
+        case 'asaas-subscribe': {
           b.disabled = true;
-          A.data = await api('/api/abacatepay/agency/subscribe', { workspace: id });
+          A.data = await api('/api/asaas/agency/subscribe', { workspace: id });
           const url = A.data.result?.url;
           render();
           if (url) await navigator.clipboard?.writeText(url).catch(() => {});
-          flash(`Link da assinatura de ${accountName(id)} gerado e copiado. Envie ao cliente para ele pagar por Pix ou cartão.`);
+          flash(`Link da assinatura de ${accountName(id)} gerado e copiado. Envie ao cliente para ele cadastrar o cartão; o link vale 24 horas.`);
           break;
         }
-        case 'abacate-cancel': confirmBox(`Cancelar a assinatura de ${accountName(id)}?`, 'A cobrança recorrente é cancelada no AbacatePay. A subconta continua ativa até você mudar o status.', 'abacate-cancel', id, 'Cancelar assinatura'); break;
+        case 'asaas-cancel': confirmBox(`Cancelar a assinatura de ${accountName(id)}?`, 'A cobrança recorrente é cancelada no Asaas. A subconta continua ativa até você mudar o status.', 'asaas-cancel', id, 'Cancelar assinatura'); break;
         case 'wa-server-check': A.waServer = await api('/api/whatsapp/agency/server'); render(); break;
         case 'wa-sub-remove': confirmBox(`Excluir a instância de ${accountName(id)}?`, 'O número é desconectado e a instância sai do servidor. As conversas continuam no Graao. Para voltar a usar, é só conectar de novo com o QR Code.', 'wa-sub-remove', id, 'Excluir instância'); break;
         case 'wa-focus-close': stopWaPoll(); A.waFocus = null; render(); break;
@@ -1969,20 +1971,20 @@ Authorization: Bearer &lt;sua-chave&gt;</pre></div>`,
           msg = connect ? 'Chave da OpenAI conectada.' : 'Chave da OpenAI desconectada.';
           break;
         }
-        case 'abacate-connect': {
-          A.abacate = await api('/api/abacatepay/agency/connect', { apiKey: data.apiKey });
+        case 'asaas-connect': {
+          A.asaas = await api('/api/asaas/agency/connect', { apiKey: data.apiKey });
           A.data = await api('/api/agency');
-          msg = `AbacatePay conectado${A.abacate.storeName ? `: ${A.abacate.storeName}` : ''}.`;
+          msg = `Asaas conectado${A.asaas.storeName ? `: ${A.asaas.storeName}` : ''}.`;
           break;
         }
-        case 'abacate-disconnect': {
-          A.abacate = await api('/api/abacatepay/agency/disconnect', {});
+        case 'asaas-disconnect': {
+          A.asaas = await api('/api/asaas/agency/disconnect', {});
           A.data = await api('/api/agency');
-          msg = 'AbacatePay desconectado.';
+          msg = 'Asaas desconectado.';
           break;
         }
-        case 'abacate-cancel': {
-          A.data = await api('/api/abacatepay/agency/cancel', { workspace: id });
+        case 'asaas-cancel': {
+          A.data = await api('/api/asaas/agency/cancel', { workspace: id });
           msg = 'Assinatura cancelada.';
           break;
         }
@@ -2119,7 +2121,7 @@ Authorization: Bearer &lt;sua-chave&gt;</pre></div>`,
         case 'pf-resync': {
           const out = await api('/api/platform/agencies/resync', { agencyId: id });
           putAgency(out.agency);
-          msg = out.effect ? 'Cobrança atualizada com o que o AbacatePay informou.' : out.gateway === 'PENDING' ? 'O AbacatePay ainda não tem assinatura para este link.' : 'O AbacatePay confirmou o estado atual.';
+          msg = out.effect ? 'Cobrança atualizada com o que o Asaas informou.' : out.gateway === 'PENDING' ? 'O Asaas ainda não tem assinatura para este link.' : 'O Asaas confirmou o estado atual.';
           break;
         }
         case 'pf-release-phone': {

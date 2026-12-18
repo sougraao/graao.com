@@ -142,7 +142,7 @@ test('O comando billing-plan não existe mais', async t => {
   assert.notEqual(refused.status, 200);
 });
 
-test('Na Vercel, sem AbacatePay na raiz, o primeiro login responde SIGNUP_CLOSED', async t => {
+test('Na Vercel, sem Asaas na raiz, o primeiro login responde SIGNUP_CLOSED', async t => {
   const { get } = await boot(t, { platformEnv: { VERCEL: '1' } });
   const closed = await get('/api/agency', 'nova');
   assert.deepEqual([closed.status, closed.body.code], [503, 'SIGNUP_CLOSED']);
@@ -173,5 +173,5 @@ test('A cobrança pública não mostra o celular inteiro', () => {
   const view = publicBilling({ status: 'Trial', trialEndsAt: '2026-12-16T12:00:00.000Z', extended: false, plan: 'Starter', phone: '5531981234567', subscription: { id: 'sub_x', status: 'ACTIVE', planId: 'starter', nextChargeAt: '2027-01-01', cancelAt: '', secret: 'x' }, verify: { hash: 'h' } }, new Date('2026-12-13T12:00:00Z'));
   assert.deepEqual(view, { status: 'Trial', trialEndsAt: '2026-12-16T12:00:00.000Z', extended: false, daysLeft: 3, plan: 'Starter', phone: '•••• 4567',
     subscription: { status: 'ACTIVE', planId: 'starter', nextChargeAt: '2027-01-01', cancelAt: '' },
-    effectivePlan: 'Starter', cancelAt: '', nextChargeAt: '2027-01-01', blockedReason: '', everPaid: false, courtesy: null });
+    effectivePlan: 'Starter', cancelAt: '', nextChargeAt: '2027-01-01', blockedReason: '', everPaid: false, payUrl: '', courtesy: null });
 });
