@@ -1,4 +1,5 @@
-// Leva a fila `productionOutbox` de cada subconta (production-model.mjs) para a tabela go_production_index (spec 7.2).
+// Leva a fila `productionOutbox` de cada subconta (production-model.mjs) para a tabela go_production_index (spec 7.2)
+// e os fatos do histórico de cada demanda enviada para go_production_events (plano de implementação, Onda A).
 // A demanda é lida como está na hora do envio: se existe, vira upsert; se sumiu, a linha sai. Só sai da fila o item
 // cujo `at` não mudou desde a leitura, então o que chega durante o envio fica para o próximo. Molde: ledger-flush.mjs.
 import { canProduce } from './production-access.mjs';
@@ -26,6 +27,41 @@ export function indexRow(workspaceId, agencyId, demand, flow, agency, { post = n
   };
 }
 
+/** Quanto tempo os eventos ficam na tabela (LGPD e tamanho): 24 meses. */
+export const EVENTS_DAYS = 730;
+const DAY = 86_400_000;
+// Eventos que o modelo marca no histórico (aprovação pelo cliente, Fase 2b). Fora desta lista, o evento vem da troca de etapa.
+const MARKED = new Set(['sent_to_client', 'client_approved', 'client_changes', 'theme_approved']);
+
+/**
+ * Os eventos de uma demanda, derivados do histórico dela. A chave é fixa por fato, então mandar a demanda de novo (outra
+ * mudança, "Refazer índice") não duplica, e o que faltou num envio volta no próximo. Edição sem troca de etapa não é evento.
+ * Voltar para uma etapa anterior do fluxo é `returned` (retrabalho); entrar na fase Pronto é `closed`; sair dela, `reopened`.
+ * O `at` é o do histórico, sem ajuste: dois fatos no mesmo milissegundo empatam e a leitura desempata pela chave.
+ */
+export function eventRows(workspaceId, agencyId, demand, flow, { post = null } = {}) {
+  const steps = flow?.steps || [], order = new Map(steps.map((step, n) => [step.id, n]));
+  const phaseOf = id => steps.find(step => step.id === id)?.phase || '';
+  const type = post?.type || flow?.kind || '', rows = [];
+  for (const entry of Array.isArray(demand.history) ? demand.history : []) {
+    const at = iso(entry?.at);
+    if (!at) continue;
+    const from = String(entry.from || ''), to = String(entry.to || ''), phaseFrom = phaseOf(from), phaseTo = phaseOf(to);
+    const marked = MARKED.has(entry.event) ? entry.event : '';
+    let event = marked;
+    if (!event) {
+      if (!from && to) event = 'created';
+      else if (!from || !to || from === to) continue;
+      else if (phaseTo === 'done' && phaseFrom !== 'done') event = 'closed';
+      else if (phaseFrom === 'done' && phaseTo !== 'done') event = 'reopened';
+      else event = order.has(from) && order.has(to) && order.get(to) < order.get(from) ? 'returned' : 'moved';
+    }
+    rows.push({ key: `${workspaceId}:${demand.id}:${at}:${from}>${to}${marked ? `:${marked}` : ''}`, agency_id: agencyId, workspace_id: workspaceId, demand_id: demand.id,
+      person_id: String(entry.by || ''), event, phase_from: phaseFrom, phase_to: phaseTo, step_from: from, step_to: to, type, minutes: 0, at });
+  }
+  return rows;
+}
+
 export function createProductionFlush({ store, log = console.warn }) {
   const running = new Map();
   // Itens da fila que esta instância já mandou para a tabela, ainda na fila do estado: workspace → demandId → at. Depois
@@ -41,10 +77,26 @@ export function createProductionFlush({ store, log = console.warn }) {
   };
   const loadOr = async (id, fallback) => { try { return await store.load(id); } catch (error) { if (error?.status === 404) return fallback; throw error; } };
 
+  // A agência das linhas e dos eventos vem do estado da subconta, que só o servidor grava (como em todo o servidor).
+  const contextOf = state => ({ agencyId: state.agencyId || 'agency', flows: new Map((state.productionFlows || []).map(flow => [flow.id, flow])),
+    posts: new Map((state.socialPosts || []).map(post => [post.id, post])) });
   async function rowsOf(id, state, demands) {
-    const agencyId = state.agencyId || 'agency', agency = await loadOr(agencyId, null), zone = state.profile?.timezone || 'America/Sao_Paulo';
-    const flows = new Map((state.productionFlows || []).map(flow => [flow.id, flow])), posts = new Map((state.socialPosts || []).map(post => [post.id, post]));
+    const { agencyId, flows, posts } = contextOf(state), agency = await loadOr(agencyId, null), zone = state.profile?.timezone || 'America/Sao_Paulo';
     return demands.map(demand => indexRow(id, agencyId, demand, flows.get(demand.flowId), agency, { zone, post: demand.postId ? posts.get(demand.postId) : null }));
+  }
+  /**
+   * Os eventos das demandas enviadas. A tabela de eventos nunca segura o índice: sem ela (migração não aplicada) ou com
+   * falha, o índice segue e os eventos voltam na próxima vez que a demanda mudar, porque nascem do histórico.
+   */
+  async function sendEvents(id, state, demands) {
+    if (typeof store.productionEventsAppend !== 'function' || !demands.length) return;
+    const { agencyId, flows, posts } = contextOf(state);
+    const rows = demands.flatMap(demand => eventRows(id, agencyId, demand, flows.get(demand.flowId), { post: demand.postId ? posts.get(demand.postId) : null }));
+    try { if (rows.length) await store.productionEventsAppend(rows); }
+    catch (error) {
+      log(error?.code === 'production_events_unavailable' ? `Eventos de produção (${id}): tabela indisponível, ${rows.length} evento(s) esperam a próxima mudança.`
+        : `Eventos de produção (${id}): ${error?.message || error}`);
+    }
   }
 
   /** Tira da fila só os itens que não mudaram desde a leitura. */
@@ -64,6 +116,7 @@ export function createProductionFlush({ store, log = console.warn }) {
       if (present.length) await store.productionUpsert(await rowsOf(id, state, present));
       if (gone.length) await store.productionRemove(gone);
     } catch (error) { unavailable(id, state, error); return false; }
+    await sendEvents(id, state, present);
     remember(id, items);
     return true;
   }
@@ -108,8 +161,18 @@ export function createProductionFlush({ store, log = console.warn }) {
     const items = [...(state.productionOutbox || [])];
     try { await store.productionReplace(id, await rowsOf(id, state, state.demands || [])); }
     catch (error) { unavailable(id, state, error); return 0; }
+    await sendEvents(id, state, state.demands || []);
     if (items.length) await settle(id, items);
     return (state.demands || []).length;
+  }
+  /** Uma vez por dia (e por servidor), na rodada do cron: tira da tabela os eventos com mais de EVENTS_DAYS dias. */
+  let sweptOn = '';
+  async function sweep(at = Date.now()) {
+    const today = new Date(at).toISOString().slice(0, 10);
+    if (typeof store.productionEventsPrune !== 'function' || sweptOn === today) return;
+    sweptOn = today;
+    try { await store.productionEventsPrune(new Date(at - EVENTS_DAYS * DAY).toISOString()); }
+    catch (error) { if (error?.code !== 'production_events_unavailable') log(`Eventos de produção (limpeza): ${error?.message || error}`); }
   }
   // Um envio por subconta de cada vez; a segunda chamada espera a primeira e olha de novo.
   function once(id, work) {
@@ -120,7 +183,7 @@ export function createProductionFlush({ store, log = console.warn }) {
     run.then(clean, clean);
     return run;
   }
-  return { workspace: id => once(id, drain), send: id => once(id, send), rebuild: id => once(id, rebuild) };
+  return { workspace: id => once(id, drain), send: id => once(id, send), rebuild: id => once(id, rebuild), sweep };
 }
 
 /** A mesma store, chamando `later(id)` sempre que uma gravação deixa demandas na fila do índice (o servidor liga em `send`). */

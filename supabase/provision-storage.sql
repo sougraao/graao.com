@@ -1,6 +1,6 @@
 -- Replace GO_STORAGE_KEY_SHA256 below with the hexadecimal SHA-256 of the
 -- server's random 32-byte GO_STORAGE_KEY as stored in .env.local.
--- Apply after the storage migrations (go_workspaces, go_tracking_events, go_workflow_runs, go_kb_chunks, go_agency_audit, go_production_index, go_member_profiles and go_member_communities). Reapply with a new hash to rotate the key, together with provision-rede.sql.
+-- Apply after the storage migrations (go_workspaces, go_tracking_events, go_workflow_runs, go_kb_chunks, go_agency_audit, go_production_index, go_production_events, go_member_profiles and go_member_communities). Reapply with a new hash to rotate the key, together with provision-rede.sql.
 begin;
 
 grant select, insert, update, delete on table public.go_workspaces to anon;
@@ -146,6 +146,21 @@ using ((select encode(sha256(convert_to(coalesce(nullif(current_setting('request
 with check ((select encode(sha256(convert_to(coalesce(nullif(current_setting('request.headers', true), '')::jsonb ->> 'x-go-storage-key', ''), 'UTF8')), 'hex') = 'GO_STORAGE_KEY_SHA256'));
 
 create policy go_production_delete on public.go_production_index for delete to anon
+using ((select encode(sha256(convert_to(coalesce(nullif(current_setting('request.headers', true), '')::jsonb ->> 'x-go-storage-key', ''), 'UTF8')), 'hex') = 'GO_STORAGE_KEY_SHA256'));
+
+-- Eventos de produção (migração 20261216120000_go_production_events.sql): a linha não muda, então o servidor só lê, inclui e apaga.
+grant select, insert, delete on table public.go_production_events to anon;
+drop policy if exists go_production_events_read on public.go_production_events;
+drop policy if exists go_production_events_insert on public.go_production_events;
+drop policy if exists go_production_events_delete on public.go_production_events;
+
+create policy go_production_events_read on public.go_production_events for select to anon
+using ((select encode(sha256(convert_to(coalesce(nullif(current_setting('request.headers', true), '')::jsonb ->> 'x-go-storage-key', ''), 'UTF8')), 'hex') = 'GO_STORAGE_KEY_SHA256'));
+
+create policy go_production_events_insert on public.go_production_events for insert to anon
+with check ((select encode(sha256(convert_to(coalesce(nullif(current_setting('request.headers', true), '')::jsonb ->> 'x-go-storage-key', ''), 'UTF8')), 'hex') = 'GO_STORAGE_KEY_SHA256'));
+
+create policy go_production_events_delete on public.go_production_events for delete to anon
 using ((select encode(sha256(convert_to(coalesce(nullif(current_setting('request.headers', true), '')::jsonb ->> 'x-go-storage-key', ''), 'UTF8')), 'hex') = 'GO_STORAGE_KEY_SHA256'));
 
 -- Conta única do membro (migração 20261208120000_go_member_profiles.sql): o servidor lê, inclui, troca e apaga o perfil e o índice.

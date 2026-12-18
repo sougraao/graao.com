@@ -52,6 +52,11 @@ export function createAccountPurge({ store, r2, whatsapp }) {
     // As execuções arquivadas dos workflows (go_workflow_runs). Sem a tabela, não há o que apagar.
     try { await store.runs?.removeWorkspace?.(id); }
     catch (error) { if (error?.code !== 'runs_unavailable') throw error; }
+    // O índice de produção (Minhas demandas) e os eventos de produção (metas, painel). Sem as tabelas, não há o que apagar.
+    try { await store.productionReplace?.(id, []); }
+    catch (error) { if (error?.code !== 'production_unavailable') throw error; }
+    try { await store.productionEventsRemoveWorkspace?.(id); }
+    catch (error) { if (error?.code !== 'production_events_unavailable') throw error; }
     // O índice de comunidades das contas de membro (a conta fica: pode estar em outras subcontas).
     try { await store.profiles?.removeWorkspace?.(id); }
     catch (error) { if (error?.code !== 'profiles_unavailable') throw error; }

@@ -2583,6 +2583,7 @@ export function makeServer({
     await trackingLog.sweep(at);
     await runLog.sweep(at);
     await auditLog.sweep(at);
+    await productionFlush.sweep(at);
     if (skipped.length) console.warn(`Cron: ${skipped.length} de ${spaces.length} workspaces ficaram para o próximo minuto.`);
     return total;
   }

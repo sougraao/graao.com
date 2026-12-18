@@ -132,3 +132,56 @@ test('No Supabase: rows pede as keys da agência', async () => {
   assert.deepEqual(await store.productionRows('agency', []), []);
   assert.equal(calls.length, 1);
 });
+
+// Onda A: eventos de produção (go_production_events), só inclusão e leitura por agência.
+const fact = (key, extra = {}) => ({ key, agency_id: 'agency', workspace_id: 'w1', demand_id: 'a', person_id: 'u1', event: 'moved', at: '2027-01-10T12:00:00.000Z', ...extra });
+
+test('No Supabase: eventos entram sem duplicar e a leitura filtra agência, subcontas, pessoa, evento e período', async () => {
+  const { store, calls } = supabase(url => new Response(JSON.stringify(url.searchParams.get('select') ? [fact('w1:a:1', { at: '2027-01-10T12:00:00+00:00' })] : []), { status: 200 }));
+  await store.productionEventsAppend([fact('w1:a:1', { minutes: -3 })]);
+  const [post] = calls;
+  assert.equal(post.url.pathname, '/rest/v1/go_production_events');
+  assert.equal(post.url.searchParams.get('on_conflict'), 'key');
+  assert.match(post.init.headers.Prefer, /resolution=ignore-duplicates/);
+  const body = JSON.parse(post.init.body)[0];
+  assert.deepEqual([body.key, body.minutes, body.phase_from, body.at], ['w1:a:1', 0, '', '2027-01-10T12:00:00.000Z']);
+  const page = await store.productionEventsList({ agencyId: 'agency', workspaceIds: ['w1', 'w"2'], personId: 'u1', events: ['moved', 'closed'],
+    from: '2027-01-01T00:00:00.000Z', to: '2027-02-01T00:00:00.000Z', limit: 1, after: '2027-01-05T00:00:00.000Z|w0:x' });
+  const q = calls[1].url.searchParams;
+  assert.equal(q.get('agency_id'), 'eq.agency');
+  assert.equal(q.get('workspace_id'), 'in.("w1","w\\"2")');
+  assert.equal(q.get('person_id'), 'eq.u1');
+  assert.equal(q.get('event'), 'in.("moved","closed")');
+  assert.equal(q.get('order'), 'at.asc,key.asc');
+  assert.equal(q.get('limit'), '2');
+  assert.match(q.get('and'), /at\.gte\.2027-01-01T00:00:00\.000Z,at\.lt\.2027-02-01T00:00:00\.000Z,or\(at\.gt\.2027-01-05T00:00:00\.000Z,and\(at\.eq\.2027-01-05T00:00:00\.000Z,key\.gt\."w0:x"\)\)/);
+  assert.equal(page.rows[0].at, '2027-01-10T12:00:00.000Z', 'datas voltam em ISO');
+  await store.productionEventsRemoveWorkspace('w1');
+  assert.equal(calls[2].init.method, 'DELETE');
+  assert.equal(calls[2].url.searchParams.get('workspace_id'), 'eq.w1');
+  await store.productionEventsPrune('2025-01-01T00:00:00.000Z');
+  assert.equal(calls[3].url.searchParams.get('at'), 'lt.2025-01-01T00:00:00.000Z');
+  const before = calls.length;
+  assert.deepEqual(await store.productionEventsList({ agencyId: 'agency', workspaceIds: [] }), { rows: [], next: '' });
+  await store.productionEventsAppend([]);
+  assert.equal(calls.length, before, 'nada a fazer não chama o banco');
+});
+
+test('Supabase sem a tabela de eventos: production_events_unavailable', async () => {
+  const { store } = supabase(() => new Response(JSON.stringify({ code: 'PGRST205' }), { status: 404 }));
+  await assert.rejects(() => store.productionEventsAppend([fact('k')]), error => error.code === 'production_events_unavailable');
+  await assert.rejects(() => store.productionEventsList({ agencyId: 'agency' }), error => error.code === 'production_events_unavailable');
+});
+
+test('A migração dos eventos cria a tabela sem update para ninguém e o provisionamento só lê, inclui e apaga', () => {
+  const sql = readFileSync(new URL('../supabase/migrations/20261216120000_go_production_events.sql', import.meta.url), 'utf8');
+  assert.match(sql, /create table public\.go_production_events/i);
+  for (const index of ['\\(agency_id, at, key\\)', '\\(agency_id, person_id, at\\)', '\\(workspace_id, at\\)']) assert.match(sql, new RegExp(index));
+  assert.match(sql, /enable row level security/i);
+  assert.match(sql, /revoke all on table public\.go_production_events from public, anon, authenticated, service_role/i);
+  assert.doesNotMatch(sql, /grant[^;]*update[^;]*go_production_events/i);
+  const policies = readFileSync(new URL('../supabase/provision-storage.sql', import.meta.url), 'utf8');
+  for (const name of ['go_production_events_read', 'go_production_events_insert', 'go_production_events_delete']) assert.match(policies, new RegExp(`create policy ${name} on public\\.go_production_events`));
+  assert.doesNotMatch(policies, /create policy \w+ on public\.go_production_events for update/);
+  assert.match(policies, /grant select, insert, delete on table public\.go_production_events to anon;/);
+});
