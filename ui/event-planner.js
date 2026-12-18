@@ -149,6 +149,8 @@ export function eventView(c, event, { pageShell, utabs, marketingTabs }, section
 }
 export function eventPlanner(c, helpers, { view } = {}) {
   reset(c.workspace);
+  // Aberto pelo Calendário (o evento ou um item do roteiro dele): abre como o clique no cartão abriria.
+  if (['eventPlans', 'eventItems'].includes(c.pendingOpen?.kind)) { ui.selectedId = c.pendingOpen.id; openSection('strategy'); c.pendingOpen = null; }
   const current = (c.s.eventPlans || []).find(item => item.id === ui.selectedId);
   if (!current) ui.selectedId = '';
   return current ? eventView(c, current, helpers) : gallery(c, helpers.pageShell, helpers.marketingTabs, view);

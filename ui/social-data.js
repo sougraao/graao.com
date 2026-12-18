@@ -219,3 +219,8 @@ export function parseCsv(csv) {
   const keys = (rows.shift() || []).map(k => k.trim().toLowerCase());
   return rows.map(r => Object.fromEntries(keys.map((k, n) => [k, (r[n] || '').trim()])));
 }
+
+/** Os campos atuais do post, no formato que `social-post` recebe (o servidor e o Calendário montam o mesmo comando). */
+export const postData = post => ({ type: post.type, summary: post.summary, overrides: post.overrides, accountIds: post.accountIds, media: post.media, link: post.link,
+  firstComment: post.firstComment, location: post.location, userTags: post.userTags, tiktok: post.tiktok, categoryId: post.categoryId, tags: post.tags,
+  needsApproval: post.needsApproval, scheduleDate: post.scheduleDate, recurrence: post.recurrence });

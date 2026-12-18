@@ -58,6 +58,8 @@ function detailView(c, m) {
 }
 
 export function meetingsScreen(c, tabs) {
+  // Aberta pelo Calendário: mostra a reunião como o clique na lista mostraria.
+  if (c.pendingOpen?.kind === 'meetings') { ui.open = c.pendingOpen.id; c.pendingOpen = null; }
   const m = ui.open && (c.s.meetings || []).find(x => x.id === ui.open);
   return pageShell({ title: 'Calendários', desc: 'Reuniões e ligações com transcrição e notas da IA: resumo, decisões, tarefas e follow-up.', tabs, content: m ? detailView(c, m) : listView(c) });
 }

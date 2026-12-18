@@ -172,7 +172,7 @@ export function createCommandRunner(deps) {
       await recordAudit(who, command.type === 'delete' ? `Deleted ${command.key}` : command.type === 'save' ? `Saved ${command.key}` : command.type === 'content-setup' ? 'Saved workflows (conteúdo automático)' : label || `Ran ${command.type}`, account);
     }
     if (state.workflowOutbox?.length) flushLater(id);
-    if (command.type === 'email-campaign-schedule') emailLater(id);
+    if (['email-campaign-schedule', 'email-campaign-reschedule'].includes(command.type)) emailLater(id);
     if (['event-message-schedule', 'event-message-retry'].includes(command.type)) eventSendsLater(id);
     return { id: result.id, state, delivery };
   };

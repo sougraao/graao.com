@@ -1,7 +1,7 @@
 // Social Planner records of a sub-account: connected accounts (public part only; tokens live in the
 // separate `social-<workspace>` row handled by social-providers.mjs), posts, categories with an
 // evergreen queue, hashtag groups and RSS feeds. model.mjs routes `social-*` commands and saves here.
-import { dateKey, minutes, network, networks, nextOccurrence, postIssues, postStatuses, postTypes, queuePick, tiktokPrivacy, queuePool, weekdayOf, weekdays, zonedIso, zonedParts } from './ui/social-data.js';
+import { dateKey, minutes, network, networks, nextOccurrence, postData, postIssues, postStatuses, postTypes, queuePick, tiktokPrivacy, queuePool, weekdayOf, weekdays, zonedIso, zonedParts } from './ui/social-data.js';
 export { queueNext, queuePool } from './ui/social-data.js';
 
 export const socialCollections = ['socialAccounts', 'socialPosts', 'socialCategories', 'socialHashtags', 'socialFeeds', 'socialImports', 'socialWebhooks', 'socialCompetitors'];
@@ -202,6 +202,23 @@ export function reviewSocialCsv(s, d) {
       return { index, fields };
     } catch (e) { if (!e.status) throw e; return { index, error: e.message }; }
   });
+}
+
+// Os campos atuais do post, no formato que `social-post` recebe: mora em ui/social-data.js porque o Calendário
+// (no navegador) também monta o comando.
+export { postData };
+
+/**
+ * Muda a data de um post pelo mesmo caminho do editor: o rascunho continua rascunho; o resto é validado de novo.
+ * Devolve 'moved', 'published' (não mexe), 'same' (já está nessa data) ou 'missing'.
+ */
+export function reschedulePost(s, postId, scheduleDate, { add, now, actor }) {
+  const post = (s.socialPosts || []).find(row => row.id === postId);
+  if (!post) return 'missing';
+  if (post.status === 'published') return 'published';
+  if (post.scheduleDate === scheduleDate) return 'same';
+  socialCommand(s, { type: 'social-post', id: post.id, actor, data: { ...postData(post), scheduleDate, mode: post.status === 'draft' ? 'draft' : 'schedule' } }, { add, now });
+  return 'moved';
 }
 
 /** `social-*` commands of /api/action. Returns the id the client should focus. */
