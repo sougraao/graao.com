@@ -16,13 +16,16 @@ export function radar(pillars = {}) {
   };
   const ring = level => PILLARS.map((_, index) => point(index, level)).join(' ');
   const scored = PILLARS.map(([key], index) => point(index, Math.max(0, Math.min(100, Number(pillars[key]) || 0)) / 100));
+  // Cada rótulo fica do lado de fora do eixo: os da esquerda terminam nele, os da direita começam nele e o de cima
+  // sobe uma linha. Assim nenhum texto fica embaixo da linha tracejada da pronúncia nem do desenho.
   const labels = PILLARS.map(([key, label], index) => {
-    const [x, y] = point(index, 1.28).split(',');
+    const [x, y] = point(index, 1.1).split(',').map(Number);
+    const side = x < center - 5 ? 'end' : x > center + 5 ? 'start' : 'middle', top = side === 'middle' ? y - 14 : y;
     const note = key === 'pronunciation' ? 'ainda sem nota' : `${Math.round(Number(pillars[key]) || 0)}`;
-    return `<text x="${x}" y="${y}" text-anchor="middle">${label}<tspan x="${x}" dy="14" class="soft">${note}</tspan></text>`;
+    return `<text x="${x}" y="${top}" text-anchor="${side}">${label}<tspan x="${x}" dy="14" class="soft">${note}</tspan></text>`;
   }).join('');
   const values = PILLARS.filter(([key]) => key !== 'pronunciation').map(([key, label]) => `${label} ${Math.round(Number(pillars[key]) || 0)}`).join(', ');
-  return `<svg class="radar" viewBox="-30 -10 ${size + 60} ${size + 30}" role="img" aria-label="Pilares: ${esc(values)}. Pronúncia ainda sem nota.">
+  return `<svg class="radar" viewBox="-75 0 ${size + 150} ${size + 10}" role="img" aria-label="Pilares: ${esc(values)}. Pronúncia ainda sem nota.">
 ${[0.25, 0.5, 0.75, 1].map(level => `<polygon points="${ring(level)}" class="grid"/>`).join('')}
 <line x1="${center}" y1="${center}" x2="${point(4, 1).split(',')[0]}" y2="${point(4, 1).split(',')[1]}" class="pending"/>
 <polygon points="${scored.slice(0, 4).join(' ')} ${center},${center}" class="area"/>${labels}</svg>`;
