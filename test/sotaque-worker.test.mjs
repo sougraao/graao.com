@@ -345,7 +345,7 @@ test('cliente do WhatsApp: envio com tempo esgotado é incerto; recusa não é',
 
 test('início: o worker não sobe sem segredo do webhook nem sem teto mensal', async () => {
   const { requiredEnv } = await import('../sotaque/main.mjs');
-  const env = { SOTAQUE_WEBHOOK_SECRET: SECRET, SOTAQUE_ORCAMENTO_MENSAL_USD: '50' };
+  const env = { SOTAQUE_WEBHOOK_SECRET: SECRET, SOTAQUE_ORCAMENTO_MENSAL_USD: '50', SOTAQUE_CHAVE_BANCO: 'b'.repeat(64) };
   assert.doesNotThrow(() => requiredEnv(env));
   assert.throws(() => requiredEnv({ ...env, SOTAQUE_WEBHOOK_SECRET: 'curto' }), /SOTAQUE_WEBHOOK_SECRET/);
   for (const budget of ['', '0', 'abc', '-5']) assert.throws(() => requiredEnv({ ...env, SOTAQUE_ORCAMENTO_MENSAL_USD: budget }), /SOTAQUE_ORCAMENTO_MENSAL_USD/);

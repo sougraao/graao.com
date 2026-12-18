@@ -21,8 +21,9 @@ Nada de chave, número ou id de instância neste repositório: tudo fica no `.en
 ### 1. Criar o bucket privado
 
 No painel da Cloudflare, em R2, crie um bucket só para o Sotaque (por exemplo `graao-sotaque`). Deixe o acesso
-público **desligado**: os áudios só abrem por link assinado de 10 minutos. As credenciais R2 do graao servem, desde que
-tenham acesso de leitura e escrita a esse bucket.
+público **desligado**: os áudios só abrem por link assinado de 10 minutos. Crie também um token de API do R2 só para
+esse bucket (Object Read & Write, aplicado só a ele) e use as credenciais dele no `.env` do worker. As credenciais R2
+do graao abrem todos os buckets e não vão para a VPS.
 
 ### 2. Aplicar o prazo de guarda dos áudios
 
@@ -67,9 +68,20 @@ O mesmo segredo vai em `SOTAQUE_WEBHOOK_SECRET` no `.env` do worker. Webhook com
 
 ### 5. Banco de produção
 
-No Supabase de produção, aplique `supabase/migrations/20261215120000_go_sotaque.sql` e depois
-`supabase/provision-sotaque.sql`. Se aplicar pelo conector (apply_migration), ele grava a migração com a hora do
-momento: acerte a versão em `supabase_migrations.schema_migrations` para `20261215120000`, para bater com o arquivo.
+O worker tem uma chave própria do banco, que só abre o Sotaque. A `GO_STORAGE_KEY` do graao abre a rede e o Gestor
+inteiro e fica só na Vercel. Gere a chave do worker e o hash dela:
+
+```bash
+openssl rand -hex 32                       # vai em SOTAQUE_CHAVE_BANCO no .env do worker
+printf '%s' '<a chave>' | sha256sum        # vai no lugar de GO_SOTAQUE_KEY_SHA256
+```
+
+No Supabase de produção, aplique `supabase/migrations/20261215120000_go_sotaque.sql`,
+`supabase/migrations/20261218120000_go_sotaque_chave.sql` e depois `supabase/provision-sotaque.sql`, com o hash no
+lugar de `GO_SOTAQUE_KEY_SHA256` (só na hora de rodar, sem gravar o hash no repositório). Se aplicar pelo conector
+(apply_migration), ele grava a migração com a hora do momento: acerte a versão em
+`supabase_migrations.schema_migrations` para bater com o nome de cada arquivo. Para trocar a chave do worker, gere outra,
+rode o `provision-sotaque.sql` com o novo hash e reinicie o worker.
 
 ### 6. Subir o worker
 

@@ -3,7 +3,7 @@
 //   POST /wuzapi/<segredo>  webhook da instância do Sotaque no WuzAPI
 //   GET  /saude             saúde da fila (go_sotaque_health), para o healthcheck do container
 //
-// Variáveis: SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, GO_STORAGE_KEY; R2_ACCOUNT_ID, R2_ACCESS_KEY_ID,
+// Variáveis: SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, SOTAQUE_CHAVE_BANCO; R2_ACCOUNT_ID, R2_ACCESS_KEY_ID,
 // R2_SECRET_ACCESS_KEY, SOTAQUE_R2_BUCKET; OPENAI_API_KEY; WUZAPI_BASE_URL, SOTAQUE_WUZAPI_TOKEN,
 // SOTAQUE_WEBHOOK_SECRET; SOTAQUE_PORTA (8090); SOTAQUE_AUDIOS_DIA, SOTAQUE_SEGUNDOS_DIA, SOTAQUE_TEXTOS_DIA,
 // SOTAQUE_ORCAMENTO_MENSAL_USD.
@@ -61,17 +61,19 @@ export function createSotaqueServer({ worker, queue, secretPath = '/wuzapi/' }) 
   });
 }
 
-/** O que o worker exige para subir: o segredo do webhook e um teto mensal de IA (sem ele a conta não teria limite). */
+/** O que o worker exige para subir: o segredo do webhook, um teto mensal de IA (sem ele a conta não teria limite) e a
+ * chave própria do banco. A chave do worker só abre o Sotaque; a da rede e do Gestor nunca vai para a VPS. */
 export function requiredEnv(env) {
   const secret = env.SOTAQUE_WEBHOOK_SECRET || '';
   if (secret.length < 24) throw new Error('Sotaque: defina SOTAQUE_WEBHOOK_SECRET com 24 caracteres ou mais.');
   if (!(Number(env.SOTAQUE_ORCAMENTO_MENSAL_USD) > 0)) throw new Error('Sotaque: defina SOTAQUE_ORCAMENTO_MENSAL_USD, o teto de custo de IA no mês, em dólares.');
+  if (!/^[a-f0-9]{64}$/.test(env.SOTAQUE_CHAVE_BANCO || '')) throw new Error('Sotaque: defina SOTAQUE_CHAVE_BANCO, a chave própria do banco (64 caracteres hexadecimais, provision-sotaque.sql).');
   return { secret };
 }
 
 async function main(env = process.env) {
   const { secret } = requiredEnv(env);
-  const db = createRedeDb({ projectUrl: env.SUPABASE_URL, publishableKey: env.SUPABASE_PUBLISHABLE_KEY, storageKey: env.GO_STORAGE_KEY });
+  const db = createRedeDb({ projectUrl: env.SUPABASE_URL, publishableKey: env.SUPABASE_PUBLISHABLE_KEY, storageKey: env.SOTAQUE_CHAVE_BANCO, keyHeader: 'X-Go-Sotaque-Key' });
   const workerId = `${hostname()}-${process.pid}`;
   const queue = makeQueue({ db, worker: workerId });
   const limits = limitsFromEnv(env);
