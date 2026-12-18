@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="description" content="O graao é a rede social da galera do marketing: perfil, comunidades, recados e depoimentos. Só entra quem recebe convite.">
+  <meta name="theme-color" content="#D9E6F7">
+  <meta property="og:title" content="graao · A rede social da galera do marketing">
+  <meta property="og:description" content="Comunidades, recados e boas conversas. Só entra quem recebe convite.">
+  <meta property="og:url" content="https://graao.com/">
+  <meta property="og:image" content="https://graao.com/rede-social/media/encontro.webp">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="manifest" href="/rede-social/app/manifest.webmanifest">
+  <link rel="preload" href="/rede-social/media/fonts/varela-round.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/rede-social/app/app.css">
+  <script src="/rede-social/acesso.js" defer></script>
+  <title>Entrar · graao</title>
+</head>
+<body>
+  <a class="skip" href="#acesso">Pular para o login</a>
+  <header class="top"><div class="wrap">
+    <a class="brand" href="/rede-social" aria-label="graao, página de entrada">graao</a>
+    <a class="tab push" href="https://gestordenegocios.graao.com">Gestor de negócios</a>
+  </div></header>
+  <main class="gate wrap">
+    <div class="door">
+      <section class="box pitch">
+        <div>
+          <h1>A rede social da galera do marketing.</h1>
+          <ul>
+            <li><b>Encontre</b> quem trabalha com o que você trabalha.</li>
+            <li><b>Participe</b> de comunidades sobre o seu assunto.</li>
+            <li><b>Deixe</b> recados e depoimentos para quem merece.</li>
+          </ul>
+        </div>
+        <img src="/rede-social/media/encontro.webp" alt="Amigos conversam ao redor da mesa de um café" width="1350" height="900" fetchpriority="high">
+      </section>
+      <section class="box enter" id="acesso" tabindex="-1" aria-labelledby="access-title">
+        <div><h2 id="access-title">Entre no graao</h2><p id="access-description" class="soft">Veja o que está acontecendo nas suas comunidades.</p></div>
+        <p id="form-status" class="form-status" role="status" aria-live="polite" hidden></p>
+        <form id="access-form" class="form" action="/rede-social/auth/entrar" method="post">
+          <label id="name-field" class="field" hidden>Seu nome
+            <input name="nome" autocomplete="name" maxlength="80" disabled>
+          </label>
+          <label id="email-field" class="field">E-mail
+            <input name="email" type="email" autocomplete="email" maxlength="254" required>
+          </label>
+          <div id="password-field" class="field">
+            <label for="password">Senha</label>
+            <div class="password-wrap">
+              <input id="password" name="senha" type="password" autocomplete="current-password" maxlength="128" required>
+              <button class="visibility" type="button" id="password-toggle" aria-label="Mostrar senha" aria-pressed="false"><svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="2.4"/></svg></button>
+            </div>
+            <small class="hint" id="password-hint" hidden>Use 8 caracteres ou mais.</small>
+          </div>
+          <button class="button main" id="submit-button" type="submit">Entrar</button>
+          <a id="forgot-link" href="/rede-social/recuperar">Esqueceu a senha?</a>
+        </form>
+        <div id="google-options">
+          <div class="divider">ou</div>
+          <form action="/rede-social/auth/google" method="post" id="google-form">
+            <button class="button" type="submit"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="#4285F4" d="M21.35 12.2c0-.71-.06-1.23-.2-1.77H12v3.35h5.37c-.11.83-.72 2.08-2.08 2.92l-.02.11 3.02 2.34.21.02c1.93-1.78 2.85-4.39 2.85-6.97Z"/><path fill="#34A853" d="M12 21.67c2.63 0 4.83-.87 6.44-2.36l-3.07-2.38c-.82.57-1.92.97-3.37.97a5.84 5.84 0 0 1-5.53-4.03l-.1.01-3.14 2.43-.03.1A9.73 9.73 0 0 0 12 21.67Z"/><path fill="#FBBC05" d="M6.47 13.87A5.9 5.9 0 0 1 6.16 12c0-.65.11-1.28.3-1.87v-.12L3.3 7.54l-.1-.05A9.69 9.69 0 0 0 2.33 12c0 1.6.39 3.11.87 4.41l3.27-2.54Z"/><path fill="#EA4335" d="M12 6.1c1.83 0 3.06.79 3.77 1.45l2.75-2.68C16.82 3.28 14.63 2.33 12 2.33A9.73 9.73 0 0 0 3.2 7.59l3.26 2.54A5.86 5.86 0 0 1 12 6.1Z"/></svg>Continuar com Google</button>
+          </form>
+        </div>
+        <p class="quote"><span id="switch-prompt">Recebeu um convite?</span> <a id="switch-link" href="/rede-social/cadastro">Criar conta</a></p>
+      </section>
+    </div>
+  </main>
+  <footer class="foot wrap"><span>© 2026 graao</span><a href="/rede-social/termos">Termos de uso</a><a href="/privacidade">Privacidade</a><span>Foto de <a href="https://unsplash.com/photos/rioA77g2-XU" rel="noopener noreferrer">Vitaly Gariev</a></span></footer>
+</body>
+</html>

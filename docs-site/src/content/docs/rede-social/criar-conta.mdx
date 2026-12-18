@@ -1,0 +1,60 @@
+---
+title: Entrar na rede social com um convite
+description: Abra o convite que recebeu, crie a sua conta, escolha o nome de usuário e chegue ao seu perfil.
+sidebar:
+  order: 1
+  badge: { text: Novo, variant: tip }
+---
+
+import { Steps, Aside, CardGrid, LinkCard } from '@astrojs/starlight/components';
+import Print from '../../../components/Print.astro';
+import Requisitos from '../../../components/Requisitos.astro';
+
+Na rede social do graao só entra quem recebe convite. O link do convite mostra quem chamou você, e o nome dessa pessoa fica no seu perfil. Se você já usa o graao no Gestor de negócios, o login é o mesmo.
+
+<Requisitos permissao="Ter 18 anos ou mais e um link de convite de quem já está na rede" />
+
+## Passo a passo
+
+<Steps>
+
+1. Abra o link do convite. A página mostra quem convidou você. Clique em **Aceitar convite**. Se você já tem login no graao, clique em **Já tenho conta**.
+
+   <Print src="docs/rede-social/criar-conta/01-convite.289077cd.webp" alt="Página do convite com a foto e o nome de Rafa Nogueira, o aviso de que o nome dele vai aparecer no perfil e o botão Aceitar convite." />
+
+2. Em **Crie sua conta**, preencha o seu nome, o e-mail e uma senha de 8 caracteres ou mais e clique em **Criar conta**. Também dá para entrar com **Continuar com Google**. Confirme o e-mail pelo link que chega na sua caixa.
+
+   <Print src="docs/rede-social/criar-conta/02-criar-conta.b48da09e.webp" alt="Tela Crie sua conta com o nome Laura Mendes e o e-mail laura@exemplo.test preenchidos, ao lado da foto de pessoas conversando num café." />
+
+3. Em **Boas-vindas ao graao**, confira o nome, escolha o **Nome de usuário** (o endereço do seu perfil, como graao.com/perfil/laura.mendes), informe a **Data de nascimento**, aceite os termos e clique em **Entrar no graao**.
+
+   <Print src="docs/rede-social/criar-conta/03-boas-vindas.bd86c3a0.webp" alt="Tela Boas-vindas ao graao com o aviso de quem convidou, o nome Laura Mendes, o nome de usuário laura.mendes marcado como disponível, a data 14/03/1994 e o aceite dos termos." />
+
+4. Pronto: você está na rede. Abra **Perfil** para ver a sua página, com quem convidou você, e clique em **Editar perfil** para pôr foto, frase e o que você faz.
+
+   <Print src="docs/rede-social/criar-conta/04-perfil-vazio.3d58afd4.webp" alt="Perfil de Laura Mendes com a linha Entrou a convite de Rafa Nogueira, o convite Conte quem você é e o botão Editar perfil." />
+
+</Steps>
+
+<Aside type="tip">Perdeu o link? Peça de novo a quem convidou você, ou abra graao.com/convite e cole o código ou o link inteiro.</Aside>
+
+## Perguntas frequentes
+
+**Posso entrar sem convite?**
+Não. Quem clica em criar conta sem convite vê uma tela que pede o código.
+
+**Por que a data de nascimento?**
+A rede é só para maiores de 18 anos. O ano nunca aparece no perfil, e o dia do aniversário só aparece para a rede se você quiser.
+
+**Errei o nome de usuário. Dá para trocar?**
+Ainda não pela tela. Escreva para o suporte com o nome novo que você quer.
+
+**O convite diz que não vale mais. O que houve?**
+Cada convite vale para uma pessoa só. Se alguém já usou esse link, peça outro.
+
+## Veja também
+
+<CardGrid>
+  <LinkCard title="Convidar pessoas para a rede social" href="/rede-social/convites/" />
+  <LinkCard title="Quem vê o seu perfil, baixar os dados e apagar a conta" href="/rede-social/privacidade-e-conta/" />
+</CardGrid>

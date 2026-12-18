@@ -1,0 +1,98 @@
+---
+title: Praticar inglês no WhatsApp com o Sotaque
+description: Ligue o seu WhatsApp ao perfil da rede, converse em inglês com um tutor de IA por áudio ou texto e acompanhe o seu nível estimado.
+sidebar:
+  order: 4
+  badge: { text: Novo, variant: tip }
+---
+
+import { Steps, Aside, CardGrid, LinkCard } from '@astrojs/starlight/components';
+import Print from '../../../components/Print.astro';
+import Requisitos from '../../../components/Requisitos.astro';
+
+O Sotaque é um tutor de inglês feito com inteligência artificial, incluído para quem está na rede social do graao. Você conversa com ele no WhatsApp, por áudio ou por texto. Ele responde, corrige o que vale a pena corrigir e acompanha o seu nível. Na página **Sotaque**, você vê a sua evolução, as últimas conversas e escolhe como quer praticar.
+
+<Requisitos permissao="Conta na rede social do graao" integracoes={['WhatsApp no seu celular']} />
+
+## Ligar o seu WhatsApp
+
+<Steps>
+
+1. Clique em **Sotaque** no topo. No celular, abra o seu **Perfil** e toque em **Sotaque**.
+
+   <Print src="docs/rede-social/sotaque/01-ligar.29bd3328.png" alt="Página Sotaque com a caixa Ligar o seu WhatsApp, a caixa de confirmação sobre a IA, a OpenAI e os prazos de guarda, e o botão Ligar meu WhatsApp." />
+
+2. Leia o aviso, marque a caixa de confirmação e clique em **Ligar meu WhatsApp**. Aparece um código `SOTAQUE-` seguido de 6 letras e números.
+
+   <Print src="docs/rede-social/sotaque/02-codigo.435c86ab.png" alt="Código SOTAQUE-6U7ZAU em destaque, com o aviso de que vale uma vez até as 15:00 e os botões Abrir o WhatsApp e Já mandei, atualizar." />
+
+3. Clique em **Abrir o WhatsApp**. A conversa com o Sotaque abre com o código já escrito: é só enviar. Se preferir, copie o código e mande do celular.
+
+4. Volte à página e clique em **Já mandei, atualizar**. Quando o WhatsApp está ligado, aparecem os 4 últimos dígitos do número. O tutor começa com um nivelamento curto pelo próprio WhatsApp.
+
+</Steps>
+
+<Aside type="caution">O código vale uma vez só, por 15 minutos. Se passar do prazo, clique em **Ligar meu WhatsApp** de novo para receber outro.</Aside>
+
+## Acompanhar o seu nível
+
+<Steps>
+
+1. Em **Seu inglês**, veja o nível estimado e o radar com gramática, vocabulário, compreensão e naturalidade. A pronúncia ainda não tem nota. Logo abaixo ficam os dias seguidos, os minutos de conversa na semana e o uso de hoje em relação ao limite do dia.
+
+   <Print src="docs/rede-social/sotaque/03-nivel.6cfa32d5.png" alt="Caixa Seu inglês com Nível B1 estimado, o radar dos pilares com a pronúncia marcada ainda sem nota, 23 dias seguidos, 2 minutos de conversa na semana e o uso de hoje." />
+
+2. Em **Últimas conversas**, releia o que você disse, as correções e as respostas do tutor. Clique em **Ouvir o áudio** para escutar a sua mensagem de novo.
+
+   <Print src="docs/rede-social/sotaque/05-conversas.84bdcd65.png" alt="Lista Últimas conversas com as mensagens da aluna, cada uma com a correção e o link Ouvir o áudio, e as respostas do tutor em inglês." />
+
+</Steps>
+
+## Escolher como praticar
+
+<Steps>
+
+1. Em **Preferências**, escolha o tutor, o tema das conversas, se as respostas vêm por áudio ou só por texto, o modo fluência e o horário do lembrete diário. Clique em **Salvar preferências**.
+
+   <Print src="docs/rede-social/sotaque/04-preferencias.ec9408e0.png" alt="Formulário Preferências com o tutor Rupert, sotaque britânico, o tema em branco, respostas por áudio, modo fluência desmarcado, lembrete às 19:30 e Mostrar o resumo do Sotaque no meu perfil marcado." />
+
+</Steps>
+
+<Aside type="tip">No modo fluência, o tutor não interrompe para corrigir. Mande "corrige" no WhatsApp quando quiser ver a correção da última frase.</Aside>
+
+## O resumo no seu perfil
+
+Depois do nivelamento, a aba **Profissional** do seu perfil mostra uma linha como "Sotaque · Inglês · nível B1 (estimado) · 23 dias seguidos · 14 h de conversa". Ela segue a regra de quem vê a aba Profissional. Para esconder, desmarque **Mostrar o resumo do Sotaque no meu perfil** em **Preferências**.
+
+<Print src="docs/rede-social/sotaque/06-perfil.879dc092.png" alt="Perfil de Nina Sampaio com a aba Profissional aberta e a linha Sotaque, Inglês, nível B1 estimado, 23 dias seguidos e 14 h de conversa." />
+
+## Desligar o WhatsApp
+
+Clique em **Desligar o WhatsApp** na página **Sotaque**, ou mande "sair" para o Sotaque no WhatsApp. O número sai, os lembretes param e as memórias do tutor são apagadas. O seu nível e o histórico continuam na página.
+
+## Perguntas frequentes
+
+**O tutor é uma pessoa?**
+Não. O tutor é uma inteligência artificial. Os seus áudios e mensagens são processados pela OpenAI para transcrever, avaliar e responder.
+
+**O nível vale como certificado?**
+Não. O nível é uma estimativa feita pela IA a partir das suas conversas e muda conforme você pratica.
+
+**Quanto posso praticar por dia?**
+Por dia, até 20 áudios, somando 10 minutos de fala, e 100 mensagens de texto. O dia conta pelo horário de Brasília. No limite, o tutor avisa e volta no dia seguinte.
+
+**Por quanto tempo os meus áudios ficam guardados?**
+Os seus áudios ficam 90 dias, e os do tutor, 30 dias. As mensagens e as correções ficam 12 meses. Veja a [Política de Privacidade](https://graao.com/privacidade#sotaque).
+
+**Posso trocar de número?**
+Sim. Desligue o WhatsApp na página **Sotaque** e ligue o número novo com um código novo.
+
+**Apagar a conta da rede apaga o Sotaque?**
+Sim. Tudo o que o Sotaque guarda sobre você é apagado junto, e os áudios saem do armazenamento logo em seguida. O arquivo de **Baixar meus dados** inclui as suas conversas e preferências do Sotaque, sem os áudios.
+
+## Veja também
+
+<CardGrid>
+  <LinkCard title="Quem vê o seu perfil, baixar os dados e apagar a conta" href="/rede-social/privacidade-e-conta/" />
+  <LinkCard title="Convidar pessoas para a rede social" href="/rede-social/convites/" />
+</CardGrid>

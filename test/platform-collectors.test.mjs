@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { collectAll, collectSupabase, collectVercel, collectCloudflare, collectHostinger, collectWuzapi, collectResend, collectMeta } from '../platform-collectors.mjs';
+import { collectAll, collectSupabase, collectVercel, collectCloudflare, collectHostinger, collectWuzapi, collectResend, collectMeta, collectSotaque } from '../platform-collectors.mjs';
+import { decideAlerts } from '../platform-limits.mjs';
 
 const NOW = Date.UTC(2026, 10, 25, 12);
 const MiB = 1024 * 1024;
@@ -24,7 +25,7 @@ const never = () => new Promise(() => {});
 
 test('cada coletor sem as variáveis devolve "não configurado" sem chamar a rede', async () => {
   const request = fakeRequest([]);
-  for (const collect of [collectVercel, collectCloudflare, collectHostinger, collectWuzapi, collectResend, collectMeta]) {
+  for (const collect of [collectVercel, collectCloudflare, collectHostinger, collectWuzapi, collectResend, collectMeta, collectSotaque]) {
     const reading = await collect({ env: {}, request, store: {}, settings, now: NOW });
     assert.equal(reading.status, 'not-configured', reading.service);
   }
@@ -152,7 +153,7 @@ test('collectAll: um serviço travado não segura os outros', async () => {
   const started = Date.now();
   const readings = await collectAll({ env, request, store, settings, now: NOW, timeoutMs: 50 });
   assert.ok(Date.now() - started < 9000);
-  assert.deepEqual(readings.map(r => r.service), ['supabase', 'vercel', 'cloudflare', 'hostinger', 'wuzapi', 'resend', 'meta']);
+  assert.deepEqual(readings.map(r => r.service), ['supabase', 'vercel', 'cloudflare', 'hostinger', 'wuzapi', 'resend', 'meta', 'sotaque']);
   const by = Object.fromEntries(readings.map(r => [r.service, r]));
   assert.deepEqual([by.wuzapi.status, by.wuzapi.error], ['error', 'tempo esgotado']);
   assert.equal(by.supabase.status, 'ok');
@@ -276,4 +277,51 @@ test('Resend: chave só de envio não é falha; o cartão diz que o domínio nã
   assert.deepEqual([metric(reading, 'domain').used, metric(reading, 'domain').note], [null, 'a chave é só de envio: o domínio não é conferido']);
   const invalid = await collectResend({ env: { RESEND_API_KEY: 're' }, request: fakeRequest([['/domains', Response.json({ name: 'validation_error' }, { status: 401 })]]), store: {}, settings, now: NOW });
   assert.deepEqual([invalid.status, invalid.error], ['error', 'HTTP 401 em domínios']);
+});
+
+// Sotaque: a saúde do worker pela função go_sotaque_health, na Data API do banco da rede.
+const sotaqueEnv = { GRAAO_SOTAQUE: '1', SUPABASE_URL: 'https://exemplo.supabase.co', SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_teste',
+  GO_STORAGE_KEY: 'a'.repeat(64), SOTAQUE_ORCAMENTO_MENSAL_USD: '50' };
+const health = (fields = {}) => ({ beat_at: new Date(NOW - 60_000).toISOString(), whatsapp: 'online', pending: 0, oldest_seconds: 0, uncertain: 0,
+  month_cost_micros: 0, ...fields });
+
+test('sotaque: batimento parado vira métrica acima do limite', async () => {
+  const request = fakeRequest([['/rest/v1/rpc/go_sotaque_health', health({ beat_at: new Date(NOW - 12 * 60_000).toISOString(), whatsapp: 'offline', uncertain: 2, oldest_seconds: 600 })]]);
+  const reading = await collectSotaque({ env: sotaqueEnv, request, store: {}, settings, now: NOW });
+  assert.equal(reading.status, 'ok');
+  assert.deepEqual([metric(reading, 'beat_minutes').used, metric(reading, 'beat_minutes').limit], [12, 5]);
+  assert.deepEqual([metric(reading, 'oldest_minutes').used, metric(reading, 'oldest_minutes').limit], [10, 5]);
+  assert.deepEqual([metric(reading, 'uncertain').used, metric(reading, 'whatsapp_offline').used], [2, 1]);
+  const [call] = request.calls;
+  assert.equal(call.options.headers['X-Go-Storage-Key'], 'a'.repeat(64));
+  const { alerts } = decideAlerts({}, [reading], NOW);
+  assert.deepEqual(alerts.map(alert => alert.key).sort(), ['beat_minutes', 'oldest_minutes', 'uncertain', 'whatsapp_offline']);
+  assert.ok(alerts.every(alert => alert.level === 'critical'));
+});
+
+test('sotaque: orçamento a 90% aparece', async () => {
+  const request = fakeRequest([['/rest/v1/rpc/go_sotaque_health', health({ month_cost_micros: 45_000_000 })]]);
+  const reading = await collectSotaque({ env: sotaqueEnv, request, store: {}, settings, now: NOW });
+  const budget = metric(reading, 'budget_usd');
+  assert.deepEqual([budget.used, budget.limit, budget.unit, budget.cycle], [45, 50, 'usd', 'month']);
+  const { alerts } = decideAlerts({}, [reading], NOW);
+  assert.deepEqual(alerts.map(alert => [alert.key, alert.level]), [['budget_usd', 'warn']]);
+});
+
+test('sotaque: sem configuração fica not-configured', async () => {
+  const request = fakeRequest([]);
+  for (const env of [{}, { ...sotaqueEnv, GRAAO_SOTAQUE: '' }, { ...sotaqueEnv, GO_STORAGE_KEY: '' }]) {
+    const reading = await collectSotaque({ env, request, store: {}, settings, now: NOW });
+    assert.equal(reading.status, 'not-configured');
+  }
+  assert.equal(request.calls.length, 0);
+});
+
+test('sotaque: sem batimento nenhum e banco fora do ar', async () => {
+  const never_beat = await collectSotaque({ env: sotaqueEnv, request: fakeRequest([['go_sotaque_health', health({ beat_at: null, whatsapp: null })]]), store: {}, settings, now: NOW });
+  assert.equal(metric(never_beat, 'beat_minutes').used, null);
+  assert.match(metric(never_beat, 'beat_minutes').note, /nunca/);
+  const down = await collectSotaque({ env: sotaqueEnv, request: fakeRequest([['go_sotaque_health', new Response('{}', { status: 500 })]]), store: {}, settings, now: NOW });
+  assert.equal(down.status, 'error');
+  assert.doesNotMatch(JSON.stringify(down), /supabase\.co|aaaa/);
 });

@@ -15,7 +15,7 @@ import { graaoSocialTheme } from '../rede-social/tema.mjs';
 export function createPortalRoutes(deps) {
   const {
     store, auth, ready, root, error, portalApi, portalPage, asaas, change, clientPortal, community, accounts = null, wall = null, flushLater, grantOffer, payload, publicAccountPolicy, publicBase, clientBase = req => publicBase(req), requireActiveAccount, workspaceAccess,
-    allowVisit = () => true, redirectToR2 = null, isSocialPortal = () => false
+    allowVisit = () => true, redirectToR2 = null, isSocialPortal = () => false, redeGate = null
   } = deps;
   // The portal session, with the member account linked the first time a member (never the team) opens it by a link
   // from their e-mail. `refresh` (the portal's first page): a linked member's copy follows the account, and goes away
@@ -28,6 +28,16 @@ export function createPortalRoutes(deps) {
     }
     return { ...signed, profiles: Boolean(accounts?.enabled(signed.member, { staff: signed.staff, verified: signed.verified })) };
   }
+  // A comunidade da rede social do graao: membro só entra com o cadastro da rede em dia. A equipe entra como antes.
+  async function outsideRede(req, res, url, workspace, secure) {
+    if (!redeGate || await redeGate(req, res, url, workspace)) return false;
+    const token = portalCookie(req, res, workspace, undefined, secure);
+    if (token && (await clientPortal.session(workspace, token).catch(() => null))?.staff) return false;
+    if (!auth?.hasSession(req)) return true;
+    return workspaceAccess(req, res, workspace, { modules: ['memberships'], hide: true }).then(() => false, () => true);
+  }
+  // A equipe é conferida dentro de cada uma destas; sair e ver o que é a comunidade não pedem cadastro.
+  const teamOperations = new Set(['admin', 'community-admin', 'wall-admin', 'offer-grant', 'admin-enter', 'logout']);
   return async function portalRoute({ req, res, p, method, url, id, json, send, proto }) {
     // A photo a member sent to their profile: a random key, served by a short signed R2 link.
     const photo = p.match(/^\/fotos-perfil\/([A-Za-z0-9_-]{22})\.jpg$/);
@@ -38,6 +48,9 @@ export function createPortalRoutes(deps) {
     const portalMatch = p.match(portalApi);
     if (portalMatch) {
       const [, workspace, operation, courseId] = portalMatch;
+      if (!teamOperations.has(operation) && !(operation === 'community-visit' && method === 'GET') && await outsideRede(req, res, url, workspace, proto === 'https')) {
+        throw error('Entre por graao.com para participar.',403);
+      }
       const socialGroup = group => isSocialPortal(workspace, url) ? { ...group, theme: graaoSocialTheme } : group;
       if (operation === 'offer-grant') {
         if (method !== 'POST' || !courseId) throw error('Método indisponível.',405);
@@ -280,6 +293,11 @@ export function createPortalRoutes(deps) {
     if (portal && method !== 'POST') {
       await ready;
       await publicAccountPolicy(portal[1], false, 'memberships');
+      if (await outsideRede(req, res, url, portal[1], proto === 'https')) {
+        const local = ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname);
+        res.writeHead(303, { Location: `${local ? '' : 'https://graao.com'}/rede-social/inicio` });
+        return res.end();
+      }
       res.setHeader('Content-Security-Policy', "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; media-src 'self' data: https:; frame-src https://www.youtube-nocookie.com https://player.vimeo.com https://www.loom.com; base-uri 'none'; frame-ancestors 'none'; object-src 'none'; form-action 'self'");
       if (method === 'HEAD') return send(200, 'text/html; charset=utf-8');
       const html = readFileSync(resolve(root, 'ui', 'client-portal.html'), 'utf8');

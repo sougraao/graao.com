@@ -3,6 +3,7 @@
 // lugar do nome do cadastro. Sem as tabelas (migração não aplicada), tudo segue sem conta e sem erro.
 import { randomBytes } from 'node:crypto';
 import { cleanProfileInput, publicProfile } from './member-profiles.mjs';
+import { readPhoto } from './rede/photo.mjs';
 
 const fail = (message, status = 400) => { throw Object.assign(new Error(message), { status }); };
 const unavailable = error => error?.code === 'profiles_unavailable';
@@ -11,11 +12,6 @@ const sameDisplay = (member, account) => member.display?.name === account.name &
 // A foto enviada pela pessoa: o caminho relativo (vale em qualquer domínio da agência) e a chave no R2 do app.
 const photoKey = path => /^\/fotos-perfil\/([A-Za-z0-9_-]{22})\.jpg$/.exec(path || '')?.[1] || '';
 export const photoObject = key => `profiles/${key}.jpg`;
-const MAX_PHOTO = 300 * 1024;
-// O tipo pela assinatura dos bytes, nunca pelo que o navegador declara.
-const imageType = bytes => bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff ? 'image/jpeg'
-  : bytes.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) ? 'image/png'
-    : bytes.subarray(0, 4).toString('latin1') === 'RIFF' && bytes.subarray(8, 12).toString('latin1') === 'WEBP' ? 'image/webp' : '';
 
 export function makeMemberAccounts({ store, clientPortal, community, r2 = null }) {
   const profiles = () => store.profiles;
@@ -95,10 +91,8 @@ export function makeMemberAccounts({ store, clientPortal, community, r2 = null }
   async function photo(workspace, member, input) {
     if (!r2) fail('A troca de foto não está disponível.', 409);
     const account = await accountOf(member) || fail('Seu perfil ainda não está disponível.', 409);
-    const encoded = /^data:image\/[a-z+.-]+;base64,([A-Za-z0-9+/=\s]+)$/i.exec(String(input?.data || ''))?.[1];
-    const bytes = encoded ? Buffer.from(encoded, 'base64') : Buffer.alloc(0);
-    const type = imageType(bytes) || fail('Envie uma foto JPEG, PNG ou WebP.');
-    if (bytes.length > MAX_PHOTO) fail('A foto passa de 300 KB.');
+    const { bytes, type, problem } = readPhoto(input?.data);
+    if (problem) fail(problem);
     const key = randomBytes(16).toString('base64url');
     await r2.put(photoObject(key), bytes, type);
     const updated = await profiles().update(account.id, { photo: `/fotos-perfil/${key}.jpg` });

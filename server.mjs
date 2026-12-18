@@ -61,6 +61,17 @@ import { createConnectorHookRoutes, createConnectorRoutes } from './routes/conne
 import { createPhoneRoutes } from './routes/phone.mjs';
 import { createAuthRoutes } from './routes/auth.mjs';
 import { createSocialAccessRoutes, isGraaoSocialPortal } from './routes/social-access.mjs';
+import { createRedeRoutes } from './routes/rede.mjs';
+import { createSocialSession } from './rede/session.mjs';
+import { redeDbFromEnv } from './rede/db.mjs';
+import { makePeople } from './rede/people.mjs';
+import { makeInvites } from './rede/invites.mjs';
+import { makeAccessLog } from './rede/access-log.mjs';
+import { gameAddress } from './rede/game.mjs';
+import { makeLearners } from './sotaque/learners.mjs';
+import { makeQueue } from './sotaque/queue.mjs';
+import { limitsFromEnv } from './sotaque/tutor.mjs';
+import { TUTORS } from './sotaque/tutors.mjs';
 import { createPushRoutes } from './routes/push.mjs';
 import { createProductionRoutes } from './routes/production.mjs';
 import { createClientApprovalRoutes } from './routes/client-approval.mjs';
@@ -101,7 +112,7 @@ import { agencyAccess, apiLimiter, apiPerMinute, planCommand, publicBilling, req
 import { MARKETPLACE_DOC_ID, emptyMarketplace, findMarketplaceSetup, hydrateMarketplace, publicMarketplaceList, publishToMarketplace, recordMarketplaceInstall, unpublishFromMarketplace } from './setup-marketplace.mjs';
 import { runProspectingAction } from './prospecting-model.mjs';
 import { collectProspectAudit, fetchPage, marketingAuditVars } from './prospect-audit.mjs';
-import { r2FromEnv } from './r2-storage.mjs';
+import { createR2, r2FromEnv } from './r2-storage.mjs';
 import { makeMemberAccounts } from './member-accounts.mjs';
 import { makeMemberWall } from './member-wall.mjs';
 import { mapsEmbedKey, placeSummaries, placesConfigured, placesSearch } from './prospecting-places.mjs';
@@ -331,6 +342,13 @@ const defaultDbPath = process.env.GO_DB_PATH ? resolve(process.env.GO_DB_PATH) :
   ? resolve(tmpdir(), 'go.sqlite')
   : resolve(root, '.data', 'go.sqlite');
 
+/** O bucket privado dos áudios do Sotaque, com as mesmas credenciais do R2 do graao. Sem SOTAQUE_R2_BUCKET, null. */
+function sotaqueBucket(env) {
+  if (!env.SOTAQUE_R2_BUCKET) return null;
+  try { return createR2({ accountId: env.R2_ACCOUNT_ID, accessKeyId: env.R2_ACCESS_KEY_ID, secretAccessKey: env.R2_SECRET_ACCESS_KEY, bucket: env.SOTAQUE_R2_BUCKET, jurisdiction: env.R2_JURISDICTION }); }
+  catch (problem) { console.error(`Sotaque (R2): ${problem.message}`); return null; }
+}
+
 export function makeServer({
   pushEnv=process.env, pushRequest=fetch, connectorRequest=fetch, dbPath=defaultDbPath, port=defaultPort, store=createSqliteStore(dbPath), socialScheduler=localScheduler(store.kind), cronConcurrency=4, cronBudgetMs=45_000,
   auth=authFromEnv(), agencyOwnerId=process.env.GO_AGENCY_OWNER_ID, agentModel=openAIModel, generateAgentReply=replyAsAgent, contentAI=null, contentStudio=null, workflowAI=null, mediaAI=null, brandFetch=fetch, ghlFetch=fetch, ghlResolve=null, metaFetch=fetch, inboundFetch=fetch, brandResolve=null, designAgentConfig=designAgent,
@@ -339,7 +357,7 @@ export function makeServer({
   phoneVerify={ number: process.env.GRAAO_VERIFY_WHATSAPP || '', instance: process.env.GRAAO_VERIFY_INSTANCE || '', secret: process.env.GRAAO_VERIFY_SECRET || '' },
   portalOptions={}, prospectAudit=collectProspectAudit, reportMail=reportMailer(), documentMail=documentMailer(), emailDomainApi=emailDomains(), campaignMail=campaignMailer(),
   signupOpen=undefined, allowLocalAccess=process.env.GO_DEV_NO_AUTH === '1', r2=r2FromEnv(), platformEnv=process.env, platformRequest=fetch, hosting=hostingDomains(),
-  build=undefined
+  redeDb=undefined, socialAuthRequest=undefined, build=undefined, sotaqueR2=undefined
 }={}) {
   const cronReads = scopedReads(store);
   store = cronReads.store;
@@ -2797,7 +2815,24 @@ if (window.opener) { window.opener.postMessage(m, ${JSON.stringify(base)}); wind
   const agencyPlan = createAgencyPlanRoutes({ AGENCY_ID, asaas, accessContext, verifiedUser, changeAgency, loadFresh, payload, publicBase, documentMail, mailSent, recordAudit, error, store,
     platformOwner: platformOwner({ verifiedUser, agencyOwnerId, auth, localAccess, error }) });
   const platformRoute = createPlatformRoutes({ monitor: platformMonitor, verifiedUser, agencyOwnerId, auth, localAccess, error, payload });
-  const socialRoute = createSocialRoutes({ platformMonitor, agencyBillingSweep: agencyPlan.sweep, store, auth, localAccess, redirectToR2, ready, root, error, spaceId, privateSpace, stamp, socialFilePath, socialInvitePath, socialApprovePath, accountIsActive, approvalView, brandVoiceOf, callbackPath, change, content, fileBytes, inviteAttach, meteredAI, openAI, payload, publicAccountPolicy, publicBase, clientBase, routeMetaAccounts, runAllSocial, runSocial, socialActor, socialPopup, socialRow, socialSecrets, startSocialOAuth, validateApproval, validateInvite, whatsapp, workspaceAccess });
+  // A rede social (GRAAO_REDE=1): cadastro, convites, perfil e o jogo (GRAAO_REDE_JOGO). As pessoas abrem convites com GRAAO_REDE_CONVITES=1.
+  const redeOn = platformEnv.GRAAO_REDE === '1', redeOpen = platformEnv.GRAAO_REDE_CONVITES === '1';
+  const redeData = redeOn ? redeDb || redeDbFromEnv(platformEnv) : null;
+  const socialSession = createSocialSession({ env: platformEnv, authFetch: socialAuthRequest });
+  const redeAccess = redeOn ? makeAccessLog({ db: redeData }) : null;
+  // O Sotaque (GRAAO_SOTAQUE=1, só com a rede ligada): /sotaque, a ligação do WhatsApp e o resumo no perfil. O worker
+  // que conversa fica na VPS (sotaque/main.mjs); daqui saem só a página, as preferências e o apagar.
+  // Baixar e apagar a conta levam os dados do Sotaque mesmo com a página desligada: sotaqueData vale com a rede ligada.
+  const sotaqueData = redeOn ? { learners: makeLearners({ db: redeData }), queue: makeQueue({ db: redeData, worker: 'site' }) } : null;
+  const sotaque = redeOn && platformEnv.GRAAO_SOTAQUE === '1' ? {
+    ...sotaqueData, tutors: TUTORS.map(({ id, name, accent }) => ({ id, name, accent })),
+    limits: limitsFromEnv(platformEnv), number: String(platformEnv.SOTAQUE_WHATSAPP_NUMERO || '').replace(/\D/g, ''),
+    r2: sotaqueR2 !== undefined ? sotaqueR2 : sotaqueBucket(platformEnv),
+  } : null;
+  const redeRoute = createRedeRoutes({ root, session: socialSession, enabled: redeOn, payload, accessLog: redeAccess, r2, redirectToR2, game: gameAddress(platformEnv.GRAAO_REDE_JOGO), sotaque, sotaqueData,
+    portal: { memberOf: clientPortal.memberOf, updateMember: clientPortal.updateMember, signOut: clientPortal.signOut },
+    people: makePeople({ db: redeData, open: redeOpen }), invites: makeInvites({ db: redeData, open: redeOpen }) });
+  const socialRoute = createSocialRoutes({ redeAccess, platformMonitor, agencyBillingSweep: agencyPlan.sweep, store, auth, localAccess, redirectToR2, ready, root, error, spaceId, privateSpace, stamp, socialFilePath, socialInvitePath, socialApprovePath, accountIsActive, approvalView, brandVoiceOf, callbackPath, change, content, fileBytes, inviteAttach, meteredAI, openAI, payload, publicAccountPolicy, publicBase, clientBase, routeMetaAccounts, runAllSocial, runSocial, socialActor, socialPopup, socialRow, socialSecrets, startSocialOAuth, validateApproval, validateInvite, whatsapp, workspaceAccess });
   const adsRoute = createAdsRoutes({ store, localAccess, error, spaceId, privateSpace, stamp, adsAccess, adsCallbackPath, adsPopup, adsView, payload, publicBase, recordAudit, runAds, socialActor, socialPopupOrigin, socialRow, workspaceAccess });
   const runCommand = createCommandRunner({ store, r2, messageMedia, clearVideoChunks, documentMail, error, privateSpace, mailSent, deliveryFailure, accountIsActive, change, deliverMetaMessage, emailLater, eventSendsLater, flushLater, listWorkspaces, publicBase, clientBase, recordAudit, sendingAddress, whatsapp, workspaceAccess, ensureFlows, loadAgency });
   const actionRoute = createActionRoutes({ error, spaceId, privateSpace, payload, workspaceAccess, runCommand });
@@ -2817,6 +2852,7 @@ if (window.opener) { window.opener.postMessage(m, ${JSON.stringify(base)}); wind
     store, auth, ready, root, error, portalApi, portalPage, asaas, change, clientPortal, community, accounts, wall,
     flushLater, grantOffer, payload, publicAccountPolicy, publicBase, clientBase, redirectToR2, requireActiveAccount, workspaceAccess, allowVisit,
     isSocialPortal: (workspace, url) => isGraaoSocialPortal(workspace, url, platformEnv),
+    redeGate: redeOn ? redeRoute.gate : null,
   });
   const documentRoute = createDocumentRoutes({ store, ready, root, error, workspaceSegment, asaas, allowSign, change, flushLater, payload, publicAccountPolicy, publicBase, clientBase });
   const affiliateRoute = createAffiliateRoutes({ store, ready, error, workspaceSegment, allowSign, change, flushLater, payload, publicAccountPolicy, publicBase, clientBase, referralsOf });
@@ -2845,6 +2881,10 @@ if (window.opener) { window.opener.postMessage(m, ${JSON.stringify(base)}); wind
   const socialAccess = createSocialAccessRoutes({
     root,
     env: platformEnv,
+    authFetch: socialAuthRequest,
+    session: socialSession,
+    entry: redeOn ? 'app/entrar.html' : 'index.html',
+    ...(redeOn && { signUpRefusal: redeRoute.signUpRefusal }),
     async openPortal({ workspace, community: communityId }, user, previous) {
       await ready;
       await publicAccountPolicy(workspace, true, 'memberships');
@@ -2943,6 +2983,8 @@ if (window.opener) { window.opener.postMessage(m, ${JSON.stringify(base)}); wind
       if (!['GET','HEAD','POST'].includes(method) && !(ghlImportPublic && method === 'OPTIONS')) throw error('Method not allowed.',405);
       // Tracking events come from the business's own site, so they are the one cross-site POST accepted.
       if (method==='POST' && !trackingPath.test(p) && !ghlImportPublic && (req.headers['sec-fetch-site']==='cross-site' || (req.headers.origin && req.headers.origin!==url.origin))) throw error('This workspace only accepts local requests.',403);
+      const redeRouteHandled = await redeRoute({ req, res, p, method, url, send, json, goTo });
+      if (redeRouteHandled !== NEXT_ROUTE) return redeRouteHandled;
       const socialAccessHandled = await socialAccess({ req, res, p, method, url, send, json, goTo });
       if (socialAccessHandled !== NEXT_ROUTE) return socialAccessHandled;
       // Versão para o rodapé das páginas (ui/rodape.js): pública, sem banco, guardada por alguns minutos.
