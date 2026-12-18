@@ -15,7 +15,7 @@ const readModules = {
   dashboardReports: 'reporting', customReports: 'reporting', integrations: 'settings',
   seo: 'reputation', seoAudits: 'reputation', visibility: 'reputation', visibilityRuns: 'reputation', wallet: 'settings',
   // Só leitura: demanda e equipe mudam só pelos comandos abaixo, nunca pelo `save` genérico (fora de writeModules).
-  demands: 'production', productionFlows: 'production', productionTeam: 'production',
+  demands: 'production', productionFlows: 'production', productionTeam: 'production', approvalSettings: 'production',
   // A contagem de demandas e a versão dos fluxos também são da Produção: quem não a tem não as recebe.
   demandSeq: 'production', productionFlowsVersion: 'production',
   // Conteúdo automático: só leitura; o perfil, as pesquisas e o quadro mudam só pelos comandos content-* abaixo.
@@ -70,7 +70,7 @@ const commandModules = {
   'estimate-send': 'payments', 'estimate-link': 'payments', 'estimate-revise': 'payments', 'estimate-status': 'payments', 'estimate-invoice': 'payments',
   'payment-settings': 'payments', 'catalog-inventory': 'payments', 'catalog-giftcard-products': 'payments', 'catalog-giftcard-send': 'payments', 'catalog-giftcard-adjust': 'payments', 'catalog-reviews': 'payments', 'checkout-settings': 'payments', 'checkout-remind': 'payments', 'invoice-from-template': 'payments', 'invoice-send': 'payments', 'invoice-recurring-start': 'payments', 'invoice-recurring-pause': 'payments', 'invoice-recurring-cancel': 'payments',
   'demand-save': 'production', 'demand-move': 'production', 'demand-comment': 'production', 'demand-checklist': 'production', 'demand-delete': 'production', 'demand-plan': 'production',
-  'production-team-save': 'production'
+  'production-team-save': 'production', 'approval-settings-save': 'production'
 };
 
 const agencySettingsCommands = new Set([
@@ -96,6 +96,11 @@ export const hasModule = (access, module) => module === 'production' ? access.pr
 export function requireModule(access, ...modules) {
   if (modules.some(module => !hasModule(access, module))) throw denies('Seu usuário não tem permissão para este módulo.');
 }
+
+// Capacidades por função (Fase 0 do plano mestre de produção). Esta é a tabela padrão; a agência passa a escolher na Fase 4.
+export const capabilityRoles = { clientLinks: ['Agency Owner', 'Agency Admin', 'Account Admin'] };
+/** `who` (o acesso da requisição) tem a capacidade? Função sem a capacidade na tabela, ou sem função, não tem. */
+export const can = (who, capability) => Boolean(who?.role) && (capabilityRoles[capability] || []).includes(who.role);
 
 export function requireCapability(access, capability, message) {
   if (!access[capability]) throw denies(message);

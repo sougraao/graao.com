@@ -1,0 +1,85 @@
+---
+title: Mandar o conteúdo para o cliente aprovar
+description: Gere um link sem login para o cliente ver os posts do mês com cara de feed, aprovar ou pedir ajuste, e a demanda anda sozinha no quadro da Produção.
+modulo: marketing
+sidebar:
+  order: 5
+  badge: { text: Novo, variant: tip }
+---
+
+import { Steps, Aside, CardGrid, LinkCard } from '@astrojs/starlight/components';
+import Print from '../../../components/Print.astro';
+import Requisitos from '../../../components/Requisitos.astro';
+
+Na Produção, o cliente aprova pelo celular, sem login. Você gera um link com os conteúdos do mês, com os temas que ainda vão ser produzidos ou com um conteúdo só, e manda por WhatsApp ou onde preferir. O cliente vê os posts com cara de feed, abre cada um, aprova ou pede ajuste dizendo o que mudar.
+
+A resposta volta sozinha para o quadro. O post aprovado é agendado e a demanda vai para **Agendado**. O pedido de ajuste devolve a demanda para a etapa anterior, com o pedido do cliente nos comentários e um aviso para quem é da vez.
+
+<Requisitos permissao="Módulo Produção liberado para a pessoa. Gerar e desativar links: dono da agência, administrador da agência ou administrador da conta" />
+
+## Passo a passo
+
+<Steps>
+
+1. Abra a subconta do cliente, clique em **Produção** e abra a aba **Cliente**. Em **Gerar link para o cliente**, escolha o que o cliente vê: **Conteúdos do mês** ou **Temas do mês (antes da produção)**. Escolha o **Mês**, o **Idioma da página** (português, espanhol ou inglês) e por quanto tempo o link vale em **Válido por**.
+
+   <Print src="docs/marketing/aprovacao-do-cliente/01-aba-cliente.99280b2b.webp" alt="Aba Cliente da Produção com o formulário Gerar link para o cliente: Conteúdos do mês, dezembro de 2026, Português e 30 dias." />
+
+2. Clique em **Gerar link**. Clique em **Copiar link** e mande para o cliente, ou digite o número em **WhatsApp do cliente** e clique em **Enviar pelo WhatsApp**. Use **Abrir como o cliente** para ver a página do jeito que o cliente vê. O link aparece em **Links ativos**, com a validade e quantas vezes foi aberto.
+
+   <Print src="docs/marketing/aprovacao-do-cliente/02-link-gerado.e8fcb0f5.webp" alt="Link gerado em destaque com os botões Copiar link e Abrir como o cliente, o campo WhatsApp do cliente e, embaixo, o link em Links ativos." />
+
+   <Aside type="caution">Por segurança, o endereço completo só aparece na hora em que você gera o link. Mande ou guarde na hora. Se perder, gere outro e desative o antigo.</Aside>
+
+3. Em **Como o cliente aprova**, escolha as regras da subconta. Em **Quem aprova**, escreva de 2 a 8 nomes, um por linha, quando o conteúdo precisa do sim de mais de uma pessoa; deixe vazio quando uma pessoa só aprova. Marque se, depois de um ajuste, todos aprovam de novo, se o cliente vê o briefing, se o que ainda está em produção fica escondido e se os temas dos próximos meses aparecem junto do feed. Clique em **Salvar**.
+
+   <Print src="docs/marketing/aprovacao-do-cliente/03-como-o-cliente-aprova.32b9e3ee.webp" alt="Card Como o cliente aprova com o campo Quem aprova e as opções de briefing, conteúdo em produção e temas." />
+
+4. Para mandar um conteúdo só, abra a demanda que está na etapa **Aprovação do cliente** e clique em **Link para o cliente aprovar**. O link abre só esse conteúdo. No bloco **Aprovação do cliente** você vê quando o link foi enviado e quem já respondeu.
+
+   <Print src="docs/marketing/aprovacao-do-cliente/04-link-de-um-conteudo.401968c6.webp" alt="Painel da demanda com o bloco Aprovação do cliente e o link gerado para esse conteúdo." />
+
+5. O cliente abre o link no celular e escreve o nome, ou toca no nome dele quando você cadastrou quem aprova. Ele vê os posts do mês em grade, com a situação de cada um, e pode filtrar o que está em produção, para aprovar, aprovado ou publicado. Stories e entregas que não são posts ficam em abas próprias.
+
+   <Print src="docs/marketing/aprovacao-do-cliente/05-pagina-do-cliente.d899c6d2.webp" alt="Página do cliente no celular com o nome Marina, a grade do feed de dezembro com quatro posts aguardando aprovação, um em produção e o botão Aprovar tudo." />
+
+6. O cliente toca num post para ver a arte, o texto, o primeiro comentário e a data de publicação. Ele baixa a arte se quiser, toca em **Aprovar** ou **Pedir ajuste** e passa para o próximo com **Próximo**. Com vários posts esperando, **Aprovar tudo** aprova todos de uma vez, depois de confirmar.
+
+   <Print src="docs/marketing/aprovacao-do-cliente/06-conteudo-aberto.26774a20.webp" alt="Post aberto na página do cliente com a arte, o texto e os botões Pedir ajuste e Aprovar." />
+
+7. Para pedir ajuste, o cliente escolhe o que precisa mudar (**Conteúdo**, **Data e horário** ou **Design**), escreve o pedido e toca em **Enviar pedido**.
+
+   <Print src="docs/marketing/aprovacao-do-cliente/07-pedir-ajuste.9443ddef.webp" alt="Pedido de ajuste com Design marcado e o texto Troquem o verde por laranja, que é a cor da campanha." />
+
+8. Volte ao **Quadro** da Produção. O post aprovado foi agendado e está em **Agendado**. O post com ajuste voltou para a etapa anterior, com o pedido nos comentários da demanda marcado como **Cliente**. Os cartões que esperam o cliente mostram **Enviado ao cliente**.
+
+   <Print src="docs/marketing/aprovacao-do-cliente/08-quadro-depois.a6a5a0fd.webp" alt="Quadro do fluxo Post para redes com Aula experimental grátis em Agendado, Desafio 30 dias de verão de volta em Revisão e dois cartões com Enviado ao cliente." />
+
+</Steps>
+
+<Aside type="tip">Mande os **Temas do mês** antes de produzir. O cliente aprova ou comenta cada tema, e a equipe só começa a arte do que ele aprovou. Aprovar o tema não aprova o post: o post pronto passa pela aprovação de novo.</Aside>
+
+## Perguntas frequentes
+
+**O cliente precisa de login?**
+Não. O link abre direto, sem conta. Quem tem o link vê só os conteúdos que estão nele, sem o briefing (a não ser que você ligue), sem comentários da equipe e sem nome de quem trabalhou.
+
+**E se o cliente aprovar depois do horário de publicação?**
+O post não é publicado sozinho. A demanda mostra **Aprovado depois do horário**, e quem é da vez recebe um aviso para escolher uma data nova.
+
+**Posso desativar um link?**
+Sim. Em **Links ativos**, clique em **Desativar**. Quem tiver o endereço não abre mais. O que o cliente já respondeu continua valendo.
+
+**O conteúdo mudou depois que o cliente aprovou. O que acontece?**
+Se a demanda voltar para a aprovação, começa uma rodada nova e todos que aprovam precisam aprovar de novo. Quem estava com a página aberta vê o aviso de que o conteúdo mudou.
+
+**O link de aprovação do Planejador social continua funcionando?**
+Sim. Ele segue aprovando os posts do planejador. O link da Produção mostra o feed do mês, os temas e as entregas, e move as demandas no quadro.
+
+## Veja também
+
+<CardGrid>
+  <LinkCard title="Organizar a produção de cada cliente" href="/marketing/producao/" />
+  <LinkCard title="Planejar e publicar posts nas redes sociais" href="/marketing/planejador-social/" />
+  <LinkCard title="Minhas demandas" href="/agencia/minhas-demandas/" />
+</CardGrid>

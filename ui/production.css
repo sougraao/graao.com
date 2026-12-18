@@ -294,3 +294,26 @@
   .fl-tools label, .fl-tools button { width: 100%; }
 }
 .fl-step-tools .icon-btn:disabled { opacity: .3; cursor: not-allowed; }
+
+/* Aprovação do cliente (aba Cliente e bloco do painel) */
+.pd-client-new { display: grid; gap: 12px; }
+.pd-client-made { display: grid; gap: 10px; padding: 14px; border: 1px solid #FF6B1A; border-radius: 10px; background: color-mix(in srgb, #FF6B1A 7%, var(--g-surface)); }
+.pd-client-url { display: grid; gap: 4px; font-size: 12.5px; font-weight: 600; color: var(--g-dim); }
+.pd-client-url input { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; }
+.pd-client-made p { margin: 0; font-size: 12.5px; }
+.pd-client-whats { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; }
+.pd-client-whats label { display: grid; gap: 4px; font-size: 12.5px; font-weight: 600; color: var(--g-dim); }
+.pd-client-whats .form-status { flex-basis: 100%; margin: 0; }
+.pd-client-whats .form-status:empty, .pd-client-new .form-status:empty { display: none; }
+.pd-client-links { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.pd-client-links li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--g-line); border-radius: 10px; }
+.pd-client-links li > div:first-child { display: grid; gap: 2px; font-size: 13.5px; }
+.pd-client-links .dim { font-size: 12.5px; }
+.pd-client-field { display: grid; gap: 6px; font-size: 12.5px; font-weight: 600; color: var(--g-dim); max-width: 520px; }
+.pd-client-field small { font-weight: 400; }
+.pd-client .pd-check span { display: grid; gap: 2px; }
+.pd-client .pd-check small { font-size: 12px; }
+.pd-client-box { display: grid; gap: 8px; }
+.pd-client-box p { margin: 0; }
+.pd-client-answers { margin: 0; padding-left: 18px; font-size: 13.5px; }
+.pd-client-sent { margin: 0; font-size: 12.5px; }

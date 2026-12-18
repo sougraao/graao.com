@@ -343,6 +343,13 @@
     "status": "escrito"
   },
   {
+    "grupo": "marketing",
+    "artigo": "aprovacao-do-cliente",
+    "titulo": "Mandar o conteúdo para o cliente aprovar",
+    "fase": "extra",
+    "status": "escrito"
+  },
+  {
     "grupo": "agencia",
     "artigo": "fluxos-de-producao",
     "titulo": "Montar os fluxos de produção da agência",
