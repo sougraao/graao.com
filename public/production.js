@@ -7,9 +7,10 @@ import { ask as askUser } from './ask.js';
 import { attachMentionInput } from './mention-input.js';
 import { installMentions, mentionHtml } from './mentions.js';
 import { network, statusLabel, statusTone, zonedIso, zonedParts } from './social-data.js';
+import { approval, approvalTabHtml, demandApprovalHtml, installApproval, loadApproval } from './production-approval.js';
 import { planPreview, productionMarkers, productionPhases, stepDeadlines, stepOf, turnOf } from './production-data.js';
 
-export const productionTabs = ['board', 'list', 'team', 'plan'];
+export const productionTabs = ['board', 'list', 'team', 'plan', 'client'];
 const phaseName = Object.fromEntries(productionPhases);
 const markerName = Object.fromEntries(productionMarkers);
 const markerIcon = { client_approval: 'users', scheduled: 'clock', published: 'send' };
@@ -64,11 +65,13 @@ function checkProgress(demand) {
 
 function card(demand, flow, people, nowMs, zone) {
   const late = isLate(demand, flow, nowMs, zone), who = turnPerson(demand, flow, people), { done, total } = checkProgress(demand);
+  // Na etapa de aprovação, o cartão diz se o link já foi para o cliente.
+  const sent = stepOf(flow, demand.stepId)?.phase === 'approval' && Boolean(demand.sentToClientAt || demand.clientApproval?.late);
   return `<article class="deal pd-card${late ? ' is-late' : ''}" draggable="true" data-pd-drag="${h(demand.id)}" data-pd-from="${h(demand.stepId)}">
     <button type="button" class="pd-card-title" data-pd-open="${h(demand.id)}"><small>${h(demand.code)}</small><span>${h(demand.title)}</span></button>
     ${total ? `<div class="pd-card-check${done === total ? ' is-done' : ''}" title="Checklist: ${done} de ${total} feitos">${icon('check', 13)}<span>${done}/${total}</span><i aria-hidden="true"><b style="width:${Math.round(done / total * 100)}%"></b></i></div>` : ''}
     <div class="pd-card-meta"><span class="pd-who">${who ? h(nameOf(people, who)) : 'Ninguém'}</span><span class="pd-due">${icon('clock', 13)} ${dayMonth(stepDue(demand, flow, zone), zone)}</span></div>
-    ${late || demand.postFailed ? `<div class="pd-card-flags">${late ? badgeHtml('Atrasada', 'red') : ''}${demand.postFailed ? badgeHtml('Falhou ao publicar', 'red') : ''}</div>` : ''}
+    ${late || demand.postFailed || sent ? `<div class="pd-card-flags">${late ? badgeHtml('Atrasada', 'red') : ''}${demand.postFailed ? badgeHtml('Falhou ao publicar', 'red') : ''}${sent ? badgeHtml(demand.clientApproval?.late ? 'Aprovado fora do horário' : 'Enviado ao cliente', demand.clientApproval?.late ? 'red' : 'amber') : ''}</div>` : ''}
   </article>`;
 }
 
@@ -273,6 +276,7 @@ export function demandPanelHtml(demand, flow, post, people, nowMs = Date.now(), 
       ${actionBarHtml(demand, flow, people, nowMs, zone, o.me)}
     </header>
     <div class="pd-panel-body"><div class="pd-panel-grid"><div class="pd-work">
+      ${demandApprovalHtml(demand, stepOf(flow, demand.stepId), zone)}
       ${briefingHtml(demand, o.panel)}
       ${flow?.kind === 'post' ? postSection(demand, post, o) : ''}
       ${checklistSection(demand, o.panel)}
@@ -411,7 +415,8 @@ function shell(c, tab, content) {
   return pageShell({ title: 'Produção', desc: 'Demandas deste cliente, etapa por etapa, com quem é a vez e o prazo de cada uma.', className: tab === 'board' ? 'pd-page pd-page-board' : 'pd-page', cta,
     tabs: { key: 'production', label: 'Seções da produção', current: tab, items: [
       { value: 'board', label: 'Quadro', href: '#production' }, { value: 'list', label: 'Lista', href: '#production/list' },
-      { value: 'team', label: 'Equipe', href: '#production/team' }, { value: 'plan', label: 'Planejar o mês', href: '#production/plan' }] },
+      { value: 'team', label: 'Equipe', href: '#production/team' }, { value: 'plan', label: 'Planejar o mês', href: '#production/plan' },
+      { value: 'client', label: 'Cliente', href: '#production/client' }] },
     content });
 }
 
@@ -438,6 +443,10 @@ export function productionScreen(c) {
   let content;
   if (tab === 'list') content = listHtml(flows, demands, people, view.filters, now, zone);
   else if (tab === 'team') content = teamHtml(flows, c.s.productionTeam, people);
+  else if (tab === 'client') {
+    if (approval.workspace !== c.workspace || (!approval.loaded && !approval.loading && !approval.error)) loadApproval(c, env.api, env.url, env.render);
+    content = approvalTabHtml(c, zone);
+  }
   else if (tab === 'plan') {
     const v = planValues(c);
     content = planFormHtml(flows, connectedAccounts(c), planPreview(c.s, planData(v), now), { ...v, zone }, people);
@@ -503,6 +512,7 @@ export function installProduction({ c, api, url, mutate, flash, dialog, close, r
     catch (error) { await fail(error); if (error.status !== 409) render(); }
   };
   const demandOf = id => demandIn(c.s, id);
+  const clientAct = installApproval({ c, api, url, mutate, flash, render, ask, reload });
   // Menções (spec 5.2 e 5.3): pílulas conferidas e com cartão em toda a página; sugestões no campo de comentário,
   // ligadas no primeiro foco (o painel é redesenhado a cada render). O diretório da subconta vale 1 minuto.
   installMentions(document.body, { request: path => api(path) });
@@ -620,6 +630,7 @@ export function installProduction({ c, api, url, mutate, flash, dialog, close, r
     }
     const act = el.dataset.pdAct;
     try {
+      if (act?.startsWith('client-') && await clientAct(act, el)) return;
       if (act === 'retry') { setup.error = ''; setup.loaded = false; void loadSetup(c); render(); }
       if (act === 'new') dialog('Nova demanda', newDemandForm(c));
       if (act === 'check-remove') { el.disabled = true; await checklist({ op: 'remove', itemId: el.dataset.item }); }
